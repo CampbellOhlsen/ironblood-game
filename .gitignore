@@ -1,0 +1,12 @@
+# local preview build output
+/freebuff-sites-build/
+shots/
+
+# dependencies and logs
+node_modules/
+npm-debug.log*
+*.log
+
+# OS files
+.DS_Store
+Thumbs.db

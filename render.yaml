@@ -1,0 +1,14 @@
+# Render Blueprint for IRONBLOOD.
+# The game is plain HTML, CSS and JavaScript, so it runs as a free static site.
+# Dashboard: New + > Blueprint > pick the CampbellOhlsen/ironblood repo > Deploy.
+services:
+  - type: web
+    runtime: static
+    name: ironblood
+    plan: free
+    buildCommand: "true"
+    staticPublishPath: .
+    headers:
+      - path: /assets/*
+        name: Cache-Control
+        value: public, max-age=3600
