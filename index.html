@@ -43,6 +43,7 @@
         <div class="score-num" id="scoreNum">0</div>
         <div class="best-row">BEST <span id="bestNum">0</span></div>
         <div class="hud-cycle" id="hudCycle">CYCLE 1</div>
+        <div class="hud-diff" id="hudDiff" data-diff="normal">NORMAL</div>
         <button class="hud-pause" id="pauseBtn" aria-label="Pause game" title="Pause (P or Esc)">II</button>
         <div class="combo" id="combo"><b id="comboCount">0</b> HITS <span id="comboMult">x1</span></div>
       </div>
@@ -73,6 +74,16 @@
         <div class="class-pick" id="classPick" aria-label="Choose your class">
           <div class="class-pick-label">CHOOSE YOUR VIKING</div>
           <div class="class-cards" id="classCards" role="radiogroup" aria-label="Class"></div>
+        </div>
+
+        <div class="diff-pick" id="diffPick" aria-label="Choose difficulty">
+          <div class="class-pick-label">DIFFICULTY</div>
+          <div class="diff-buttons" id="diffButtons" role="radiogroup" aria-label="Difficulty">
+            <button class="diff-btn" type="button" role="radio" aria-checked="false" data-diff="easy">EASY</button>
+            <button class="diff-btn" type="button" role="radio" aria-checked="false" data-diff="normal">NORMAL</button>
+            <button class="diff-btn" type="button" role="radio" aria-checked="false" data-diff="hard">HARD</button>
+          </div>
+          <div class="diff-desc" id="diffDesc">The intended saga. Bosses fight at full strength.</div>
         </div>
 
         <div class="menu-actions">
@@ -109,6 +120,20 @@
       </div>
     </section>
 
+    <!-- Join class picker (co-op guests choose before joining) -->
+    <section class="screen hidden" id="joinPick" aria-label="Choose your class to join">
+      <div class="end-card join-card">
+        <div class="end-kicker">THE WARBAND CALLS</div>
+        <h2 class="end-title small">CHOOSE YOUR VIKING</h2>
+        <p class="end-text" id="joinPickText">Pick your class before you join the raid.</p>
+        <div class="class-cards compact" id="joinClassCards" role="radiogroup" aria-label="Class for co-op"></div>
+        <div class="join-pick-actions">
+          <button class="btn btn-primary btn-compact" id="joinPickConfirm" type="button" disabled>PICK A CLASS</button>
+          <button class="btn btn-secondary btn-compact" id="joinPickCancel" type="button">CANCEL</button>
+        </div>
+      </div>
+    </section>
+
     <!-- Co-op lobby -->
     <section class="screen hidden" id="lobby" aria-label="Co-op lobby">
       <div class="end-card lobby-card" id="lobbyCard">
@@ -123,8 +148,13 @@
           <button class="btn-mini" id="copyLinkBtn" type="button">COPY LINK</button>
         </div>
         <div class="lobby-hint">Send this link to your friends. Up to 4 Vikings can raid together.<br><span>Each extra Viking adds 65% to boss health.</span></div>
+        <div class="lobby-difficulty" id="lobbyDifficulty" data-diff="normal">DIFFICULTY · NORMAL</div>
 
         <div class="lobby-roster" id="lobbyRoster"></div>
+        <div class="class-pick lobby-class-pick" id="lobbyClassPick" aria-label="Your class">
+          <div class="class-pick-label">YOUR CLASS · CLICK TO CHANGE</div>
+          <div class="class-cards compact" id="lobbyClassCards" role="radiogroup" aria-label="Your class"></div>
+        </div>
         <div class="lobby-status" id="lobbyStatus" role="status">Opening the longhouse...</div>
 
         <div class="lobby-actions">
@@ -185,6 +215,10 @@
           <div><kbd>J</kbd><span>or</span><kbd>LMB</kbd><span>STRIKE</span></div>
           <div><kbd>SHIFT</kbd><span>or</span><kbd>SPACE</kbd><span>DASH THROUGH DANGER</span></div>
         </div>
+        <div class="class-pick pause-class-pick" id="pauseClassPick" aria-label="Change your class">
+          <div class="class-pick-label">CHANGE YOUR VIKING</div>
+          <div class="class-cards compact" id="pauseClassCards" role="radiogroup" aria-label="Class"></div>
+        </div>
         <div class="name-row pause-name-row">
           <label class="name-label" for="pauseName">VIKING NAME</label>
           <input id="pauseName" class="name-input" type="text" maxlength="14" placeholder="BJORN" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Your Viking name">
@@ -195,7 +229,7 @@
         </div>
         <div class="quit-confirm hidden" id="quitConfirm" role="alertdialog" aria-label="Quit run confirmation">
           <div class="quit-title">ABANDON THE SAGA?</div>
-          <div class="quit-text">You will return to the main menu and this run ends. Progress resets: cycle 1, boons cleared. Your name and class stay.</div>
+          <div class="quit-text">You will return to the main menu and this run ends. Progress resets: cycle 1, boons cleared. Your name, class and difficulty stay.</div>
           <div class="quit-actions">
             <button class="btn btn-primary btn-compact" id="quitYesBtn" type="button">YES, QUIT TO MENU</button>
             <button class="btn btn-secondary btn-compact" id="quitNoBtn" type="button">KEEP FIGHTING</button>
@@ -220,6 +254,7 @@
   <script src="js/fxart.js"></script>
   <script src="js/bossart.js"></script>
   <script src="js/arenaart.js"></script>
+  <script src="js/enemyart.js"></script>
   <script src="js/game.js"></script>
 </body>
 </html>
