@@ -1,0 +1,33 @@
+name: Upload full build
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  upload:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download build archive
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 5 --retry-delay 3 "https://pomf2.lain.la/f/rbpvahvt.tar.gz" -o /tmp/build.tar.gz
+          echo "240a3e02cf91562b472cd83553ec87f8ccae2a433bb505482c331717c86a042d  /tmp/build.tar.gz" | sha256sum -c -
+          mkdir -p /tmp/build
+          tar -xzf /tmp/build.tar.gz -C /tmp/build
+      - name: Commit build to main
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          git clone "https://x-access-token:${GH_TOKEN}@github.com/CampbellOhlsen/ironblood-game.git" repo
+          cd repo
+          cp -a /tmp/build/. .
+          rm -f .github/workflows/upload-build.yml
+          rmdir .github/workflows .github 2>/dev/null || true
+          git config user.name "Freebuff"
+          git config user.email "cloud@freebuff.local"
+          git add -A
+          git commit -m "Deploy IRONBLOOD build with stage-themed foes"
+          git push origin HEAD:main
