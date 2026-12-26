@@ -1,0 +1,642 @@
+{
+ "skel": {
+  "anims": {
+   "idle": {
+    "start": 0,
+    "n": 4,
+    "fps": 7,
+    "loop": true
+   },
+   "move": {
+    "start": 4,
+    "n": 4,
+    "fps": 9,
+    "loop": true
+   },
+   "attack": {
+    "start": 8,
+    "n": 8,
+    "fps": 14,
+    "loop": false
+   },
+   "death": {
+    "start": 16,
+    "n": 4,
+    "fps": 9,
+    "loop": false
+   }
+  },
+  "hover": 0,
+  "targetH": 98,
+  "shadowR": 28,
+  "id": "skel",
+  "sheet": "assets/sprites/enemies/skel.png",
+  "cw": 100,
+  "ch": 63,
+  "ax": 32.5,
+  "ay": 59,
+  "s": 1.922,
+  "frames": 20,
+  "idleH": 51
+ },
+ "goblin": {
+  "anims": {
+   "idle": {
+    "start": 0,
+    "n": 4,
+    "fps": 7,
+    "loop": true
+   },
+   "move": {
+    "start": 4,
+    "n": 8,
+    "fps": 10,
+    "loop": true
+   },
+   "attack": {
+    "start": 12,
+    "n": 12,
+    "fps": 14,
+    "loop": false
+   },
+   "death": {
+    "start": 24,
+    "n": 4,
+    "fps": 9,
+    "loop": false
+   }
+  },
+  "hover": 0,
+  "targetH": 88,
+  "shadowR": 25,
+  "id": "goblin",
+  "sheet": "assets/sprites/enemies/goblin.png",
+  "cw": 59,
+  "ch": 43,
+  "ax": 22.5,
+  "ay": 41,
+  "s": 2.444,
+  "frames": 28,
+  "idleH": 36
+ },
+ "mushroom": {
+  "anims": {
+   "idle": {
+    "start": 0,
+    "n": 4,
+    "fps": 7,
+    "loop": true
+   },
+   "move": {
+    "start": 4,
+    "n": 8,
+    "fps": 9,
+    "loop": true
+   },
+   "attack": {
+    "start": 12,
+    "n": 8,
+    "fps": 14,
+    "loop": false
+   },
+   "death": {
+    "start": 20,
+    "n": 4,
+    "fps": 9,
+    "loop": false
+   }
+  },
+  "hover": 0,
+  "targetH": 88,
+  "shadowR": 24,
+  "id": "mushroom",
+  "sheet": "assets/sprites/enemies/mushroom.png",
+  "cw": 68,
+  "ch": 49,
+  "ax": 26.5,
+  "ay": 47,
+  "s": 2.378,
+  "frames": 24,
+  "idleH": 37
+ },
+ "eye": {
+  "anims": {
+   "idle": {
+    "start": 0,
+    "n": 8,
+    "fps": 10,
+    "loop": true
+   },
+   "move": {
+    "start": 8,
+    "n": 8,
+    "fps": 13,
+    "loop": true
+   },
+   "attack": {
+    "start": 16,
+    "n": 8,
+    "fps": 14,
+    "loop": false
+   },
+   "death": {
+    "start": 24,
+    "n": 4,
+    "fps": 9,
+    "loop": false
+   }
+  },
+  "hover": 24,
+  "targetH": 82,
+  "shadowR": 24,
+  "id": "eye",
+  "sheet": "assets/sprites/enemies/eye.png",
+  "cw": 60,
+  "ch": 45,
+  "ax": 29.5,
+  "ay": 34,
+  "s": 2.562,
+  "frames": 28,
+  "idleH": 32
+ },
+ "bat": {
+  "anims": {
+   "idle": {
+    "start": 0,
+    "n": 11,
+    "fps": 10,
+    "loop": true
+   },
+   "move": {
+    "start": 11,
+    "n": 11,
+    "fps": 14,
+    "loop": true
+   },
+   "attack": {
+    "start": 22,
+    "n": 11,
+    "fps": 14,
+    "loop": false
+   },
+   "death": {
+    "start": 33,
+    "n": 4,
+    "fps": 9,
+    "loop": false
+   }
+  },
+  "hover": 24,
+  "targetH": 76,
+  "shadowR": 25,
+  "id": "bat",
+  "sheet": "assets/sprites/enemies/bat.png",
+  "cw": 76,
+  "ch": 59,
+  "ax": 36.0,
+  "ay": 53,
+  "s": 1.49,
+  "frames": 37,
+  "idleH": 51
+ },
+ "mimic": {
+  "anims": {
+   "idle": {
+    "start": 0,
+    "n": 9,
+    "fps": 8,
+    "loop": true
+   },
+   "move": {
+    "start": 9,
+    "n": 6,
+    "fps": 9,
+    "loop": true
+   },
+   "attack": {
+    "start": 15,
+    "n": 14,
+    "fps": 16,
+    "loop": false
+   },
+   "death": {
+    "start": 29,
+    "n": 6,
+    "fps": 9,
+    "loop": false
+   }
+  },
+  "hover": 0,
+  "targetH": 84,
+  "shadowR": 30,
+  "id": "mimic",
+  "sheet": "assets/sprites/enemies/mimic.png",
+  "cw": 73,
+  "ch": 48,
+  "ax": 31.0,
+  "ay": 46,
+  "s": 2.8,
+  "frames": 35,
+  "idleH": 30
+ },
+ "slime": {
+  "anims": {
+   "idle": {
+    "start": 0,
+    "n": 14,
+    "fps": 10,
+    "loop": true
+   },
+   "move": {
+    "start": 14,
+    "n": 6,
+    "fps": 10,
+    "loop": true
+   },
+   "attack": {
+    "start": 20,
+    "n": 19,
+    "fps": 14,
+    "loop": false
+   },
+   "death": {
+    "start": 39,
+    "n": 11,
+    "fps": 9,
+    "loop": false
+   }
+  },
+  "hover": 0,
+  "targetH": 58,
+  "shadowR": 27,
+  "id": "slime",
+  "sheet": "assets/sprites/enemies/slime.png",
+  "cw": 115,
+  "ch": 39,
+  "ax": 36.0,
+  "ay": 37,
+  "s": 2.9,
+  "frames": 50,
+  "idleH": 20
+ },
+ "fireworm": {
+  "anims": {
+   "idle": {
+    "start": 0,
+    "n": 9,
+    "fps": 8,
+    "loop": true
+   },
+   "move": {
+    "start": 9,
+    "n": 9,
+    "fps": 10,
+    "loop": true
+   },
+   "attack": {
+    "start": 18,
+    "n": 16,
+    "fps": 15,
+    "loop": false
+   },
+   "death": {
+    "start": 34,
+    "n": 8,
+    "fps": 10,
+    "loop": false
+   }
+  },
+  "hover": 0,
+  "targetH": 78,
+  "shadowR": 27,
+  "id": "fireworm",
+  "sheet": "assets/sprites/enemies/fireworm.png",
+  "cw": 81,
+  "ch": 58,
+  "ax": 31.5,
+  "ay": 56,
+  "s": 1.733,
+  "frames": 42,
+  "idleH": 45
+ },
+ "wraith": {
+  "anims": {
+   "idle": {
+    "start": 0,
+    "n": 8,
+    "fps": 8,
+    "loop": true
+   },
+   "move": {
+    "start": 8,
+    "n": 8,
+    "fps": 11,
+    "loop": true
+   },
+   "attack": {
+    "start": 16,
+    "n": 8,
+    "fps": 13,
+    "loop": false
+   },
+   "death": {
+    "start": 24,
+    "n": 7,
+    "fps": 9,
+    "loop": false
+   }
+  },
+  "hover": 4,
+  "targetH": 96,
+  "shadowR": 24,
+  "id": "wraith",
+  "sheet": "assets/sprites/enemies/wraith.png",
+  "cw": 166,
+  "ch": 145,
+  "ax": 64.0,
+  "ay": 143,
+  "s": 0.923,
+  "frames": 31,
+  "idleH": 104
+ },
+ "acolyte": {
+  "anims": {
+   "idle": {
+    "start": 0,
+    "n": 8,
+    "fps": 8,
+    "loop": true
+   },
+   "move": {
+    "start": 8,
+    "n": 8,
+    "fps": 11,
+    "loop": true
+   },
+   "attack": {
+    "start": 16,
+    "n": 8,
+    "fps": 13,
+    "loop": false
+   },
+   "death": {
+    "start": 24,
+    "n": 5,
+    "fps": 9,
+    "loop": false
+   }
+  },
+  "hover": 3,
+  "targetH": 96,
+  "shadowR": 24,
+  "id": "acolyte",
+  "sheet": "assets/sprites/enemies/acolyte.png",
+  "cw": 98,
+  "ch": 73,
+  "ax": 28.0,
+  "ay": 71,
+  "s": 1.655,
+  "frames": 29,
+  "idleH": 58
+ },
+ "wolfwhite": {
+  "anims": {
+   "idle": {
+    "start": 0,
+    "n": 4,
+    "fps": 8,
+    "loop": true
+   },
+   "move": {
+    "start": 4,
+    "n": 6,
+    "fps": 12,
+    "loop": true
+   },
+   "attack": {
+    "start": 10,
+    "n": 7,
+    "fps": 14,
+    "loop": false
+   },
+   "death": {
+    "start": 17,
+    "n": 8,
+    "fps": 10,
+    "loop": false
+   }
+  },
+  "hover": 0,
+  "targetH": 68,
+  "shadowR": 30,
+  "id": "wolfwhite",
+  "sheet": "assets/sprites/enemies/wolfwhite.png",
+  "cw": 49,
+  "ch": 30,
+  "ax": 20.5,
+  "ay": 28,
+  "s": 2.957,
+  "frames": 25,
+  "idleH": 23
+ },
+ "wolfgray": {
+  "anims": {
+   "idle": {
+    "start": 0,
+    "n": 4,
+    "fps": 8,
+    "loop": true
+   },
+   "move": {
+    "start": 4,
+    "n": 6,
+    "fps": 12,
+    "loop": true
+   },
+   "attack": {
+    "start": 10,
+    "n": 7,
+    "fps": 14,
+    "loop": false
+   },
+   "death": {
+    "start": 17,
+    "n": 8,
+    "fps": 10,
+    "loop": false
+   }
+  },
+  "hover": 0,
+  "targetH": 68,
+  "shadowR": 30,
+  "id": "wolfgray",
+  "sheet": "assets/sprites/enemies/wolfgray.png",
+  "cw": 49,
+  "ch": 30,
+  "ax": 20.5,
+  "ay": 28,
+  "s": 2.957,
+  "frames": 25,
+  "idleH": 23
+ },
+ "crab": {
+  "anims": {
+   "idle": {
+    "start": 0,
+    "n": 4,
+    "fps": 7,
+    "loop": true
+   },
+   "move": {
+    "start": 4,
+    "n": 6,
+    "fps": 11,
+    "loop": true
+   },
+   "attack": {
+    "start": 10,
+    "n": 10,
+    "fps": 14,
+    "loop": false
+   },
+   "death": {
+    "start": 20,
+    "n": 5,
+    "fps": 9,
+    "loop": false
+   }
+  },
+  "hover": 0,
+  "targetH": 58,
+  "shadowR": 29,
+  "id": "crab",
+  "sheet": "assets/sprites/enemies/crab.png",
+  "cw": 31,
+  "ch": 21,
+  "ax": 12.5,
+  "ay": 19,
+  "s": 4.143,
+  "frames": 25,
+  "idleH": 14
+ },
+ "golem": {
+  "anims": {
+   "idle": {
+    "start": 0,
+    "n": 4,
+    "fps": 7,
+    "loop": true
+   },
+   "move": {
+    "start": 4,
+    "n": 4,
+    "fps": 8,
+    "loop": true
+   },
+   "attack": {
+    "start": 8,
+    "n": 12,
+    "fps": 13,
+    "loop": false
+   },
+   "death": {
+    "start": 20,
+    "n": 5,
+    "fps": 9,
+    "loop": false
+   }
+  },
+  "hover": 0,
+  "targetH": 112,
+  "shadowR": 32,
+  "id": "golem",
+  "sheet": "assets/sprites/enemies/golem.png",
+  "cw": 35,
+  "ch": 36,
+  "ax": 19.0,
+  "ay": 33,
+  "s": 4.667,
+  "frames": 25,
+  "idleH": 24
+ },
+ "slag": {
+  "anims": {
+   "idle": {
+    "start": 0,
+    "n": 4,
+    "fps": 8,
+    "loop": true
+   },
+   "move": {
+    "start": 4,
+    "n": 4,
+    "fps": 10,
+    "loop": true
+   },
+   "attack": {
+    "start": 8,
+    "n": 4,
+    "fps": 14,
+    "loop": false
+   },
+   "death": {
+    "start": 12,
+    "n": 6,
+    "fps": 9,
+    "loop": false
+   }
+  },
+  "hover": 0,
+  "targetH": 76,
+  "shadowR": 27,
+  "id": "slag",
+  "sheet": "assets/sprites/enemies/slag.png",
+  "cw": 34,
+  "ch": 27,
+  "ax": 15.5,
+  "ay": 25,
+  "s": 4.222,
+  "frames": 18,
+  "idleH": 18
+ },
+ "ghost": {
+  "anims": {
+   "idle": {
+    "start": 0,
+    "n": 7,
+    "fps": 8,
+    "loop": true
+   },
+   "move": {
+    "start": 7,
+    "n": 6,
+    "fps": 10,
+    "loop": true
+   },
+   "attack": {
+    "start": 13,
+    "n": 4,
+    "fps": 12,
+    "loop": false
+   },
+   "death": {
+    "start": 17,
+    "n": 7,
+    "fps": 10,
+    "loop": false
+   }
+  },
+  "hover": 24,
+  "targetH": 86,
+  "shadowR": 24,
+  "id": "ghost",
+  "sheet": "assets/sprites/enemies/ghost.png",
+  "cw": 50,
+  "ch": 68,
+  "ax": 26.0,
+  "ay": 53,
+  "s": 1.87,
+  "frames": 24,
+  "idleH": 46
+ }
+}
