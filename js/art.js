@@ -2845,7 +2845,7 @@
     c.save();
     c.globalAlpha = 1;
     c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round';
-    const ly = cy - ry + 26;
+    const ly = Math.max(cy - ry + 26, -158);
     c.font = '800 28px "Barlow Condensed", "Arial Narrow", sans-serif';
     c.strokeStyle = 'rgba(4,6,8,.94)'; c.lineWidth = 7;
     c.strokeText('SPAWNING', 0, ly);

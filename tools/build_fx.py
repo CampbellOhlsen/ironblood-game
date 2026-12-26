@@ -10,7 +10,6 @@ one folder (the "src" argument), so it looks like this:
     <src>/Earth_Impact_-_Magic_Effect/1/Earth-Impact_01.png ...  (Cethiel, Earth Impact)
     <src>/Free_Pixel_Effects_Pack/16_sunburn_spritesheet.png ...  (CodeManu, Free Pixel Effects Pack)
     <src>/pixelart_spells_1/Pixelart Spells/PNG Files/Wind Bolt.png  (DevWizard, Pixel Art Spells)
-    <src>/magic_pack_9_files/...                        (ansimuz, Gothicvania Magic Pack 9)
 
 Usage:
     python3 tools/build_fx.py /path/to/unpacked/packs
@@ -28,28 +27,13 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 OUT_DIR = os.path.join(HERE, "..", "assets", "fx")
 
 
-def frames_from_dir(pattern_dir, names, trim=0):
-    """Load frames from a folder, choosing either all PNGs or an ordered list."""
-    if names:
-        paths = [os.path.join(pattern_dir, n) for n in names]
-    else:
-        paths = sorted(
-            os.path.join(pattern_dir, f) for f in os.listdir(pattern_dir)
-            if f.lower().endswith(".png") and not f.startswith(".")
-        )
-    return [Image.open(p).convert("RGBA") for p in paths]
-
-
-def frames_from_grid(path, cols, rows, step=1, limit=None):
+def frames_from_grid(path, cols, rows, step=1):
     """Cut an equal-cell grid sheet (row by row) into frames."""
     sheet = Image.open(path).convert("RGBA")
     fw = sheet.width // cols
     fh = sheet.height // rows
     out = []
-    total = cols * rows
-    for i in range(0, total, step):
-        if limit and len(out) >= limit:
-            break
+    for i in range(0, cols * rows, step):
         x = (i % cols) * fw
         y = (i // cols) * fh
         out.append(sheet.crop((x, y, x + fw, y + fh)))
