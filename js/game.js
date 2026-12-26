@@ -3662,7 +3662,7 @@ function refreshBestLabels() {
     practiceRowEl.classList.toggle('hidden', beaten <= 0);
     if (practiceChipsEl) {
       practiceChipsEl.innerHTML = beaten > 0 ? BOSSES.slice(0, beaten).map((b, i) =>
-        `<button class="practice-chip" type="button" data-practice="${i}" title="Practice: ${escapeHtml(b.name)}">${i + 1} · ${escapeHtml(b.name.split(' ')[0])}</button>`).join('') : '';
+        `<button class="practice-chip" type="button" data-practice="${i}" title="Practice: ${escapeHtml(b.name)}">${i + 1} · ${escapeHtml(b.name.replace(/^THE\s+/i, '').split(' ')[0])}</button>`).join('') : '';
     }
   }
 }
@@ -4444,8 +4444,12 @@ function handleGuestData(data, conn) {
 function showGuestPause(show) {
   const card = pauseEl.querySelector('.pause-card');
   if (!card) return;
-  if (show) { card.classList.add('guest'); pauseEl.classList.remove('hidden'); }
-  else if (card.classList.contains('guest')) { pauseEl.classList.add('hidden'); }
+  if (show) { card.classList.remove('local-pause'); card.classList.add('guest'); pauseEl.classList.remove('hidden'); }
+  else if (card.classList.contains('guest')) {
+    card.classList.remove('guest', 'local-pause');
+    pauseEl.classList.add('hidden');
+    if (quitBtn) quitBtn.textContent = 'QUIT RUN';
+  }
 }
 
 function applySnapshot(s) {
@@ -4692,14 +4696,37 @@ function confirmQuitRun() {
 }
 
 function togglePause() {
-  if (isGuest()) return;
+  if (isGuest()) {
+    // A guest cannot pause the host's raid. The pause button opens a local
+    // menu so the guest can step out and leave the party.
+    if (game.state !== 'playing') return;
+    const card = pauseEl.querySelector('.pause-card');
+    if (!card) return;
+    if (card.classList.contains('local-pause')) {
+      card.classList.remove('guest', 'local-pause');
+      pauseEl.classList.add('hidden');
+      if (quitBtn) quitBtn.textContent = 'QUIT RUN';
+      resetInput();
+      setTouchVisible(true);
+    } else {
+      resetInput();
+      card.classList.add('guest', 'local-pause');
+      pauseEl.classList.remove('hidden');
+      showQuitConfirm(false);
+      if (quitBtn) quitBtn.textContent = 'LEAVE THE RAID';
+      syncNameInputs();
+      setTouchVisible(false);
+    }
+    return;
+  }
   if (game.state === 'playing') {
     game.state = 'paused';
     resetInput();
     const card = pauseEl.querySelector('.pause-card');
-    if (card) card.classList.remove('guest');
+    if (card) card.classList.remove('guest', 'local-pause');
     pauseEl.classList.remove('hidden');
     showQuitConfirm(false);
+    if (quitBtn) quitBtn.textContent = 'QUIT RUN';
     syncNameInputs();
     syncSecondaryClassPickers();
     setTouchVisible(false);
@@ -4813,6 +4840,10 @@ function onKeyDown(e) {
     return;
   }
   if (tag === 'button') return;
+  if (isGuest() && pauseEl && !pauseEl.classList.contains('hidden') && pauseEl.querySelector('.pause-card.local-pause')) {
+    if (e.code === 'Escape' || e.code === 'KeyP') { e.preventDefault(); togglePause(); }
+    return;
+  }
 
   if (game.state !== 'playing') {
     if (e.repeat) return;
@@ -4838,7 +4869,7 @@ function onKeyDown(e) {
   }
   input.keys.add(e.code);
   if (e.code === 'Space' || e.code === 'ShiftLeft' || e.code === 'ShiftRight') { e.preventDefault(); tryDash(); }
-  else if ((e.code === 'KeyP' || e.code === 'Escape') && !isGuest()) { e.preventDefault(); togglePause(); }
+  else if (e.code === 'KeyP' || e.code === 'Escape') { e.preventDefault(); if (!isGuest() || game.state === 'playing') togglePause(); }
   else if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
   else if (e.code === 'KeyJ' || e.code === 'KeyK') e.preventDefault();
 }
@@ -4910,7 +4941,13 @@ function bindEvents() {
   bindNameInput(pauseNameEl);
   pauseBtn.addEventListener('click', () => { if (game.state === 'playing' || game.state === 'paused') togglePause(); });
   resumeBtn.addEventListener('click', togglePause);
-  if (quitBtn) quitBtn.addEventListener('click', () => { if (game.state === 'paused' && !isGuest()) showQuitConfirm(true); });
+  if (quitBtn) quitBtn.addEventListener('click', () => {
+    if (isGuest()) {
+      if (game.state === 'playing' && pauseEl.querySelector('.pause-card.local-pause')) goToMenu('You left the raid.', '');
+      return;
+    }
+    if (game.state === 'paused') showQuitConfirm(true);
+  });
   if (quitYesBtn) quitYesBtn.addEventListener('click', confirmQuitRun);
   if (quitNoBtn) quitNoBtn.addEventListener('click', () => showQuitConfirm(false));
   if (classCardsEl) classCardsEl.addEventListener('click', (e) => {
