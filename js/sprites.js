@@ -1,0 +1,129 @@
+/* IRONBLOOD - character sprite art.
+   Real pixel-art sprites replace the code-drawn fighters when their sheet loads.
+   Source packs, authors and licences are listed in CREDITS.md.
+   If a sheet is missing or fails to load, the original vector draw is used. */
+(function () {
+  'use strict';
+  var IB = window.IB = window.IB || {};
+  var DATA = {"bjorn":{"sheet":"assets/sprites/bjorn.png","cw":74,"ch":54,"ax":43.0,"ay":52,"s":3.22,"anims":{"idle":{"start":0,"n":8,"fps":8,"loop":true},"run":{"start":8,"n":8,"fps":12,"loop":true},"attack1":{"start":16,"n":4,"fps":12,"loop":false},"attack2":{"start":20,"n":4,"fps":12,"loop":false},"attack3":{"start":24,"n":4,"fps":12,"loop":false},"hit":{"start":28,"n":4,"fps":14,"loop":false},"death":{"start":32,"n":6,"fps":12,"loop":false}}},"astrid":{"sheet":"assets/sprites/astrid.png","cw":95,"ch":70,"ax":44.0,"ay":68,"s":3.143,"anims":{"idle":{"start":0,"n":8,"fps":8,"loop":true},"run":{"start":8,"n":8,"fps":12,"loop":true},"attack1":{"start":16,"n":5,"fps":12,"loop":false},"attack2":{"start":21,"n":5,"fps":12,"loop":false},"attack3":{"start":26,"n":7,"fps":12,"loop":false},"hit":{"start":33,"n":3,"fps":14,"loop":false},"death":{"start":36,"n":8,"fps":12,"loop":false}}},"halvar":{"sheet":"assets/sprites/halvar.png","cw":121,"ch":75,"ax":53.0,"ay":73,"s":3.474,"anims":{"idle":{"start":0,"n":10,"fps":8,"loop":true},"run":{"start":10,"n":6,"fps":12,"loop":true},"attack1":{"start":16,"n":4,"fps":12,"loop":false},"attack2":{"start":20,"n":4,"fps":12,"loop":false},"attack3":{"start":24,"n":5,"fps":12,"loop":false},"hit":{"start":29,"n":3,"fps":14,"loop":false},"death":{"start":32,"n":9,"fps":12,"loop":false}}},"sigrun":{"sheet":"assets/sprites/sigrun.png","cw":90,"ch":65,"ax":39.0,"ay":63,"s":3.385,"anims":{"idle":{"start":0,"n":11,"fps":8,"loop":true},"run":{"start":11,"n":8,"fps":12,"loop":true},"attack1":{"start":19,"n":6,"fps":12,"loop":false},"attack2":{"start":25,"n":6,"fps":12,"loop":false},"attack3":{"start":31,"n":6,"fps":12,"loop":false},"hit":{"start":37,"n":4,"fps":14,"loop":false},"death":{"start":41,"n":9,"fps":12,"loop":false}}},"skarn":{"sheet":"assets/sprites/skarn.png","cw":60,"ch":162,"ax":26.5,"ay":67,"s":3.926,"anims":{"idle":{"start":0,"n":6,"fps":8,"loop":true},"run":{"start":6,"n":6,"fps":11,"loop":true},"attack":{"start":12,"n":4,"fps":8,"loop":false},"death":{"start":16,"n":4,"fps":6,"loop":false}}},"syldr":{"sheet":"assets/sprites/syldr.png","cw":92,"ch":70,"ax":26.5,"ay":68,"s":3.057,"anims":{"idle":{"start":0,"n":10,"fps":8,"loop":true},"run":{"start":10,"n":8,"fps":11,"loop":true},"attack":{"start":18,"n":13,"fps":11,"loop":false},"hit":{"start":31,"n":3,"fps":14,"loop":false},"death":{"start":34,"n":18,"fps":10,"loop":false}}},"vargr":{"sheet":"assets/sprites/vargr.png","cw":49,"ch":30,"ax":20.5,"ay":28,"s":6.087,"anims":{"idle":{"start":0,"n":4,"fps":8,"loop":true},"run":{"start":4,"n":6,"fps":13,"loop":true},"attack":{"start":10,"n":7,"fps":12,"loop":false},"hit":{"start":17,"n":4,"fps":14,"loop":false},"death":{"start":21,"n":8,"fps":10,"loop":false}}},"fafnir":{"sheet":"assets/sprites/fafnir.png","cw":124,"ch":59,"ax":82.0,"ay":57,"s":4.7,"anims":{"idle":{"start":0,"n":6,"fps":7,"loop":true},"run":{"start":6,"n":8,"fps":10,"loop":true},"attack":{"start":14,"n":7,"fps":9,"loop":false},"death":{"start":21,"n":6,"fps":5,"loop":true}}},"mordred":{"sheet":"assets/sprites/mordred.png","cw":109,"ch":72,"ax":63.5,"ay":70,"s":3.481,"anims":{"idle":{"start":0,"n":8,"fps":8,"loop":true},"run":{"start":8,"n":8,"fps":11,"loop":true},"attack1":{"start":16,"n":4,"fps":10,"loop":false},"attack2":{"start":20,"n":4,"fps":10,"loop":false},"attack3":{"start":24,"n":4,"fps":10,"loop":false},"hit":{"start":28,"n":4,"fps":14,"loop":false},"death":{"start":32,"n":6,"fps":10,"loop":false}}},"ran":{"sheet":"assets/sprites/ran.png","cw":89,"ch":51,"ax":30.5,"ay":49,"s":4.526,"anims":{"idle":{"start":0,"n":8,"fps":8,"loop":true},"run":{"start":8,"n":10,"fps":12,"loop":true},"attack":{"start":18,"n":7,"fps":9,"loop":false},"hit":{"start":25,"n":7,"fps":14,"loop":false},"death":{"start":32,"n":14,"fps":14,"loop":false}}},"eirvig":{"sheet":"assets/sprites/eirvig.png","cw":100,"ch":117,"ax":50.0,"ay":110,"s":1.963,"anims":{"idle":{"start":0,"n":8,"fps":7,"loop":true},"run":{"start":8,"n":8,"fps":11,"loop":true},"attack":{"start":16,"n":3,"fps":8,"loop":false},"death":{"start":19,"n":8,"fps":5,"loop":true}}},"ironblood":{"sheet":"assets/sprites/ironblood.png","cw":177,"ch":172,"ax":80.0,"ay":126,"s":2.194,"anims":{"idle":{"start":0,"n":6,"fps":7,"loop":true},"run":{"start":6,"n":6,"fps":10,"loop":true},"attack":{"start":12,"n":8,"fps":9,"loop":false},"death":{"start":20,"n":6,"fps":4,"loop":true}}}};
+  var PLAYER_IDS = ['bjorn', 'astrid', 'halvar', 'sigrun'];
+  var images = {}, loaded = {};
+  function clamp(v, a, b) { return v < a ? a : (v > b ? b : v); }
+  Object.keys(DATA).forEach(function (id) {
+    var img = new Image();
+    img.onload = function () { loaded[id] = true; };
+    img.onerror = function () { loaded[id] = false; };
+    img.src = DATA[id].sheet;
+    images[id] = img;
+  });
+  function ok(id) { return loaded[id] === true && images[id] && images[id].naturalWidth > 0; }
+  function playerId(p) {
+    // The chosen class decides the sprite; slot order is only the fallback.
+    var cid = p && p.classId;
+    if (cid && DATA[cid] && PLAYER_IDS.indexOf(cid) !== -1) return cid;
+    return PLAYER_IDS[(p.slot | 0) & 3];
+  }
+
+  function blit(c, id, a, idx) {
+    var d = DATA[id], img = images[id];
+    var sy = (a.start + idx) * d.ch;
+    c.imageSmoothingEnabled = false;
+    c.drawImage(img, 0, sy, d.cw, d.ch, -d.ax * d.s, -d.ay * d.s, d.cw * d.s, d.ch * d.s);
+  }
+  function flash(c, id, a, idx, k) {
+    // cheap additive redraw of the same frame; no canvas filters
+    c.save();
+    c.globalCompositeOperation = 'lighter';
+    c.globalAlpha = k;
+    blit(c, id, a, idx);
+    c.restore();
+  }
+
+  function drawPlayer(c, p, t) {
+    var id = playerId(p);
+    if (!ok(id)) return false;
+    var d = DATA[id], a, idx;
+    if (p.dead) {
+      a = d.anims.death || d.anims.idle;
+      idx = Math.min(a.n - 1, Math.floor(clamp(p.deathT / 0.62, 0, 1) * a.n));
+    } else if (p.attack) {
+      var kind = p.attack.type === 2 ? 'attack3' : (p.attack.type === 1 ? 'attack2' : 'attack1');
+      a = d.anims[kind] || d.anims.attack1 || d.anims.idle;
+      idx = Math.min(a.n - 1, Math.floor(clamp(p.attack.t / p.attack.dur, 0, 1) * a.n));
+    } else if (p.hurtInvuln > 0.74 && d.anims.hit) {
+      a = d.anims.hit;
+      idx = Math.min(a.n - 1, Math.floor(clamp((1 - p.hurtInvuln) / 0.26, 0, 1) * a.n));
+    } else if (p.moving) {
+      a = d.anims.run || d.anims.idle;
+      idx = Math.floor(p.walkT * (a.fps || 12)) % a.n;
+    } else {
+      a = d.anims.idle;
+      idx = Math.floor(t * (a.fps || 8) + (p.slot | 0) * 2.3) % a.n;
+    }
+    c.save();
+    c.scale(p.faceX || 1, 1);
+    blit(c, id, a, idx);
+    if (p.flashT > 0.03) flash(c, id, a, idx, Math.min(1, p.flashT / 0.12) * 0.3);
+    c.restore();
+    return true;
+  }
+
+  function drawBoss(c, b, t) {
+    var id = b.key;
+    if (!DATA[id] || !ok(id)) return false;
+    var d = DATA[id];
+    // is the boss really sliding along the floor this frame? (idleBoss moves b.x/b.y in place)
+    var step = (b.__sprX == null) ? 0 : Math.hypot(b.x - b.__sprX, b.y - b.__sprY);
+    b.__sprX = b.x; b.__sprY = b.y;
+    var wantMove = b.state === 'dash' || (b.state === 'idle' && step > 0.55);
+    b.__sprMv = clamp((b.__sprMv || 0) + (wantMove ? 0.34 : -0.22), 0, 1);
+    var moving = b.__sprMv > 0.35;
+    var a, idx;
+    if (b.state === 'dying') {
+      var hasDeath = !!d.anims.death;
+      a = d.anims.death || d.anims.idle;
+      idx = hasDeath
+        ? Math.min(a.n - 1, Math.floor(clamp(b.dieT / 1.05, 0, 1) * a.n))
+        : Math.floor(t * (a.fps || 8)) % a.n;
+    } else if (b.state === 'cast') {
+      var atk = d.anims.attack;
+      if (!atk) {
+        var vars = ['attack1', 'attack2', 'attack3'].filter(function (k) { return !!d.anims[k]; });
+        if (vars.length) {
+          if (b.__sprAct !== b.act || (b.__sprCastT || 0) > b.castT) {
+            b.__sprAct = b.act;
+            b.__sprVar = ((b.__sprVar || 0) + 1) % vars.length;
+          }
+          b.__sprCastT = b.castT;
+          atk = d.anims[vars[b.__sprVar]];
+        }
+      }
+      a = atk || d.anims.idle;
+      idx = Math.min(a.n - 1, Math.floor(clamp(b.castT / Math.max(0.05, b.castDur), 0, 1) * a.n));
+    } else if (b.state === 'dash') {
+      a = d.anims.run || d.anims.idle;
+      idx = Math.floor(b.dashT * 16) % a.n;
+    } else if (moving && b.state === 'idle') {
+      a = d.anims.run || d.anims.idle;
+      var ph = Math.floor((b.moveT || 0) * (a.fps || 10) * 0.85);
+      idx = ((ph % a.n) + a.n) % a.n;
+    } else {
+      a = d.anims.idle;
+      idx = Math.floor(t * (a.fps || 8) + (b.order || 0) * 1.7) % a.n;
+    }
+    c.save();
+    c.scale(b.faceX || 1, 1);
+    blit(c, id, a, idx);
+    // the shared boss wrapper already adds the warm hit glow, so no second additive pass here
+    c.restore();
+    return true;
+  }
+
+  IB.Sprites = {
+    data: DATA,
+    ready: ok,
+    playerReady: function (p) { return ok(playerId(p)); },
+    drawPlayer: drawPlayer,
+    drawBoss: drawBoss
+  };
+})();

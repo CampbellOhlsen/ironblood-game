@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="theme-color" content="#070808">
+  <title>IRONBLOOD — A Grim Viking Boss Rush</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23070808'/%3E%3Cpath d='M6 26L20 8' stroke='%23e0a84a' stroke-width='3'/%3E%3Cpath d='M16 7q7-4 11 3-4 5-10 6z' fill='%23e8dcc0'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@400;500;600;700;800&family=Cinzel:wght@700;900&family=Metal+Mania&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main class="stage" id="stage">
+    <canvas id="game" width="1280" height="720" aria-label="Ironblood boss fight arena"></canvas>
+
+    <!-- Combat HUD -->
+    <div class="hud" id="hud" aria-hidden="true">
+      <div class="hud-left">
+        <div class="hud-plate">
+          <div class="hud-row">
+            <span class="hud-name" id="hudPlayerName">BJORN</span>
+            <span class="hud-small" id="hpText">100 / 100</span>
+          </div>
+          <div class="bar hp"><i id="hpFill"></i></div>
+          <div class="hud-sub" id="hudSub">SHIELD-BROTHER OF THE FJORD</div>
+        </div>
+        <div class="party hidden" id="partyList" aria-label="Warband health"></div>
+        <div class="boons hidden" id="boons" aria-label="Boons"></div>
+      </div>
+
+      <div class="hud-center">
+        <div class="boss-trial" id="bossTrial">BOSS 1 OF 8 · CYCLE 1</div>
+        <div class="boss-name" id="bossName">SKARN THE BONECRUSHER</div>
+        <div class="bar boss"><i id="bossFill"></i><span class="phase-tick"></span></div>
+        <div class="boss-title" id="bossTitle">JOTUNN WARLORD</div>
+        <div class="boon-hint hidden" id="boonHint"></div>
+      </div>
+
+      <div class="hud-right">
+        <div class="score-label">SCORE</div>
+        <div class="score-num" id="scoreNum">0</div>
+        <div class="best-row">BEST <span id="bestNum">0</span></div>
+        <div class="hud-cycle" id="hudCycle">CYCLE 1</div>
+        <div class="hud-diff" id="hudDiff" data-diff="normal">NORMAL</div>
+        <button class="hud-pause" id="pauseBtn" aria-label="Pause game" title="Pause (P or Esc)">II</button>
+        <div class="combo" id="combo"><b id="comboCount">0</b> HITS <span id="comboMult">x1</span></div>
+      </div>
+    </div>
+
+    <!-- Touch controls -->
+    <div class="touch-ui hidden" id="touchUI" aria-hidden="true">
+      <div class="joy-zone" id="joyZone"><div class="joy-base"><div class="joy-knob" id="joyKnob"></div></div></div>
+      <div class="touch-buttons">
+        <button class="tbtn dash" id="dashBtn" aria-label="Dash">DASH</button>
+        <button class="tbtn axe" id="axeBtn" aria-label="Attack">STRIKE</button>
+      </div>
+    </div>
+
+    <!-- Title screen -->
+    <section class="screen" id="menu" aria-label="Main menu">
+      <div class="menu-inner">
+        <div class="menu-kicker">THE SAGA OF THE DAMNED</div>
+        <h1 class="logo">IRONBLOOD</h1>
+        <div class="tagline"><span></span>A GRIM VIKING BOSS RUSH<span></span></div>
+        <p class="lede">Eight cursed lords guard the fjord.<br>Take up your weapon. Break them all. Or bring your warband.</p>
+
+        <div class="name-row menu-name-row">
+          <label class="name-label" for="menuName">VIKING NAME</label>
+          <input id="menuName" class="name-input" type="text" maxlength="14" placeholder="BJORN" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Your Viking name">
+        </div>
+
+        <div class="class-pick" id="classPick" aria-label="Choose your class">
+          <div class="class-pick-label">CHOOSE YOUR VIKING</div>
+          <div class="class-cards" id="classCards" role="radiogroup" aria-label="Class"></div>
+        </div>
+
+        <div class="diff-pick" id="diffPick" aria-label="Choose difficulty">
+          <div class="class-pick-label">DIFFICULTY</div>
+          <div class="diff-buttons" id="diffButtons" role="radiogroup" aria-label="Difficulty">
+            <button class="diff-btn" type="button" role="radio" aria-checked="false" data-diff="easy">EASY</button>
+            <button class="diff-btn" type="button" role="radio" aria-checked="false" data-diff="normal">NORMAL</button>
+            <button class="diff-btn" type="button" role="radio" aria-checked="false" data-diff="hard">HARD</button>
+          </div>
+          <div class="diff-desc" id="diffDesc">The intended saga. Bosses fight at full strength.</div>
+        </div>
+
+        <div class="menu-actions">
+          <button class="btn btn-primary" id="startBtn" type="button">PLAY SOLO</button>
+          <button class="btn btn-secondary" id="hostBtn" type="button">HOST CO-OP</button>
+        </div>
+
+        <div class="join-row">
+          <span class="join-label">HAVE A CODE?</span>
+          <input id="joinCode" type="text" maxlength="6" placeholder="ABC123" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Room code">
+          <button class="btn-mini" id="joinBtn" type="button">JOIN RAID</button>
+        </div>
+        <div class="menu-status" id="menuStatus" role="status"></div>
+
+        <div class="practice-row hidden" id="practiceRow">
+          <span class="practice-label">PRACTICE A BEATEN BOSS</span>
+          <span class="practice-chips" id="practiceChips"></span>
+        </div>
+
+        <div class="press-hint">PRESS ENTER TO PLAY SOLO</div>
+        <div class="controls">
+          <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><span>MOVE</span></div>
+          <div><kbd>J</kbd><span>or</span><kbd>LMB</kbd><span>STRIKE</span></div>
+          <div><kbd>SHIFT</kbd><span>DASH</span></div>
+        </div>
+        <div class="menu-save" aria-live="polite">
+          <div class="menu-cycle-row">
+            <span class="menu-cycle" id="menuCycle">CYCLE 1</span>
+            <span class="menu-best" id="menuBest">HIGHEST SAGA: 0</span>
+          </div>
+          <div class="menu-progress" id="menuProgress">NEXT: BOSS 1 OF 8</div>
+          <div class="menu-boons" id="menuBoons">NO BOONS CARRIED YET</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Join class picker (co-op guests choose before joining) -->
+    <section class="screen hidden" id="joinPick" aria-label="Choose your class to join">
+      <div class="end-card join-card">
+        <div class="end-kicker">THE WARBAND CALLS</div>
+        <h2 class="end-title small">CHOOSE YOUR VIKING</h2>
+        <p class="end-text" id="joinPickText">Pick your class before you join the raid.</p>
+        <div class="class-cards compact" id="joinClassCards" role="radiogroup" aria-label="Class for co-op"></div>
+        <div class="join-pick-actions">
+          <button class="btn btn-primary btn-compact" id="joinPickConfirm" type="button" disabled>PICK A CLASS</button>
+          <button class="btn btn-secondary btn-compact" id="joinPickCancel" type="button">CANCEL</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Co-op lobby -->
+    <section class="screen hidden" id="lobby" aria-label="Co-op lobby">
+      <div class="end-card lobby-card" id="lobbyCard">
+        <div class="end-kicker" id="lobbyKicker">THE WARBAND GATHERS</div>
+        <h2 class="end-title small" id="lobbyTitle">CO-OP RAID</h2>
+
+        <div class="lobby-code-label">ROOM CODE</div>
+        <div class="lobby-code" id="lobbyCode">------</div>
+
+        <div class="share-row">
+          <input id="shareLink" type="text" readonly aria-label="Invite link">
+          <button class="btn-mini" id="copyLinkBtn" type="button">COPY LINK</button>
+        </div>
+        <div class="lobby-hint">Send this link to your friends. Up to 4 Vikings can raid together.<br><span>Each extra Viking adds 65% to boss health.</span></div>
+        <div class="lobby-difficulty" id="lobbyDifficulty" data-diff="normal">DIFFICULTY · NORMAL</div>
+
+        <div class="lobby-roster" id="lobbyRoster"></div>
+        <div class="class-pick lobby-class-pick" id="lobbyClassPick" aria-label="Your class">
+          <div class="class-pick-label">YOUR CLASS · CLICK TO CHANGE</div>
+          <div class="class-cards compact" id="lobbyClassCards" role="radiogroup" aria-label="Your class"></div>
+        </div>
+        <div class="lobby-status" id="lobbyStatus" role="status">Opening the longhouse...</div>
+
+        <div class="lobby-actions">
+          <button class="btn btn-primary" id="lobbyStartBtn" type="button">BEGIN THE RAID</button>
+          <button class="btn btn-secondary btn-compact" id="lobbyLeaveBtn" type="button">LEAVE</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- End screen -->
+    <section class="screen hidden" id="end" aria-label="Saga result">
+      <div class="end-card">
+        <div class="end-kicker" id="endKicker">THE FJORD FALLS SILENT</div>
+        <h2 class="end-title" id="endTitle">SAGA COMPLETE</h2>
+        <p class="end-text" id="endText"></p>
+        <p class="end-next hidden" id="endNext"></p>
+        <div class="end-score">
+          <div class="end-score-label">FINAL SCORE</div>
+          <div class="end-score-num" id="endScore">0</div>
+          <div class="new-best hidden" id="newBest">NEW HIGHEST SAGA</div>
+        </div>
+        <div class="stats">
+          <div><span>BEST</span><b id="statBest">0</b></div>
+          <div><span>BOSSES SLAIN</span><b id="statKills">0 / 8</b></div>
+          <div><span>BEST COMBO</span><b id="statCombo">0</b></div>
+          <div><span>TIME</span><b id="statTime">0:00</b></div>
+        </div>
+        <div class="end-board" id="endBoard">
+          <div class="board-head"><span>DAMAGE LEADERBOARD</span><b id="endBoardTotal">TOTAL 0</b></div>
+          <div class="board-rows" id="endBoardRows"></div>
+        </div>
+        <button class="btn btn-primary" id="againBtn" type="button">FIGHT AGAIN</button>
+        <div class="press-hint" id="endHint">PRESS ENTER TO RAID AGAIN</div>
+        <button class="btn-ghost hidden" id="leaveEndBtn" type="button">LEAVE PARTY</button>
+      </div>
+    </section>
+
+    <!-- Upgrade choice between bosses -->
+    <section class="screen hidden" id="upgrade" aria-label="Choose a boon">
+      <div class="upgrade-wrap">
+        <div class="end-kicker" id="upgradeKicker">TRIAL I SURVIVED · TRIAL II AWAITS</div>
+        <h2 class="end-title small">CHOOSE YOUR BOON</h2>
+        <p class="upgrade-sub" id="upgradeSub">Pick one boon before the next lord wakes.</p>
+        <div class="upgrade-options" id="upgradeOptions"></div>
+        <div class="upgrade-picks" id="upgradePicks"></div>
+        <div class="upgrade-board" id="upgradeBoard"></div>
+        <div class="upgrade-hint" id="upgradeHint">PRESS 1, 2 OR 3 · OR CLICK A CARD</div>
+      </div>
+    </section>
+
+    <!-- Pause screen -->
+    <section class="screen hidden" id="pause" aria-label="Paused">
+      <div class="pause-card">
+        <div class="end-kicker">THE FJORD HOLDS ITS BREATH</div>
+        <h2 class="end-title small">THE BATTLE WAITS</h2>
+        <div class="pause-keys">
+          <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><span>MOVE</span></div>
+          <div><kbd>J</kbd><span>or</span><kbd>LMB</kbd><span>STRIKE</span></div>
+          <div><kbd>SHIFT</kbd><span>or</span><kbd>SPACE</kbd><span>DASH THROUGH DANGER</span></div>
+        </div>
+        <div class="class-pick pause-class-pick" id="pauseClassPick" aria-label="Change your class">
+          <div class="class-pick-label">CHANGE YOUR VIKING</div>
+          <div class="class-cards compact" id="pauseClassCards" role="radiogroup" aria-label="Class"></div>
+        </div>
+        <div class="name-row pause-name-row">
+          <label class="name-label" for="pauseName">VIKING NAME</label>
+          <input id="pauseName" class="name-input" type="text" maxlength="14" placeholder="BJORN" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Your Viking name">
+        </div>
+        <div class="pause-actions">
+          <button class="btn btn-primary" id="resumeBtn" type="button">RETURN TO BATTLE</button>
+          <button class="btn btn-secondary" id="quitBtn" type="button">QUIT RUN</button>
+        </div>
+        <div class="quit-confirm hidden" id="quitConfirm" role="alertdialog" aria-label="Quit run confirmation">
+          <div class="quit-title">ABANDON THE SAGA?</div>
+          <div class="quit-text">You will return to the main menu and this run ends. Progress resets: cycle 1, boons cleared. Your name, class and difficulty stay.</div>
+          <div class="quit-actions">
+            <button class="btn btn-primary btn-compact" id="quitYesBtn" type="button">YES, QUIT TO MENU</button>
+            <button class="btn btn-secondary btn-compact" id="quitNoBtn" type="button">KEEP FIGHTING</button>
+          </div>
+        </div>
+        <div class="press-hint">PRESS P OR ENTER TO RESUME · ESC CLOSES THIS MENU</div>
+      </div>
+    </section>
+
+    <div class="rotate-hint" aria-hidden="true">
+      <div class="rotate-inner">
+        <div class="rotate-sigil">ᛉ</div>
+        <div class="rotate-title">TURN YOUR PHONE SIDEWAYS</div>
+        <div class="rotate-sub">The raid needs a wider shield wall.</div>
+      </div>
+    </div>
+  </main>
+
+  <script src="js/vendor/peerjs.min.js"></script>
+  <script src="js/art.js"></script>
+  <script src="js/sprites.js"></script>
+  <script src="js/fxart.js"></script>
+  <script src="js/bossart.js"></script>
+  <script src="js/arenaart.js"></script>
+  <script src="js/enemyart.js"></script>
+  <script src="js/game.js"></script>
+</body>
+</html>
