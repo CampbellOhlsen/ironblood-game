@@ -312,7 +312,7 @@ body::before {
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding: calc(var(--s) * 1.5) calc(var(--s) * 3);
+  padding: calc(var(--s) * .8) calc(var(--s) * 3) calc(var(--s) * .7);
   animation: menuIn .8s cubic-bezier(.2, .8, .25, 1) both;
 }
 @keyframes menuIn { from { opacity: 0; transform: translateY(calc(var(--s) * 1.5)); } to { opacity: 1; transform: none; } }
@@ -324,7 +324,7 @@ body::before {
   letter-spacing: .52em;
   color: var(--ember);
   text-shadow: 0 2px 0 #000;
-  margin-bottom: calc(var(--s) * .4);
+  margin-bottom: calc(var(--s) * .2);
   padding-left: .52em;
 }
 
@@ -332,7 +332,7 @@ body::before {
   margin: 0;
   font-family: var(--display);
   font-weight: 400;
-  font-size: calc(var(--s) * 12.4);
+  font-size: calc(var(--s) * 11.2);
   line-height: .95;
   letter-spacing: .02em;
   color: #ecdfc4;
@@ -345,7 +345,7 @@ body::before {
     drop-shadow(calc(var(--s) * .62) calc(var(--s) * .72) 0 #070707)
     drop-shadow(0 0 calc(var(--s) * 2.2) rgba(0, 0, 0, .85));
   transform: rotate(-1.6deg);
-  padding: 0 calc(var(--s) * 1.2) calc(var(--s) * .5);
+  padding: 0 calc(var(--s) * 1.2) calc(var(--s) * .25);
 }
 
 .tagline {
@@ -365,11 +365,11 @@ body::before {
 .tagline span:last-child { transform: rotate(180deg); }
 
 .lede {
-  margin: calc(var(--s) * 1.05) 0 calc(var(--s) * 1.35);
+  margin: calc(var(--s) * .45) 0 calc(var(--s) * .65);
   font-family: var(--serif);
   font-weight: 700;
-  font-size: calc(var(--s) * 1.05);
-  line-height: 1.6;
+  font-size: calc(var(--s) * 1);
+  line-height: 1.45;
   letter-spacing: .08em;
   color: rgba(214, 198, 170, .82);
   text-shadow: 0 2px 2px #000;
@@ -382,7 +382,7 @@ body::before {
   font-size: calc(var(--s) * 2.1);
   letter-spacing: .1em;
   color: #f7ebd3;
-  padding: calc(var(--s) * 1.1) calc(var(--s) * 3.4) calc(var(--s) * .95);
+  padding: calc(var(--s) * .9) calc(var(--s) * 3.1) calc(var(--s) * .75);
   border: 2px solid #e2cfa9;
   background: linear-gradient(180deg, #b93525 0%, #841d15 55%, #5e120e 100%);
   box-shadow:
@@ -743,7 +743,7 @@ body.touch .touch-ui:not(.hidden) { display: block; }
   align-items: center;
   justify-content: center;
   gap: calc(var(--s) * .65);
-  margin-top: calc(var(--s) * .95);
+  margin-top: calc(var(--s) * .55);
   font-family: var(--serif);
   font-weight: 700;
   font-size: calc(var(--s) * .86);
@@ -753,7 +753,7 @@ body.touch .touch-ui:not(.hidden) { display: block; }
 }
 #joinCode {
   width: calc(var(--s) * 9.6);
-  height: calc(var(--s) * 2.55);
+  height: calc(var(--s) * 2.35);
   padding: 0 calc(var(--s) * .3) 0 calc(var(--s) * .8);
   background: rgba(7, 8, 8, .88);
   border: 1px solid rgba(182, 166, 136, .45);
@@ -779,7 +779,7 @@ body.touch .touch-ui:not(.hidden) { display: block; }
   font-size: calc(var(--s) * 1.22);
   letter-spacing: .08em;
   color: #f4e8d0;
-  padding: calc(var(--s) * .55) calc(var(--s) * 1.35) calc(var(--s) * .42);
+  padding: calc(var(--s) * .45) calc(var(--s) * 1.35) calc(var(--s) * .34);
   border: 1px solid #d7c29d;
   background: linear-gradient(180deg, #a53022 0%, #731912 60%, #4e100c 100%);
   box-shadow: 0 0 0 2px #080909, 0 3px 0 #080909;
@@ -796,9 +796,9 @@ body.touch .touch-ui:not(.hidden) { display: block; }
 .menu-status {
   position: relative;
   z-index: 2;
-  min-height: calc(var(--s) * 1.45);
+  min-height: calc(var(--s) * 1.15);
   max-width: calc(var(--s) * 50);
-  margin-top: calc(var(--s) * .45);
+  margin-top: calc(var(--s) * .15);
   font-family: var(--cond);
   font-weight: 700;
   font-size: calc(var(--s) * .95);
@@ -806,8 +806,8 @@ body.touch .touch-ui:not(.hidden) { display: block; }
   color: var(--ember);
   text-shadow: 0 2px 0 #000;
 }
-.menu-inner .press-hint { margin-top: calc(var(--s) * .35); }
-.menu-inner .controls { margin-top: calc(var(--s) * 1.05); padding-top: calc(var(--s) * .8); }
+.menu-inner .press-hint { margin-top: calc(var(--s) * .22); }
+.menu-inner .controls { margin-top: calc(var(--s) * .6); padding-top: calc(var(--s) * .5); }
 .menu-inner .menu-best { margin-top: calc(var(--s) * .75); }
 
 .btn-ghost {
@@ -869,10 +869,9 @@ body.touch .touch-ui:not(.hidden) { display: block; }
 .party-bar { grid-column: 1 / -1; height: calc(var(--s) * .35); background: #080909; border: 1px solid rgba(182, 166, 136, .22); overflow: hidden; transform: skewX(-9deg); }
 .party-bar i { display: block; height: 100%; transition: width .14s ease; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .3); }
 
-.hud.guest .hud-pause { display: none; }
-.hud.guest .combo { top: calc(var(--s) * 7.35); }
 
 .pause-card.guest .btn, .pause-card.guest .press-hint { display: none; }
+.pause-card.guest.local-pause .pause-actions .btn { display: inline-block; }
 .roster-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 
 /* co-op lobby */
@@ -1232,9 +1231,9 @@ body.touch .touch-ui:not(.hidden) { display: block; }
    SAGA SAVE — cycle badge, progress, practice chips
    ============================================================ */
 .menu-save {
-  margin-top: calc(var(--s) * .95);
+  margin-top: calc(var(--s) * .45);
   display: flex; flex-direction: column; align-items: center;
-  gap: calc(var(--s) * .26);
+  gap: calc(var(--s) * .16);
 }
 .menu-cycle-row { display: flex; align-items: center; justify-content: center; gap: calc(var(--s) * 1.3); flex-wrap: wrap; }
 .menu-cycle {
@@ -1314,7 +1313,7 @@ body.touch .touch-ui:not(.hidden) { display: block; }
   box-shadow: 0 0 0 3px #080909, 0 calc(var(--s) * .32) 0 #080909, inset 0 0 calc(var(--s) * 1) rgba(0, 0, 0, .6);
   transform: rotate(-.6deg);
 }
-.menu-name-row { margin-top: calc(var(--s) * .85); }
+.menu-name-row { margin-top: calc(var(--s) * .5); }
 .name-label {
   font-family: var(--display);
   font-weight: 400;
@@ -1360,11 +1359,11 @@ body.touch .touch-ui:not(.hidden) { display: block; }
 .class-pick {
   position: relative;
   z-index: 2;
-  margin-top: calc(var(--s) * .85);
+  margin-top: calc(var(--s) * .45);
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: calc(var(--s) * .4);
+  gap: calc(var(--s) * .28);
 }
 .class-pick-label {
   font-size: calc(var(--s) * .78);
@@ -1386,7 +1385,7 @@ body.touch .touch-ui:not(.hidden) { display: block; }
   align-items: center;
   gap: calc(var(--s) * .5);
   width: calc(var(--s) * 20.4);
-  padding: calc(var(--s) * .4) calc(var(--s) * .55);
+  padding: calc(var(--s) * .3) calc(var(--s) * .55);
   text-align: left;
   font-family: var(--cond);
   color: var(--bone);
@@ -1424,8 +1423,8 @@ body.touch .touch-ui:not(.hidden) { display: block; }
 }
 .class-portrait {
   flex: 0 0 auto;
-  width: calc(var(--s) * 3.9);
-  height: calc(var(--s) * 5);
+  width: calc(var(--s) * 3.7);
+  height: calc(var(--s) * 4.5);
   display: flex;
   align-items: flex-end;
   justify-content: center;
@@ -1594,17 +1593,17 @@ body.touch .touch-ui:not(.hidden) { display: block; }
 /* ============================================================
    CLASS SWITCHING, DIFFICULTY, JOIN PICKER, STAGE HUD
    ============================================================ */
-.menu-actions { margin-top: calc(var(--s) * .85); }
+.menu-actions { margin-top: calc(var(--s) * .5); }
 
 /* difficulty row on the title screen */
 .diff-pick {
   position: relative;
   z-index: 2;
-  margin-top: calc(var(--s) * .55);
+  margin-top: calc(var(--s) * .3);
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: calc(var(--s) * .24);
+  gap: calc(var(--s) * .16);
 }
 .diff-buttons { display: flex; align-items: center; justify-content: center; gap: calc(var(--s) * .45); }
 .diff-btn {
@@ -1613,7 +1612,7 @@ body.touch .touch-ui:not(.hidden) { display: block; }
   font-size: calc(var(--s) * .95);
   letter-spacing: .16em;
   color: rgba(234, 220, 192, .8);
-  padding: calc(var(--s) * .28) calc(var(--s) * 1.15) calc(var(--s) * .2);
+  padding: calc(var(--s) * .24) calc(var(--s) * 1.15) calc(var(--s) * .16);
   background: linear-gradient(180deg, rgba(40, 33, 27, .95) 0%, rgba(16, 14, 13, .96) 100%);
   border: 1px solid rgba(182, 166, 136, .42);
   box-shadow: 0 0 0 2px #080909, 0 calc(var(--s) * .2) 0 #080909;
