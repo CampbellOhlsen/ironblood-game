@@ -1,0 +1,77 @@
+IRONBLOOD — audio source records
+
+All audio files under assets/audio/music and assets/audio/sfx come from the
+sources below. They were converted to MP3 for browser playback. No audio was
+synthesised by game code.
+
+OpenGameArt (music)
+-------------------
+Title: Medieval: Harvest Season
+Author: RandomMind
+Page: https://opengameart.org/content/medieval-harvest-season
+Original file: https://opengameart.org/sites/default/files/harvestseason_2.mp3
+Licence: CC0 1.0 Universal (https://creativecommons.org/publicdomain/zero/1.0/)
+Used as: assets/audio/music/menu.mp3 (re-encoded from 320 kbps MP3 to 96 kbps MP3)
+
+Title: Heavy Boss Battle 1
+Author: MintoDog
+Page: https://opengameart.org/content/heavy-boss-battle-1
+Original file: https://opengameart.org/sites/default/files/heavy_boss_battle_1_bpm200_0.ogg
+Licence: CC0 1.0 Universal (https://creativecommons.org/publicdomain/zero/1.0/)
+Used as: assets/audio/music/fight.mp3 (converted from OGG to 128 kbps MP3)
+
+OpenGameArt (win and death screen sounds)
+-----------------------------------------
+Title: Won! (Orchestral winning jingle)
+Author: spuispuin
+Page: https://opengameart.org/content/won-orchestral-winning-jingle
+Original file: https://opengameart.org/sites/default/files/Won%21.wav
+Licence: Creative Commons Attribution 4.0 International (CC-BY 4.0)
+        https://creativecommons.org/licenses/by/4.0/
+Used as: assets/audio/sfx/win.mp3 (converted from WAV to MP3)
+Attribution: "Won! (Orchestral winning jingle)" by spuispuin, CC-BY 4.0.
+
+Title: Game Over
+Author: GreyFrogGames
+Page: https://opengameart.org/content/game-over-10
+Original file: https://opengameart.org/sites/default/files/gameover_2.mp3
+Licence: CC0 1.0 Universal (https://creativecommons.org/publicdomain/zero/1.0/)
+Used as: assets/audio/sfx/death.mp3 (re-encoded to 128 kbps MP3)
+
+Kenney packs (CC0 1.0)
+----------------------
+Each pack's original License.txt is stored beside this file.
+
+RPG Audio — Kenney (Kenney Vleugels)
+Page: https://kenney.nl/assets/rpg-audio
+Licence: CC0 1.0 Universal
+Files used:
+- Audio/knifeSlice.ogg -> assets/audio/sfx/swing.mp3 (weapon swings)
+- Audio/handleCoins.ogg -> assets/audio/sfx/boonPickup.mp3 (boon pickup)
+
+Interface Sounds — Kenney (Kenney Vleugels)
+Page: https://kenney.nl/assets/interface-sounds
+Licence: CC0 1.0 Universal
+Files used:
+- Audio/confirmation_002.ogg -> assets/audio/sfx/healthPickup.mp3 (health pickup)
+- Audio/click_001.ogg -> assets/audio/sfx/menuClick.mp3 (menu buttons)
+
+Impact Sounds — Kenney (Kenney Vleugels)
+Page: https://kenney.nl/assets/impact-sounds
+Licence: CC0 1.0 Universal
+Files used:
+- Audio/impactPunch_heavy_000.ogg -> assets/audio/sfx/hurt.mp3 (hits taken)
+- Audio/impactMetal_medium_002.ogg -> assets/audio/sfx/enemyHit.mp3 (enemy hits)
+- Audio/impactPunch_heavy_002.ogg -> assets/audio/sfx/enemyDeath.mp3 (enemy deaths)
+- Audio/impactBell_heavy_001.ogg -> assets/audio/sfx/bossSpawn.mp3 (boss spawn)
+- Audio/impactBell_heavy_002.ogg and Audio/impactPunch_heavy_000.ogg, mixed
+  together -> assets/audio/sfx/bossDeath.mp3 (boss death)
+
+Licence texts in this folder
+----------------------------
+CC0-1.0.txt                          CC0 1.0 Universal legal code
+CC-BY-4.0.txt                        CC BY 4.0 legal code
+kenney-rpg-audio-License.txt         Kenney RPG Audio License.txt
+kenney-interface-sounds-License.txt  Kenney Interface Sounds License.txt
+kenney-impact-sounds-License.txt     Kenney Impact Sounds License.txt
+opengameart-sources.txt              This file

@@ -7,6 +7,7 @@
 
 const W = IB.W, H = IB.H, TAU = IB.TAU, GYS = IB.GYS, ARENA = IB.ARENA;
 const Art = IB.Art;
+const Sound = IB.Audio;
 const STEP = 1 / 60;
 const SNAP_MS = 50, INPUT_MS = 33, MAX_PLAYERS = 4;
 
@@ -890,6 +891,7 @@ function updatePickups(dt) {
         const heal = Math.min(k.heal, p.maxHp - p.hp);
         if (heal <= 0) continue;
         p.hp += heal;
+        Sound.sfx('healthPickup');
         addFloating(p.x, p.y - 124, `+${Math.round(heal)} HEALTH`, '#b7ff5a', 28);
         sparkBurst(p.x, p.y - 40, '#b7ff5a', 12, 260);
         emberBurst(p.x, p.y - 56, '#ff6a5a', 8, 200);
@@ -1291,6 +1293,7 @@ function startAttackFor(p) {
     angle: p.aimAngle, hitDone: false, lunged: false
   };
   p.queued = false;
+  if (p.isLocal) Sound.sfx('swing', { rate: chain === 2 ? 0.82 : 1 });
 }
 
 function meleeLifestealAndCombo(p, st) {
@@ -1327,6 +1330,7 @@ function hitBossWithMelee(p, b, a, st, heavy) {
   const hy = b.y - 68 - Math.sin(ang) * 18;
   hitSparks(hx, hy, ang + Math.PI, heavy);
   fx('hit', { x: hx, y: hy, a: ang + Math.PI, h: heavy ? 1 : 0 });
+  Sound.sfx('enemyHit', { gain: heavy ? 1 : 0.8 });
   const textY = Math.max(195, b.y - (b.top || 166));
   addFloating(b.x + rand(-20, 20), textY + rand(-8, 8),
     `+${formatScore(pts)}`, heavy ? '#ffd27a' : '#f2e6cc', heavy ? 34 : 27);
@@ -1355,12 +1359,14 @@ function hitEnemyWithMelee(p, e, a, st, heavy) {
   const hx = e.x - Math.cos(ang) * 8, hy = e.y - 52 - Math.sin(ang) * 6;
   hitSparks(hx, hy, ang + Math.PI, heavy);
   fx('hit', { x: hx, y: hy, a: ang + Math.PI, h: heavy ? 1 : 0 });
+  Sound.sfx('enemyHit', { gain: heavy ? 1 : 0.8 });
   addFloating(e.x + rand(-12, 12), e.y - 108, `+${formatScore(pts)}`, heavy ? '#ffd27a' : '#f2e6cc', heavy ? 28 : 22);
   if (crit) addFloating(e.x + rand(-10, 10), e.y - 136, 'CRIT!', '#ffe27a', 24);
   meleeLifestealAndCombo(p, st);
   if (e.hp <= 0) killEnemy(e);
 }
 function killEnemy(e) {
+  Sound.sfx('enemyDeath');
   const idx = enemies.indexOf(e);
   if (idx >= 0) enemies.splice(idx, 1);
   game.stageKilled = Math.min(game.stageTotal, game.stageKilled + 1);
@@ -1558,6 +1564,7 @@ function hurtPlayer(p, amount, sx, sy, force, src) {
   sparkBurst(p.x, p.y - 50, '#ff6a3a', 10, 380);
   shardBurst(p.x, p.y - 44, '#8c2a1c', 4, 260);
   fx('hurt', { x: p.x, y: p.y - 50 });
+  if (p.isLocal) Sound.sfx('hurt');
   if (p.hp <= 0) {
     p.dead = true; p.deathT = 0; p.attack = null; p.queued = false; p.dashT = 0;
     game.shake = Math.max(game.shake, 22);
@@ -1604,6 +1611,7 @@ function killBoss() {
   const b = boss;
   if (!b || b.state === 'dying') return;
   b.hp = 0; b.state = 'dying'; b.dieT = 0; b.deathFx = 0; b.finisher = false;
+  Sound.sfx('bossDeath');
   b.events = []; b.pendingRage = false; b.act = null; b.breathT = 0; b.chargeDir = null; b.followUp = null; b.forceAct = null; b.dashLine = null; b.dashDist = 0;
   const mult = comboMult();
   const bonus = Math.round((KILL_BONUS[game.roundIndex] || 1500) * mult);
@@ -1717,6 +1725,7 @@ function pickUpgrade(i) {
   const choice = (game.upgradeChoices || [])[i];
   const lp = getLocalPlayer();
   if (!choice || !lp || lp.upgradePick) return;
+  Sound.sfx('boonPickup');
   if (isGuest()) {
     if (!net.conn || !net.conn.open) return;
     lp.upgradePick = choice; // show the pick at once; the host confirms it
@@ -1844,6 +1853,7 @@ function beginBossFight(index) {
   game.stageActive = false; game.stageClearT = 0;
   enemies = []; pickups = []; telegraphs = []; projectiles = []; rings = [];
   boss = makeBoss(index, players.length, game.cycle, players, game.difficulty);
+  Sound.sfx('bossSpawn');
   const boonScale = boss.boonScale || boonScaleFor(players);
   const boonPct = boonScalePct(boonScale);
   const boonOn = hasBoonScale(boonScale);
@@ -1945,6 +1955,7 @@ function endGame(victory) {
     refreshBestLabels();
   }
   game.state = 'ended';
+  Sound.sfx(victory ? 'win' : 'death');
   game.stageActive = false; game.stageClearT = 0;
   resetInput();
   hud.classList.remove('show');
@@ -4899,6 +4910,7 @@ function frame(now) {
     if (game.state === 'playing' || game.state === 'paused' || game.state === 'ended') syncHud();
   }
 
+  Sound.syncState(game.state);
   render();
 }
 
