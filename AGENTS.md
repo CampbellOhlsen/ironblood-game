@@ -24,6 +24,7 @@ This project builds small browser games that the owner plays with friends. Most 
 - Use original art, names and moves. Do not copy Pokemon, Nintendo or other game sprites, fonts or data.
 - Never use the owner's real name in game text, placeholders, examples or tests. Use neutral made-up names.
 - Use real licensed art from online packs and record it in CREDITS.md.
+- Use real free licensed music and sound effects from online sources (CC0 or CC-BY) and record them in CREDITS.md. Put the license files in the repo. No silent games.
 - Follow any style the game already has. Do not switch art style unless asked.
 - Use the account skills when the request matches: web-game-playtest, design-game, game-visuals, create-game-assets, game-assets, threejs-debug-profiler, threejs-game-ui-designer, threejs-qa-release.
 
