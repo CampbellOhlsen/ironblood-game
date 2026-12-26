@@ -2,11 +2,9 @@
 
 A grim Viking boss-rush arena game for 1–4 players, built with plain HTML5 canvas and JavaScript. It needs no build step and no game server.
 
-**Play now:** https://campbellohlsen.github.io/ironblood/
+**Play now:** https://campbellohlsen.github.io/ironblood-game/
 
 **Render address (after the Blueprint deploy):** https://ironblood.onrender.com
-
-![Player attacking Skarn in the Ashen Pit](screenshots/01-player-heavy-attack-vs-skarn.jpg)
 
 ## How to play
 
@@ -73,7 +71,7 @@ render.yaml           Render Blueprint (static site named "ironblood")
 
 ## Hosting
 
-- **GitHub Pages** serves this repo from `main`, root folder: https://campbellohlsen.github.io/ironblood/
+- **GitHub Pages** serves this repo from `main`, root folder: https://campbellohlsen.github.io/ironblood-game/
 - **Render** can serve the same repo as a free static site from `render.yaml`: service name `ironblood`, publish path `.`, no build command.
   If the name `ironblood` is already taken on Render, change `name:` in `render.yaml` to `ironblood-game` and push; the address becomes https://ironblood-game.onrender.com.
 
