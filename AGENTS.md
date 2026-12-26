@@ -1,12 +1,18 @@
 # Game project rules
 
-This project builds small browser games that Campbell plays with friends. Most are 2D canvas or Three.js games with a Vite build. Some have a Node server with WebSockets for multiplayer rooms.
+This project builds small browser games that the owner plays with friends. Most are 2D canvas or Three.js games with a Vite build. Some have a Node server with WebSockets for multiplayer rooms.
 
 ## Before you finish any task
 - Open the game in a real browser and play the changed part. Do not report a change as done from code alone.
 - Check the console for errors and fix them first.
+- Main target is desktop and phone browser unless the user says otherwise, so check both widths.
 - Test at desktop width and phone width.
 - Take a screenshot of the result and tell the user what you checked and what you could not check.
+
+## Show progress in the chat
+- During a long task, after each big step, stop and post a short update in the chat.
+- Include a screenshot of the game right now, shown in the chat as an image in your message, not only a file path.
+- Keep each update short: what changed and what is next.
 
 ## Gameplay and controls
 - Change only what was asked. Do not rebalance or redesign unasked.
@@ -16,6 +22,8 @@ This project builds small browser games that Campbell plays with friends. Most a
 
 ## Art and content
 - Use original art, names and moves. Do not copy Pokemon, Nintendo or other game sprites, fonts or data.
+- Never use the owner's real name in game text, placeholders, examples or tests. Use neutral made-up names.
+- Use real licensed art from online packs and record it in CREDITS.md.
 - Follow any style the game already has. Do not switch art style unless asked.
 - Use the account skills when the request matches: web-game-playtest, design-game, game-visuals, create-game-assets, game-assets, threejs-debug-profiler, threejs-game-ui-designer, threejs-qa-release.
 
@@ -27,6 +35,6 @@ This project builds small browser games that Campbell plays with friends. Most a
 ## How to report back
 - Lead with what works and how to try it.
 - List anything left out or untested plainly.
-- If something only Campbell can do (sign in, pay, approve), say exactly what and why.
+- If something only the owner can do (sign in, pay, approve), say exactly what and why.
 
 End by confirming the file is at the project root and that it applies to all games in this project.
