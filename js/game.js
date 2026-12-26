@@ -439,6 +439,16 @@ function writeSave() {
   try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) { /* private mode */ }
 }
 const save = loadSave();
+// Quitting a run or dying ends the saga: cycle, boons and boss progress reset.
+// The chosen name, class and all-time best score stay.
+function resetSagaProgress() {
+  save.cycle = 1;
+  save.upgrades = [];
+  save.highestBoss = 0;
+  writeSave();
+  game.cycle = 1;
+  hudCache.boss = -1; hudCache.trial = ''; hudCache.boons = ''; hudCache.cycle = ''; hudCache.boonHint = '';
+}
 
 const game = {
   state: 'menu',
@@ -638,6 +648,10 @@ function createPlayer(netId, slot, isLocal, classId) {
 const BOSS_HP_TUNE = 1.55;
 const BOSS_DMG_TUNE = 1.15;
 const BOSS_SPEED_TUNE = 1.12;
+// Attack rate ceiling: the minimum time between two boss attack starts.
+// It applies in every phase, cycle and boon level. Health, damage and
+// projectile scaling are not capped.
+const BOSS_ATTACK_MIN_GAP = 1.5;
 function bossBaseHp(defHp, cyc, scale) { return Math.round(defHp * BOSS_HP_TUNE * cycleHpMul(cyc) * scale.hpMul); }
 function bossDmgMul(index, cyc, scale) { return BOSS_DMG_TUNE * (1 + .075 * index) * cycleDmgMul(cyc) * scale.dmgMul; }
 function bossSpeedMul(index, cyc, scale) { return (1 + .045 * index) * cycleSpeedMul(cyc) * scale.speedMul * BOSS_SPEED_TUNE; }
@@ -667,7 +681,7 @@ function makeBoss(index, partySize, cycle, partyPlayers) {
     x: 640, y: 322,
     hp: maxHp, maxHp, phase: 1,
     state: 'intro', introT: 0,
-    castT: 0, castDur: 0, events: [], recover: 0, timer: 0, cd: .25, act: null, attackCount: 0,
+    castT: 0, castDur: 0, events: [], recover: 0, timer: 0, cd: .25, act: null, attackCount: 0, sinceAttack: BOSS_ATTACK_MIN_GAP,
     flashT: 0, dieT: 0, deathFx: 0, finisher: false, pendingRage: false, followUp: null, forceAct: null,
     breathT: 0, breathDir: 0, breathLen: 440, breathHalf: .36, fireAcc: 0,
     faceX: 1, moveT: 0, chargeDir: null, chargeHitIds: {}, dashT: 0, dashDur: 0, dashSpeed: 0, trailT: 0,
@@ -1550,6 +1564,8 @@ function endGame(victory) {
   if (game.state === 'ended') return;
   setTouchVisible(false);
   const practice = game.practice != null;
+  // A real defeat ends the run and resets the saga (practice leaves it unchanged).
+  if (!victory && !practice && net.mode !== 'guest') resetSagaProgress();
   if (victory) {
     const totalHp = players.reduce((sum, p) => sum + Math.max(0, p.hp), 0);
     const bonus = Math.round(totalHp * 20);
@@ -1592,10 +1608,11 @@ function endGame(victory) {
     next = cycleUpText(save.cycle);
   } else {
     title = 'VALHALLA WAITS';
-    kicker = 'THE FJORD CLAIMS ANOTHER';
+    kicker = 'THE RUN IS OVER';
     text = party
-      ? `The warband fell to ${boss ? boss.name : 'the fjord'} (Boss ${game.roundIndex + 1} of ${total}). Raise a horn to the fallen. Your boons are kept.`
-      : `You fell to ${boss ? boss.name : 'the fjord'} (Boss ${game.roundIndex + 1} of ${total}). Rise, shield-brother. Your boons are kept.`;
+      ? `The warband fell to ${boss ? boss.name : 'the fjord'} (Boss ${game.roundIndex + 1} of ${total}). The run is over: progress is reset to Cycle 1 and all boons are cleared. Your name and class stay.`
+      : `You fell to ${boss ? boss.name : 'the fjord'} (Boss ${game.roundIndex + 1} of ${total}). The run is over: progress is reset to Cycle 1 and all boons are cleared. Your name and class stay.`;
+    next = 'CYCLE 1 · NO BOONS CARRIED · YOUR NAME AND CLASS STAY';
   }
   const info = {
     victory, practice, cycle: save.cycle, roundIndex: game.roundIndex,
@@ -1614,8 +1631,10 @@ function endGame(victory) {
    BOSS ATTACKS
    ------------------------------------------------------------ */
 function startCast(b, act, dur, events, recover) {
-  // Boss attack speed rises with the cycle and the party's boons.
+  // Casts and recoveries still shorten with the cycle and the party's boons.
+  // The boss loop enforces BOSS_ATTACK_MIN_GAP between attack starts.
   const cm = b.castMul || 1;
+  b.sinceAttack = 0;
   b.state = 'cast'; b.act = act; b.castT = 0; b.castDur = dur * cm; b.recover = Math.max(.12, recover * (b.pace || 1)); b.timer = 0;
   b.events = events.map(e => ({ t: e.t * cm, fn: e.fn, done: false }));
   const tgt = nearestAlive(b.x, b.y) || players[0];
@@ -2648,6 +2667,7 @@ function idleBoss(b, dt) {
 
 function updateBoss(b, dt) {
   b.flashT = Math.max(0, b.flashT - dt);
+  b.sinceAttack = Math.min(BOSS_ATTACK_MIN_GAP, (b.sinceAttack || 0) + dt);
 
   if (b.state === 'intro') {
     b.introT += dt;
@@ -2675,7 +2695,7 @@ function updateBoss(b, dt) {
     b.breathT -= dt;
     spawnBreathParticles(b, dt);
   }
-  if (b.pendingRage && (b.state === 'idle' || b.state === 'recover')) {
+  if (b.pendingRage && (b.state === 'idle' || b.state === 'recover') && b.sinceAttack >= BOSS_ATTACK_MIN_GAP) {
     startRage(b);
     return;
   }
@@ -2725,7 +2745,7 @@ function updateBoss(b, dt) {
     idleBoss(b, dt);
     setBossFace(b);
     b.cd -= dt;
-    if (b.cd <= 0) chooseBossAttack(b);
+    if (b.cd <= 0 && b.sinceAttack >= BOSS_ATTACK_MIN_GAP) chooseBossAttack(b);
   }
 }
 
@@ -3955,6 +3975,10 @@ function netTick() {
 /* ---- pause / restart / leaving ---- */
 function showQuitConfirm(on) {
   if (!quitConfirmEl) return;
+  const qt = quitConfirmEl.querySelector('.quit-text');
+  if (qt) qt.textContent = game.practice != null
+    ? 'You will return to the main menu and this practice ends. Your saga is unchanged.'
+    : 'You will return to the main menu and this run ends. Progress resets: cycle 1, boons cleared. Your name and class stay.';
   quitConfirmEl.classList.toggle('hidden', !on);
   if (quitBtn) quitBtn.classList.toggle('hidden', !!on);
   if (on) { try { quitNoBtn.focus(); } catch (err) { /* ignore */ } }
@@ -3962,6 +3986,7 @@ function showQuitConfirm(on) {
 function confirmQuitRun() {
   if (game.state !== 'paused') return;
   showQuitConfirm(false);
+  if (net.mode !== 'guest' && game.practice == null) resetSagaProgress();
   goToMenu('', '');
 }
 

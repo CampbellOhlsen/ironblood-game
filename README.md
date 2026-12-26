@@ -18,8 +18,8 @@ A grim Viking boss-rush arena game for 1–4 players, built with plain HTML5 can
 - **Co-op:** press HOST CO-OP and share the room code, or join with a code. Co-op uses the public PeerJS broker, so the game itself is still a static site.
 - **Pick a class** on the title screen before you start: Bjorn (unarmed brawler), Astrið (spear huntress), Halvar (sword-skald) or Sigrún (sword rune-knight). Each class has its own sprite, weapon, strengths and weapon boons. The chosen class is saved with your saga.
 - Beat a boss to pick a boon. Boons stack (for example `SPEAR WHETSTONE ×3`) and each copy adds its full effect. Weapon boons match your class's weapon (sword, spear or unarmed).
-- Press Escape or P to pause. In the pause menu you can change your name, return to battle, or quit the run back to the main menu (with a confirmation step).
-- Bosses grow stronger with the number and power of boons your party carries, and with each New Cycle. The HUD shows the boon bonus at the start of every fight.
+- Press Escape or P to pause. In the pause menu you can change your name, return to battle, or quit the run back to the main menu (with a confirmation step). Quitting a run or dying ends the saga: cycle, boons and boss progress reset to the start. Your name, class and all-time best score stay.
+- Bosses grow stronger with the number and power of boons your party carries, and with each New Cycle. The HUD shows the boon bonus at the start of every fight. Boss attack rate is capped at one attack start every 1.5 seconds, even in phase 2, with boons or in later cycles; health, damage and projectiles still scale.
 - Set your Viking name on the title screen or in the pause screen. It is saved and shown on the HUD and the end-of-run damage leaderboard.
 - Beat all 8 bosses to finish the cycle, then start a harder New Cycle.
 
