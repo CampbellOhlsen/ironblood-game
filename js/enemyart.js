@@ -168,7 +168,7 @@
     const age = k.t || 0;
     const pop = Math.min(1, age * 5);
     const bob = Math.sin(t * 3.1 + (k.seed || 0)) * 4;
-    const y = k.y - 26 - bob;
+    const y = -26 - bob;
     c.save();
     c.translate(k.x, k.y);
     // soft ground glow
