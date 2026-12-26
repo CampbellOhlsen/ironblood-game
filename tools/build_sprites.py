@@ -93,8 +93,36 @@ def grade(im, g):
     return Image.merge("RGBA", (r.point(lut(g[0], g[1])), gr.point(lut(g[2], g[3])), b.point(lut(g[4], g[5])), a))
 
 
+SHAFT_COLOURS = {(52, 25, 22, 255), (29, 13, 11, 255)}
+
+
+def bare_fist_frames(frames, strip_shaft=False):
+    """Turn Bjorn's weapon attacks into bare-fist attacks (CC0 edit).
+
+    Removes bright steel / white slash arcs, and any spear shaft pixels.
+    The body, fists and clothing stay untouched.
+    """
+    out = []
+    for frame in frames:
+        im = frame.copy()
+        px = im.load()
+        for y in range(im.height):
+            for x in range(im.width):
+                r, g, b, a = px[x, y]
+                if a <= 0:
+                    continue
+                steel = max(r, g, b) > 88 and max(r, g, b) - min(r, g, b) < 32
+                if steel or (strip_shaft and (r, g, b, a) in SHAFT_COLOURS):
+                    px[x, y] = (0, 0, 0, 0)
+        out.append(im)
+    return out
+
+
 def pack(spec):
     anims = load_anims(spec)
+    for name in spec.get("bareFistAnims", []):
+        frames, fps, loop = anims[name]
+        anims[name] = (bare_fist_frames(frames, strip_shaft=(name == "attack3")), fps, loop)
     anchor_anims = spec.get("anchorAnims", ["idle"])
     # anchor: horizontal centre of the idle stance, lowest ground line of the idle frames
     xs, bottoms = [], []
@@ -175,6 +203,8 @@ def main():
         # ---------------- players (LuizMelo, CC0) ----------------
         {
             "id": "bjorn", "targetH": 132,
+            # weapon attack frames are edited into bare-fist attacks (see bare_fist_frames)
+            "bareFistAnims": ["attack1", "attack2", "attack3"],
             "anims": {
                 "idle": dt(P(LM, "medieval-warrior-pack-2/x/Medieval Warrior Pack 2/Sprites"), "Idle.png", 150, 150, 8, True),
                 "run": dt(P(LM, "medieval-warrior-pack-2/x/Medieval Warrior Pack 2/Sprites"), "Run.png", 150, 150, 12, True),

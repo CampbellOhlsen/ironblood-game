@@ -9,7 +9,7 @@ none of them are drawn by game code or by a generator.
 
 | In-game character | Art used | Author | Source | Licence |
 |---|---|---|---|---|
-| Bjorn (player look) | Medieval Warrior Pack 2 (`Idle`, `Run`, `Attack1-3`, `Take Hit`, `Death`) | LuizMelo | https://luizmelo.itch.io/medieval-warrior-pack-2 | CC0 1.0 |
+| Bjorn (player look) | Medieval Warrior Pack 2 (`Idle`, `Run`, `Attack1-3` edited to remove the weapons so the attacks are bare-fisted, `Take Hit`, `Death`) | LuizMelo | https://luizmelo.itch.io/medieval-warrior-pack-2 | CC0 1.0 |
 | Astrið (player look) | Huntress (`Idle`, `Run`, `Attack1-3`, `Take hit`, `Death`) | LuizMelo | https://luizmelo.itch.io/huntress | CC0 1.0 |
 | Halvar (player look) | Medieval Warrior Pack 3 (`Idle`, `Run`, `Attack1-3`, `Get Hit`, `Death`) | LuizMelo | https://luizmelo.itch.io/medieval-warrior-pack-3 | CC0 1.0 |
 | Sigrún (player look) | Hero Knight 2 (`Idle`, `Run`, `Attack`, `Take Hit`, `Death`) | LuizMelo | https://luizmelo.itch.io/hero-knight-2 | CC0 1.0 |
