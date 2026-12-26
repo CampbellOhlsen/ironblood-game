@@ -16,7 +16,7 @@ A grim Viking boss-rush arena game for 1–4 players, built with plain HTML5 can
 - **Co-op:** press HOST CO-OP and share the room code or invite link, or join with a code. A guest picks their class before joining. Each player keeps their own class, sprite, weapon and weapon boons. Co-op uses the public PeerJS broker, so the game itself is still a static site.
 - **Pick a class** on the title screen before you start: Bjorn (unarmed brawler), Astrið (spear huntress), Halvar (sword-skald) or Sigrún (sword rune-knight). Each class has its own sprite, weapon, strengths and weapon boons. The chosen class is saved with your saga. You can also change class in the co-op lobby and from the pause menu; the sprite, weapon and weapon boons update at once.
 - **Difficulty:** choose Easy, Normal or Hard on the title screen. Easy bosses are slower, weaker and attack less often; Hard bosses are faster, stronger and attack more often. The choice is saved, shown in the HUD and in the co-op lobby, and the host's choice sets the raid difficulty.
-- **Stages and pickups:** every boss is preceded by a short stage of small foes (Draugr Thralls with melee attacks and Bone Slayers with weak ranged shots). Clear the stage to reach the boss. Health pickups appear now and then when Vikings are hurt; more players get more pickups, up to a cap, so the game does not get too easy.
+- **Stages and pickups:** every boss is preceded by a short stage of small foes. Each stage has its own melee and ranged foe set, themed to the boss that waits at the end: Ashen Draugr, Cinder Brood, Winter Pack, Wyrmfire Brood, Drowned Court, Tide and Mist, Crimson Chorus, then Iron and Forge. Clear the stage to reach the boss. The new set and its foe names are announced on the stage banner and the stage HUD. Health pickups appear now and then when Vikings are hurt; more players get more pickups, up to a cap, so the game does not get too easy.
 - Beat a boss to pick a boon. Boons stack (for example `SPEAR WHETSTONE ×3`) and each copy adds its full effect. Weapon boons match your class's weapon (sword, spear or unarmed).
 - Press Escape or P to pause. In the pause menu you can change your name or class, return to battle, or quit the run back to the main menu (with a confirmation step). Quitting a run or dying ends the saga: cycle, boons and boss progress reset to the start. Your name, class, difficulty and all-time best score stay.
 - Bosses grow stronger with the number and power of boons your party carries, and with each New Cycle. The HUD shows the boon bonus at the start of every fight. Boss attack rate is capped at one attack start every 1.5 seconds, even in phase 2, with boons or in later cycles; health, damage and projectiles still scale. Attack damage areas match the ground indicators exactly. Teleporting bosses wait at least 6 seconds between teleports (8.5 second cooldown).
@@ -52,7 +52,10 @@ Then open http://localhost:8080.
 index.html            page, HUD, menus
 style.css             page and UI styles
 js/game.js            game loop, fight rules, co-op, save data
-js/enemyart.js        stage foe and health pickup drawing
+js/enemysprites.js    generated stage-foe sprite data
+js/enemyart.js        pixel-art stage foes, death animations and health pickups
+assets/sprites/enemies/*.png  stage-foe sprite sheets
+tools/build_enemy_sprites.py  rebuilds the stage-foe sheets from source packs
 js/art.js             runtime character drawing (sprite hook + vector fallback)
 js/sprites.js         sprite sheet frame data and animator
 js/fxart.js           pixel-art boss attack effects (with vector fallback)
@@ -77,4 +80,4 @@ render.yaml           Render Blueprint (static site named "ironblood")
 
 ## Credits
 
-Character art, authors and licences are listed in [CREDITS.md](CREDITS.md). Two sprite packs are CC BY 4.0 (Admurin, chierit); the rest are CC0. Fonts load from Google Fonts. Online co-op uses PeerJS (MIT).
+Character and stage-foe art, authors and licences are listed in [CREDITS.md](CREDITS.md). The only CC BY 4.0 sources are Admurin (*Enemy Galore I*), chierit (*Water Priestess*) and spuispuin (win jingle); the rest are CC0. Fonts load from Google Fonts. Online co-op uses PeerJS (MIT).

@@ -1,0 +1,20 @@
+Pack: Monsters Creatures Fantasy 2
+Author: LuizMelo
+Source: https://luizmelo.itch.io/monsters-creatures-fantasy-2
+
+Licence text from the source page:
+"This package can be used in commercial and non-commercial projects.
+License: CC0 (Creative Commons Zero).
+Credits are not required, but greatly appreciated!"
+
+The source page carries the tag "No generative AI was used".
+The pack zip has no separate licence file. The legal text for CC0 1.0 is
+included in this folder as CC0-1.0.txt.
+
+Sprites used in IRONBLOOD:
+- Bat (fly, attack, death) -> assets/sprites/enemies/bat.png
+- Mimic (idle_transformed, walk, attack_1, death) -> assets/sprites/enemies/mimic.png
+- Slime (idle, walk, attack, death) -> assets/sprites/enemies/slime.png
+
+Changes: frames were repacked into uniform cells, anchored on the ground
+point, trimmed, and palette-graded for their stage theme.

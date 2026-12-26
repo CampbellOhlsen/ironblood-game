@@ -38,9 +38,55 @@ const DIFFICULTY_BY_ID = {};
 for (const d of DIFFICULTIES) DIFFICULTY_BY_ID[d.id] = d;
 function difficultyFor(id) { return DIFFICULTY_BY_ID[id] || DIFFICULTY_BY_ID.normal; }
 
-/* ---- stage foes: small enemies that guard each boss ---- */
-const ENEMY_MELEE = { kind: 'melee', name: 'DRAUGR THRALL', hp: 46, speed: 92, r: 22, meleeR: 56, windup: .5, recover: .85, dmg: 7, color: '#9fb37a' };
-const ENEMY_RANGED = { kind: 'ranged', name: 'BONE SLINGER', hp: 32, speed: 78, r: 20, rangeMin: 200, rangeMax: 340, windup: .65, recover: 1.15, dmg: 4, projSpeed: 250, color: '#d8cf9a' };
+/* ---- stage foes: small enemies that guard each boss ----
+   Every stage has its own melee and ranged foe set, themed to that boss.
+   Art sheets are built from real CC0 / CC-BY packs by tools/build_enemy_sprites.py. */
+const ENEMY_BASE = {
+  melee: { hp: 70, dmg: 11, speed: 112, r: 22, meleeR: 58, windup: .42, recover: .55, color: '#ff8a3d' },
+  ranged: { hp: 50, dmg: 7, speed: 96, r: 20, rangeMin: 210, rangeMax: 360, windup: .50, recover: .78, projSpeed: 300, shotRange: 560, color: '#ffd38a', dark: '#5a4028' }
+};
+const ENEMY_SETS = [
+  {
+    name: 'ASHEN DRAUGR', accent: '#ffb066', hpMul: 1.00, dmgMul: 1.00, speedMul: 1.00,
+    melee: { name: 'DRAUGR THRALL', art: 'skel', color: '#ffb066' },
+    ranged: { name: 'ASH WRAITH', art: 'ghost', color: '#ffd38a', dark: '#5a4028', shotY: 64 }
+  },
+  {
+    name: 'CINDER BROOD', accent: '#ff8a3d', hpMul: 1.00, dmgMul: 1.03, speedMul: 1.02,
+    melee: { name: 'CINDER WORM', art: 'fireworm', color: '#ff8a3d' },
+    ranged: { name: 'EMBER SPORE', art: 'mushroom', color: '#ffb24a', dark: '#7a2c12', shotY: 42 }
+  },
+  {
+    name: 'WINTER PACK', accent: '#9fe6ff', hpMul: 0.95, dmgMul: 1.00, speedMul: 1.10,
+    melee: { name: 'RIME WOLF', art: 'wolfwhite', color: '#bfeaff' },
+    ranged: { name: 'FROST HOWLER', art: 'wolfgray', color: '#d8f2ff', dark: '#3f6a8a', shotY: 36 }
+  },
+  {
+    name: 'WYRMFIRE BROOD', accent: '#c8f06a', hpMul: 1.08, dmgMul: 1.06, speedMul: 0.98,
+    melee: { name: 'MAGMA MAW', art: 'mimic', color: '#ff8a3d' },
+    ranged: { name: 'WYRMFIRE KOBOLD', art: 'goblin', color: '#e8ff8a', dark: '#4f6a1a', shotY: 46 }
+  },
+  {
+    name: 'DROWNED COURT', accent: '#7fe8d8', hpMul: 1.06, dmgMul: 1.00, speedMul: 1.00,
+    melee: { name: 'DROWNED CLAW', art: 'crab', color: '#ff9a7a' },
+    ranged: { name: 'DEEP GAZER', art: 'eye', color: '#8fe8d8', dark: '#1f5a5a', shotY: 64 }
+  },
+  {
+    name: 'TIDE AND MIST', accent: '#8fd8ff', hpMul: 1.06, dmgMul: 1.04, speedMul: 1.04,
+    melee: { name: 'BRINE SLIME', art: 'slime', color: '#8fd8ff' },
+    ranged: { name: 'MIST WRAITH', art: 'wraith', color: '#a8e4ff', dark: '#2a5f8a', shotY: 56 }
+  },
+  {
+    name: 'CRIMSON CHORUS', accent: '#ff6a5a', hpMul: 1.04, dmgMul: 1.08, speedMul: 1.08,
+    melee: { name: 'CRIMSON BAT', art: 'bat', color: '#ff7a6a' },
+    ranged: { name: 'BLOOD ACOLYTE', art: 'acolyte', color: '#ff8a7a', dark: '#6a1e1e', shotY: 54 }
+  },
+  {
+    name: 'IRON AND FORGE', accent: '#ffb066', hpMul: 1.16, dmgMul: 1.10, speedMul: 0.97,
+    melee: { name: 'FORGE GOLEM', art: 'golem', color: '#ffb066' },
+    ranged: { name: 'SLAG SPITTER', art: 'slag', color: '#ffc06a', dark: '#6a2c10', shotY: 42 }
+  }
+];
 const STAGE_SPOTS = [[320, 336], [640, 312], [960, 342], [468, 300], [812, 304], [560, 400]];
 const STAGE_FOE_SRC = { cat: 'enemies', key: 'stage', name: 'STAGE FOES', color: '#c65a3a' };
 
@@ -725,22 +771,52 @@ function createPlayer(netId, slot, isLocal, classId) {
    ------------------------------------------------------------ */
 let nextEnemyId = 1;
 let nextPickupId = 1;
-function createEnemyVisual(kind, x, y, seed) {
-  const def = kind === 'ranged' ? ENEMY_RANGED : ENEMY_MELEE;
+function enemySetForIndex(index) {
+  const i = clamp(Math.round(Number(index) || 0), 0, ENEMY_SETS.length - 1);
+  return ENEMY_SETS[i] || ENEMY_SETS[0];
+}
+function enemyStageTier(index) {
+  const i = clamp(Math.round(Number(index) || 0), 0, ENEMY_SETS.length - 1);
+  return { hp: 1 + .075 * i, dmg: 1 + .055 * i, speed: 1 + .02 * i };
+}
+function enemyStatsFor(kind, index, cycle, partySize, difficultyId) {
+  const ranged = kind === 'ranged';
+  const base = ranged ? ENEMY_BASE.ranged : ENEMY_BASE.melee;
+  const set = enemySetForIndex(index);
+  const diff = difficultyFor(difficultyId || game.difficulty || save.difficulty);
+  const cyc = Math.max(1, cycle || 1);
+  const party = Math.max(1, partySize || 1);
+  const tier = enemyStageTier(index);
+  const hpScale = (set.hpMul || 1) * tier.hp * (1 + .22 * (cyc - 1)) * (1 + .18 * (party - 1)) * diff.hpMul;
+  const dmgScale = (set.dmgMul || 1) * tier.dmg * (1 + .14 * (cyc - 1)) * diff.dmgMul;
+  const speedScale = (set.speedMul || 1) * tier.speed * (1 + .05 * (cyc - 1)) * diff.speedMul;
+  const pace = diff.castMul;
   return {
-    id: nextEnemyId++, kind: def.kind, name: def.name, x, y, r: def.r,
-    hp: def.hp, maxHp: def.hp, faceX: 1, state: 'idle', stateT: 0, windup: def.windup, recover: def.recover,
-    walkT: 0, moving: false, flashT: 0, seed: seed == null ? rand(0, 6) : seed,
-    meleeR: def.meleeR || 56, speed: def.speed, dmg: def.dmg,
-    rangeMin: def.rangeMin || 0, rangeMax: def.rangeMax || 0, projSpeed: def.projSpeed || 0, cd: 0
+    hp: Math.max(1, Math.round(base.hp * hpScale)), dmg: Math.max(1, Math.round(base.dmg * dmgScale)),
+    speed: base.speed * speedScale, r: base.r, meleeR: base.meleeR || 56,
+    windup: base.windup * pace, recover: base.recover * pace,
+    rangeMin: base.rangeMin || 0, rangeMax: base.rangeMax || 0, projSpeed: base.projSpeed || 0, shotRange: base.shotRange || 0
   };
 }
-function createEnemy(kind, x, y, cycle) {
-  const def = kind === 'ranged' ? ENEMY_RANGED : ENEMY_MELEE;
-  const e = createEnemyVisual(kind, x, y);
-  const hpScale = 1 + .22 * (Math.max(1, cycle || 1) - 1);
-  e.hp = e.maxHp = Math.round(def.hp * hpScale);
-  e.cd = rand(.5, 1.4);
+function createEnemyVisual(kind, x, y, seed, setIndex) {
+  const ranged = kind === 'ranged';
+  const idx = clamp(setIndex == null ? (game.roundIndex || 0) : Math.round(setIndex), 0, ENEMY_SETS.length - 1);
+  const set = enemySetForIndex(idx);
+  const typeDef = ranged ? set.ranged : set.melee;
+  const stats = enemyStatsFor(ranged ? 'ranged' : 'melee', idx, game.cycle || 1, players.length || 1, game.difficulty);
+  const s = seed == null ? rand(0, 6) : seed;
+  return {
+    id: nextEnemyId++, kind: ranged ? 'ranged' : 'melee', name: typeDef.name, art: typeDef.art,
+    setIndex: idx, color: typeDef.color || set.accent || '#ff8a3d', dark: typeDef.dark || '#5a3a24', shotY: typeDef.shotY || 46,
+    x, y, r: stats.r, hp: stats.hp, maxHp: stats.hp, faceX: 1, state: 'idle', stateT: 0, windup: stats.windup, recover: stats.recover,
+    walkT: 0, moving: false, flashT: 0, seed: s, meleeR: stats.meleeR, speed: stats.speed, dmg: stats.dmg,
+    rangeMin: stats.rangeMin, rangeMax: stats.rangeMax, projSpeed: stats.projSpeed, shotRange: stats.shotRange, cd: 0,
+    orbit: (Math.floor(s * 3.7) % 2) ? -1 : 1
+  };
+}
+function createEnemy(kind, x, y, index, seed) {
+  const e = createEnemyVisual(kind, x, y, seed, index);
+  e.cd = rand(.35, .95);
   return e;
 }
 function spawnStageEnemies(index) {
@@ -760,8 +836,8 @@ function spawnStageEnemies(index) {
       x = clamp(x + rand(-60, 60), 180, 1100); y = clamp(y + rand(-30, 30), 290, 390);
     }
     const kind = i < rangedCount ? 'ranged' : 'melee';
-    const e = createEnemy(kind, x, y, cyc);
-    e.cd = rand(.5, 1.4) + i * .2;
+    const e = createEnemy(kind, x, y, index);
+    e.cd = rand(.35, .9) + i * .18;
     enemies.push(e);
   }
   game.stageTotal = enemies.length;
@@ -769,30 +845,30 @@ function spawnStageEnemies(index) {
 }
 function enemyStartMelee(e, tgt) {
   e.state = 'wind'; e.stateT = 0; e.moving = false;
-  e.cd = e.windup + e.recover + rand(.25, .65);
+  e.cd = e.windup + e.recover + rand(.16, .4);
   const dx = tgt.x - e.x, dy = tgt.y - e.y, d = Math.hypot(dx, dy) || 1;
   e.faceX = dx < 0 ? -1 : 1;
   const reach = Math.min(d, 54);
   const pt = clampPointToArena(e.x + dx / d * reach, e.y + dy / d * reach, 28);
-  addGroundHit(pt.x, pt.y, e.meleeR, e.windup, e.dmg, '#ff8a3d', { force: .55, fx: 'explosion', src: STAGE_FOE_SRC });
+  addGroundHit(pt.x, pt.y, e.meleeR, e.windup, e.dmg, e.color || '#ff8a3d', { force: .65, fx: 'explosion', src: STAGE_FOE_SRC });
 }
 function enemyStartShot(e, tgt) {
   e.state = 'wind'; e.stateT = 0; e.moving = false;
-  e.cd = e.windup + e.recover + rand(.4, .9);
+  e.cd = e.windup + e.recover + rand(.22, .5);
   const dx = tgt.x - e.x, dy = tgt.y - e.y;
   e.faceX = dx < 0 ? -1 : 1;
 }
 function enemyFireShot(e) {
   const tgt = nearestAlive(e.x, e.y);
   if (!tgt) return;
-  const ox = e.x, oy = e.y - 46;
+  const ox = e.x, oy = e.y - (e.shotY || 46);
   const ang = Math.atan2((tgt.y - 34) - oy, tgt.x - ox);
   projectiles.push({
-    kind: 'ember', fx: 'bone', noSprite: true, x: ox + Math.cos(ang) * 16, y: oy + Math.sin(ang) * 16,
+    kind: 'ember', fx: 'bone', noSprite: true, x: ox + Math.cos(ang) * 18, y: oy + Math.sin(ang) * 18,
     vx: Math.cos(ang) * e.projSpeed, vy: Math.sin(ang) * e.projSpeed, r: 9, damage: e.dmg,
-    color: '#d8cf9a', dark: '#5a4a32', life: 4.2, age: 0, trail: [], seed: rand(0, 6), src: STAGE_FOE_SRC
+    color: e.color || '#ffd38a', dark: e.dark || '#5a4028', life: 4.2, age: 0, trail: [], seed: rand(0, 6), src: STAGE_FOE_SRC
   });
-  emberBurst(ox, oy, '#e8e0b0', 5, 160);
+  emberBurst(ox, oy, e.color || '#e8e0b0', 5, 160);
 }
 function updateEnemies(dt) {
   for (const e of enemies) {
@@ -813,28 +889,53 @@ function updateEnemies(dt) {
       if (e.stateT >= e.recover) { e.state = 'idle'; e.stateT = 0; }
     } else {
       e.faceX = dx < 0 ? -1 : 1;
+      const nx = dx / d, ny = dy / d;
       let mx = 0, my = 0;
       if (e.kind === 'melee') {
-        if (d > e.meleeR - 4) { mx = dx / d; my = dy / d; }
-        else if (e.cd <= 0) enemyStartMelee(e, tgt);
+        if (e.cd <= 0 && d <= e.meleeR + 8) {
+          enemyStartMelee(e, tgt);
+        } else if (d > e.meleeR - 2) {
+          // Curve in around the target, so packs flank instead of lining up.
+          const bend = (e.orbit || 1) * Math.sin((game.time + e.seed) * .85 + e.seed) * .55;
+          mx = nx - ny * bend; my = ny + nx * bend;
+          if (d > 260) { mx += nx * .25; my += ny * .25; }
+        } else {
+          // Stalk and circle while the next strike is prepared: no passive standing.
+          const dir = e.orbit || 1;
+          const radial = clamp((d - (e.meleeR + 20)) / 34, -1, 1);
+          mx = -ny * dir * .95 + nx * radial * .75;
+          my = nx * dir * .95 + ny * radial * .75;
+        }
       } else {
-        if (d < 196) { mx = -dx / d; my = -dy / d; }
-        else if (d > 350) { mx = dx / d; my = dy / d; }
-        const sw = Math.sin((game.time + e.seed) * 1.3);
-        mx += -dy / d * sw * .45; my += dx / d * sw * .3;
-        const l = Math.hypot(mx, my) || 1; mx /= l; my /= l;
-        if (e.cd <= 0 && d < 480) enemyStartShot(e, tgt);
+        const minR = e.rangeMin || 210, maxR = e.rangeMax || 360;
+        const dir = Math.sin((game.time + e.seed) * .55 + e.seed * 2.1) >= 0 ? 1 : -1;
+        if (d < minR) {
+          // Backpedal fast when crowded and slide sideways along the arena edge.
+          const back = d < minR * .55 ? 1.25 : 1;
+          mx = -nx * back - ny * dir * .6; my = -ny * back + nx * dir * .6;
+        } else if (d > maxR) {
+          mx = nx - ny * dir * .4; my = ny + nx * dir * .4;
+        } else {
+          // Circle at range inside the band and keep drifting between shots.
+          const band = clamp((d - (minR + maxR) * .5) / ((maxR - minR) * .5 || 1), -1, 1);
+          mx = -ny * dir - nx * band * .35; my = nx * dir - ny * band * .35;
+        }
+        if (e.cd <= 0 && d < (e.shotRange || 560)) enemyStartShot(e, tgt);
       }
-      if (e.state === 'idle' && (mx !== 0 || my !== 0)) {
-        e.x += mx * e.speed * dt; e.y += my * e.speed * dt;
-        e.walkT += dt; e.moving = true;
-      } else e.moving = false;
+      if (e.state === 'idle') {
+        const ml = Math.hypot(mx, my);
+        if (ml > .001) {
+          mx /= ml; my /= ml;
+          e.x += mx * e.speed * dt; e.y += my * e.speed * dt;
+          e.walkT += dt; e.moving = true;
+        } else e.moving = false;
+      }
     }
     // Keep foes from stacking on each other.
     for (const o of enemies) {
       if (o === e) continue;
       const sx = e.x - o.x, sy = (e.y - o.y) / .7, sd = Math.hypot(sx, sy) || 1;
-      if (sd < 46) { e.x += sx / sd * 36 * dt; e.y += sy / sd * 36 * .7 * dt; }
+      if (sd < 56) { const push = (56 - sd) / 56 * 78 * dt; e.x += sx / sd * push; e.y += sy / sd * push * .7; }
     }
     clampObjToArena(e, 30);
   }
@@ -1181,7 +1282,10 @@ function applyGuestFx(list) {
     if (f.t === 'hit') hitSparks(f.x, f.y, f.a || 0, !!f.h);
     else if (f.t === 'impact') impactBurst(f.x, f.y, f.c, f.n);
     else if (f.t === 'hurt') { sparkBurst(f.x, f.y, '#ff6a3a', 10, 380); shardBurst(f.x, f.y + 6, '#8c2a1c', 4, 260); }
-    else if (f.t === 'kill') { sparkBurst(f.x, f.y, '#ffd27a', 36, 680); emberBurst(f.x, f.y, '#ff8a3d', 22, 460); smokePuff(f.x, f.y + 25, '#3a2c24', 7, 52); }
+    else if (f.t === 'kill') {
+      sparkBurst(f.x, f.y, '#ffd27a', 36, 680); emberBurst(f.x, f.y, '#ff8a3d', 22, 460); smokePuff(f.x, f.y + 25, '#3a2c24', 7, 52);
+      if (f.ek && IB.EnemyArt && IB.EnemyArt.death) IB.EnemyArt.death({ art: f.ek, x: f.ex == null ? f.x : f.ex, y: f.ey == null ? f.y : f.ey, seed: f.sd || 0, faceX: f.f || 1, kind: f.k });
+    }
     else if (f.t === 'tele') {
       smokePuff(f.o[0], f.o[1], '#3a2b35', 7, 42); emberBurst(f.o[0], f.o[1] - 10, '#ff9a45', 10, 250);
       smokePuff(f.n[0], f.n[1], '#ff7a33', 5, 38); emberBurst(f.n[0], f.n[1] - 10, '#ffd27a', 12, 260);
@@ -1367,16 +1471,18 @@ function hitEnemyWithMelee(p, e, a, st, heavy) {
 }
 function killEnemy(e) {
   Sound.sfx('enemyDeath');
+  if (IB.EnemyArt && IB.EnemyArt.death) IB.EnemyArt.death(e);
   const idx = enemies.indexOf(e);
   if (idx >= 0) enemies.splice(idx, 1);
   game.stageKilled = Math.min(game.stageTotal, game.stageKilled + 1);
+  const accent = e.color || '#ffd27a';
   sparkBurst(e.x, e.y - 50, '#ffd27a', 16, 460);
-  emberBurst(e.x, e.y - 50, e.kind === 'ranged' ? '#d8cf9a' : '#ff9a45', 10, 300);
+  emberBurst(e.x, e.y - 50, accent, 10, 300);
   smokePuff(e.x, e.y - 30, '#3a2c24', 4, 34);
   shardBurst(e.x, e.y - 40, '#8c7a66', 6, 280);
   game.shake = Math.max(game.shake, 8);
   addFloating(e.x, e.y - 84, 'FOE SLAIN', '#ffd27a', 24, 800, .8);
-  fx('kill', { x: e.x, y: e.y - 50, k: e.kind });
+  fx('kill', { x: e.x, y: e.y - 50, k: e.kind, ek: e.art, ex: e.x, ey: e.y, sd: e.seed || 0, f: e.faceX || 1 });
 }
 function doMeleeHit(p, a) {
   if (game.state !== 'playing') return;
@@ -1671,9 +1777,10 @@ function renderUpgradeScreen() {
   upgradeRenderKey = key;
   const next = Math.min(BOSSES.length - 1, game.roundIndex + 1);
   upgradeKicker.textContent = `BOSS ${game.roundIndex + 1} OF ${BOSSES.length} SLAIN · BOSS ${next + 1} OF ${BOSSES.length} AWAITS` + (game.practice != null ? ' · PRACTICE' : '');
-  upgradeSub.textContent = players.length > 1
+  const nextFoes = enemySetForIndex(next);
+  upgradeSub.textContent = (players.length > 1
     ? 'Every Viking picks one boon. The next lord wakes when all have chosen.'
-    : `Pick one boon. It stays in your saga for every later run. You carry ${save.upgrades.length} boon${save.upgrades.length === 1 ? '' : 's'}.`;
+    : `Pick one boon. It stays in your saga for every later run. You carry ${save.upgrades.length} boon${save.upgrades.length === 1 ? '' : 's'}.`) + ` Next foes: ${nextFoes.name} — ${nextFoes.melee.name} and ${nextFoes.ranged.name}.`;
   const myList = (lp && lp.upgrades) || [];
   const lpPicked = !!(lp && lp.upgradePick);
   upgradeOptions.innerHTML = choices.map((id, i) => {
@@ -1804,6 +1911,7 @@ function resetPlayerAtSpawn(p) {
 
 function startRound(index, fromDeath) {
   telegraphs = []; projectiles = []; rings = []; afterimages = []; bursts = [];
+  if (IB.EnemyArt && IB.EnemyArt.clearDeaths) IB.EnemyArt.clearDeaths();
   enemies = []; pickups = []; boss = null;
   game.fightDamage = emptyBoard();
   game.fightBoard = null;
@@ -1833,10 +1941,11 @@ function startRound(index, fromDeath) {
   game.pickupT = rand(10, 16);
   const many = players.length > 1;
   const ar = ARENAS[game.arena] || ARENAS[0];
+  const foeSet = enemySetForIndex(index);
   const stageCard = {
     type: 'intro',
-    kicker: `STAGE ${index + 1} OF ${BOSSES.length}` + (game.cycle > 1 ? ` · CYCLE ${game.cycle}` : '') + (game.practice != null ? ' · PRACTICE' : '') + (many ? ` · ${players.length} VIKINGS` : ''),
-    title: 'CLEAR THE STAGE', sub: `${ar.name} · ${BOSSES[index].name} AWAITS`, accent: ar.accent, age: 0, dur: 1.65
+    kicker: `STAGE ${index + 1} OF ${BOSSES.length} · ${ar.short}` + (game.cycle > 1 ? ` · CYCLE ${game.cycle}` : '') + (game.practice != null ? ' · PRACTICE' : '') + (many ? ` · ${players.length} VIKINGS` : '') + ' · NEW FOES',
+    title: foeSet.name, sub: `${foeSet.melee.name} & ${foeSet.ranged.name} · ${BOSSES[index].name} AWAITS`, accent: ar.accent, age: 0, dur: 2.0
   };
   game.bannerQueue = []; game.banner = stageCard;
   game.state = 'playing';
@@ -3699,7 +3808,7 @@ function syncHud() {
       const ar = ARENAS[game.arena] || ARENAS[0];
       bossNameEl.textContent = `STAGE ${game.roundIndex + 1} · ${ar.short}`;
       bossTitleEl.textContent = left > 0
-        ? `CLEAR THE STAGE · ${left} FOE${left === 1 ? '' : 'S'} LEFT · ${BOSSES[game.roundIndex].name} AWAITS`
+        ? `CLEAR THE STAGE · ${enemySetForIndex(game.roundIndex).name} · ${left} FOE${left === 1 ? '' : 'S'} LEFT`
         : 'THE WAY IS CLEAR';
       bossNameEl.classList.remove('rage');
     }
@@ -4404,7 +4513,7 @@ function applySnapshot(s) {
   } else boss = null;
 
   enemies = (s.fo || []).map(o => {
-    const e = createEnemyVisual(o.k === 'ranged' ? 'ranged' : 'melee', o.x, o.y, o.sd || 0);
+    const e = createEnemyVisual(o.k === 'ranged' ? 'ranged' : 'melee', o.x, o.y, o.sd || 0, game.roundIndex);
     e.id = o.i; e.hp = o.hp; e.maxHp = o.mhp; e.faceX = o.fx || 1; e.state = o.st || 'idle'; e.stateT = o.stt || 0;
     e.moving = !!o.mv; e.walkT = o.wt || 0; e.flashT = o.fl || 0;
     return e;
@@ -4661,6 +4770,7 @@ function render() {
     else if (it.kind === 'enemy') { if (EA) EA.drawEnemy(ctx, it.ref, game.time); }
     else Art.drawPlayer(ctx, it.ref, game.time, { showLabel: showLabels });
   }
+  if (EA && EA.drawDeaths) EA.drawDeaths(ctx);
   if (boss) Art.drawBreath(ctx, boss, game.time);
   if (IB.BossFx && IB.BossFx.drawBursts) IB.BossFx.drawBursts(ctx, bursts);
   Art.drawParticles(ctx, particles);

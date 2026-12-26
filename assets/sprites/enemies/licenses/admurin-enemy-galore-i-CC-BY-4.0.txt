@@ -1,0 +1,32 @@
+Pack: Enemy Galore I
+Author: Admurin
+Source: https://opengameart.org/content/enemy-galore-i
+Author link given on the source page: https://admurin.itch.io/
+Licence: CC BY 4.0 (Creative Commons Attribution 4.0 International)
+
+Attribution notice from the source page:
+"https://admurin.itch.io/ - Admurin"
+
+The source page lists the licence as CC-BY 4.0, describes the pack as
+hand-made pixel art, and has no README or description statement saying the
+art is AI-assisted. The full CC BY 4.0 legal text is included in this folder
+as CC-BY-4.0.txt.
+
+Sprites used in IRONBLOOD:
+- Vargr boss wolf: Canine White (Idle, Run, Attack, Hit, Death)
+- Rime Wolf (melee): Canine White (Idle, Run, Attack, Death)
+  -> assets/sprites/enemies/wolfwhite.png
+- Frost Howler (ranged): Canine Gray (Idle, Run, Attack, Death)
+  -> assets/sprites/enemies/wolfgray.png
+- Drowned Claw (melee): Crab (Idle, Run, Attack A, Death)
+  -> assets/sprites/enemies/crab.png
+- Forge Golem (melee): Golem, No Armor (Idle A, Run, Attack A, Death A)
+  -> assets/sprites/enemies/golem.png
+- Slag Spitter (ranged): Spiked Slime (Idle, Run, Ability, Death)
+  -> assets/sprites/enemies/slag.png
+
+Changes: frames were cropped, trimmed and repacked into uniform cells
+anchored on the ground point. Stage-foe sheets were palette-graded and
+scaled. Spiked Slime's Ability animation is used as the ranged attack.
+The sprites are part of the IRONBLOOD game project and are not redistributed
+as a stand-alone asset pack.

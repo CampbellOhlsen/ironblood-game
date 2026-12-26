@@ -1,11 +1,12 @@
 # IRONBLOOD — art and audio credits
 
-The characters and boss attack effects in IRONBLOOD use free pixel-art
-sprite packs from these sources. All packs are CC0 or CC BY 4.0 (commercial
-use allowed). Arena backdrops, hazards, particles, UI and the old code-drawn
-fighters and attack shapes (kept only as a fallback) are drawn by this
-project. Every boss attack sprite comes from the CC0 packs listed below;
-none of them are drawn by game code or by a generator.
+The characters, small stage foes and boss attack effects in IRONBLOOD use
+free pixel-art sprite packs from these sources. All packs are CC0 or CC BY
+4.0 (commercial use allowed). Arena backdrops, hazards, particles, UI,
+health pickups and the old code-drawn fighters and attack shapes (kept only
+as a fallback) are drawn by this project. Every player, boss, small stage
+foe and boss attack sprite comes from the packs listed below; none of them
+are drawn by game code or by a generator.
 
 All music and sound effects are real recordings or tracks from free online
 sources with CC0 1.0 or CC-BY 4.0 licences. They are listed in the music and
@@ -25,6 +26,33 @@ sound effects section below. License texts are in `assets/audio/licenses/`.
 | Rán the Tide-Weaver | Elementals: Water Priestess, free set (`01_idle`, `02_walk`, `07_1_atk`, `13_take_hit`, `14_death`) | chierit | https://chierit.itch.io/elementals-water-priestess | CC BY 4.0 |
 | Eirvíg the Crimson Valkyrie | Angel (`idle`, `angel-attack`) from *GothicVania Church Pack* | ansimuz | https://opengameart.org/content/gothicvania-church-pack | CC0 1.0 |
 | The Ironblood | Demon (`demon-idle`, `demon-attack-no-breath`) from *Gothicvania Patreon's Collection* | ansimuz | https://opengameart.org/content/gothicvania-patreons-collection | CC0 1.0 |
+
+## Small stage foes
+
+Every stage before a boss has its own melee and ranged foe set, themed to
+that boss. `tools/build_enemy_sprites.py` repacks the source frames into 16
+sheets under `assets/sprites/enemies/`, one per enemy. Each sheet has idle,
+move, attack and death rows from its source pack. Licence files for these
+packs are in `assets/sprites/enemies/licenses/`.
+
+| Stage / boss theme | Foe set, role and in-game name | Art used (pack and animations) | Author | Source | Licence |
+|---|---|---|---|---|---|
+| 1 · Skarn the Bonecrusher (Ashen Pit) | Ashen Draugr — Draugr Thrall (melee) | *Monsters Creatures Fantasy* — Skeleton (`Idle`, `Walk`, `Attack`, `Death`) | LuizMelo | https://luizmelo.itch.io/monsters-creatures-fantasy | CC0 1.0 |
+| 1 · Skarn the Bonecrusher (Ashen Pit) | Ashen Draugr — Ash Wraith (ranged) | *Gothicvania Patreon's Collection* — Ghost (`ghost-idle`, `ghost-appears`, `ghost-shriek`, `ghost-vanish`) | ansimuz | https://opengameart.org/content/gothicvania-patreons-collection | CC0 1.0 |
+| 2 · Syldr the Ash-Priestess (Ashen Pit) | Cinder Brood — Cinder Worm (melee) | *Fire Worm* — Worm (`Idle`, `Walk`, `Attack`, `Death`) | LuizMelo | https://luizmelo.itch.io/fire-worm | CC0 1.0 |
+| 2 · Syldr the Ash-Priestess (Ashen Pit) | Cinder Brood — Ember Spore (ranged) | *Monsters Creatures Fantasy* — Mushroom (`Idle`, `Run`, `Attack`, `Death`) | LuizMelo | https://luizmelo.itch.io/monsters-creatures-fantasy | CC0 1.0 |
+| 3 · Vargr the Winter-Fang (Frozen Pass) | Winter Pack — Rime Wolf (melee) | *Enemy Galore I* — Canine White (`Idle`, `Run`, `Attack`, `Death`) | Admurin | https://opengameart.org/content/enemy-galore-i | CC BY 4.0 |
+| 3 · Vargr the Winter-Fang (Frozen Pass) | Winter Pack — Frost Howler (ranged) | *Enemy Galore I* — Canine Gray (`Idle`, `Run`, `Attack`, `Death`) | Admurin | https://opengameart.org/content/enemy-galore-i | CC BY 4.0 |
+| 4 · Fáfnir the Gravewyrm (Frozen Pass) | Wyrmfire Brood — Magma Maw (melee) | *Monsters Creatures Fantasy 2* — Mimic (`idle_transformed`, `walk`, `attack_1`, `death`) | LuizMelo | https://luizmelo.itch.io/monsters-creatures-fantasy-2 | CC0 1.0 |
+| 4 · Fáfnir the Gravewyrm (Frozen Pass) | Wyrmfire Brood — Wyrmfire Kobold (ranged) | *Monsters Creatures Fantasy* (version 1.3 update) — Goblin (`Idle`, `Run`, `Attack3` bomb throw, `Death`) | LuizMelo | https://luizmelo.itch.io/monsters-creatures-fantasy | CC0 1.0 |
+| 5 · Mordred the Drowned King (Drowned Hall) | Drowned Court — Drowned Claw (melee) | *Enemy Galore I* — Crab (`Idle`, `Run`, `Attack A`, `Death`) | Admurin | https://opengameart.org/content/enemy-galore-i | CC BY 4.0 |
+| 5 · Mordred the Drowned King (Drowned Hall) | Drowned Court — Deep Gazer (ranged) | *Monsters Creatures Fantasy* — Flying Eye (`Flight`, `Attack`, `Death`) | LuizMelo | https://luizmelo.itch.io/monsters-creatures-fantasy | CC0 1.0 |
+| 6 · Rán the Tide-Weaver (Drowned Hall) | Tide and Mist — Brine Slime (melee) | *Monsters Creatures Fantasy 2* — Slime (`idle`, `walk`, `attack`, `death`) | LuizMelo | https://luizmelo.itch.io/monsters-creatures-fantasy-2 | CC0 1.0 |
+| 6 · Rán the Tide-Weaver (Drowned Hall) | Tide and Mist — Mist Wraith (ranged) | *Evil Wizard 2* — Idle, Run, Attack 1, Death | LuizMelo | https://luizmelo.itch.io/evil-wizard-2 | CC0 1.0 |
+| 7 · Eirvíg the Crimson Valkyrie (Doomspire) | Crimson Chorus — Crimson Bat (melee) | *Monsters Creatures Fantasy 2* — Bat (`fly`, `attack`, `death`) | LuizMelo | https://luizmelo.itch.io/monsters-creatures-fantasy-2 | CC0 1.0 |
+| 7 · Eirvíg the Crimson Valkyrie (Doomspire) | Crimson Chorus — Blood Acolyte (ranged) | *Evil Wizard* — Idle, Move, Attack, Death | LuizMelo | https://luizmelo.itch.io/evil-wizard | CC0 1.0 |
+| 8 · The Ironblood (Doomspire) | Iron and Forge — Forge Golem (melee) | *Enemy Galore I* — Golem, No Armor (`Idle A`, `Run`, `Attack A`, `Death A`) | Admurin | https://opengameart.org/content/enemy-galore-i | CC BY 4.0 |
+| 8 · The Ironblood (Doomspire) | Iron and Forge — Slag Spitter (ranged) | *Enemy Galore I* — Spiked Slime (`Idle`, `Run`, `Ability`, `Death`; `Ability` used as its ranged strike) | Admurin | https://opengameart.org/content/enemy-galore-i | CC BY 4.0 |
 
 ## Boss attack effects
 
@@ -81,7 +109,7 @@ LuizMelo Hero Knight 2, all CC0 1.0).
 
 ## Attribution required (CC BY 4.0)
 
-- **Admurin** — *Enemy Galore I* (wolf sprite for Vargr), https://opengameart.org/content/enemy-galore-i — CC BY 4.0.
+- **Admurin** — *Enemy Galore I* (Vargr boss wolf, plus Rime Wolf, Frost Howler, Drowned Claw, Forge Golem and Slag Spitter stage-foe sprites; frames repacked and recoloured), https://opengameart.org/content/enemy-galore-i — CC BY 4.0.
 - **chierit** — *Elementals: Water Priestess* (Rán), https://chierit.itch.io/elementals-water-priestess — CC BY 4.0. Credit "chierit" and link the itch page.
 - **spuispuin** — *Won! (Orchestral winning jingle)* (win screen sound), https://opengameart.org/content/won-orchestral-winning-jingle — CC BY 4.0. Converted from WAV to MP3.
 
@@ -103,11 +131,32 @@ CC0 packs need no credit; the authors are listed above as thanks.
   slash frame is skipped; the game draws its own slash and tell).
 - Animations are chosen at runtime from the existing game state: idle, run,
   attack (per attack type on players, per cast on bosses), hit and death.
+- Small stage foes are repacked by `tools/build_enemy_sprites.py` into 16
+  sheets under `assets/sprites/enemies/`. Every sheet has idle, move, attack
+  and death rows, anchored on the ground contact point and scaled to a
+  consistent small-enemy height. Hit radii stay at 20 (ranged) / 22 (melee),
+  and the melee, shot and hit areas are unchanged.
+- Stage-foe sheets are palette-graded to fit their boss theme: ember red for
+  Syldr's Cinder Brood, frost blue for Vargr's Winter Pack, magma red for
+  Fáfnir's Wyrmfire Brood, sea-blue for Mordred's Deep Gazer, sea-green for
+  Rán's Tide and Mist, crimson for Eirvíg's Crimson Chorus, and iron with
+  ember orange for Ironblood's Iron and Forge.
+- Goblin's ranged attack uses the `Attack3` bomb-throw file from the
+  *Monsters Creatures Fantasy* version 1.3 update. Ghost's `appears` row is
+  its move cycle, `shriek` its attack and `vanish` its death. Spiked Slime's
+  `Ability` row is used as its ranged attack. Flying enemies hover above
+  their ground shadow; hitboxes stay on the ground.
 - No generative AI was used to make the sprites in this project. The source
-  pages for the used packs state hand-made pixel art (the chierit pack page
-  carries itch.io's "No generative AI was used" tag).
+  pages for the used packs state hand-made pixel art; the LuizMelo and
+  chierit pages carry itch.io's "No generative AI was used" tag, and no
+  README or licence file for the used Admurin or ansimuz packs mentions
+  AI-assisted art.
 
 ## Licences of the packs
 
 - CC0 1.0 Universal: https://creativecommons.org/publicdomain/zero/1.0/
 - CC BY 4.0: https://creativecommons.org/licenses/by/4.0/
+- Enemy art licence texts and pack records: `assets/sprites/enemies/licenses/`
+  (`CC0-1.0.txt`, `CC-BY-4.0.txt`, LuizMelo pack licences, the Admurin
+  CC BY 4.0 record, the ansimuz public licence and `SOURCES.md`).
+- Audio licence texts: `assets/audio/licenses/`.
