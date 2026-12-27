@@ -19,6 +19,7 @@ This project builds small browser games that the owner plays with friends. Most 
 - Change only what was asked. Do not rebalance or redesign unasked.
 - Keep existing saves working. If a save format changes, migrate old saves.
 - After changing controls, check keyboard and anything on screen matches, and test the opposite direction too.
+- Block controls: hold the right mouse button (or hold the phone BLOCK button) to guard the front, release to drop the block. A front hit loses 75% damage and has no hit reaction; a hit from behind ignores the block. Each blocked hit costs a little stamina, and the block drops when stamina runs out. Blocking cancels a charge. Keep the on-screen hint and README in sync with these controls, and sync the block state and blocked-hit effect in co-op so every screen reads the same.
 - Keep multiplayer server-authoritative for hits, health and scores.
 - Enemy damage stays exact to its shown area. Every enemy attack may only damage players inside the ground marker it draws, and the marker must show the full reach of the attack, for its whole active time.
 - Every enemy ground marker is synced to all players in multiplayer. The host sends each marker's shape, position, size and timing, and every client shows the same marker at the same place, size and time.

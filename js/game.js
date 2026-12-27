@@ -470,6 +470,16 @@ const STAM_MAX = 100;
 const STAM_DRAIN = 26;  // stamina per second while charging
 const STAM_REGEN = 24;  // stamina per second when not charging
 const STAM_DELAY = .35; // pause before stamina starts to come back
+/* Block: hold the right mouse button (or the phone BLOCK button) to guard the
+   front. A hit from the front loses 75% damage and does not stagger; a hit
+   from behind ignores the block. Each blocked hit costs a little stamina, and
+   the block drops when stamina reaches zero. Blocking cancels a charge, and a
+   new charge cannot start while the block is held. */
+const BLOCK_CUT = .75;
+const BLOCK_ARC = Math.PI * .55;   // guarded front is about 200 degrees around the aim
+const BLOCK_STAM_COST = 12;        // stamina per normal blocked hit
+const BLOCK_STAM_HEAVY = 18;       // stamina per heavy (charged) blocked hit
+const BLOCK_HEAVY_DMG = 22;        // raw damage at or above this counts as a heavy hit
 if (window.IB) { window.IB.CHARGE_CFG = CHARGE_CFG; window.IB.STAM_MAX = STAM_MAX; }
 function chargeFullFor(p) {
   const id = p && p.weapon && CHARGE_CFG[p.weapon.id] ? p.weapon.id : 'sword';
@@ -796,7 +806,7 @@ const game = {
   arena: 0, arenaT: 0, arenaNext: 0, fissureFlip: 0, arenaFxT: 0,
   score: 0, best: Math.max(loadBest(), save.bestScore),
   kills: 0, combo: 0, comboTimer: 0, maxCombo: 0,
-  hitstop: 0, shake: 0, redFlash: 0,
+  hitstop: 0, shake: 0, redFlash: 0, blockFlash: 0,
   banner: null, bannerQueue: [], endInfo: null, boardOpen: null, boardHighlight: null, lobbyRoster: [],
   allDownT: 0,
   difficulty: save.difficulty,
@@ -830,7 +840,8 @@ const input = {
   keys: new Set(),
   mx: W / 2, my: H / 2,
   mouseDown: false, mouseMovedAt: -1e9,
-  touchMoveX: 0, touchMoveY: 0, touchAttack: false
+  touchMoveX: 0, touchMoveY: 0, touchAttack: false,
+  mouseBlock: false, touchBlock: false
 };
 
 const hudCache = { hp: -1, boss: -1, score: -1, best: -1, combo: -1, mult: -1, name: '', low: null, party: '', trial: '', boons: '', bossName: '', bossPhase: -1, cycle: '', boonHint: '', diff: '', stagePct: -1 };
@@ -1001,9 +1012,10 @@ function createPlayer(netId, slot, isLocal, classId) {
     walkT: 0, moving: false, slideX: 0, slideY: 0,
     attack: null, comboIndex: 0, lastAttackEnd: -10, queued: false,
     stam: STAM_MAX, stamDelay: 0, charging: false, chargeT: 0, tapQueued: 0,
+    blocking: false, blockT: 0, blockHitT: 0, blockBroken: false,
     dashT: 0, dashCd: 0, dashDir: { x: 0, y: -1 }, ghostT: 0,
     hurtInvuln: 0, dead: false, deathT: 0, flashT: 0,
-    netMove: { x: 0, y: 0 }, netAim: -Math.PI / 2, netAtk: false, netPrevAtk: false, netDash: false
+    netMove: { x: 0, y: 0 }, netAim: -Math.PI / 2, netAtk: false, netPrevAtk: false, netBlk: false, netDash: false
   };
 }
 
@@ -1380,6 +1392,19 @@ function getMoveInput() {
 function attackHeldLocal() {
   return input.mouseDown || input.touchAttack || input.keys.has('KeyJ') || input.keys.has('KeyK');
 }
+function blockHeldLocal() {
+  return input.mouseBlock || input.touchBlock;
+}
+function blockHeldFor(p) { return p.netIsRemote ? p.netBlk : blockHeldLocal(); }
+// True when the hit source is inside the guarded front arc around the aim.
+function blockFacesHit(p, sx, sy) {
+  const ax = p.aimX == null ? Math.cos(p.aimAngle || 0) : p.aimX;
+  const ay = p.aimY == null ? Math.sin(p.aimAngle || 0) : p.aimY;
+  const al = Math.hypot(ax, ay) || 1;
+  const dx = sx - p.x, dy = sy - p.y, d = Math.hypot(dx, dy);
+  if (d < 2) return true;
+  return (dx * ax + dy * ay) / (d * al) >= Math.cos(BLOCK_ARC);
+}
 function moveFor(p) { return p.netIsRemote ? p.netMove : getMoveInput(); }
 function attackHeldFor(p) { return p.netIsRemote ? p.netAtk : attackHeldLocal(); }
 function aimAtTargetFrom(p) {
@@ -1426,6 +1451,8 @@ function resetInput() {
   input.keys.clear();
   input.mouseDown = false;
   input.touchAttack = false;
+  input.mouseBlock = false;
+  input.touchBlock = false;
   input.touchMoveX = 0; input.touchMoveY = 0;
   net.dashRequest = false;
   input.tapQueued = 0;
@@ -1433,12 +1460,14 @@ function resetInput() {
     if (!p) continue;
     // Only the local fighter loses its charge on blur: in co-op, a host who
     // alt-tabs must not cancel a guest's charge (the guest's input still drives it).
-    if (!p.netIsRemote) { p.tapQueued = 0; p.charging = false; p.chargeT = 0; }
+    if (!p.netIsRemote) { p.tapQueued = 0; p.charging = false; p.chargeT = 0; p.blocking = false; p.blockT = 0; }
   }
   const knob = document.getElementById('joyKnob');
   if (knob) knob.style.transform = 'translate(0px, 0px)';
   const axe = document.getElementById('axeBtn');
   if (axe) axe.classList.remove('down');
+  const blk = document.getElementById('blockBtn');
+  if (blk) blk.classList.remove('down');
 }
 
 // A very short press can start and end between two simulation frames, so the
@@ -1592,6 +1621,31 @@ function hitSparks(x, y, angle, heavy) {
   emberBurst(x, y, '#ffb04d', heavy ? 8 : 4, 300, 1.8, angle);
 }
 
+// Clang spark and light screen pulse for a blocked hit. A heavy (charged) hit
+// gets a bigger burst and a stronger pulse. Host plays it and sends the same
+// effect to every guest so all screens show the block the same way.
+function blockClangLocal(x, y, ang, big) {
+  game.blockFlash = Math.max(game.blockFlash || 0, big ? .56 : .3);
+  if (reducedMotion()) return;
+  const n = big ? 22 : 12;
+  for (let i = 0; i < n; i++) {
+    const a = ang + rand(-1.5, 1.5) * (big ? 1.1 : 1), s = rand(160, big ? 640 : 420);
+    addParticle({
+      x: x + rand(-6, 6), y: y + rand(-6, 6), vx: Math.cos(a) * s, vy: Math.sin(a) * s - 60,
+      life: rand(.18, .42), size: rand(2.4, big ? 6.4 : 4.6),
+      color: Math.random() < .5 ? '#fff6dc' : '#ffd45a', shape: 'spark', grav: 420, drag: 2.5
+    });
+  }
+  emberBurst(x, y, '#ffe08a', big ? 8 : 4, big ? 340 : 240, 1.7, ang);
+}
+function blockClang(p, sx, sy, big) {
+  const ang = Math.atan2(sy - p.y, sx - p.x);
+  const bx = p.x + Math.cos(ang) * 34, by = p.y - 58 + Math.sin(ang) * 12;
+  fx('block', { x: bx, y: by, a: ang, b: big ? 1 : 0, w: p.netId });
+  blockClangLocal(bx, by, ang, big);
+  if (p.isLocal) Sound.sfx('enemyHit', { rate: big ? .82 : 1.34 });
+}
+
 function spawnGhost(p) {
   afterimages.push({ x: p.x, y: p.y, life: .26, maxLife: .26 });
   if (afterimages.length > 16) afterimages.shift();
@@ -1615,6 +1669,10 @@ function applyGuestFx(list) {
     else if (f.t === 'erupt') eruptLocal(!!f.b, f.x, f.y, f.c);
     else if (f.t === 'rage') {
       sparkBurst(f.x, f.y, f.c, 20, 520); emberBurst(f.x, f.y, f.c, 22, 400); smokePuff(f.x, f.y + 10, '#6e4030', 7, 48);
+    }
+    else if (f.t === 'block') {
+      blockClangLocal(f.x, f.y, f.a == null ? 0 : f.a, !!f.b);
+      if (f.w != null && f.w === net.myId) Sound.sfx('enemyHit', { rate: f.b ? .82 : 1.34 });
     }
   }
 }
@@ -2103,6 +2161,11 @@ function updateProjectiles(dt) {
 function hurtPlayer(p, amount, sx, sy, force, src) {
   if (!p || game.state !== 'playing' || p.dead || p.hurtInvuln > 0 || p.dashT > 0) return false;
   force = force == null ? 1 : force;
+  // Front block: cut the damage and skip the hit reaction. A hit from behind
+  // (outside the guarded front arc) ignores the block completely.
+  const frontBlock = !!p.blocking && p.stam > 0 && blockFacesHit(p, sx, sy);
+  const rawAmount = amount;
+  if (frontBlock) amount = Math.max(1, Math.round(rawAmount * (1 - BLOCK_CUT)));
   const armor = p.stats ? p.stats.armor : 0;
   const parry = p.stats ? Math.min(.6, p.stats.parry || 0) : 0;
   const guard = 1 - (1 - armor) * (1 - parry);
@@ -2111,6 +2174,29 @@ function hurtPlayer(p, amount, sx, sy, force, src) {
   const hpBefore = p.hp;
   p.hp = Math.max(0, p.hp - amount);
   recordSourceDamage(src, Math.min(amount, hpBefore));
+  if (frontBlock) {
+    // Blocked: no knockback, no hurt flash, no red flash and no combo reset.
+    const big = rawAmount >= BLOCK_HEAVY_DMG || force >= 1;
+    const cost = big ? BLOCK_STAM_HEAVY : BLOCK_STAM_COST;
+    p.stam = Math.max(0, (p.stam == null ? STAM_MAX : p.stam) - cost);
+    p.stamDelay = STAM_DELAY;
+    p.blockHitT = big ? .34 : .26;
+    if (p.stam <= 0) {
+      p.blockBroken = true; p.blocking = false;
+      addFloating(p.x, p.y - 152, 'GUARD BROKEN', '#ffb09a', 22, 800, .7);
+    }
+    addFloating(p.x + rand(-6, 6), p.y - 122, `BLOCKED -${amount}`, '#ffe9a6', big ? 34 : 26);
+    blockClang(p, sx, sy, big);
+    if (p.hp <= 0) {
+      p.dead = true; p.deathT = 0; p.attack = null; p.queued = false; p.dashT = 0;
+      p.charging = false; p.chargeT = 0; p.tapQueued = 0; p.blocking = false; p.blockT = 0; p.blockBroken = true;
+      game.shake = Math.max(game.shake, 22);
+      addFloating(p.x, p.y - 142, `${p.name} FALLS`, '#ff8f6a', 34);
+      shardBurst(p.x, p.y - 50, p.color || '#8c2a1c', 14, 430);
+      smokePuff(p.x, p.y - 20, '#5a3a30', 5, 36);
+    }
+    return true;
+  }
   p.hurtInvuln = .9; p.flashT = .12;
   game.combo = 0; game.comboTimer = 0;
   game.redFlash = Math.max(game.redFlash, .56);
@@ -2128,7 +2214,7 @@ function hurtPlayer(p, amount, sx, sy, force, src) {
   if (p.isLocal) Sound.sfx('hurt');
   if (p.hp <= 0) {
     p.dead = true; p.deathT = 0; p.attack = null; p.queued = false; p.dashT = 0;
-    p.charging = false; p.chargeT = 0; p.tapQueued = 0;
+    p.charging = false; p.chargeT = 0; p.tapQueued = 0; p.blocking = false; p.blockT = 0;
     game.shake = Math.max(game.shake, 22);
     addFloating(p.x, p.y - 142, `${p.name} FALLS`, '#ff8f6a', 34);
     shardBurst(p.x, p.y - 50, p.color || '#8c2a1c', 14, 430);
@@ -2374,7 +2460,8 @@ function resetPlayerAtSpawn(p) {
   p.aimAngle = -Math.PI / 2; p.aimX = 0; p.aimY = -1; p.moving = false; p.flashT = 0;
   p.slideX = 0; p.slideY = 0;
   p.charging = false; p.chargeT = 0; p.stam = STAM_MAX; p.stamDelay = 0; p.tapQueued = 0;
-  p.netMove = { x: 0, y: 0 }; p.netAtk = false; p.netPrevAtk = false; p.netDash = false; p.netAim = -Math.PI / 2;
+  p.blocking = false; p.blockT = 0; p.blockHitT = 0; p.blockBroken = false;
+  p.netMove = { x: 0, y: 0 }; p.netAtk = false; p.netPrevAtk = false; p.netBlk = false; p.netDash = false; p.netAim = -Math.PI / 2;
 }
 
 function startRound(index, fromDeath) {
@@ -2469,7 +2556,7 @@ function startGame(practiceIndex) {
   if (prac == null && save.highestBoss >= BOSS_COUNT) { save.cycle++; save.highestBoss = 0; writeSave(); }
   resetInput();
   game.score = 0; game.kills = 0; game.combo = 0; game.comboTimer = 0; game.maxCombo = 0;
-  game.runTime = 0; game.time = 0; game.hitstop = 0; game.shake = 0; game.redFlash = 0;
+  game.runTime = 0; game.time = 0; game.hitstop = 0; game.shake = 0; game.redFlash = 0; game.blockFlash = 0;
   game.allDownT = 0; game.endInfo = null;
   game.practice = prac; game.cycle = save.cycle;
   if (net.mode === 'solo') game.difficulty = save.difficulty;
@@ -3757,6 +3844,17 @@ function updatePlayer(p, dt) {
   }
 
   // attack state
+  // block: guard the front while the right mouse button or touch BLOCK is
+  // held. Blocking cancels a charge and holds off a new charge until dropped.
+  const blockHeld = blockHeldFor(p);
+  if (!blockHeld) p.blockBroken = false;
+  const canGuard = blockHeld && !p.blockBroken && p.stam > 0 && p.dashT <= 0 && !p.attack && !p.dead;
+  if (canGuard) { if (!p.blocking) { p.blocking = true; p.blockT = 0; } }
+  else p.blocking = false;
+  p.blockT = p.blocking ? (p.blockT || 0) + dt : 0;
+  if (p.blockHitT > 0) p.blockHitT = Math.max(0, p.blockHitT - dt);
+  if (blockHeld) { p.charging = false; p.chargeT = 0; p.tapQueued = 0; }
+  // attack state
   if (p.attack) {
     const a = p.attack;
     a.t += dt;
@@ -3776,7 +3874,7 @@ function updatePlayer(p, dt) {
     }
   }
   // hold-to-charge: hold the attack to fill the ring, release to strike.
-  if (!p.attack && p.dashT <= 0) {
+  if (!p.attack && p.dashT <= 0 && !blockHeld) {
     const held = attackHeldFor(p);
     if (held && p.tapQueued > 0) {
       // a sampled tap arrived on the same frame the button is held: let the tap hit first
@@ -3929,6 +4027,7 @@ function updateGame(dt) {
     game.banner.age = 0;
   }
   game.redFlash = Math.max(0, game.redFlash - dt * 2.2);
+  game.blockFlash = Math.max(0, game.blockFlash - dt * 2.2);
   game.shake *= Math.exp(-11 * dt);
   if (game.shake < .05) game.shake = 0;
 
@@ -4592,7 +4691,7 @@ function clearRaidVisuals() {
   players = []; boss = null; enemies = []; pickups = []; particles = []; projectiles = []; telegraphs = []; rings = []; texts = []; afterimages = []; netFx = []; bursts = []; clearBlood();
   game.banner = null; game.bannerQueue = []; game.endInfo = null; game.lobbyRoster = [];
   game.damage = emptyBoard(); game.fightDamage = emptyBoard(); game.fightBoard = null;
-  game.hitstop = 0; game.shake = 0; game.redFlash = 0; game.allDownT = 0;
+  game.hitstop = 0; game.shake = 0; game.redFlash = 0; game.blockFlash = 0; game.allDownT = 0;
   game.upgradeChoices = []; game.upgradeAt = 0;
   game.arena = 0; game.arenaT = 0; game.arenaNext = 0; game.fissureFlip = 0;
   game.practice = null; game.cycle = save.cycle;
@@ -4790,6 +4889,7 @@ function onHostData(conn, data) {
     p.netMove.x = nx; p.netMove.y = ny;
     if (typeof data.a === 'number' && isFinite(data.a)) p.netAim = data.a;
     p.netAtk = !!data.atk;
+    p.netBlk = !!data.blk;
     const taps = Math.min(3, Math.max(0, Number(data.tap) | 0));
     if (taps > 0) p.tapQueued = Math.min(3, (p.tapQueued || 0) + taps);
     if (data.d) p.netDash = true;
@@ -4901,7 +5001,7 @@ function buildSnapshot() {
   const s = {
     st: game.state, t: r2(game.time), ri: game.roundIndex, sc: game.score, be: game.best, nb: !!game.newBest,
     ki: game.kills, co: game.combo, ct: r2(game.comboTimer), mc: game.maxCombo, rt: r2(game.runTime),
-    shake: r1(game.shake), rf: r2(game.redFlash),
+    shake: r1(game.shake), rf: r2(game.redFlash), bf: r2(game.blockFlash || 0),
     cy: game.cycle, ar: game.arena, pr: game.practice == null ? -1 : game.practice,
     df: difficultyFor(game.difficulty).id,
     sg: { a: game.stageActive ? 1 : 0, tot: game.stageTotal, kil: game.stageKilled, cl: r2(game.stageClearT) },
@@ -4916,6 +5016,7 @@ function buildSnapshot() {
       wt: r2(p.walkT), mv: p.moving ? 1 : 0,
       atk: p.attack ? { ty: p.attack.type, t: r2(p.attack.t), dur: r2(p.attack.dur), hitAt: r2(p.attack.hitAt), angle: r2(p.attack.angle), h: p.attack.hitDone ? 1 : 0, cg: p.attack.charge || 0, ck: r2(p.attack.chargeK || 0) } : null,
       cg: p.charging ? 1 : 0, cgt: r2(p.chargeT || 0), stm: r1(p.stam == null ? STAM_MAX : p.stam),
+      bl: p.blocking ? 1 : 0, bh: r2(p.blockHitT || 0), bb: p.blockBroken ? 1 : 0,
       ci: p.comboIndex, la: r2(p.lastAttackEnd), dt: r2(p.dashT), dc: r2(p.dashCd),
       dd: [r2(p.dashDir.x), r2(p.dashDir.y)], hi: r2(p.hurtInvuln), de: p.dead ? 1 : 0, det: r2(p.deathT), fl: r2(p.flashT),
       up: p.upgrades || [], pk: p.upgradePick || null, uc: p.upgradeChoices || null
@@ -5141,7 +5242,7 @@ function applySnapshot(s) {
   const prevState = game.state;
   game.time = s.t; game.roundIndex = s.ri; game.score = s.sc; game.best = s.be; game.newBest = !!s.nb;
   game.kills = s.ki; game.combo = s.co; game.comboTimer = s.ct; game.maxCombo = s.mc; game.runTime = s.rt;
-  game.shake = s.shake; game.redFlash = s.rf;
+  game.shake = s.shake; game.redFlash = s.rf; game.blockFlash = s.bf || 0;
   game.cycle = s.cy || 1; game.arena = s.ar || 0;
   game.practice = (typeof s.pr === 'number' && s.pr >= 0) ? s.pr : null;
   game.difficulty = difficultyFor(s.df || game.difficulty).id;
@@ -5167,6 +5268,7 @@ function applySnapshot(s) {
     p.dashDir = { x: o.dd[0], y: o.dd[1] }; p.hurtInvuln = o.hi; p.dead = !!o.de; p.deathT = o.det; p.flashT = o.fl;
     p.queued = false; p.tapQueued = 0;
     p.charging = !!o.cg; p.chargeT = o.cgt || 0;
+    p.blocking = !!o.bl; p.blockBroken = !!o.bb; p.blockHitT = o.bh || 0;
     if (typeof o.stm === 'number') p.stam = o.stm;
     if (p.isLocal && old && old.upgradePick && !o.pk && s.st === 'upgrade') p.upgradePick = old.upgradePick; // keep the local pick until the host confirms it
     else p.upgradePick = o.pk || null;
@@ -5322,6 +5424,7 @@ function guestSendInput(force) {
     t: 'in', x: Math.round(mv.x * 100) / 100, y: Math.round(mv.y * 100) / 100,
     a: Math.round((lp ? lp.aimAngle : -Math.PI / 2) * 100) / 100,
     atk: game.state === 'playing' && !!lp && !lp.dead && attackHeldLocal(),
+    blk: game.state === 'playing' && !!lp && !lp.dead && blockHeldLocal(),
     tap: input.tapQueued || 0,
     d: !!dash
   };
@@ -5334,6 +5437,8 @@ function guestLocalUpdate(dt) {
   for (const tg of telegraphs) { if (tg.t < tg.delay + .12) tg.t += dt; }
   for (const r of rings) { if (r.speed > 0) r.r = Math.min(r.maxR || 1e9, r.r + r.speed * dt); }
   for (const p of players) {
+    p.blockT = p.blocking ? (p.blockT || 0) + dt : 0;
+    if (p.blockHitT > 0) p.blockHitT = Math.max(0, p.blockHitT - dt);
     if (p.attack) {
       p.attack.t += dt;
       if (p.attack.t >= p.attack.dur) { p.lastAttackEnd = game.time; p.attack = null; }
@@ -5365,12 +5470,23 @@ function guestLocalUpdate(dt) {
       if (!lp.attack) setPlayerFacing(lp, Math.atan2(mv.y, mv.x));
     }
   }
+  // the local guest shows the guard at once; the host stays the judge of hits
+  if (lp && !lp.dead && game.state === 'playing') {
+    const bh = blockHeldLocal();
+    if (!bh) lp.blockBroken = false;
+    const canGuard = bh && !lp.blockBroken && lp.stam > 0 && lp.dashT <= 0 && !lp.attack;
+    if (canGuard) {
+      if (!lp.blocking) { lp.blocking = true; lp.blockT = 0; }
+      if (lp.charging) { lp.charging = false; lp.chargeT = 0; }
+    } else lp.blocking = false;
+  }
   updateParticles(dt);
   updateBlood(dt);
   updateTexts(dt);
   updateAfterimages(dt);
   game.shake *= Math.exp(-11 * dt); if (game.shake < .05) game.shake = 0;
   game.redFlash = Math.max(0, game.redFlash - dt * 2.2);
+  game.blockFlash = Math.max(0, (game.blockFlash || 0) - dt * 2.2);
 }
 
 function netTick() {
@@ -5518,7 +5634,7 @@ function render() {
 
   const lp = getLocalPlayer();
   const lowHp = !!(lp && !lp.dead && lp.hp <= lp.maxHp * .3);
-  Art.drawWeather(ctx, game.time, { lowHp, redFlash: Math.min(1.25, game.redFlash), arena: game.arena });
+  Art.drawWeather(ctx, game.time, { lowHp, redFlash: Math.min(1.25, game.redFlash), blockFlash: Math.min(1, game.blockFlash || 0), arena: game.arena });
 }
 
 /* ============================================================
@@ -5608,12 +5724,21 @@ function bindEvents() {
     input.mouseMovedAt = performance.now();
   }, { passive: true });
   window.addEventListener('mousedown', (e) => {
-    if (e.button !== 0 || game.state !== 'playing' || e.target !== canvas) return;
+    if (game.state !== 'playing' || e.target !== canvas) return;
+    if (e.button === 2) {
+      // right mouse button: hold to block, release to drop the block
+      e.preventDefault();
+      canvasPos(e);
+      input.mouseBlock = true;
+      return;
+    }
+    if (e.button !== 0) return;
     e.preventDefault();
     canvasPos(e);
     input.mouseDown = true; input.mouseDownAt = performance.now();
   });
   window.addEventListener('mouseup', (e) => {
+    if (e.button === 2) { input.mouseBlock = false; return; }
     if (e.button !== 0) return;
     if (input.mouseDown && performance.now() - (input.mouseDownAt || 0) < CHARGE_TAP * 1000) queueLocalTap();
     input.mouseDown = false;
@@ -5758,6 +5883,18 @@ function bindEvents() {
   axeBtn.addEventListener('pointercancel', axeEnd);
   axeBtn.addEventListener('lostpointercapture', axeEnd);
   dashBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); tryDash(); });
+  const blockBtn = document.getElementById('blockBtn');
+  if (blockBtn) {
+    blockBtn.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      input.touchBlock = true; blockBtn.classList.add('down');
+      try { blockBtn.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+    });
+    const blockEnd = () => { input.touchBlock = false; blockBtn.classList.remove('down'); };
+    blockBtn.addEventListener('pointerup', blockEnd);
+    blockBtn.addEventListener('pointercancel', blockEnd);
+    blockBtn.addEventListener('lostpointercapture', blockEnd);
+  }
 }
 
 /* ============================================================

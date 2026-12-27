@@ -544,6 +544,13 @@
       g.addColorStop(0, 'rgba(120,0,0,0)'); g.addColorStop(.65, `rgba(140,8,4,${red * .65})`); g.addColorStop(1, `rgba(160,10,6,${red})`);
       c.fillStyle = g; c.fillRect(0, 0, W, H);
     }
+    // light gold pulse from the screen edge when a hit is blocked
+    const bfl = Math.min(1, opts.blockFlash || 0);
+    if (bfl > 0.005) {
+      const g = c.createRadialGradient(W / 2, H / 2, H * .3, W / 2, H / 2, H * .86);
+      g.addColorStop(0, 'rgba(255,244,214,0)'); g.addColorStop(.7, `rgba(255,236,190,${bfl * .26})`); g.addColorStop(1, `rgba(255,246,220,${bfl * .55})`);
+      c.fillStyle = g; c.fillRect(0, 0, W, H);
+    }
 
     const arena = opts.arena | 0;
     if (arena > 0 && IB.ArenaArt && IB.ArenaArt.drawWeather) {
@@ -2399,9 +2406,91 @@
     c.restore();
   }
 
+  /* Block guard: a round shield raised in front, plus a pale steel arc on the
+     ground that shows the guarded front. The arc and shield pop up when the
+     block starts and flash brighter when a hit is blocked. */
+  function blockAim(p) {
+    const ax = p.aimX == null ? Math.cos(p.aimAngle || 0) : p.aimX;
+    const ay = p.aimY == null ? Math.sin(p.aimAngle || 0) : p.aimY;
+    return Math.atan2(ay, ax);
+  }
+  function drawPlayerBlockArc(c, p, t) {
+    if (!p || !p.blocking || p.dead) return;
+    const aim = blockAim(p);
+    const raise = easeOut(clamp((p.blockT || 0) / .14, 0, 1));
+    const hit = clamp((p.blockHitT || 0) / .3, 0, 1);
+    const R = 46 + 14 * raise + 5 * hit;
+    const half = 1.05;
+    c.save();
+    c.translate(p.x, p.y);
+    c.lineCap = 'round';
+    // guarded front band on the ground under the fighter
+    const g = c.createRadialGradient(0, 0, Math.max(1, R - 14), 0, 0, R + 10);
+    g.addColorStop(0, 'rgba(150,190,230,0)');
+    g.addColorStop(.55, `rgba(140,185,230,${.16 + .12 * hit})`);
+    g.addColorStop(1, 'rgba(150,195,235,0)');
+    c.fillStyle = g;
+    c.beginPath(); c.arc(0, 0, R + 10, aim - half, aim + half, false);
+    c.arc(0, 0, Math.max(1, R - 14), aim + half, aim - half, true); c.closePath(); c.fill();
+    c.strokeStyle = `rgba(206,228,250,${.6 + .35 * hit})`; c.lineWidth = 3 + 1.5 * hit;
+    c.beginPath(); c.arc(0, 0, R + 4, aim - half, aim + half, false); c.stroke();
+    c.strokeStyle = `rgba(120,160,200,${.45 + .3 * hit})`; c.lineWidth = 1.5;
+    c.beginPath(); c.arc(0, 0, R - 9, aim - half * .84, aim + half * .84, false); c.stroke();
+    if (hit > .05) {
+      c.strokeStyle = `rgba(255,244,206,${hit * .85})`; c.lineWidth = 2 + 3 * hit;
+      c.beginPath(); c.arc(0, 0, R + 4, aim - half, aim + half, false); c.stroke();
+    }
+    c.restore();
+  }
+  function drawPlayerShield(c, p, t) {
+    if (!p || !p.blocking || p.dead) return;
+    const aim = blockAim(p);
+    const raise = easeOut(clamp((p.blockT || 0) / .14, 0, 1));
+    const hit = clamp((p.blockHitT || 0) / .3, 0, 1);
+    const dx = Math.cos(aim), dy = Math.sin(aim);
+    const hx = p.x + dx * 27, hy = p.y - 60 + dy * 12 + (1 - raise) * 16;
+    const accent = p.color || '#c9a25a';
+    // raised weapon glint above the guard
+    c.save();
+    c.globalAlpha = .9 * raise;
+    c.translate(p.x + dx * 20, p.y - 94 + dy * 10);
+    c.lineCap = 'round';
+    c.strokeStyle = '#dfe9f2'; c.lineWidth = 3.2;
+    c.beginPath(); c.moveTo(-6, 12); c.lineTo(7, -12); c.stroke();
+    c.strokeStyle = '#8b98a6'; c.lineWidth = 1.4;
+    c.beginPath(); c.moveTo(-5, 10); c.lineTo(6, -10); c.stroke();
+    c.restore();
+    // round shield: dark rim, wood face, class-colour ring, steel boss
+    c.save();
+    c.translate(hx, hy);
+    c.rotate(dx * .22);
+    c.scale(.82 + .18 * raise, .82 + .18 * raise);
+    const rw = 17, rh = 21;
+    c.fillStyle = '#2a1c12'; c.strokeStyle = '#070707'; c.lineWidth = 3;
+    c.beginPath(); c.ellipse(0, 0, rw, rh, 0, 0, TAU); c.fill(); c.stroke();
+    c.fillStyle = '#6d4a2c';
+    c.beginPath(); c.ellipse(0, 0, rw - 3, rh - 3, 0, 0, TAU); c.fill();
+    c.strokeStyle = accent; c.lineWidth = 2; c.globalAlpha = .9;
+    c.beginPath(); c.ellipse(0, 0, rw - 6.5, rh - 6.5, 0, 0, TAU); c.stroke();
+    c.globalAlpha = 1;
+    const bg = c.createRadialGradient(-2.5, -3, 1, 0, 0, 8);
+    bg.addColorStop(0, '#e8eef4'); bg.addColorStop(.55, '#9aa8b6'); bg.addColorStop(1, '#4d5a66');
+    c.fillStyle = bg; c.strokeStyle = '#0a0a0a'; c.lineWidth = 2;
+    c.beginPath(); c.arc(0, 0, 6.2, 0, TAU); c.fill(); c.stroke();
+    if (hit > .05) {
+      c.save();
+      c.globalCompositeOperation = 'lighter';
+      c.strokeStyle = `rgba(255,240,190,${hit * .95})`; c.lineWidth = 3.5;
+      c.beginPath(); c.ellipse(0, 0, rw - 1, rh - 1, 0, 0, TAU); c.stroke();
+      c.restore();
+    }
+    c.restore();
+  }
+
   function drawPlayer(c, p, t, opts) {
     // the weapon's hit area and strike trail lie on the battlefield plane under the fighter
     if (p.attack && !p.dead) drawPlayerAttack(c, p);
+    if (p.blocking && !p.dead && !p.attack) drawPlayerBlockArc(c, p, t);
     c.save();
     c.translate(p.x, p.y);
     // soft contact shadow, darkest right under the boots
@@ -2453,6 +2542,7 @@
     }
     }
     c.restore();
+    if (p.blocking && !p.dead && !p.attack) drawPlayerShield(c, p, t);
     if (opts && opts.showLabel && !p.dead && p.name) {
       const label = p.isLocal ? p.name + '  ◆' : p.name;
       c.save();
