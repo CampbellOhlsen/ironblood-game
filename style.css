@@ -1444,6 +1444,12 @@ body.touch .touch-ui:not(.hidden) { display: block; }
 }
 .name-error.show { display: block; }
 @keyframes nameErrIn { from { opacity: 0; transform: translateY(-2px); } to { opacity: 1; transform: none; } }
+/* Make room for the message on full-height screens, so a long menu (practice
+   row, stacked boons) never clips at the top. Short phone screens already fit. */
+@media (min-height: 471px) {
+  .screen.name-err .logo { font-size: calc(var(--s) * 10.1); }
+  .screen.name-err .lede { margin-top: calc(var(--s) * .25); margin-bottom: calc(var(--s) * .35); }
+}
 
 /* ---- class picker (title screen) ---- */
 .class-pick {

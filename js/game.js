@@ -3904,6 +3904,7 @@ function setNameError(el, on) {
   if (!el) return;
   el.classList.toggle('invalid', !!on);
   el.setAttribute('aria-invalid', on ? 'true' : 'false');
+  if (el === menuNameEl && menuEl) menuEl.classList.toggle('name-err', !!on);
   const msg = nameErrorEl(el);
   if (msg) {
     msg.textContent = on ? NAME_REJECT_MSG : '';
