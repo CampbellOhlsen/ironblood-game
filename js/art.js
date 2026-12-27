@@ -2058,12 +2058,25 @@
        spear   a long, narrow forward thrust
        unarmed quick short jabs
      Timing: wind-up (t < hitAt), the bright strike at hitAt, then recovery. */
+  /* Each class has its own attack colour so a swing is recognisable by the
+     character alone: Halvar pale steel, Astrið thin gold, Sigrún ember-orange,
+     Björn red-white. A normal hit is small; a medium or full charge is
+     brighter and larger in the same class colour. */
   const WEAPON_FX = {
-    sword: { glow: '#ff8a3c', edge: '#fff3d8', core: '#ffffff' },
-    axe: { glow: '#ff5626', edge: '#ffd9a6', core: '#fff7e6' },
-    spear: { glow: '#3fb6ff', edge: '#dff4ff', core: '#ffffff' },
-    unarmed: { glow: '#ffb04a', edge: '#fff0cc', core: '#ffffff' }
+    sword: { glow: '#5a98d4', edge: '#b6d4ee', core: '#e4f1fc', smear: '#8cbae0' },   // Halvar: pale steel arc
+    spear: { glow: '#ffc94a', edge: '#ffe9a6', core: '#fffbe6', smear: '#ffd76a' },   // Astrið: thin gold thrust line
+    axe: { glow: '#ff5f1e', edge: '#ffb066', core: '#fff0d8', smear: '#ff7a2e' },     // Sigrún: heavy ember-orange chop
+    unarmed: { glow: '#ff3b30', edge: '#ff9182', core: '#ffffff', smear: '#ff5a4a' }  // Björn: short red-white jabs
   };
+  // Four-point glint used for blade tips, spear points and jab impacts.
+  function star4(c, x, y, r, thin, color, alpha) {
+    if (!(r > 0) || !(alpha > 0)) return;
+    c.save(); c.translate(x, y);
+    c.fillStyle = rgba(color, alpha);
+    c.beginPath(); c.moveTo(r, 0); c.lineTo(0, r * thin); c.lineTo(-r, 0); c.lineTo(0, -r * thin); c.closePath(); c.fill();
+    c.beginPath(); c.moveTo(0, r); c.lineTo(r * thin, 0); c.lineTo(0, -r); c.lineTo(-r * thin, 0); c.closePath(); c.fill();
+    c.restore();
+  }
   function sectorPath(c, ang, half, len) {
     c.beginPath();
     c.moveTo(0, 0);
@@ -2074,6 +2087,10 @@
     const a = p.attack;
     if (!a || a.dur <= 0) return;
     const cg = a.charge || 0; // 2 = full charged heavy hit, 1 = medium charged hit
+    // charge boost: 0 = light tap, 0.35..1 = medium, 1 = full heavy hit
+    const ck = cg >= 2 ? 1 : (cg === 1 ? clamp(.35 + .65 * (a.chargeK || 0), 0, 1) : 0);
+    const big = 1 + .65 * ck;      // wider halo and smear for a charged hit
+    const bright = .82 + .55 * ck; // brighter for a charged hit
     const wid = (p.weapon && p.weapon.id) || 'sword';
     const wi = WEAPON_FX[wid] || WEAPON_FX.sword;
     const wind = clamp(a.t / Math.max(.001, a.hitAt), 0, 1);
@@ -2084,8 +2101,8 @@
     c.save();
     c.translate(p.x, p.y);
     c.lineCap = 'round'; c.lineJoin = 'round';
-    // faint ground outline of the exact hit area
-    const outlineA = struck ? .78 - .45 * rec : .24 + .44 * wind;
+    // faint ground outline of the exact hit area (same size at every charge level)
+    const outlineA = clamp((struck ? .78 - .45 * rec : .24 + .44 * wind) * (1 + .18 * ck), 0, 1);
     if (a.shape === 'line') {
       c.save();
       c.rotate(a.angle);
@@ -2099,128 +2116,230 @@
     } else {
       sectorPath(c, a.angle, half, len);
       const gg = c.createRadialGradient(0, 0, 8, 0, 0, len);
-      gg.addColorStop(0, rgba(wi.glow, .03 + .05 * wind));
-      gg.addColorStop(.75, rgba(wi.glow, .07 + .09 * wind));
-      gg.addColorStop(1, rgba(wi.glow, .05 + .04 * wind));
+      gg.addColorStop(0, rgba(wi.glow, (.03 + .05 * wind) * (1 + .15 * ck)));
+      gg.addColorStop(.75, rgba(wi.glow, (.07 + .09 * wind) * (1 + .15 * ck)));
+      gg.addColorStop(1, rgba(wi.glow, (.05 + .04 * wind) * (1 + .15 * ck)));
       c.fillStyle = gg; c.fill();
       c.strokeStyle = rgba(wi.edge, outlineA * .85); c.lineWidth = 2.6; c.stroke();
     }
     const x0 = Math.cos(a.angle), y0 = Math.sin(a.angle);
     if (wid === 'spear') {
-      // wind-up: the shaft pulls back; strike: the tip shoots out to full reach
+      // Astrið: a thin gold thrust line. Wind-up pulls the shaft back; strike shoots the tip out.
       const tip = len * (struck ? 1 : wind);
-      const tail = Math.max(0, tip - len * .52);
-      const alpha = struck ? clamp(1 - rec * .9, 0, 1) : .35 + .65 * wind;
+      const tail = Math.max(0, tip - len * (.52 + .06 * ck));
+      const alpha = clamp((struck ? 1 - rec * .9 : .35 + .65 * wind) * bright, 0, 1);
+      const tx = x0 * tip, ty = y0 * tip, px = -y0, py = x0;
+      // gold smear that follows the thrust: a soft streak plus two thin side lines
       c.save();
       c.globalCompositeOperation = 'lighter';
-      c.strokeStyle = rgba(wi.glow, .5 * alpha); c.lineWidth = hw * 1.4;
+      c.strokeStyle = rgba(wi.glow, .34 * alpha * big); c.lineWidth = hw * .8 * big;
       line(c, x0 * tail, y0 * tail, x0 * tip, y0 * tip);
+      c.strokeStyle = rgba(wi.smear, .5 * alpha); c.lineWidth = Math.max(1.4, hw * .12);
+      for (const s of [-1, 1]) {
+        const off = hw * .55 * s;
+        line(c, x0 * (tail + len * .05) + px * off, y0 * (tail + len * .05) + py * off,
+                 x0 * (tail + len * .26) + px * off, y0 * (tail + len * .26) + py * off);
+      }
       c.restore();
-      c.strokeStyle = rgba(wi.edge, .9 * alpha); c.lineWidth = Math.max(4, hw * .55);
+      // thin gold line with a white-gold core
+      c.strokeStyle = rgba(wi.smear, .95 * alpha); c.lineWidth = Math.max(2.4, hw * .26 * (1 + .35 * ck));
       line(c, x0 * tail, y0 * tail, x0 * tip, y0 * tip);
-      c.strokeStyle = rgba(wi.core, alpha); c.lineWidth = Math.max(2, hw * .22);
-      line(c, x0 * (tail + len * .12), y0 * (tail + len * .12), x0 * tip, y0 * tip);
-      // bright spear head at the tip of the thrust
-      const tx = x0 * tip, ty = y0 * tip, px = -y0, py = x0;
+      c.strokeStyle = rgba(wi.core, alpha); c.lineWidth = Math.max(1.4, hw * .12);
+      line(c, x0 * (tail + len * .14), y0 * (tail + len * .14), x0 * tip, y0 * tip);
+      // gold spear head at the tip of the thrust, bigger at full charge
+      const hs = 1 + .3 * ck, hwid = 7 * hs;
       c.fillStyle = rgba(wi.edge, alpha);
       c.beginPath();
-      c.moveTo(tx + x0 * 20, ty + y0 * 20);
-      c.lineTo(tx + px * 7 - x0 * 6, ty + py * 7 - y0 * 6);
+      c.moveTo(tx + x0 * (20 * hs), ty + y0 * (20 * hs));
+      c.lineTo(tx + px * hwid - x0 * 6, ty + py * hwid - y0 * 6);
       c.lineTo(tx - x0 * 6, ty - y0 * 6);
-      c.lineTo(tx - px * 7 - x0 * 6, ty - py * 7 - y0 * 6);
+      c.lineTo(tx - px * hwid - x0 * 6, ty - py * hwid - y0 * 6);
       c.closePath(); c.fill();
+      c.fillStyle = rgba(wi.core, alpha);
+      c.beginPath();
+      c.moveTo(tx + x0 * (18 * hs), ty + y0 * (18 * hs));
+      c.lineTo(tx + px * hwid * .35 - x0 * 5, ty + py * hwid * .35 - y0 * 5);
+      c.lineTo(tx - px * hwid * .35 - x0 * 5, ty - py * hwid * .35 - y0 * 5);
+      c.closePath(); c.fill();
+      // gold glint at the spear point
+      if (struck || wind > .55) star4(c, tx, ty, (10 + 14 * ck) * (struck ? 1 - rec * .6 : wind), .24, ck > .7 ? wi.core : wi.edge, alpha * (struck ? 1 : .8));
       if (struck && rec < 1) {
-        // thrust shock ring at the tip
-        c.strokeStyle = rgba(wi.edge, (1 - rec) * .8); c.lineWidth = 2.6;
-        c.beginPath(); c.ellipse(tx, ty, 10 + 26 * rec, 6 + 14 * rec, 0, 0, TAU); c.stroke();
+        // gold thrust shock ring at the tip, larger for a charged hit
+        c.save();
+        c.globalCompositeOperation = 'lighter';
+        c.strokeStyle = rgba(wi.glow, (1 - rec) * .7 * bright); c.lineWidth = 3 + 2.5 * ck;
+        c.beginPath(); c.ellipse(tx, ty, (10 + 26 * rec) * (1 + .35 * ck), (6 + 14 * rec) * (1 + .35 * ck), 0, 0, TAU); c.stroke();
+        c.restore();
+        if (cg >= 2) {
+          c.strokeStyle = rgba(wi.core, (1 - rec) * .75); c.lineWidth = 2;
+          c.beginPath(); c.ellipse(tx, ty, 18 + 34 * rec, 10 + 18 * rec, 0, 0, TAU); c.stroke();
+        }
       }
     } else if (wid === 'sword') {
-      // wide sweep across the front: the blade trail rides the leading edge
+      // Halvar: a pale steel crescent sweep. The blade trail rides the leading edge.
       const dir = a.type === 1 ? -1 : 1;
       const sweepHalf = half * .96;
       const start = a.angle - dir * sweepHalf;
       const cur = start + dir * sweepHalf * 2 * (struck ? 1 : wind);
-      const alpha = struck ? clamp(1 - rec * .85, 0, 1) : .45 + .55 * wind;
+      const alpha = clamp((struck ? 1 - rec * .82 : .42 + .58 * wind) * bright, 0, 1);
       const lo = Math.min(start, cur), hi = Math.max(start, cur);
       const R = len * .94;
+      // pale steel smear following the blade arc, with thin streaks behind the edge
+      // pale steel smear band drawn solid (not additive) so it keeps its steel-blue colour
+      c.strokeStyle = rgba(wi.smear, .40 * alpha * (1 + .1 * ck)); c.lineWidth = 9 + 5 * ck;
+      c.beginPath(); c.arc(0, 0, R, lo, hi, false); c.stroke();
       c.save();
       c.globalCompositeOperation = 'lighter';
-      c.strokeStyle = rgba(wi.glow, .35 * alpha); c.lineWidth = 34;
+      c.strokeStyle = rgba(wi.glow, .13 * alpha * (1 + .2 * ck)); c.lineWidth = 22 + 6 * ck;
       c.beginPath(); c.arc(0, 0, R, lo, hi, false); c.stroke();
+      const back = sweepHalf * (.35 + .35 * ck);
+      const s0 = Math.min(cur, cur - dir * back), s1 = Math.max(cur, cur - dir * back);
+      for (const rr of [.62, .78, .86]) {
+        c.strokeStyle = rgba(wi.smear, .30 * alpha * rr); c.lineWidth = 1.6 + 1.2 * ck;
+        c.beginPath(); c.arc(0, 0, R * rr, Math.max(lo, s0), Math.min(hi, s1), false); c.stroke();
+      }
       c.restore();
-      c.strokeStyle = rgba(wi.edge, .85 * alpha); c.lineWidth = 9;
+      // pale steel leading edge with a white core
+      c.strokeStyle = rgba(wi.edge, .85 * alpha); c.lineWidth = 4 + 2 * ck;
       c.beginPath(); c.arc(0, 0, R, lo, hi, false); c.stroke();
-      c.strokeStyle = rgba(wi.core, .95 * alpha); c.lineWidth = 3.2;
+      c.strokeStyle = rgba(wi.core, .88 * alpha); c.lineWidth = 1.8 + 1 * ck;
       c.beginPath(); c.arc(0, 0, R, lo, hi, false); c.stroke();
+      // blade-tip glint on the leading edge
+      const tx = Math.cos(cur) * R, ty = Math.sin(cur) * R;
+      star4(c, tx, ty, (8 + 12 * ck) * (struck ? 1 - rec * .7 : wind), .22, wi.core, alpha * .95);
       if (struck && rec < 1) {
-        // full reach arc flash at the strike
-        c.strokeStyle = rgba(wi.edge, (1 - rec) * .7); c.lineWidth = 4;
+        // full reach steel arc flash at the strike, with a wider echo at full charge
+        c.strokeStyle = rgba(wi.edge, (1 - rec) * .7 * bright); c.lineWidth = 3.5 + 2 * ck;
         c.beginPath(); c.arc(0, 0, len, a.angle - half, a.angle + half, false); c.stroke();
+        if (cg >= 2) {
+          c.save();
+          c.globalCompositeOperation = 'lighter';
+          c.strokeStyle = rgba(wi.glow, (1 - rec) * .4); c.lineWidth = 7;
+          c.beginPath(); c.arc(0, 0, len + 8, a.angle - half, a.angle + half, false); c.stroke();
+          c.restore();
+        }
       }
     } else if (wid === 'axe') {
-      // overhead chop: the heavy blade drops straight down the middle and lands wide
+      // Sigrún: a heavy ember-orange overhead chop that drops straight down the middle.
       const ease = easeOut(wind);
       const R = struck ? len * .92 : len * .92 * (.30 + .55 * ease);
-      const alpha = struck ? clamp(1 - rec * .8, 0, 1) : .55 + .45 * wind;
+      const alpha = clamp((struck ? 1 - rec * .8 : .55 + .45 * wind) * bright, 0, 1);
       const spread = struck ? half : half * (.45 + .55 * ease);
+      // ember smear following the chop: red-orange halo, orange band, ragged streaks
       c.save();
       c.globalCompositeOperation = 'lighter';
-      c.strokeStyle = rgba(wi.glow, .5 * alpha); c.lineWidth = 46;
+      c.strokeStyle = rgba(wi.glow, .42 * alpha * big); c.lineWidth = 40 + 26 * ck;
       c.beginPath(); c.arc(0, 0, R, a.angle - spread, a.angle + spread, false); c.stroke();
+      c.strokeStyle = rgba(wi.smear, .45 * alpha); c.lineWidth = 16 + 16 * ck;
+      c.beginPath(); c.arc(0, 0, R, a.angle - spread, a.angle + spread, false); c.stroke();
+      for (let i = 0; i < 7; i++) {
+        const an = a.angle + (i - 3) * spread * .3;
+        const r0 = R * (.70 + .08 * Math.sin(i * 2.1));
+        c.strokeStyle = rgba(i % 2 ? wi.edge : wi.glow, .5 * alpha); c.lineWidth = 1.6 + 1.6 * ck;
+        line(c, Math.cos(an) * r0, Math.sin(an) * r0, Math.cos(an) * (R * .99), Math.sin(an) * (R * .99));
+      }
       c.restore();
-      c.strokeStyle = rgba(wi.edge, .9 * alpha); c.lineWidth = 20;
+      c.strokeStyle = rgba(wi.edge, .92 * alpha); c.lineWidth = 15 + 13 * ck;
       c.beginPath(); c.arc(0, 0, R, a.angle - spread, a.angle + spread, false); c.stroke();
-      c.strokeStyle = rgba(wi.core, .95 * alpha); c.lineWidth = 7;
+      c.strokeStyle = rgba(wi.core, .95 * alpha); c.lineWidth = 5 + 5 * ck;
       c.beginPath(); c.arc(0, 0, R, a.angle - spread, a.angle + spread, false); c.stroke();
       // the cutting edge of the axe head at full reach
-      c.strokeStyle = rgba(wi.edge, (struck ? 1 : .5 + .5 * wind) * .9); c.lineWidth = 5;
+      c.strokeStyle = rgba(wi.edge, (struck ? 1 : .5 + .5 * wind) * .85); c.lineWidth = 4 + 3 * ck;
       c.beginPath(); c.arc(0, 0, Math.min(len, R + 6), a.angle - spread, a.angle + spread, false); c.stroke();
+      // embers shed by the chop
+      c.save();
+      c.globalCompositeOperation = 'lighter';
+      for (let i = 0; i < 8; i++) {
+        const an = a.angle + (i - 3.5) * spread * .26;
+        const rr = R * (.55 + .12 * ((i * 7) % 3)) + (struck ? 26 * rec : 0);
+        const ex = Math.cos(an) * rr, ey = Math.sin(an) * rr - (struck ? 24 * rec : 0);
+        c.fillStyle = rgba(i % 3 === 0 ? wi.core : wi.smear, (struck ? 1 - rec : wind) * .85);
+        c.beginPath(); c.arc(ex, ey, 2 + 1.6 * ck, 0, TAU); c.fill();
+      }
+      c.restore();
       if (struck && rec < .9) {
-        // heavy ground slam: dust ring and cracks at the front
+        // heavy ground slam: ember ring and scorch cracks at the front, larger for a charged hit
         const fx = x0 * len * .62, fy = y0 * len * .62;
+        const size = 1 + .3 * ck;
         c.save(); c.globalAlpha = (1 - rec) * .85;
-        c.strokeStyle = rgba(wi.glow, .85); c.lineWidth = 4;
-        c.beginPath(); c.ellipse(fx, fy, 26 + 60 * rec, 12 + 24 * rec, 0, 0, TAU); c.stroke();
-        c.strokeStyle = rgba(wi.edge, .6 * (1 - rec)); c.lineWidth = 2.5;
+        c.strokeStyle = rgba(wi.glow, .85); c.lineWidth = 4 + 2 * ck;
+        c.beginPath(); c.ellipse(fx, fy, (26 + 60 * rec) * size, (12 + 24 * rec) * size, 0, 0, TAU); c.stroke();
+        c.strokeStyle = rgba(wi.edge, .6 * (1 - rec)); c.lineWidth = 2.5 + 1.5 * ck;
         for (let i = 0; i < 5; i++) {
           const an = a.angle + (i - 2) * half * .42;
-          const r0 = len * (.34 + .12 * rec), r1 = r0 + 16 + 14 * rec;
+          const r0 = len * (.34 + .12 * rec), r1 = r0 + 16 + 14 * rec + 8 * ck;
           line(c, Math.cos(an) * r0, Math.sin(an) * r0, Math.cos(an) * r1, Math.sin(an) * r1);
         }
         c.restore();
       }
     } else {
-      // unarmed: a fast jab with a short bright punch arc
+      // Björn: a fast red-white jab with a short punch smear and a sharp impact cross.
       const dir = a.type === 1 ? -1 : 1;
       const R = len * .92;
       const start = a.angle - dir * half * .9;
       const cur = start + dir * half * 1.8 * (struck ? 1 : wind);
-      const alpha = struck ? clamp(1 - rec * .95, 0, 1) : .35 + .65 * wind;
+      const alpha = clamp((struck ? 1 - rec * .92 : .35 + .65 * wind) * bright, 0, 1);
       const lo = Math.min(start, cur), hi = Math.max(start, cur);
-      c.strokeStyle = rgba(wi.glow, .45 * alpha); c.lineWidth = 16;
-      c.beginPath(); c.arc(0, 0, R, lo, hi, false); c.stroke();
-      c.strokeStyle = rgba(wi.edge, .85 * alpha); c.lineWidth = 6;
-      c.beginPath(); c.arc(0, 0, R, lo, hi, false); c.stroke();
-      if (struck && rec < 1) {
-        const hx2 = x0 * R, hy2 = y0 * R;
-        c.strokeStyle = rgba(wi.edge, (1 - rec) * .8); c.lineWidth = 2.6;
-        c.beginPath(); c.ellipse(hx2, hy2, 8 + 16 * rec, 5 + 9 * rec, 0, 0, TAU); c.stroke();
-      }
-    }
-    // charged release: a bright shock outline at the edge of the hit area when the blow lands
-    if (cg > 0 && struck && rec < .7) {
-      const ra = (1 - rec / .7) * (cg >= 2 ? .9 : .55);
+      const fx2 = Math.cos(cur) * R, fy2 = Math.sin(cur) * R;
+      // red punch smear from the shoulder to the knuckles
       c.save();
       c.globalCompositeOperation = 'lighter';
-      c.strokeStyle = rgba(cg >= 2 ? '#fff3c4' : wi.glow, ra);
-      c.lineWidth = cg >= 2 ? 5 : 3;
-      if (a.shape === 'line') {
+      const sg = c.createLinearGradient(Math.cos(cur) * R * .35, Math.sin(cur) * R * .35, fx2, fy2);
+      sg.addColorStop(0, rgba(wi.glow, 0));
+      sg.addColorStop(1, rgba(wi.glow, .6 * alpha));
+      c.strokeStyle = sg; c.lineWidth = 8 + 9 * ck;
+      line(c, Math.cos(cur) * R * .35, Math.sin(cur) * R * .35, fx2, fy2);
+      c.strokeStyle = rgba(wi.smear, .42 * alpha); c.lineWidth = 15 + 13 * ck;
+      c.beginPath(); c.arc(0, 0, R, lo, hi, false); c.stroke();
+      c.restore();
+      c.strokeStyle = rgba(wi.edge, .9 * alpha); c.lineWidth = 4.5 + 4 * ck;
+      c.beginPath(); c.arc(0, 0, R, lo, hi, false); c.stroke();
+      c.strokeStyle = rgba(wi.core, .98 * alpha); c.lineWidth = 2 + 1.8 * ck;
+      c.beginPath(); c.arc(0, 0, R, lo, hi, false); c.stroke();
+      // knuckle glint and short red-white impact cross at the fist
+      star4(c, fx2, fy2, (7 + 9 * ck) * (struck ? 1 - rec * .85 : wind), .3, wi.core, alpha * .95);
+      if (struck && rec < 1) {
+        const k = 1 - rec;
+        c.save();
+        c.globalCompositeOperation = 'lighter';
+        c.strokeStyle = rgba(wi.glow, k * .85); c.lineWidth = 2.6 + 2 * ck;
+        c.beginPath(); c.arc(fx2, fy2, (8 + 20 * rec) * (1 + .3 * ck), 0, TAU); c.stroke();
+        c.strokeStyle = rgba(wi.core, k * .9); c.lineWidth = 2 + 1.5 * ck;
+        const rr = 16 + 22 * rec + 10 * ck;
+        for (let i = 0; i < 4; i++) {
+          const an = a.angle + i * Math.PI / 2 + .35 * dir;
+          line(c, fx2 + Math.cos(an) * rr * .45, fy2 + Math.sin(an) * rr * .45, fx2 + Math.cos(an) * rr, fy2 + Math.sin(an) * rr);
+        }
+        c.restore();
+        if (cg >= 2) {
+          c.strokeStyle = rgba(wi.edge, k * .8); c.lineWidth = 2;
+          c.beginPath(); c.ellipse(fx2, fy2, 12 + 26 * rec, 8 + 16 * rec, 0, 0, TAU); c.stroke();
+        }
+      }
+    }
+    // charged release: a class-coloured shock outline at the exact edge of the hit area when the blow lands
+    if (cg > 0 && struck && rec < .7) {
+      const ra = (1 - rec / .7) * (cg >= 2 ? .95 : .55);
+      // a thrust keeps only a light hit-area edge so the gold line stays the star of the spear
+      const isLine = a.shape === 'line';
+      c.save();
+      c.globalCompositeOperation = 'lighter';
+      c.strokeStyle = rgba(wi.glow, ra * (cg >= 2 ? .55 : .45) * (isLine ? .4 : 1));
+      c.lineWidth = (cg >= 2 ? 8 : 5) * (isLine ? .55 : 1);
+      if (isLine) {
         c.save(); c.rotate(a.angle); c.strokeRect(0, -hw, len, hw * 2); c.restore();
       } else {
         sectorPath(c, a.angle, half, len);
         c.stroke();
       }
       c.restore();
+      c.strokeStyle = rgba(cg >= 2 ? '#ffffff' : wi.edge, ra * (cg >= 2 ? .85 : .8) * (isLine ? .4 : 1)); c.lineWidth = (cg >= 2 ? 3.2 : 2.2) * (isLine ? .6 : 1);
+      if (a.shape === 'line') {
+        c.save(); c.rotate(a.angle); c.strokeRect(0, -hw, len, hw * 2); c.restore();
+      } else {
+        sectorPath(c, a.angle, half, len);
+        c.stroke();
+      }
     }
     c.restore();
   }
@@ -2234,7 +2353,8 @@
     const cfg = (IB.CHARGE_CFG && IB.CHARGE_CFG[wid]) || { full: .74 };
     const k = clamp((p.chargeT || 0) / cfg.full, 0, 1);
     const ready = k >= .999;
-    const col = ready ? '#fff3c4' : ({ sword: '#ffb054', axe: '#ff6a3a', spear: '#62c4ff', unarmed: '#ffd27a' }[wid] || '#ffb054');
+    const baseCol = ({ sword: '#cfe4f7', axe: '#ff7a33', spear: '#ffd76a', unarmed: '#ff6a5a' }[wid] || '#cfe4f7');
+    const col = ready ? '#fff6e0' : baseCol;
     const pulse = ready && !reducedMotion() ? .5 + .5 * Math.sin(t * 9) : 0;
     const cx = 0, cy = -70, R = 50;
     c.save();
@@ -2247,7 +2367,7 @@
     if (k > 0) {
       c.save();
       c.globalCompositeOperation = 'lighter';
-      c.strokeStyle = rgba(col, ready ? .5 + .3 * pulse : .35); c.lineWidth = ready ? 14 + 4 * pulse : 11;
+      c.strokeStyle = rgba(ready ? baseCol : col, ready ? .5 + .3 * pulse : .35); c.lineWidth = ready ? 14 + 4 * pulse : 11;
       c.beginPath(); c.arc(cx, cy, R, -Math.PI / 2, -Math.PI / 2 + TAU * k); c.stroke();
       c.restore();
       c.strokeStyle = col; c.lineWidth = ready ? 7 : 6;
@@ -2258,10 +2378,10 @@
         // outer ready ring + notches: distinct look when the charge is full
         c.save();
         c.globalCompositeOperation = 'lighter';
-        c.strokeStyle = rgba('#ffd27a', .45 + .35 * pulse); c.lineWidth = 3;
+        c.strokeStyle = rgba(baseCol, .5 + .38 * pulse); c.lineWidth = 3;
         c.beginPath(); c.arc(cx, cy, R + 9 + 2 * pulse, 0, TAU); c.stroke();
         c.restore();
-        c.fillStyle = '#fff6d8';
+        c.fillStyle = '#fff6e0';
         for (let i = 0; i < 8; i++) {
           const an = i * Math.PI / 4;
           c.beginPath(); c.arc(cx + Math.cos(an) * (R + 9), cy + Math.sin(an) * (R + 9), 2.6, 0, TAU); c.fill();
@@ -3824,11 +3944,11 @@
     if (b.flashT > 0) {
       c.save();
       c.globalCompositeOperation = 'lighter';
-      c.globalAlpha = Math.min(1, b.flashT / .09) * .62;
+      c.globalAlpha = Math.min(1, b.flashT / .09) * .48;
       const fr = b.flashR || (b.key === 'syldr' ? 94 : 124);
       const fy = b.flashY || (b.key === 'syldr' ? -72 : -84);
       const fg = c.createRadialGradient(0, fy, 4, 0, fy, fr);
-      fg.addColorStop(0, 'rgba(255,246,224,.9)');
+      fg.addColorStop(0, 'rgba(255,246,224,.78)');
       fg.addColorStop(.45, 'rgba(255,176,96,.42)');
       fg.addColorStop(1, 'rgba(255,120,50,0)');
       c.fillStyle = fg;

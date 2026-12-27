@@ -10,10 +10,10 @@ This project builds small browser games that the owner plays with friends. Most 
 - Take a screenshot of the result and tell the user what you checked and what you could not check.
 
 ## Show progress in the chat
-- During a long task, after each big step, stop and post a short update in the chat.
-- Include a screenshot of the game right now, shown in the chat as an image in your message, not only a file path.
-- Keep each update short: what changed and what is next.
-- Every progress update must include your rough estimate of how much longer the task will take, for example "about 15 more minutes", updated each time.
+- During a long task, post a progress update every 4 to 5 minutes while you work. Post at most one update per 3 minutes.
+- Each progress update must say: what you are doing, what is done, what is next, and your rough minutes until the task is done (for example "about 15 more minutes"), updated each time.
+- Include a screenshot of the game right now in each update, shown in the chat as an image in your message, not only a file path.
+- Keep each update short.
 
 ## Gameplay and controls
 - Change only what was asked. Do not rebalance or redesign unasked.

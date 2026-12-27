@@ -1822,7 +1822,7 @@ function hitBossWithMelee(p, b, a, st, heavy) {
   const dealt = Math.min(dmg, b.hp);
   b.hp = Math.max(0, b.hp - dmg);
   recordPlayerDamage(p, dealt);
-  b.flashT = cg >= 2 ? .2 : .09;
+  b.flashT = cg >= 2 ? .13 : .09; // full charge flashes a little longer; kept short so the floor stays readable
   game.shake = Math.max(game.shake, heavy ? (cg >= 2 ? 20 : 13) : 5);
 
   const hx = b.x - Math.cos(ang) * Math.min(d, b.radius * .7);

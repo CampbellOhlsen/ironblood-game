@@ -29,11 +29,52 @@
     if (a.frames) return a.frames[Math.min(idx, a.frames.length - 1)];
     return a.start + idx;
   }
-  function blit(c, id, a, idx) {
-    var d = DATA[id], img = images[id];
-    var sy = frameAt(a, idx) * d.ch;
+  function blit(c, id, a, idx, frameImg) {
+    var d = DATA[id], img = frameImg || images[id];
+    var sy = frameImg ? 0 : frameAt(a, idx) * d.ch;
     c.imageSmoothingEnabled = false;
     c.drawImage(img, 0, sy, d.cw, d.ch, -d.ax * d.s, -d.ay * d.s, d.cw * d.s, d.ch * d.s);
+  }
+  // Some attack frames of Halvar and Sigrun have a plain white slash arc baked
+  // into the sheet. Tint those light slash pixels to the class colour (and make
+  // them a bit see-through) so each swing reads in its class colour, keeps the
+  // arena and enemy ground markers visible, and the charge still scales it.
+  var ATTACK_TINT = {
+    halvar: { rgb: [176, 210, 242], minWhite: 150, alpha: .72 }, // pale steel
+    sigrun: { rgb: [255, 134, 58], minWhite: 250, alpha: .72 }   // ember orange
+  };
+  var tintedFrames = {};
+  function isSlashPixel(r, g, b) {
+    var mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+    return mn > 140 && mx - mn < 80;
+  }
+  function tintedFrame(id, a, idx) {
+    var cfg = ATTACK_TINT[id];
+    if (!cfg || !ok(id)) return null;
+    var d = DATA[id], f = frameAt(a, idx), key = id + ':' + f;
+    if (key in tintedFrames) return tintedFrames[key];
+    tintedFrames[key] = null;
+    var cv = document.createElement('canvas'); cv.width = d.cw; cv.height = d.ch;
+    var g = cv.getContext('2d');
+    if (!g) return null;
+    g.drawImage(images[id], 0, f * d.ch, d.cw, d.ch, 0, 0, d.cw, d.ch);
+    var data;
+    try { data = g.getImageData(0, 0, d.cw, d.ch); } catch (err) { return null; }
+    var px = data.data, i, n = 0;
+    for (i = 0; i < px.length; i += 4) {
+      if (px[i + 3] > 100 && isSlashPixel(px[i], px[i + 1], px[i + 2])) n++;
+    }
+    if (n < cfg.minWhite) return null;
+    for (i = 0; i < px.length; i += 4) {
+      if (px[i + 3] <= 100 || !isSlashPixel(px[i], px[i + 1], px[i + 2])) continue;
+      px[i] = Math.round(px[i] * cfg.rgb[0] / 255);
+      px[i + 1] = Math.round(px[i + 1] * cfg.rgb[1] / 255);
+      px[i + 2] = Math.round(px[i + 2] * cfg.rgb[2] / 255);
+      px[i + 3] = Math.round(px[i + 3] * cfg.alpha);
+    }
+    try { g.putImageData(data, 0, 0); } catch (err) { return null; }
+    tintedFrames[key] = cv;
+    return cv;
   }
   function flash(c, id, a, idx, k) {
     // cheap additive redraw of the same frame; no canvas filters
@@ -82,7 +123,8 @@
     var lean = -0.10 * Math.abs(fdx) * Math.abs(fdy);
     c.scale(p.faceX || 1, 1);
     c.transform(wid, 0, lean, hgt, 0, 0);
-    blit(c, id, a, idx);
+    var tint = p.attack ? tintedFrame(id, a, idx) : null;
+    blit(c, id, a, idx, tint);
     if (p.flashT > 0.03) flash(c, id, a, idx, Math.min(1, p.flashT / 0.12) * 0.3);
     c.restore();
     return true;
