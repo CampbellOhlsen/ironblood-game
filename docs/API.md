@@ -1,0 +1,218 @@
+# IRONBLOOD API Reference
+
+Modules are plain scripts that publish one object on `window.IB` (except
+`IBNameFilter`, which publishes on `window` directly). Load order is listed in
+`docs/ARCHITECTURE.md`. Only `IB.Core` is usable from Node.
+
+## 1. `IB.Core` (`js/core.js`)
+
+Pure rules and helpers: no DOM, no canvas, no timers, no audio. Loaded in the
+browser as `IB.Core` and in Node with `require('./js/core.js')`.
+
+### Constants
+
+| Name | Value | Meaning |
+|---|---|---|
+| `GYS` | `0.62` | Ground-marker ellipse squash (y = x · GYS) |
+| `NAME_MAX` | `14` | Default player-name length cap |
+| `BOON_SCALE` | `{ hp: 0.40, dmg: 0.28, speed: 0.07 }` | Boss gain per point of party boon power |
+| `BOON_POOLS` | `{ bjorn, astrid, halvar, sigrun }` | `{ own: [[id, weight], ...], common: [id, ...] }` |
+
+### Math and formatting
+
+| Function | Signature | Notes |
+|---|---|---|
+| `clamp(v, a, b)` | number | `Math.max(a, Math.min(b, v))`. |
+| `lerp(a, b, t)` | number | Linear interpolation; `t` is not clamped. |
+| `angDiff(a, b)` | radians | Shortest signed angle from `b` to `a`, in `(-π, π]`. |
+| `formatScore(n)` | string | Thousands separators; truncates fractions. |
+| `formatTime(sec)` | string | `m:ss` with zero-padded seconds (60:00 for 3600). |
+| `escapeHtml(s)` | string | Escapes `& < > " '`; `null`/`undefined` → `''`. |
+| `cleanPlayerName(raw, maxLen = NAME_MAX)` | string | Drops control chars and `< >`, collapses spaces, trims, caps length. |
+| `normalizeRoomCode(raw)` | string | Upper-case A–Z and 0–9 only, first 6 characters. |
+
+### Cycle scaling
+
+| Function | Signature | Notes |
+|---|---|---|
+| `cycleHpMul(cycle)` | number | `1 + 0.5 · (cycle − 1)`. |
+| `cycleDmgMul(cycle)` | number | `1 + 0.3 · (cycle − 1)`. |
+| `cycleSpeedMul(cycle)` | number | `1 + 0.08 · (cycle − 1)`, capped at `1.45`. |
+| `cycleUpText(cycle)` | string | Banner text that announces the next cycle's gains. |
+
+### Boon scaling
+
+Boon "power" is the sum of each boon's `power` in the upgrade table (unknown
+ids add 0; boons without a `power` field use `0.15`).
+
+| Function | Signature | Notes |
+|---|---|---|
+| `boonPowerOf(upgrades, upgradeById)` | number | Sum of power for one player. `null`/`[]` → `0`. |
+| `boonScaleFor(players, upgradeById)` | `{ power, stacks, hpMul, dmgMul, speedMul }` | Average across players (`(sum power)/(count)` and `(sum stacks)/(count)`); multipliers use `BOON_SCALE`. Empty list → neutral. |
+| `boonScalePct(scale)` | `{ hp, dmg, speed }` | Whole percents (`Math.round((mul − 1) · 100)`). |
+| `hasBoonScale(scale)` | boolean | True when `scale.power >= 0.02` (HUD hint threshold). |
+
+### Boon rolls
+
+| Function | Signature | Notes |
+|---|---|---|
+| `weightedPick(entries, rng)` | id or `null` | `entries` is `[id, weight]`; `rng()` returns `[0, 1)`. Returns `null` for empty or all-zero weights. |
+| `rollPool(ids, n, rng)` | string[] | Up to `n` distinct ids sampled uniformly (`rng` optional). |
+| `rollUpgradesFor(classId, n, rng)` | string[] | The first card is a weighted pick from the class's own pool; while at least two cards are still to draw the next card is own too; the last card is common 1 time in 4. Capped by the available ids. Unknown class → `halvar` pool. `rng` defaults to `Math.random`. |
+
+### Ground hit shapes
+
+All coordinates are arena units. Shapes use the squashed ground ellipse
+(vertical scale `GYS`).
+
+| Function | Signature | Notes |
+|---|---|---|
+| `inCircle(px, py, x, y, r)` | boolean | Inside ellipse of radius `r`; `r <= 0` → `false`. |
+| `inLine(px, py, x, y, dir, len, width)` | boolean | Inside a rectangle from `(x, y)` along unit vector `dir`, `len` long, `width` wide (half-width each side). |
+| `inCone(px, py, x, y, dir, half, range)` | boolean | Inside wedge from `(x, y)` with direction angle `dir`, half-angle `half` (rad), reach `range`. |
+| `inRing(px, py, x, y, r, thickness)` | boolean | Inside the band `r − thickness ≤ d ≤ r` of the squashed ellipse; `r <= 0` → `false`. |
+
+### Saves and records
+
+| Function | Signature | Notes |
+|---|---|---|
+| `sortRuns(list)` | new array | Sort by `score` desc, then `at` desc, then `id` asc. Input is not mutated. |
+| `parseSave(raw, opts)` | object or `null` | Parse a save JSON string. `null` for missing/unreadable input. `opts`: `{ upgradeIds, classIds, difficultyIds, bossCount, nameAllowed }`. Output: `{ cycle, highestBoss, upgrades, name, nameRejected, class, difficulty, blood, bestScore }`. Clamps `cycle` 1–999, `highestBoss` 0–`bossCount`, caps `upgrades` at 500, drops unknown ids, sets `nameRejected` and clears `name` if `nameAllowed(name)` is false. |
+
+### Example (Node)
+
+```js
+const Core = require('./js/core.js');
+const upgradeById = { vigor: { power: 0.30 }, sweep: { power: 0.14 } };
+const saved = Core.parseSave('{"cycle":2,"upgrades":["vigor","bogus"]}', {
+  upgradeIds: ['vigor', 'sweep'], classIds: ['bjorn'], difficultyIds: ['normal'], bossCount: 8
+});
+// saved.upgrades → ['vigor']
+const scale = Core.boonScaleFor([{ upgrades: saved.upgrades }], upgradeById);
+Core.boonScalePct(scale); // { hp: 12, dmg: 8, speed: 2 }
+Core.rollUpgradesFor('halvar', 3); // e.g. ['sweep', 'whetstone', 'vigor']
+```
+
+## 2. `IB.Audio` (`js/audio.js`)
+
+Web Audio wrapper. All calls are safe before unlock: sounds are queued or
+skipped until a user gesture unlocks the context.
+
+| Method | Notes |
+|---|---|
+| `unlock()` | Resume/create the audio context after a user gesture. |
+| `syncState()` | Align the mute button/label with saved state. |
+| `sfx(name)` | Play a one-shot sound (`'hit'`, `'menuClick'`, ...). Unknown names are ignored. |
+| `toggleMute()` | Flip the global mute flag and persist it. |
+| `isMuted()` | boolean |
+| `state()` | Debug snapshot: `{ unlocked, ready, context, track, wantedTrack, muted, masterGain, sfxGain, musicGain, trackGain, loaded, totalFiles, loadErrors, decodeErrors, totalPlays, plays }`. Gains are rounded linear values. |
+
+## 3. `IB.Art` and `IB.Draw` (`js/art.js`)
+
+`IB.Draw` holds low-level helpers: `W, H, TAU, GYS, ARENA, OUT, clamp, lerp,
+easeOut, easeInOut, mulberry32, reducedMotion, markerStyle, rgba, ell, line,
+tone, lgrad, rgrad, steel, rivet, stitch`.
+
+`IB.Art` is the drawing facade used by `game.js`:
+
+| Method | Notes |
+|---|---|
+| `build()` | Builds offscreen background/grunge layers, then arena layers. Call once on resize/boot. |
+| `drawBackdrop(c, t, arena)` | Arena background for elapsed `t`. |
+| `drawGroundFx(c, arena, t)` | Animated ground details (embers, water, runes). |
+| `drawWeather(c, t, opts)` | Rain/snow overlay; `opts = { lowHp, redFlash, blockFlash, arena }`. |
+| `drawTelegraph(c, tg)` / `drawMarkerRim(c, tg)` | Ground danger marker fill and its crisp outline pass. |
+| `drawRing(c, r, t)` / `drawMarkerRingRim(c, r)` | Expanding ring markers. |
+| `drawGhost(c, ghost)` | Dash afterimage. |
+| `drawPlayer(c, p, t, opts)` | Player body and weapon; `opts.showLabel` draws the co-op name tag. |
+| `drawPlayerAttack(c, p, t)` | Attack arc/thrust/chop effect. |
+| `drawBoss(c, b, t)` / `drawBreath(c, b, t)` | Boss body and breath attack. |
+| `drawBossSpawnFx(...)` | Boss spawn-in effect. |
+| `drawProjectile(c, p)` | Vector fallback when `IB.BossFx` has no strip. |
+| `drawParticle(s)`, `drawParticles(c, list)`, `drawBlood(c, pool)` | Particles and pooled blood. |
+| `drawFloatingTexts(c, list)`, `drawBanner(c, banner, t)` | Combat text and banners. |
+
+## 4. `IB.Sprites` (`js/sprites.js`)
+
+Sprite-sheet animator for players and bosses. `data`, `ready(id)`,
+`playerReady(p)`, `drawPlayer(c, p, t)` (returns `false` if no sheet),
+`drawBoss(c, b, t)`.
+
+## 5. `IB.EnemyArt` (`js/enemyart.js`)
+
+Stage foes and pickups, backed by `IB.EnemySpritesData` and
+`assets/sprites/enemies/*.png`.
+
+| Method | Notes |
+|---|---|
+| `drawEnemy(c, e, t)` | Animated foe with spawn-in, attack and flash. |
+| `death(e)` / `clearDeaths()` / `drawDeaths(c)` | Death animation queue, cleared on run reset. |
+| `drawPickup(c, k, t)` | Health pickup. |
+| `ready()` / `state()` / `data` | Diagnostics for sprite loading. |
+
+## 6. `IB.BossFx` (`js/fxart.js`)
+
+Pixel-art boss FX strips and telegraph styles. `sheets`, `sheet(id)`,
+`ready(id)`, `draw(...)`, `drawProjectile(c, p)`, `drawRing(c, r, t)`,
+`drawTelegraphUnder(c, tg)`, `drawTelegraphOver(c, tg)`,
+`drawBursts(c, bursts)`. Each returns a truthy value when it drew, so the
+caller can fall back to vector art.
+
+## 7. `IB.ArenaArt` (`js/arenaart.js`)
+
+`buildAll()`, `drawBackdrop(c, arena, t)`, `drawGroundFx(c, arena, t)`,
+`drawWeather(c, arena, t, opts)`. Called from `IB.Art` with arena index > 0.
+
+## 8. `IB.BossArt` (`js/bossart.js`)
+
+Named boss drawing functions: `vargr`, `mordred`, `ran`, `eirvig`,
+`ironblood`. Used by the boss drawing code in `IB.Art`.
+
+## 9. `IBNameFilter` (`js/namefilter.js`)
+
+`window.IBNameFilter.isAllowed(raw)` → boolean. Normalises case, lookalike
+characters and stretched letters and checks against the private blocked list.
+`null`/`undefined` → `true`. The lists are not exported.
+
+## 10. `IB.EnemySpritesData` (`js/enemysprites.js`)
+
+Generated sprite metadata per foe id: `{ anims: { idle, move, attack, death },
+hover, targetH, shadowR, id, sheet, cw, ch, ax, ay, s, frames, idleH }`.
+Regenerate with `tools/build_enemy_sprites.py`.
+
+## 11. `js/game.js` boundaries
+
+`game.js` is the application shell. It exposes a few globals that debugging
+and browser checks rely on:
+
+| Global | Notes |
+|---|---|
+| `game` | Live state: `state`, `time`, `roundIndex`, `arena`, `cycle`, `score`, `difficulty`, `practice`, `paused`, `stageActive`, `stageTotal`, ... |
+| `players`, `enemies`, `boss`, `telegraphs`, `rings`, `projectiles`, `pickups`, `particles`, `texts`, `bursts` | Active entity lists. |
+| `save`, `writeSave()`, `loadSave()` | Save data (keys: `ironblood.save.v2`, `ironblood.best`, `ironblood.runs.v1`). |
+| `beginUpgradePhase()` | Opens the boon pick screen (used by tests). |
+| `net` | Co-op transport state: `{ peer, conn, mode, room, retryTimer, timeoutTimer, ... }`. |
+
+### Co-op wire format
+
+Host → guest snapshot built by `buildSnapshot()`:
+
+| Field | Meaning |
+|---|---|
+| `st, t, ri, sc, be, nb, ki, co, ct, mc, rt` | state, time, round index, score, best, new-best flag, kills, combo, combo timer, max combo, run time |
+| `shake, rf, bf` | screen shake, red flash, block flash |
+| `cy, ar, pr, df` | cycle, arena, practice index (`-1` = none), difficulty id |
+| `sg` | stage block `{ a: active, tot, kil, cl: clear timer }` |
+| `fo, pk, ps` | stage foes (`snapEnemy`), pickups (`snapPickup`), players (`snapPlayer`) |
+| `b` | boss (`snapBoss`) or `null` |
+| `tg, rg, pj` | telegraphs (`snapTelegraph`), rings (`snapRing`), projectiles (`snapProjectile`) |
+| `bs, tx` | bursts (`snapBurst`), floating text (`snapText`) |
+| `bn` | banner `{ ty, k, ti, sb, a, d }` or `null` |
+| `fb, ro, en` | leaderboard rows (upgrade phase), lobby roster, end-run info |
+| `fx` | queued guest→host→guest one-shot effects |
+
+Guest → host messages: input packets (movement, aim, attack/charge/block,
+dash) and one-shot effects. The host clamps and validates every value.
+
+Snapshot versioning: fields are only added, never renamed without updating
+`applySnapshot()`, `buildSnapshot()` and this table.

@@ -45,7 +45,8 @@ A grim Viking boss-rush arena game for 1–4 players, built with plain HTML5 can
 
 ## Run locally
 
-No install and no build. Serve the folder with any static file server:
+No install and no build. Serve the folder with any static file server
+(Python 3 is used in the examples; any static server works):
 
 ```sh
 python3 -m http.server 8080
@@ -56,29 +57,81 @@ Then open http://localhost:8080.
 ## Project layout
 
 ```
-index.html            page, HUD, menus
+index.html            page, HUD, menus (loads the scripts in order)
 style.css             page and UI styles
-js/game.js            game loop, fight rules, co-op, save data
+js/core.js            pure rules and helpers (IB.Core, also loaded by Node tests)
+js/game.js            game loop, fight rules, co-op, save data, input, DOM HUD
+js/audio.js           Web Audio sound effects and music (IB.Audio)
 js/namefilter.js      blocked player names (the one file to edit to update the list)
 js/enemysprites.js    generated stage-foe sprite data
 js/enemyart.js        pixel-art stage foes, death animations and health pickups
-assets/sprites/enemies/*.png  stage-foe sprite sheets
-tools/build_enemy_sprites.py  rebuilds the stage-foe sheets from source packs
-js/art.js             runtime character drawing (sprite hook + vector fallback)
-js/sprites.js         sprite sheet frame data and animator
-js/fxart.js           pixel-art boss attack effects (with vector fallback)
-js/bossart.js         boss art
-assets/fx/*.png       boss attack effect strips (Cethiel, CodeManu, DevWizard; CC0)
-assets/classes/*.png  class portraits for the title screen picker
-tools/build_fx.py     rebuilds the FX strips from the source packs
-js/arenaart.js        arena backgrounds
+js/art.js             runtime character drawing (IB.Art, IB.Draw)
+js/sprites.js         sprite sheet frame data and animator (IB.Sprites)
+js/fxart.js           pixel-art boss attack effects (IB.BossFx)
+js/bossart.js         boss art (IB.BossArt)
+js/arenaart.js        arena backgrounds and weather (IB.ArenaArt)
 js/vendor/peerjs.min.js  online co-op transport (MIT)
-assets/sprites/*.png  character sprite sheets
-tools/build_sprites.py  rebuilds the sprite sheets from the source packs
-screenshots/          gameplay captures
+assets/               sprites, FX strips, class portraits, audio
+tests/                Node tests (core.test.cjs, perf.test.cjs)
+tools/                asset build scripts, browser-perf.js, post_discord.sh
+docs/                 CODE-REVIEW.md, ARCHITECTURE.md, API.md, STYLE.md
+package.json          npm test / test:coverage / serve (no dependencies)
+CHANGELOG.md          release history and breaking changes
+CONTRIBUTING.md       how to contribute, test and check in a browser
 CREDITS.md            art sources, authors and licences
 render.yaml           Render Blueprint (static site named "ironblood")
 ```
+
+## Testing
+
+The test suite uses Node's built-in runner (Node 20+) and needs no install:
+
+```sh
+npm test                # 32 tests: unit, edge, integration and perf budgets
+npm run test:coverage   # line/branch coverage for js/core.js
+```
+
+`tests/core.test.cjs` covers every `IB.Core` helper: cycle scaling, boon
+power and boss scaling, weighted boon rolls (all four classes, fixed RNG),
+ground hit shapes at centre/edge/outside points, run sorting, save parsing
+and name/HTML sanitising, plus an integration test from a saved run to the
+boss scale. `tests/perf.test.cjs` keeps the hot pure helpers inside generous
+time budgets.
+
+The browser-only code (loop, canvas, audio, PeerJS, DOM) is checked in a real
+browser at 1280×720 and 844×390 (touch) with the console open, and with a
+host + guest co-op smoke test. `tools/browser-perf.js` adds an
+`IRONBLOOD_PERF(ms)` frame-time probe to the page for the update/draw loop:
+
+```js
+// paste tools/browser-perf.js in DevTools, then during a run:
+await IRONBLOOD_PERF(3000); // { frames, avgMs, p50Ms, p95Ms, maxMs, fps }
+```
+
+## Usage examples (code)
+
+Rules live in `js/core.js` and work identically in the browser and in Node:
+
+```js
+// Node
+const Core = require('./js/core.js');
+Core.formatScore(1234567);                 // '1,234,567'
+Core.normalizeRoomCode('ab-cd 12');        // 'ABCD12'
+Core.rollUpgradesFor('halvar', 3);         // three distinct boon ids
+Core.inCone(px, py, x, y, angle, half, reach); // hit test for a cone marker
+
+// Browser console on the game page
+IB.Core.boonScaleFor([{ upgrades: ['vigor', 'sweep'] }], { vigor: { power: .3 }, sweep: { power: .14 } });
+game.state;                                 // 'menu' | 'playing' | 'upgrade' | 'paused' | 'ended'
+```
+
+See [docs/API.md](docs/API.md) for every module boundary, the co-op snapshot
+fields, and the debug globals. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
+has the load order, game loop, state machine and co-op diagrams;
+[docs/CODE-REVIEW.md](docs/CODE-REVIEW.md) is the audit and stage log;
+[docs/STYLE.md](docs/STYLE.md) and [CONTRIBUTING.md](CONTRIBUTING.md) cover
+code style and how to contribute; [CHANGELOG.md](CHANGELOG.md) lists breaking
+changes.
 
 ## Hosting
 

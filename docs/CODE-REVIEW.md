@@ -296,11 +296,11 @@ Every stage ends with a real-browser check on the local server:
 | Stage | Scope | Files | Status |
 |---|---|---|---|
 | 1 | Audit only: this document | `docs/CODE-REVIEW.md` | done |
-| 2 | Algorithmic + memory: `js/core.js` extraction (F02, F07, F08), render sort reuse (F03), in-place array compaction (F04), particle factory (F05), `anyAlive()` (F06), `partyKey` loop (F09) | `js/core.js`, `js/game.js`, `index.html` | planned |
-| 3 | Resource + async: `pagehide` full teardown, timer tracking, listener cleanup on retry, audio state accessors (F10–F12) | `js/game.js`, `js/audio.js` | planned |
-| 4 | Quality + formatting: remove dead symbols (F01), extract low-risk helpers from `updateGame`/`syncHud`/`onKeyDown`, style guide + `.editorconfig` (F13, F14) | `js/game.js`, `docs/STYLE.md`, `.editorconfig` | planned |
-| 5 | Tests: unit, edge, integration, performance tests; coverage run | `tests/*.cjs` | planned |
-| 6 | Documentation: README usage, architecture + diagram, API reference, changelog, contribution guide, JSDoc headers | `README.md`, `docs/*`, `CHANGELOG.md`, `CONTRIBUTING.md` | planned |
+| 2 | Algorithmic + memory: `js/core.js` extraction, render sort reuse, in-place array compaction, single-object particle factory, `anyAlive()`, `partyKey` loop, removed dead helpers | `js/core.js`, `js/game.js`, `index.html` | done |
+| 3 | Resource + async: `disposePeer()` listener cleanup, `pagehide` full teardown, timer tracking (`copyLinkTimer`, retry/timeout timers), guest stale-connection close, audio state accessors | `js/game.js`, `js/audio.js` | done |
+| 4 | Quality + formatting: removed unused symbols, extracted `drawFighters()`, `partyKeyOf()`, `syncHudCentre()` and the `snap*` snapshot mappers; added JSDoc; `.editorconfig` + `docs/STYLE.md` | `js/game.js`, `docs/STYLE.md`, `.editorconfig` | done |
+| 5 | Tests: unit, edge, integration and performance tests; coverage run; browser frame probe | `tests/core.test.cjs`, `tests/perf.test.cjs`, `tools/browser-perf.js`, `package.json` | done |
+| 6 | Documentation: README usage/testing/layout, architecture + diagrams, API reference, changelog, contribution guide, JSDoc module headers | `README.md`, `docs/ARCHITECTURE.md`, `docs/API.md`, `CONTRIBUTING.md`, `CHANGELOG.md` | done |
 
 Out of scope: gameplay balance, visuals, audio mix, track choice, art assets,
 asset-build Python tools (their Python style is not part of this pass).
@@ -314,3 +314,69 @@ asset-build Python tools (their Python style is not part of this pass).
 - Visual drawing code in `art.js`, `bossart.js`, `arenaart.js` is left alone
   apart from verified allocation fixes in `game.js`; no colour, size or timing
   changes are allowed unless a bug fix needs one.
+
+## 15. Results after stage 6
+
+### Tests and coverage
+
+- `npm test` (`node --test tests/*.test.cjs`): **32 tests, 32 pass, 0 fail**
+  (28 unit/edge/integration in `tests/core.test.cjs`, 4 performance budgets in
+  `tests/perf.test.cjs`).
+- `npm run test:coverage`: `js/core.js` **99.76 % lines, 89.63 % branches,
+  100 % functions**. The one uncovered line is a defensive guard that cannot
+  be reached through the public API.
+- Browser-only code (canvas drawing, Web Audio, PeerJS, DOM HUD) is not
+  covered by Node tests; it is verified in the browser checks below.
+
+### Frame time (update + draw loop, `IRONBLOOD_PERF(3000)`)
+
+Measured in the same cloud browser VM at 1280×720 (desktop) and 844×390
+(phone, touch) during an active solo stage. 60 Hz vsync sets a 16.7 ms floor,
+so averages near 16.7 ms mean the loop is not the bottleneck.
+
+| Point | Desktop avg / p95 / max (ms) | Phone avg / p95 / max (ms) |
+|---|---|---|
+| Baseline (stage 1) | 17.1 / 16.8 / 50.0 | 16.7 / 16.7 / 33.4 |
+| After stage 2 | 17.7 / n/a / n/a | 17.3 / n/a / n/a |
+| After stage 5 | 16.8 / 16.8 / 33.4 (59.7 fps) | 16.7 / 16.7 / 16.8 (60.0 fps) |
+
+Single-run samples on a shared VM vary by about one frame; the numbers show
+no regression and stay at the vsync floor.
+
+### Resource and async fixes verified
+
+- Host room open → `goToMenu()`: `net.peer === null`, `net.conn === null`,
+  no retry/timeout timers left.
+- `pagehide` sends `bye` and runs `destroyPeer()` (listener removal through
+  `disposePeer()` before destroy).
+- Guest connect retries close a stale half-open connection first.
+- Invite copy reset timer is stored in `copyLinkTimer` and cleared.
+
+### Browser checks (local server)
+
+Every stage was checked with a clean console at 1280×720 and 844×390:
+
+- Stage 2: save with bogus boon filtered on load, three upgrade cards rolled
+  and picked, pause/resume, solo play.
+- Stage 3: host room open and teardown, solo desktop and phone, touch
+  controls visible, audio state fields present.
+- Stage 4: stage HUD text and bar, boss HUD (name, spawning title, trial
+  line), upgrade screen and boon HUD after pick.
+- Stage 5: solo play with real key/mouse input, frame probe, 32 tests pass.
+- Stage 6: solo desktop and phone, host + guest co-op smoke test, live site
+  check with cache off (see the release notes).
+
+### Remaining notes and exceptions
+
+- Large dispatch functions in `js/game.js` (`updateGame`, `applySnapshot`,
+  `onKeyDown`, `bindEvents`) still exceed the 10-decision target by design:
+  they are the game's rule table and event map. Low-risk helpers were
+  extracted; further splitting needs gameplay regression checks beyond this
+  pass and is listed as follow-up work.
+- Art-only modules (`js/art.js`, `js/bossart.js`, `js/arenaart.js`,
+  `js/fxart.js`, `js/sprites.js`, `js/enemyart.js`) were reviewed for
+  structure and resource use but not reformatted, to keep visuals identical.
+- Asset build Python tools (`tools/build_*.py`) keep their original style:
+  PEP 8 is out of scope for this JavaScript pass.
+- No CSP header is set by the repo (GitHub Pages default); OWASP review found
+  no injection sinks, no secrets and one pinned vendored dependency.
