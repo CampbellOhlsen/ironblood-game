@@ -38,17 +38,33 @@ This project builds small browser games that the owner plays with friends. Most 
 - Never ask the user to paste passwords, API keys or tokens in chat. Say where to save them.
 
 ## Discord posts
-- When a deploy finishes and the game is live, post to Discord: a short message with the game name, what changed, and the live link.
-- When the agent makes a visual change, post a screenshot of it with the reply. For a deploy, also post a screenshot to Discord with the live link.
-- Post with the webhook URL in the `DISCORD_WEBHOOK_URL` secret. Send it with `curl` and multipart form data so the screenshot attaches as a file and the text is the message content. Take the live game URL from the README.
-- If the secret is missing or the post fails, say so in the reply. Never print the webhook URL or its value in chat, logs or commits.
-- Example (screenshot file in the project; the secret stays in the shell):
+- Every deploy ends with a Discord post. Make the post with the shared script `tools/post_discord.sh` (copy it into the game repo if the repo does not have it). Do not write a one-off `curl` command instead.
+- The post has four parts: the game name, what changed (short bullets), the live link from the README, and one screenshot (desktop or phone width) of the live game. The script attaches the screenshot as a file and puts the text in the message content.
+- When the agent makes a visual change (deploy or not), post a screenshot of it in the reply. After a deploy, also post the screenshot to Discord with the live link.
+
+### Steps after every deploy, in this order
+1. **Deploy** the build to the live host.
+2. **Verify the live site before posting:**
+   - Wait until the host build for the new commit reports success. Do not post while it is still building or failed.
+   - Check that the live files match the local ones by sha256 (for example `js/game.js`, `style.css`, `index.html`, `CREDITS.md`, the README and the new images). Use a cache-bypass query or an incognito context, so you do not check an old cached copy.
+   - Open the live URL in a real browser with the cache off: at desktop width (for example 1280×720) and at phone width (landscape touch, for example 844×390). Play the changed part, check that the console has no errors, and confirm the fix or feature is there.
+   - If a live file does not match, or the change is missing or broken, stop. Fix it, deploy again, check again, then post.
+3. **Take the screenshot** from the verified live page (one desktop or phone shot that shows the change).
+4. **Post to Discord with the shared script.** Run it from the game repo folder, so it can read the live link from that game's README. The secret stays in the shell; the script prints only the result line and the message it sent.
 
 ```sh
-curl -sS -X POST "$DISCORD_WEBHOOK_URL" \
-  -F "content=GAME NAME is live: WHAT CHANGED. Play: LIVE URL" \
-  -F "file1=@screenshots/live-desktop.png;type=image/png"
+# From the game repo folder, after the live site checks pass:
+tools/post_discord.sh --game "GAME NAME" \
+  --changed "first change" --changed "second change" \
+  --image shots/live-desktop.png
+# Optional: --live https://... (if the README has no 'Play now' line), --text "extra line", --dry-run (prints the message, sends nothing)
 ```
+
+- Where the script gets each part: `--game` is the game name; `--changed` items (or one string with `;` between items) are what changed; the live link is `--live`, or the first link on the README's "Play now" line; `--image` is the screenshot to attach (.png, .jpg or .webp, up to 10 MB).
+- The script sends the webhook URL from the `DISCORD_WEBHOOK_URL` secret with `curl` and multipart form data (`--form-string` parts for the message content and `-F file1=@...` for the screenshot).
+- Keep the post short: game name, what changed, the link, one screenshot. No mentions or pings unless the user asks.
+- If the secret is missing, the live link is not found, the image is missing, or the post fails, say so in the reply and show the script's result line (for example, the Discord HTTP status). Never print the webhook URL or its value in chat, logs or commits. Never run the script with `bash -x`.
+- After a successful post, tell the user in the reply that it was posted and what Discord answered (message id).
 
 ## How to report back
 - Lead with what works and how to try it.
