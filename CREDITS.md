@@ -70,8 +70,9 @@ the current side-view sprite is used (mirrored / widened / leaned).
 The pack's Footsoldier is a modern rifleman (helmet, rifle, modern kit), so it
 is not used for the Viking classes. The pack's Villager has no attack or
 death clips. Both Björn (unarmed brawler) and Astrið (spear huntress) keep
-their current sprites. The pack's spell and blood effects were not swapped
-in; the existing CC0 boss shot effects stay.
+their current sprites. The pack's effects (Effects Sampler, Blood Splash,
+Ground Decals and the spell/projectile effect packs) now replace the old
+combat effects; see "Sova Digital effect packs" below.
 
 ## Small stage foes
 
@@ -100,19 +101,58 @@ packs are in `assets/sprites/enemies/licenses/`.
 | 8 · The Ironblood (Doomspire) | Iron and Forge — Forge Golem (melee) | *Enemy Galore I* — Golem, No Armor (`Idle A`, `Run`, `Attack A`, `Death A`) | Admurin | https://opengameart.org/content/enemy-galore-i | CC BY 4.0 |
 | 8 · The Ironblood (Doomspire) | Iron and Forge — Slag Spitter (ranged) | *Enemy Galore I* — Spiked Slime (`Idle`, `Run`, `Ability`, `Death`; `Ability` used as its ranged strike) | Admurin | https://opengameart.org/content/enemy-galore-i | CC BY 4.0 |
 
+## Sova Digital effect packs (combat, blood and spell effects)
+
+All combat effects now come from the free Sova Digital effect packs that are
+downloaded from the **Free Top-Down Asset Pack** page:
+https://sovdigital.itch.io/free-top-down-asset-pack
+Each pack's `LICENSE.txt` is in `assets/sprites/licenses/sova-fx-*-LICENSE.txt`.
+Sheets are built into `assets/fx/sova/` by `tools/build_sovafx.py` and drawn by
+`js/sovafx.js` (pooled: at most 64 front effects and 44 ground effects on
+screen; no new objects during play). The art is kept, with a tint to the class
+or boss colour where the effect needs it; hit areas, damage and timings are the
+same as before.
+
+| Free pack used (downloaded from the Free Top-Down Asset Pack page) | Pack page link | Used for | Licence line |
+|---|---|---|---|
+| Free Effects Sampler (`EffectsSamplerFree_v1.1.3`) | https://sovdigital.itch.io/free-top-down-asset-pack (items from: https://sovdigital.itch.io/effects-set , https://sovdigital.itch.io/explosion-effects , https://sovdigital.itch.io/portal-teleport-effects , https://sovdigital.itch.io/loot-pickup-effects) | Steel and fire weapon trails (8 headings) and hit sparks (8 headings), fire explosion, teleport-in spawn burst, pickup burst, ripple (charge glow), ghost mist | Free for unlimited personal and commercial games; modify freely; credit appreciated, not required; no reselling or sharing the art as assets; no datasets or NFTs |
+| Free Ground Decals Sampler (`GroundDecalsSamplerFree_v1.0.1`) | https://sovdigital.itch.io/free-top-down-asset-pack | Ground decals on impacts: scorch mark embers, ground cracks, blood pool, rune circle, frost patch | same free licence line |
+| Free Blood Splash (`FreeBloodSplash_v1.1.0`) | https://sovdigital.itch.io/free-top-down-asset-pack (set: https://sovdigital.itch.io/blood-and-gore-effects) | Hit blood: directional spurt (blood-pierce-spurt), blood splash medium, blood droplets | same free licence line |
+| Free Projectile Effects (`ProjectileEffectsFree_v1.2.0`) | https://sovdigital.itch.io/free-top-down-asset-pack (set: https://sovdigital.itch.io/projectile-impact-effects) | Fire projectiles in flight and falling fire (8 headings, `fire/flight`), fire impact preview | same free licence line |
+| Free Spell Effects (`SpellEffectsFree_v1.2.1`) | https://sovdigital.itch.io/free-top-down-asset-pack (set: https://sovdigital.itch.io/boss-spell-effects) | Energy burst (full-charge glow and release), shadow orb (water orb projectile), frost cast | same free licence line |
+| Free Magic Effects (`MagicEffectsFree_v1.2.2`) | https://sovdigital.itch.io/free-top-down-asset-pack (set: https://sovdigital.itch.io/magic-ability-effects-set) | Arcane portal open/loop/close (ground teleport ring), frost explosion | same free licence line |
+| Free Spell Patterns (`FreeSpellPatterns_v1.1.2`) | https://sovdigital.itch.io/free-top-down-asset-pack (set: https://sovdigital.itch.io/spell-patterns-set) | Fire nova (full-charge release burst) | same free licence line |
+| Free Tornado Effects (`TornadoEffectsFree_v1.1.1`) | https://sovdigital.itch.io/free-top-down-asset-pack | Boss vortex (`fire_tornado`, tinted to the boss colour) | same free licence line |
+| Free Haunted Effects (`HauntedEffectsFree_v1.2.3`) | https://sovdigital.itch.io/free-top-down-asset-pack (set: https://sovdigital.itch.io/haunted-effects) | Spectral spawn (stage-foe spawn), ghost mist (boss spawn), necrotic impact | same free licence line |
+| Free Ambient Effects (`AmbientEffectsFree_v1.1.2`) | https://sovdigital.itch.io/free-top-down-asset-pack (set: https://sovdigital.itch.io/ambient-effects) | Sparks burst, ember burst, dust swirl, steam vent (smoke) | same free licence line |
+| Free Weather Effects (`WeatherEffectsFree_v1.3.1`) | https://sovdigital.itch.io/free-top-down-asset-pack (set: https://sovdigital.itch.io/weather-atmosphere-set) | Wind gust rows (8 headings) for wind rings, wave lines and cone previews; lightning strike | same free licence line |
+
+- **itch.io AI disclosure line on the pack page:** the Free Top-Down Asset Pack
+  page shows the **AI Disclosure** badges **AI Assisted** and **AI Graphics**.
+  That disclosure line is kept here as asked.
+- No military-themed art from the pack is used (no Footsoldier, Combat Drone or
+  similar); effects only, characters are as before.
+- Old effects kept because the pack has no matching effect: falling rocks,
+  earth spikes and water geysers (`rocks`, `earth_spike`, `geyser`), the vector
+  debris shards, the dash afterimage ghost, and the code-drawn charge ring,
+  stamina ring and ground hit-area outlines. See "Boss attack effects" below.
+
 ## Boss attack effects
 
-All effect sprites are original pixel-art artwork from free packs on
+These effect sprites are original pixel-art artwork from free packs on
 OpenGameArt. They are CC0 1.0, so no credit is required; the authors are
-listed here as thanks.
+listed here as thanks. Several of these strips are now replaced at runtime by
+the Sova Digital sheets above; the ones still drawn are the earth and water
+ones (rocks, earth spikes, geysers) and the vector fallbacks when a sheet is
+not loaded.
 
 | In-game use | Art used | Author | Source | Licence |
 |---|---|---|---|---|
-| Fire projectiles and falling fire (`fireball`) | *Fireball Effect* (`Effects_Fire_0_01` ... `_28`, every second frame) | Cethiel | https://opengameart.org/content/fireball-effect | CC0 1.0 |
-| Water orbs, water comet lances and geysers (`water`, `spear`, `geyser`) | *Water Magic Effect* (effects `01`, `02` and `03`, 5 frames each) | Cethiel | https://opengameart.org/content/water-magic-effect | CC0 1.0 |
-| Earth spikes and falling rocks (`earth_spike`, `rocks`) | *Earth Impact Magic Effect* (effects `01` and `05`, 5 frames each) | Cethiel | https://opengameart.org/content/earth-impact-magic-effect | CC0 1.0 |
-| Explosions, maelstrom vortexes and the telegraphed portal ring (`explosion`, `tornado`, `portal`) | *Free Pixel Effects Pack* (`16_sunburn`, `13_vortex`, `8_protectioncircle`, 100x100 cells) | CodeManu (Davit Masia) | https://opengameart.org/content/free-pixel-effects-pack | CC0 1.0 |
-| Wind blades on waves, lines and cones (`wind`) | *Pixel Art Spells* (`Wind Bolt.png`, 6 frames of 16x16) | DevWizard | https://opengameart.org/content/pixel-art-spells | CC0 1.0 |
+| Fire projectiles and falling fire (`fireball`, `judge`) | *Fireball Effect* (`Effects_Fire_0_01` ... `_28`, every second frame). Replaced by Sova `fire_fly` when loaded. | Cethiel | https://opengameart.org/content/fireball-effect | CC0 1.0 |
+| Water orbs and geysers (`water`, `geyser`) | *Water Magic Effect* (effects `01`, `02` and `03`, 5 frames each). The water orb is replaced by Sova `shadow_orb`; the geyser strip is still drawn. | Cethiel | https://opengameart.org/content/water-magic-effect | CC0 1.0 |
+| Earth spikes and falling rocks (`earth_spike`, `rocks`) | *Earth Impact Magic Effect* (effects `01` and `05`, 5 frames each). Still drawn (no earth effect in the Sova pack). | Cethiel | https://opengameart.org/content/earth-impact-magic-effect | CC0 1.0 |
+| Explosions, maelstrom vortexes and the telegraphed portal ring (`explosion`, `tornado`, `portal`) | *Free Pixel Effects Pack* (`16_sunburn`, `13_vortex`, `8_protectioncircle`, 100x100 cells). Replaced by Sova `fire_explosion`, `fire_tornado` and `portal_loop` when loaded. | CodeManu (Davit Masia) | https://opengameart.org/content/free-pixel-effects-pack | CC0 1.0 |
+| Wind blades on waves, lines and cones (`wind`) | *Pixel Art Spells* (`Wind Bolt.png`, 6 frames of 16x16). Replaced by Sova `wind_gust` when loaded. | DevWizard | https://opengameart.org/content/pixel-art-spells | CC0 1.0 |
 
 - The original frames are cropped, put in order and packed side by side into
   `assets/fx/*.png` strips by `tools/build_fx.py`. No effect pixel is drawn,

@@ -67,8 +67,12 @@ tools/build_enemy_sprites.py  rebuilds the stage-foe sheets from source packs
 js/art.js             runtime character drawing (sprite hook + vector fallback)
 js/sprites.js         sprite sheet frame data and animator
 js/fxart.js           pixel-art boss attack effects (with vector fallback)
+js/sovafx.js          pooled Sova Digital combat effects (trails, sparks, blood, decals, charge glow, spawns, spells)
+js/sovafxdata.js      generated Sova effect sheet data
 js/bossart.js         boss art
-assets/fx/*.png       boss attack effect strips (Cethiel, CodeManu, DevWizard; CC0)
+assets/fx/*.png       old boss attack effect strips (Cethiel, CodeManu, DevWizard; CC0; earth and water geyser still used)
+assets/fx/sova/*.png  Sova Digital effect sheets
+tools/build_sovafx.py rebuilds the Sova effect sheets and js/sovafxdata.js from the unpacked Sova effect packs
 assets/classes/*.png  class portraits for the title screen picker
 tools/build_fx.py     rebuilds the FX strips from the source packs
 js/arenaart.js        arena backgrounds

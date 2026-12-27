@@ -2130,6 +2130,10 @@
       c.strokeStyle = rgba(wi.edge, outlineA * .85); c.lineWidth = 2.6; c.stroke();
     }
     const x0 = Math.cos(a.angle), y0 = Math.sin(a.angle);
+    // Sova Digital Effects Sampler weapon trail (steel for sword, fire for axe,
+    // spear and unarmed tinted to the class colour), 8 headings, scaled so its
+    // reach equals the hit range. When it draws, the old vector smear bands are skipped.
+    const sovaTrail = !!(IB.SovaFx && IB.SovaFx.drawTrail && IB.SovaFx.drawTrail(c, wid, a, { ck: ck, bright: bright }));
     if (wid === 'spear') {
       // Astrið: a thin gold thrust line. Wind-up pulls the shaft back; strike shoots the tip out.
       const tip = len * (struck ? 1 : wind);
@@ -2137,6 +2141,7 @@
       const alpha = clamp((struck ? 1 - rec * .9 : .35 + .65 * wind) * bright, 0, 1);
       const tx = x0 * tip, ty = y0 * tip, px = -y0, py = x0;
       // gold smear that follows the thrust: a soft streak plus two thin side lines
+      if (!sovaTrail) {
       c.save();
       c.globalCompositeOperation = 'lighter';
       c.strokeStyle = rgba(wi.glow, .34 * alpha * big); c.lineWidth = hw * .8 * big;
@@ -2148,6 +2153,7 @@
                  x0 * (tail + len * .26) + px * off, y0 * (tail + len * .26) + py * off);
       }
       c.restore();
+      }
       // thin gold line with a white-gold core
       c.strokeStyle = rgba(wi.smear, .95 * alpha); c.lineWidth = Math.max(2.4, hw * .26 * (1 + .35 * ck));
       line(c, x0 * tail, y0 * tail, x0 * tip, y0 * tip);
@@ -2193,6 +2199,7 @@
       const R = len * .94;
       // pale steel smear following the blade arc, with thin streaks behind the edge
       // pale steel smear band drawn solid (not additive) so it keeps its steel-blue colour
+      if (!sovaTrail) {
       c.strokeStyle = rgba(wi.smear, .40 * alpha * (1 + .1 * ck)); c.lineWidth = 9 + 5 * ck;
       c.beginPath(); c.arc(0, 0, R, lo, hi, false); c.stroke();
       c.save();
@@ -2206,6 +2213,7 @@
         c.beginPath(); c.arc(0, 0, R * rr, Math.max(lo, s0), Math.min(hi, s1), false); c.stroke();
       }
       c.restore();
+      }
       // pale steel leading edge with a white core
       c.strokeStyle = rgba(wi.edge, .85 * alpha); c.lineWidth = 4 + 2 * ck;
       c.beginPath(); c.arc(0, 0, R, lo, hi, false); c.stroke();
@@ -2233,6 +2241,7 @@
       const alpha = clamp((struck ? 1 - rec * .8 : .55 + .45 * wind) * bright, 0, 1);
       const spread = struck ? half : half * (.45 + .55 * ease);
       // ember smear following the chop: red-orange halo, orange band, ragged streaks
+      if (!sovaTrail) {
       c.save();
       c.globalCompositeOperation = 'lighter';
       c.strokeStyle = rgba(wi.glow, .42 * alpha * big); c.lineWidth = 40 + 26 * ck;
@@ -2246,6 +2255,7 @@
         line(c, Math.cos(an) * r0, Math.sin(an) * r0, Math.cos(an) * (R * .99), Math.sin(an) * (R * .99));
       }
       c.restore();
+      }
       c.strokeStyle = rgba(wi.edge, .92 * alpha); c.lineWidth = 15 + 13 * ck;
       c.beginPath(); c.arc(0, 0, R, a.angle - spread, a.angle + spread, false); c.stroke();
       c.strokeStyle = rgba(wi.core, .95 * alpha); c.lineWidth = 5 + 5 * ck;
@@ -2289,6 +2299,7 @@
       const lo = Math.min(start, cur), hi = Math.max(start, cur);
       const fx2 = Math.cos(cur) * R, fy2 = Math.sin(cur) * R;
       // red punch smear from the shoulder to the knuckles
+      if (!sovaTrail) {
       c.save();
       c.globalCompositeOperation = 'lighter';
       const sg = c.createLinearGradient(Math.cos(cur) * R * .35, Math.sin(cur) * R * .35, fx2, fy2);
@@ -2299,6 +2310,7 @@
       c.strokeStyle = rgba(wi.smear, .42 * alpha); c.lineWidth = 15 + 13 * ck;
       c.beginPath(); c.arc(0, 0, R, lo, hi, false); c.stroke();
       c.restore();
+      }
       c.strokeStyle = rgba(wi.edge, .9 * alpha); c.lineWidth = 4.5 + 4 * ck;
       c.beginPath(); c.arc(0, 0, R, lo, hi, false); c.stroke();
       c.strokeStyle = rgba(wi.core, .98 * alpha); c.lineWidth = 2 + 1.8 * ck;
@@ -2326,6 +2338,14 @@
     }
     // charged release: a class-coloured shock outline at the exact edge of the hit area when the blow lands
     if (cg > 0 && struck && rec < .7) {
+      // Sova Digital charge release glow: energy burst at the front of the hit area,
+      // and a fire nova for a full charge. Pooled, spawned once per swing.
+      if (IB.SovaFx && !a.__sovaEB) {
+        a.__sovaEB = true;
+        const ex0 = p.x + x0 * len * .62, ey0 = p.y + y0 * len * .42;
+        IB.SovaFx.burst('energy_burst', ex0, ey0, { scale: .32 + .2 * ck, color: wi.glow, blend: 'lighter', dur: .5 });
+        if (cg >= 2) IB.SovaFx.burst('fire_nova', ex0, ey0, { scale: .3, color: wi.glow, blend: 'lighter', dur: .6 });
+      }
       const ra = (1 - rec / .7) * (cg >= 2 ? .95 : .55);
       // a thrust keeps only a light hit-area edge so the gold line stays the star of the spear
       const isLine = a.shape === 'line';
@@ -2366,6 +2386,8 @@
     const cx = 0, cy = -70, R = 50;
     c.save();
     c.translate(p.x, p.y);
+    // Sova Digital charge glow: ripple ring at the feet, energy burst pulse when full.
+    if (IB.SovaFx && IB.SovaFx.drawCharge) IB.SovaFx.drawCharge(c, k, ready, baseCol, t);
     c.lineCap = 'round';
     // dark backing ring for contrast against any floor
     c.strokeStyle = 'rgba(4,6,8,.72)'; c.lineWidth = 9;
@@ -3972,6 +3994,20 @@
     const fade = it > 1.0 ? clamp((SPAWN_T - it) / .35, 0, 1) : 1;
     const R = Math.max(56, b.radius || 60);
     c.save();
+    // Sova Digital spawn effects: an arrival burst (teleport in) tinted to the
+    // boss colour, with a ghost mist over it. The vector spawn below is the fallback.
+    if (IB.SovaFx && IB.SovaFx.ready('teleport_in')) {
+      const col = b.color || '#ff8a45';
+      IB.SovaFx.draw(c, 'teleport_in', 0, 0, {
+        frame: Math.floor(clamp(it / 1.05, 0, .999) * 8), color: col,
+        scale: clamp(R / 78, .7, 1.35), alpha: fade
+      });
+      if (IB.SovaFx.ready('ghost_mist')) {
+        IB.SovaFx.draw(c, 'ghost_mist', 0, -R * .25, { age: it * .9, color: col, scale: clamp(R / 150, .5, .9), alpha: fade * .55 });
+      }
+      c.restore();
+      return;
+    }
     fn(c, it, p, fade, R);
     c.restore();
   }
@@ -4146,6 +4182,8 @@
   /* Pooled blood drops (BLOOD_POOL in js/game.js). Drawn on the ground plane
      before the attack markers and the fighters, so blood stays underneath. */
   function drawBlood(c, pool) {
+    // Sova Digital blood splash and ground decals live in the pooled ground layer.
+    if (IB.SovaFx && IB.SovaFx.drawGround) IB.SovaFx.drawGround(c);
     if (!pool) return;
     c.save();
     for (let i = 0; i < pool.length; i++) {

@@ -1259,6 +1259,11 @@ function updatePickups(dt) {
         p.hp += heal;
         Sound.sfx('healthPickup');
         addFloating(p.x, p.y - 124, `+${Math.round(heal)} HEALTH`, '#b7ff5a', 28);
+        // Sova Digital Effects Sampler: pickup burst (green health tint) + rune decal.
+        if (IB.SovaFx) {
+          IB.SovaFx.burst('pickup_burst', p.x, p.y - 46, { color: '#b7ff5a', scale: .44, blend: 'lighter' });
+          IB.SovaFx.decal('decal_rune', p.x, p.y + 6, { scale: .36, alpha: .45, dur: 1.6, color: '#b7ff5a' });
+        }
         sparkBurst(p.x, p.y - 40, '#b7ff5a', 12, 260);
         emberBurst(p.x, p.y - 56, '#ff6a5a', 8, 200);
         pickups.splice(i, 1);
@@ -1505,6 +1510,15 @@ function addParticle(opt) {
 
 function sparkBurst(x, y, color, count, speed) {
   speed = speed || 420;
+  // Sova Digital Ambient Effects: sparks burst (one pooled sprite).
+  if (IB.SovaFx && IB.SovaFx.ready('sparks_burst')) {
+    const n = Math.max(1, count || 8);
+    IB.SovaFx.burst('sparks_burst', x, y - 6, {
+      color: color || '#ff8a3d', scale: .2 + .024 * n, alpha: .95, blend: 'lighter',
+      dir: speed > 380 ? 0 : Math.PI
+    });
+    return;
+  }
   for (let i = 0; i < count; i++) {
     const a = rand(0, TAU), s = rand(speed * .3, speed);
     addParticle({
@@ -1516,6 +1530,14 @@ function sparkBurst(x, y, color, count, speed) {
 
 function emberBurst(x, y, color, count, speed, spread, dir) {
   speed = speed || 320; spread = spread == null ? TAU : spread; dir = dir || 0;
+  // Sova Digital Ambient Effects: ember burst (one pooled sprite).
+  if (IB.SovaFx && IB.SovaFx.ready('ember_burst')) {
+    const n = Math.max(1, count || 6);
+    IB.SovaFx.burst('ember_burst', x, y - 4, {
+      color: color || '#ffb04d', scale: .22 + .03 * n, alpha: .92, rot: dir * .35, blend: 'lighter'
+    });
+    return;
+  }
   for (let i = 0; i < count; i++) {
     const a = spread >= TAU ? rand(0, TAU) : dir + rand(-spread / 2, spread / 2);
     const s = rand(speed * .25, speed);
@@ -1528,6 +1550,13 @@ function emberBurst(x, y, color, count, speed, spread, dir) {
 
 function smokePuff(x, y, color, count, size) {
   size = size || 34;
+  // Sova Digital Ambient Effects: steam vent used as a smoke puff (pooled).
+  if (IB.SovaFx && IB.SovaFx.ready('steam_vent')) {
+    IB.SovaFx.burst('steam_vent', x + rand(-8, 8), y, {
+      color: color || '#6f5c4c', scale: clamp(size / 150, .16, .62), alpha: .5, dur: .55
+    });
+    return;
+  }
   for (let i = 0; i < count; i++) {
     addParticle({
       x: x + rand(-14, 14), y: y + rand(-12, 10), vx: rand(-48, 48), vy: rand(-64, -10),
@@ -1552,6 +1581,11 @@ function impactBurst(x, y, color, count) {
   fx('impact', { x, y, c: color || '#ff8a3d', n: count });
   sparkBurst(x, y - 4, color || '#ff8a3d', count, 460);
   smokePuff(x, y - 6, '#7d6a57', 4, 28);
+  // Sova Digital Ground Decals: a scorch mark stays on the floor for a moment.
+  if (IB.SovaFx && IB.SovaFx.ready('decal_scorch')) {
+    IB.SovaFx.decal('decal_scorch', x, y + 8, { scale: .34 + .012 * count, alpha: .55, dur: 2.6, rot: rand(-.4, .4) });
+    if (count >= 14) IB.SovaFx.decal('decal_cracks', x, y + 10, { scale: .42, alpha: .5, dur: 2.8, rot: rand(-.5, .5) });
+  }
   shardBurst(x, y - 4, '#4a3a2e', Math.max(4, Math.floor(count * .45)), 300);
 }
 
@@ -1564,6 +1598,11 @@ function addFloating(x, y, text, color, size, weight, life) {
 function addSmoke(x, y, color, count, size) { smokePuff(x, y, color || '#6f5c4c', count || 6, size || 38); }
 
 function spawnDust(x, y, count) {
+  // Sova Digital Ambient Effects: dust swirl (one pooled sprite).
+  if (IB.SovaFx && IB.SovaFx.ready('dust_swirl')) {
+    IB.SovaFx.burst('dust_swirl', x, y + 2, { scale: .2 + .02 * Math.min(6, count || 2), alpha: .5, dur: .45, color: '#a3927c' });
+    return;
+  }
   for (let i = 0; i < (count || 2); i++) {
     addParticle({
       x: x + rand(-12, 12), y: y + rand(-3, 4), vx: rand(-45, 45), vy: rand(-36, -8),
@@ -1580,6 +1619,22 @@ function reducedMotion() { return !!(IB.Draw && IB.Draw.reducedMotion && IB.Draw
 // Dirt, shards and embers for an entrance. Skipped with reduced motion.
 function eruptLocal(big, x, y, color) {
   if (reducedMotion()) return;
+  // Sova Digital spawn effects: fire explosion + portal teleport-in for a boss,
+  // spectral spawn + dust swirl + floor cracks for a stage foe.
+  if (IB.SovaFx && IB.SovaFx.ready('spectral_spawn')) {
+    if (big) {
+      IB.SovaFx.burst('fire_explosion', x, y, { color: color || '#ffb04d', scale: .44, dur: .66, alpha: .95, blend: 'lighter' });
+      IB.SovaFx.burst('teleport_in', x, y, { color: color || '#ffb04d', scale: .9, dur: .67, alpha: .9 });
+      IB.SovaFx.burst('ember_burst', x, y - 6, { color: color || '#ffb04d', scale: .52 });
+      IB.SovaFx.decal('decal_scorch', x, y + 8, { scale: .6, alpha: .6, dur: 3.2 });
+      spawnDust(x, y, 6);
+    } else {
+      IB.SovaFx.burst('spectral_spawn', x, y, { scale: .56, dur: .5, alpha: .9 });
+      IB.SovaFx.burst('dust_swirl', x, y + 2, { scale: .34, dur: .5, alpha: .55, color: '#9fb8a8' });
+      IB.SovaFx.decal('decal_cracks', x, y + 4, { scale: .36, alpha: .5, dur: 2.6, rot: rand(-.5, .5) });
+    }
+    return;
+  }
   if (big) {
     smokePuff(x, y, '#6f5c4c', 10, 64);
     shardBurst(x, y - 4, '#5a4533', 26, 560);
@@ -1609,6 +1664,15 @@ function bossErupt(b) {
 }
 
 function hitSparks(x, y, angle, heavy) {
+  // Sova Digital Effects Sampler: steel hit spark / fire hit spark, 8 headings.
+  if (IB.SovaFx && IB.SovaFx.ready(heavy ? 'spark_fire' : 'spark_steel')) {
+    IB.SovaFx.burst(heavy ? 'spark_fire' : 'spark_steel', x, y, {
+      dir: angle, scale: heavy ? .82 : .62, alpha: .96, blend: 'lighter'
+    });
+    IB.SovaFx.burst('sparks_burst', x, y, { color: heavy ? '#ffd27a' : '#ffb04d', scale: heavy ? .34 : .22, blend: 'lighter' });
+    if (heavy) IB.SovaFx.decal('decal_cracks', x, y + 16, { scale: .34, alpha: .55, dur: 2.6, rot: rand(-.5, .5) });
+    return;
+  }
   const n = heavy ? 16 : 9;
   for (let i = 0; i < n; i++) {
     const a = angle + rand(-1.25, 1.25), s = rand(140, heavy ? 620 : 480);
@@ -1627,6 +1691,12 @@ function hitSparks(x, y, angle, heavy) {
 function blockClangLocal(x, y, ang, big) {
   game.blockFlash = Math.max(game.blockFlash || 0, big ? .56 : .3);
   if (reducedMotion()) return;
+  // Sova Digital Effects Sampler: steel hit spark in a bone-yellow clang tint.
+  if (IB.SovaFx && IB.SovaFx.ready('spark_steel')) {
+    IB.SovaFx.burst('spark_steel', x, y, { dir: ang, scale: big ? .9 : .66, color: '#ffe08a', alpha: .96, blend: 'lighter' });
+    IB.SovaFx.burst('sparks_burst', x, y, { color: '#ffe08a', scale: big ? .38 : .24, blend: 'lighter' });
+    return;
+  }
   const n = big ? 22 : 12;
   for (let i = 0; i < n; i++) {
     const a = ang + rand(-1.5, 1.5) * (big ? 1.1 : 1), s = rand(160, big ? 640 : 420);
@@ -1678,12 +1748,24 @@ function applyGuestFx(list) {
 }
 
 function spawnBreathParticles(b, dt) {
-  b.fireAcc += dt * 70;
   const mouth = { x: b.x, y: b.y - (b.mouthY || 108) };
   const pal = b.breathP || ['#e7ffa3', '#b7ff5a', '#ff9a3c'];
+  const spread = b.breathHalf || .36, len = b.breathLen || 440, dir = b.breathDir || 0;
+  // Sova Digital Ambient Effects: ember bursts and steam clouds along the breath.
+  if (IB.SovaFx && IB.SovaFx.ready('ember_burst')) {
+    b.fireAcc += dt * 34;
+    while (b.fireAcc >= 1) {
+      b.fireAcc -= 1;
+      const a = dir + rand(-spread, spread) * .85, d = rand(20, len * .86);
+      const px = mouth.x + Math.cos(a) * d, py = mouth.y + Math.sin(a) * d;
+      if (Math.random() < .34) IB.SovaFx.burst('steam_vent', px, py, { color: b.smokeC || '#8fdc4a', scale: .2 + Math.random() * .1, alpha: .4, dur: .42 });
+      else IB.SovaFx.burst('ember_burst', px, py, { color: pal[(Math.random() * pal.length) | 0], scale: .16 + Math.random() * .14, alpha: .9, blend: 'lighter' });
+    }
+    return;
+  }
+  b.fireAcc += dt * 70;
   while (b.fireAcc >= 1) {
     b.fireAcc -= 1;
-    const spread = b.breathHalf || .36, len = b.breathLen || 440, dir = b.breathDir || 0;
     const a = dir + rand(-spread, spread) * .85, d = rand(20, len * .86);
     const px = mouth.x + Math.cos(a) * d, py = mouth.y + Math.sin(a) * d;
     if (Math.random() < .3) {
@@ -1730,6 +1812,7 @@ const BLOOD_COL = {
 function clearBlood() {
   for (let i = 0; i < BLOOD_MAX; i++) BLOOD_POOL[i].on = false;
   bloodAlive = 0; bloodNext = 0;
+  if (IB.SovaFx && IB.SovaFx.clear) IB.SovaFx.clear();
 }
 function spawnBlood(x, y, dir, opts) {
   if (!save.blood) return 0;
@@ -1745,6 +1828,21 @@ function spawnBlood(x, y, dir, opts) {
   const boss = kind === 'boss';
   const speedK = 1 + Math.min(.9, dmg / 110);
   const big = heavy || crit;
+  // Sova Digital Free Blood Splash: directional spurt (8 headings) and a
+  // splash for heavy or critical hits, tinted by who was hit.
+  if (IB.SovaFx && IB.SovaFx.ready('blood_pierce')) {
+    const col = kind === 'player' ? '#ff5a3a' : (kind === 'boss' ? '#8f1410' : '#e0301c');
+    const k = .55 + n / 40 + (big ? .14 : 0);
+    IB.SovaFx.burst('blood_pierce', x, y, {
+      dir: dir, rot: dir + rand(-.22, .22), scale: .3 * k, color: col, layer: 'ground', dur: .34, alpha: .95
+    });
+    if (big || kind === 'boss') {
+      IB.SovaFx.burst('blood_splash', x, y, { scale: .26 * k, color: col, layer: 'ground', dur: .34, alpha: .92, rot: rand(0, TAU) });
+    }
+    if (crit) IB.SovaFx.burst('blood_drops', x, y, { scale: .44, color: col, layer: 'ground', dur: .52, alpha: .9 });
+    if (big && Math.random() < .5) IB.SovaFx.decal('decal_blood', x + rand(-16, 16), y + 20 + rand(-6, 6), { scale: .2, alpha: .38, dur: 2.2, rot: rand(0, TAU) });
+    return n;
+  }
   for (let i = 0; i < n; i++) {
     const d = BLOOD_POOL[bloodNext]; bloodNext = (bloodNext + 1) % BLOOD_MAX;
     if (!d.on) bloodAlive++;
@@ -4049,6 +4147,7 @@ function updateGame(dt) {
   updateTexts(dt);
   updateParticles(dt);
   updateBlood(dt);
+  if (IB.SovaFx) IB.SovaFx.update(dt);
 
   game.runTime += dt;
   if (game.combo > 0) {
@@ -5494,6 +5593,7 @@ function guestLocalUpdate(dt) {
   }
   updateParticles(dt);
   updateBlood(dt);
+  if (IB.SovaFx) IB.SovaFx.update(dt);
   updateTexts(dt);
   updateAfterimages(dt);
   game.shake *= Math.exp(-11 * dt); if (game.shake < .05) game.shake = 0;
@@ -5639,6 +5739,7 @@ function render() {
   for (let i = 0; i < rings.length; i++) Art.drawMarkerRingRim(ctx, rings[i]);
   if (boss) Art.drawBreath(ctx, boss, game.time);
   if (IB.BossFx && IB.BossFx.drawBursts) IB.BossFx.drawBursts(ctx, bursts);
+  if (IB.SovaFx) IB.SovaFx.drawOver(ctx);
   Art.drawParticles(ctx, particles);
   Art.drawFloatingTexts(ctx, texts);
   Art.drawBanner(ctx, game.banner, game.time);
