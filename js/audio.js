@@ -396,14 +396,16 @@
     if (sfxSlider) sfxSlider.addEventListener('input', () => onSliderInput('sfx'));
   }
 
-  /* Show the sliders only while the title screen or the pause screen is open. */
+  /* Show the sliders only while SOUND is on and the title screen or the pause
+     screen is open. When SOUND is off the panel is hidden; the saved levels
+     stay in the save and come back when SOUND is on again. */
   function syncPanel(state) {
     if (!volPanel) return;
     const menuEl = document.getElementById('menu');
     const pauseEl = document.getElementById('pause');
-    const inMenu = state === 'menu' && !!menuEl && !menuEl.classList.contains('hidden');
-    const inPause = state === 'paused' && !!pauseEl && !pauseEl.classList.contains('hidden');
-    const key = inPause ? 'pause' : (inMenu ? 'menu' : '');
+    const menuOpen = !!menuEl && !menuEl.classList.contains('hidden');
+    const pauseOpen = !!pauseEl && !pauseEl.classList.contains('hidden');
+    const key = IB.Core.volumePanelKey(state, muted, menuOpen, pauseOpen);
     if (key === panelKey) return;
     panelKey = key;
     volPanel.classList.toggle('hidden', !key);

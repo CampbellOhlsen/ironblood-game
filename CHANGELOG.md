@@ -62,6 +62,16 @@ All notable changes to IRONBLOOD are listed here. The format follows
 
 ### Fixed
 
+- A player can no longer change class from the pause screen. The pause class
+  picker and its `setRunClass` path are removed on desktop and phone, solo
+  and co-op; the co-op host also ignores guest class messages outside the
+  lobby. The class stays the same after unpausing and after a reload. Class
+  picks still work on the title screen before a run and in the co-op lobby.
+- The MUSIC and EFFECTS sliders show only while SOUND is on. When SOUND is off
+  the volume panel is hidden on the title and pause screens and the layout
+  closes with no gap; the saved `musicVol` / `sfxVol` levels are kept and
+  come back when SOUND is turned on again. `IB.Core.volumePanelKey()` and
+  `IB.Core.canChangeClass()` hold the rules (5 new tests, 44 total).
 - Co-op whole-party loss now clears every player's boons, health, stamina,
   score, kills and leftover boon picks for all players on every screen. The
   same fresh state applies when the host starts a new run or new cycle,

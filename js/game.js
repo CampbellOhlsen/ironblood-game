@@ -13,7 +13,7 @@ const STEP = 1 / 60;
 const SNAP_MS = 50, INPUT_MS = 50, MAX_PLAYERS = 4;
 
 /* Pure rules and helpers live in js/core.js so they can be unit tested in Node. */
-const { clamp, lerp, angDiff, formatScore, formatTime, escapeHtml, normalizeRoomCode, sortRuns, resolvePlayerName, cleanParty, partyFromRun, freshSaga } = Core;
+const { clamp, lerp, angDiff, formatScore, formatTime, escapeHtml, normalizeRoomCode, sortRuns, resolvePlayerName, cleanParty, partyFromRun, freshSaga, canChangeClass } = Core;
 const rand = (a, b) => a + Math.random() * (b - a);
 const PLAYER_SPEED = 258;
 const DASH_SPEED = 850;
@@ -575,7 +575,6 @@ const lobbyKicker = document.getElementById('lobbyKicker');
 const lobbyTitle = document.getElementById('lobbyTitle');
 const lobbyDifficultyEl = document.getElementById('lobbyDifficulty');
 const lobbyClassCardsEl = document.getElementById('lobbyClassCards');
-const pauseClassCardsEl = document.getElementById('pauseClassCards');
 const quitBtn = document.getElementById('quitBtn');
 const quitConfirmEl = document.getElementById('quitConfirm');
 const quitYesBtn = document.getElementById('quitYesBtn');
@@ -4220,19 +4219,17 @@ function syncClassCardsIn(el, onId) {
 function renderClassCards() {
   fillClassCards(classCardsEl, save.class || 'bjorn');
   fillClassCards(lobbyClassCardsEl, save.class || 'bjorn');
-  fillClassCards(pauseClassCardsEl, save.class || 'bjorn');
   fillClassCards(joinClassCardsEl, pendingJoinClass);
 }
 function syncSecondaryClassPickers() {
   const lp = getLocalPlayer();
   syncClassCardsIn(classCardsEl, save.class || 'bjorn');
   syncClassCardsIn(lobbyClassCardsEl, (game.state === 'lobby' && lp && lp.isLocal) ? lp.classId : (save.class || 'bjorn'));
-  syncClassCardsIn(pauseClassCardsEl, (lp && lp.isLocal) ? lp.classId : (save.class || 'bjorn'));
   syncClassCardsIn(joinClassCardsEl, pendingJoinClass);
 }
 function setSavedClass(id) {
   const cls = CLASS_BY_ID[id];
-  if (!cls) return;
+  if (!cls || !canChangeClass(game.state)) return;
   save.class = cls.id;
   writeSave();
   syncSecondaryClassPickers();
@@ -4255,24 +4252,6 @@ function setSavedDifficulty(id) {
   writeSave();
   if (net.mode === 'solo') game.difficulty = diff.id;
   syncDifficultyPicker();
-}
-// Change class from the pause menu: updates sprite, weapon, weapon boons and stats at once.
-function setRunClass(id) {
-  const cls = CLASS_BY_ID[id];
-  if (!cls || isGuest()) return;
-  const lp = getLocalPlayer();
-  if (!lp) return;
-  save.class = cls.id;
-  writeSave();
-  applyClassToPlayer(lp, cls, true);
-  hudCache.hp = -1; hudCache.name = ''; hudCache.party = ''; hudCache.boons = ''; hudCache.trial = '';
-  hudCache.cycle = ''; hudCache.boonHint = ''; hudCache.bossName = ''; hudCache.bossPhase = -1; hudCache.diff = '';
-  syncSecondaryClassPickers();
-  syncNameInputs();
-  if (game.state === 'paused') {
-    if (net.mode === 'host') hostSendSnapshot();
-    syncHud();
-  }
 }
 // Class picker in the co-op lobby: host updates the roster, guest tells the host.
 function pickLobbyClass(id) {
@@ -4974,6 +4953,8 @@ function onHostData(conn, data) {
   } else if (data.t === 'class') {
     const cls = CLASS_BY_ID[data.cl];
     if (!cls) return;
+    // A class switch is only valid in the lobby. Ignore it during a run or pause.
+    if (game.state !== 'lobby') return;
     applyClassToPlayer(p, cls, false);
     const rawName = String(data.name == null ? '' : data.name);
     const res = resolvePlayerName(rawName, defaultPlayerName(p.slot, cls.id), nameAllowed);
@@ -5708,7 +5689,6 @@ function togglePause() {
     showQuitConfirm(false);
     if (quitBtn) quitBtn.textContent = 'QUIT RUN';
     syncNameInputs();
-    syncSecondaryClassPickers();
     setTouchVisible(false);
     if (net.mode === 'host') hostSendSnapshot();
   } else if (game.state === 'paused') {
@@ -5950,11 +5930,6 @@ function bindEvents() {
     if (!card || game.state !== 'lobby') return;
     pickLobbyClass(card.getAttribute('data-class'));
   });
-  if (pauseClassCardsEl) pauseClassCardsEl.addEventListener('click', (e) => {
-    const card = e.target && e.target.closest ? e.target.closest('.class-card') : null;
-    if (!card || game.state !== 'paused') return;
-    setRunClass(card.getAttribute('data-class'));
-  });
   if (joinClassCardsEl) joinClassCardsEl.addEventListener('click', (e) => {
     const card = e.target && e.target.closest ? e.target.closest('.class-card') : null;
     if (!card || game.state !== 'joining') return;
@@ -5992,7 +5967,7 @@ function bindEvents() {
   if (quitNoBtn) quitNoBtn.addEventListener('click', () => showQuitConfirm(false));
   if (classCardsEl) classCardsEl.addEventListener('click', (e) => {
     const card = e.target && e.target.closest ? e.target.closest('.class-card') : null;
-    if (!card || game.state === 'playing' || game.state === 'paused' || game.state === 'upgrade') return;
+    if (!card || !canChangeClass(game.state)) return;
     setSavedClass(card.getAttribute('data-class'));
   });
   againBtn.addEventListener('click', () => { if (game.state === 'ended' && !isGuest()) onAgain(); });

@@ -471,3 +471,30 @@ test('freshSaga resets cycle, boons and boss progress with new arrays', () => {
   a.upgrades.push('vigor'); a.cycle = 4; a.highestBoss = 6;
   assert.deepEqual(b, { cycle: 1, upgrades: [], highestBoss: 0 });
 });
+
+/* ---------------- pause class lock and volume panel rules ---------------- */
+
+test('canChangeClass locks the class while paused, playing or picking a boon', () => {
+  assert.equal(C.canChangeClass('paused'), false);
+  assert.equal(C.canChangeClass('playing'), false);
+  assert.equal(C.canChangeClass('upgrade'), false);
+  // class picks still work before a run starts
+  assert.equal(C.canChangeClass('menu'), true);
+  assert.equal(C.canChangeClass('lobby'), true);
+  assert.equal(C.canChangeClass('joining'), true);
+});
+
+test('volumePanelKey shows sliders only when SOUND is on and a menu is open', () => {
+  // SOUND off hides the panel everywhere
+  assert.equal(C.volumePanelKey('menu', true, true, false), '');
+  assert.equal(C.volumePanelKey('paused', true, false, true), '');
+  assert.equal(C.volumePanelKey('playing', true, false, false), '');
+  // SOUND on: title screen and pause screen only
+  assert.equal(C.volumePanelKey('menu', false, true, false), 'menu');
+  assert.equal(C.volumePanelKey('paused', false, false, true), 'pause');
+  assert.equal(C.volumePanelKey('playing', false, false, true), 'pause');
+  // hidden in a fight, in the lobby and when the menu DOM is not visible
+  assert.equal(C.volumePanelKey('playing', false, false, false), '');
+  assert.equal(C.volumePanelKey('lobby', false, false, false), '');
+  assert.equal(C.volumePanelKey('menu', false, false, false), '');
+});

@@ -84,6 +84,8 @@ All coordinates are arena units. Shapes use the squashed ground ellipse
 | `cleanParty(list, classIds, maxPlayers = 4)` | array | Copies co-op party members as `{ name, cls, dmg }` with a clean name (`'VIKING'` fallback), a valid class id (first id or `'bjorn'`) and whole damage ≥ 0. Non-arrays give `[]`. |
 | `partyFromRun(playerList, board)` | array | Party list for a finished run from the players and the damage board. Fewer than two players gives `[]` (solo). |
 | `freshSaga()` | object | Fresh saga progress: `{ cycle: 1, upgrades: [], highestBoss: 0 }` with new arrays. Used after a lost or quit run and on co-op start, restart, new cycle and rejoin. |
+| `canChangeClass(state)` | boolean | False for `'paused'`, `'playing'` and `'upgrade'`; true for `'menu'`, `'lobby'` and `'joining'`. The pause screen has no class picker, `setSavedClass()` checks this rule, and the co-op host ignores guest `class` messages outside the lobby. |
+| `volumePanelKey(state, muted, menuOpen, pauseOpen)` | `'menu'`, `'pause'` or `''` | Which volume panel to show. `muted` (SOUND off) always gives `''`. Otherwise a visible pause screen gives `'pause'`, a visible title screen in state `'menu'` gives `'menu'`, and a fight or lobby gives `''`. Hidden sliders keep their saved levels. |
 
 ### Example (Node)
 
@@ -116,7 +118,7 @@ skipped until a user gesture unlocks the context.
 | `onVolumeChange` | Optional callback `(music, sfx) => {}` called when the player moves a slider. `game.js` uses it to save the levels in the saga save. |
 | `state()` | Debug snapshot: `{ unlocked, ready, context, track, wantedTrack, muted, musicVol, sfxVol, masterGain, sfxGain, musicGain, musicDuck, trackGain, loaded, totalFiles, loadErrors, decodeErrors, totalPlays, plays }`. `musicGain` is the music volume bus (percent / 100), `sfxGain` the effects volume bus, `musicDuck` the pause duck gain (1 or 0.45), `masterGain` the mute bus. Gains are rounded linear values. |
 
-Audio graph: `track gain -> duck gain (musicDuck) -> music bus (musicGain) -> master (mute) -> compressor -> destination`; effects go `sound gain -> effects bus (sfxGain) -> master`. At 100 % both buses are 1.0, so the mix is the same as before the sliders existed. The sliders live in `#volPanel` (`#musicVol`, `#sfxVol`) and show only while the title screen or the pause screen is open. The save fields are `musicVol` and `sfxVol` (percent 0–100) inside `ironblood.save.v2`; old saves without them load as 100 / 100.
+Audio graph: `track gain -> duck gain (musicDuck) -> music bus (musicGain) -> master (mute) -> compressor -> destination`; effects go `sound gain -> effects bus (sfxGain) -> master`. At 100 % both buses are 1.0, so the mix is the same as before the sliders existed. The sliders live in `#volPanel` (`#musicVol`, `#sfxVol`) and show only while SOUND is on and the title screen or the pause screen is open. `syncPanel()` asks `IB.Core.volumePanelKey(state, muted, menuOpen, pauseOpen)`; when SOUND is off the panel gets `.hidden` (display none), so the layout closes up, and the saved levels stay in the save until SOUND is on again. The save fields are `musicVol` and `sfxVol` (percent 0–100) inside `ironblood.save.v2`; old saves without them load as 100 / 100.
 
 ## 3. `IB.Art` and `IB.Draw` (`js/art.js`)
 

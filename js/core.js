@@ -173,6 +173,35 @@
    */
   function freshSaga() { return { cycle: 1, upgrades: [], highestBoss: 0 }; }
 
+  /**
+   * May the player change class in this game state? Class picks belong to the
+   * title screen, join picker and co-op lobby only. A paused, playing or
+   * boon-picking run locks the class.
+   * @param {string} state game.state value
+   * @returns {boolean}
+   */
+  function canChangeClass(state) {
+    return state !== 'paused' && state !== 'playing' && state !== 'upgrade';
+  }
+
+  /**
+   * Which volume panel to show: '' (hidden), 'menu' or 'pause'. The sliders
+   * show only while SOUND is on (not muted), on the title screen or on the
+   * pause screen (including a guest's local pause). Hidden sliders keep their
+   * levels in the save.
+   * @param {string} state game.state value
+   * @param {boolean} muted SOUND toggle is off
+   * @param {boolean} menuOpen title screen is visible
+   * @param {boolean} pauseOpen pause screen is visible
+   * @returns {'menu'|'pause'|''}
+   */
+  function volumePanelKey(state, muted, menuOpen, pauseOpen) {
+    if (muted) return '';
+    if (pauseOpen) return 'pause';
+    if (state === 'menu' && menuOpen) return 'menu';
+    return '';
+  }
+
   /* ------------------------------------------------------------
      CYCLE SCALING
      ------------------------------------------------------------ */
@@ -488,7 +517,7 @@
   return {
     GYS, NAME_MAX, BOON_SCALE, BOON_POOLS, VOLUME_DEFAULT,
     clamp, lerp, angDiff, formatScore, formatTime, escapeHtml, cleanPlayerName, normalizeRoomCode,
-    resolvePlayerName, cleanParty, partyFromRun, freshSaga,
+    resolvePlayerName, cleanParty, partyFromRun, freshSaga, canChangeClass, volumePanelKey,
     cycleHpMul, cycleDmgMul, cycleSpeedMul, cycleUpText,
     boonPowerOf, boonScaleFor, boonScalePct, hasBoonScale,
     weightedPick, rollPool, rollUpgradesFor,
