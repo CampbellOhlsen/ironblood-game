@@ -450,6 +450,46 @@ function attackStats(p, type) {
   }
   return out;
 }
+
+/* Charged attack: press and hold the attack to charge. A quick tap is the
+   normal light attack, a part charge releases a medium hit, and a full charge
+   releases a heavy hit with more damage, reach and hit reaction. Charged hits
+   keep the weapon's heavy shape (spear thrust stays a thrust, axe chop stays
+   an overhead chop). Each weapon's charge time suits its weight: unarmed is
+   fastest, the axe is slowest. Charging slowly drains stamina; when stamina
+   runs out the charge cancels into a normal light attack. Keeping the button
+   held at full charge holds the heavy hit ready and never auto attacks. */
+const CHARGE_CFG = {
+  unarmed: { full: .42 },
+  spear: { full: .58 },
+  sword: { full: .74 },
+  axe: { full: .96 }
+};
+const CHARGE_TAP = .15; // shorter than this on release = normal light tap
+const STAM_MAX = 100;
+const STAM_DRAIN = 26;  // stamina per second while charging
+const STAM_REGEN = 24;  // stamina per second when not charging
+const STAM_DELAY = .35; // pause before stamina starts to come back
+if (window.IB) { window.IB.CHARGE_CFG = CHARGE_CFG; window.IB.STAM_MAX = STAM_MAX; }
+function chargeFullFor(p) {
+  const id = p && p.weapon && CHARGE_CFG[p.weapon.id] ? p.weapon.id : 'sword';
+  return CHARGE_CFG[id].full;
+}
+// tier 2 = full heavy hit; tier 1 = medium hit with k (0..1) toward full.
+function chargedAttackStats(p, tier, k) {
+  const base = attackStats(p, 2);
+  const kk = clamp(tier >= 2 ? 1 : (k || 0), 0, 1);
+  const wind = 1 + .12 * kk;
+  return {
+    shape: base.shape, heavy: true,
+    dur: base.dur * wind, hitAt: base.hitAt * wind,
+    damage: Math.max(1, Math.round(base.damage * (1.12 + .42 * kk))),
+    range: base.range * (1.08 + .16 * kk),
+    arc: base.arc ? Math.min(3.05, base.arc * (1.05 + .14 * kk)) : 0,
+    width: base.width ? base.width * (1.05 + .14 * kk) : 0,
+    slow: base.slow, lunge: base.lunge * (1 + .3 * kk)
+  };
+}
 function applyUpgrade(p, id) {
   const u = UPGRADE_BY_ID[id];
   if (!p || !u) return;
@@ -960,6 +1000,7 @@ function createPlayer(netId, slot, isLocal, classId) {
     aimAngle: -Math.PI / 2, aimX: 0, aimY: -1, faceX: 1, faceAng: 0,
     walkT: 0, moving: false, slideX: 0, slideY: 0,
     attack: null, comboIndex: 0, lastAttackEnd: -10, queued: false,
+    stam: STAM_MAX, stamDelay: 0, charging: false, chargeT: 0, tapQueued: 0,
     dashT: 0, dashCd: 0, dashDir: { x: 0, y: -1 }, ghostT: 0,
     hurtInvuln: 0, dead: false, deathT: 0, flashT: 0,
     netMove: { x: 0, y: 0 }, netAim: -Math.PI / 2, netAtk: false, netPrevAtk: false, netDash: false
@@ -1387,10 +1428,27 @@ function resetInput() {
   input.touchAttack = false;
   input.touchMoveX = 0; input.touchMoveY = 0;
   net.dashRequest = false;
+  input.tapQueued = 0;
+  for (const p of players) {
+    if (!p) continue;
+    // Only the local fighter loses its charge on blur: in co-op, a host who
+    // alt-tabs must not cancel a guest's charge (the guest's input still drives it).
+    if (!p.netIsRemote) { p.tapQueued = 0; p.charging = false; p.chargeT = 0; }
+  }
   const knob = document.getElementById('joyKnob');
   if (knob) knob.style.transform = 'translate(0px, 0px)';
   const axe = document.getElementById('axeBtn');
   if (axe) axe.classList.remove('down');
+}
+
+// A very short press can start and end between two simulation frames, so the
+// release queues a light tap instead of a charge.
+function queueLocalTap() {
+  if (game.state !== 'playing') return;
+  if (net.mode === 'guest') { input.tapQueued = Math.min(3, (input.tapQueued || 0) + 1); return; }
+  const lp = getLocalPlayer();
+  if (!lp || lp.netIsRemote || lp.dead) return;
+  lp.tapQueued = Math.min(3, (lp.tapQueued || 0) + 1);
 }
 
 /* ------------------------------------------------------------
@@ -1695,7 +1753,7 @@ function tryDashFor(p, mv) {
   const l = Math.hypot(dx, dy) || 1;
   p.dashDir = { x: dx / l, y: dy / l };
   p.dashT = .2; p.dashCd = 1.05 * (p.stats ? p.stats.dashCd : 1); p.ghostT = 0;
-  p.attack = null; p.queued = false;
+  p.attack = null; p.queued = false; p.charging = false; p.chargeT = 0; p.tapQueued = 0;
   setPlayerFacing(p, Math.atan2(p.dashDir.y, p.dashDir.x));
   if (!p.netIsRemote) {
     spawnDust(p.x, p.y, 5);
@@ -1713,22 +1771,25 @@ function tryDash() {
   return tryDashFor(getLocalPlayer(), getMoveInput());
 }
 
-function startAttackFor(p) {
+function startAttackFor(p, charge) {
   if (!p || p.dead || game.state !== 'playing' || p.dashT > 0) return;
-  const chain = (game.time - p.lastAttackEnd < .58 && p.comboIndex < 2) ? p.comboIndex + 1 : 0;
+  const tier = charge ? charge.tier : 0;
+  const k = charge ? (tier >= 2 ? 1 : clamp(charge.k || 0, 0, 1)) : 0;
+  // Charged hits use the weapon's heavy shape; taps keep the light chain.
+  const chain = charge ? 2 : ((game.time - p.lastAttackEnd < .58 && p.comboIndex < 2) ? p.comboIndex + 1 : 0);
   p.comboIndex = chain;
-  const ast = attackStats(p, chain);
+  const ast = charge ? chargedAttackStats(p, tier, k) : attackStats(p, chain);
   p.attack = {
     type: chain, t: 0, dur: ast.dur, hitAt: ast.hitAt, damage: ast.damage, range: ast.range, arc: ast.arc, width: ast.width,
     shape: ast.shape, heavy: ast.heavy, slow: ast.slow, lunge: ast.lunge,
-    angle: p.aimAngle, hitDone: false, lunged: false
+    angle: p.aimAngle, hitDone: false, lunged: false, charge: tier, chargeK: k
   };
   setPlayerFacing(p, p.attack.angle);
   p.queued = false;
   if (p.isLocal) {
     const wid = (p.weapon && p.weapon.id) || 'sword';
     const base = wid === 'axe' ? .72 : wid === 'spear' ? 1.28 : wid === 'unarmed' ? 1.12 : 1;
-    Sound.sfx('swing', { rate: base * (chain === 2 ? .84 : 1) });
+    Sound.sfx('swing', { rate: base * (tier >= 2 ? .7 : (chain === 2 ? .84 : 1)) });
   }
 }
 
@@ -1744,6 +1805,7 @@ function meleeLifestealAndCombo(p, st) {
   }
 }
 function hitBossWithMelee(p, b, a, st, heavy) {
+  const cg = a.charge || 0; // 2 = full charged heavy hit, 1 = medium charged hit
   const dx = b.x - p.x, dy = b.y - p.y, d = Math.hypot(dx, dy);
   const ang = Math.atan2(dy, dx);
   let dmg = a.damage;
@@ -1760,25 +1822,27 @@ function hitBossWithMelee(p, b, a, st, heavy) {
   const dealt = Math.min(dmg, b.hp);
   b.hp = Math.max(0, b.hp - dmg);
   recordPlayerDamage(p, dealt);
-  b.flashT = .09;
-  game.shake = Math.max(game.shake, heavy ? 12 : 5);
+  b.flashT = cg >= 2 ? .2 : .09;
+  game.shake = Math.max(game.shake, heavy ? (cg >= 2 ? 20 : 13) : 5);
 
   const hx = b.x - Math.cos(ang) * Math.min(d, b.radius * .7);
   const hy = b.y - 68 - Math.sin(ang) * 18;
   hitSparks(hx, hy, ang + Math.PI, heavy);
+  if (cg >= 2) { sparkBurst(hx, hy, '#ffe6b0', 10, 460); shardBurst(hx, hy, '#ffd27a', 5, 320); }
   spawnBlood(hx, hy, ang, { dmg, crit, heavy, kind: 'boss' });
   fx('hit', { x: hx, y: hy, a: ang + Math.PI, h: heavy ? 1 : 0, d: dmg, c: crit ? 1 : 0, k: 'boss' });
-  Sound.sfx('enemyHit', { gain: heavy ? 1 : 0.8 });
+  Sound.sfx('enemyHit', { gain: heavy ? (cg >= 2 ? 1 : .9) : 0.8 });
   const textY = Math.max(195, b.y - (b.top || 166));
   addFloating(b.x + rand(-20, 20), textY + rand(-8, 8),
-    `+${formatScore(pts)}`, heavy ? '#ffd27a' : '#f2e6cc', heavy ? 34 : 27);
-  const tag = crit ? (heavy ? 'CRITICAL CLEAVE!' : 'CRIT!') : (heavy ? 'CLEAVE!' : '');
-  if (tag) addFloating(b.x + rand(-14, 14), textY - 36, tag, crit ? '#ffe27a' : '#ff8f4a', crit ? 29 : 25);
+    `+${formatScore(pts)}`, heavy ? '#ffd27a' : '#f2e6cc', heavy ? (cg >= 2 ? 38 : 34) : 27);
+  const tag = crit ? (heavy ? 'CRITICAL CLEAVE!' : 'CRIT!') : (cg >= 2 ? 'MIGHTY BLOW!' : (heavy ? 'CLEAVE!' : ''));
+  if (tag) addFloating(b.x + rand(-14, 14), textY - 36, tag, crit ? '#ffe27a' : '#ff8f4a', crit ? 29 : (cg >= 2 ? 30 : 25));
   meleeLifestealAndCombo(p, st);
   if (b.hp <= 0) killBoss();
   else checkPhase(b);
 }
 function hitEnemyWithMelee(p, e, a, st, heavy) {
+  const cg = a.charge || 0;
   const dx = e.x - p.x, dy = e.y - p.y, ang = Math.atan2(dy, dx);
   let dmg = a.damage;
   let crit = false;
@@ -1792,16 +1856,20 @@ function hitEnemyWithMelee(p, e, a, st, heavy) {
   const dealt = Math.min(dmg, e.hp);
   e.hp = Math.max(0, e.hp - dmg);
   recordPlayerDamage(p, dealt);
-  e.flashT = .1;
-  game.shake = Math.max(game.shake, heavy ? 7 : 3);
+  e.flashT = cg >= 2 ? .18 : .1;
+  game.shake = Math.max(game.shake, heavy ? (cg >= 2 ? 13 : 9) : 3);
   const hx = e.x - Math.cos(ang) * 8, hy = e.y - 52 - Math.sin(ang) * 6;
   hitSparks(hx, hy, ang + Math.PI, heavy);
+  if (cg >= 2) { sparkBurst(hx, hy, '#ffe6b0', 8, 400); shardBurst(hx, hy, '#ffd27a', 4, 280); }
   spawnBlood(hx, hy, ang, { dmg, crit, heavy, kind: 'foe' });
   fx('hit', { x: hx, y: hy, a: ang + Math.PI, h: heavy ? 1 : 0, d: dmg, c: crit ? 1 : 0, k: 'foe' });
-  Sound.sfx('enemyHit', { gain: heavy ? 1 : 0.8 });
-  addFloating(e.x + rand(-12, 12), e.y - 108, `+${formatScore(pts)}`, heavy ? '#ffd27a' : '#f2e6cc', heavy ? 28 : 22);
+  Sound.sfx('enemyHit', { gain: heavy ? (cg >= 2 ? 1 : .9) : 0.8 });
+  addFloating(e.x + rand(-12, 12), e.y - 108, `+${formatScore(pts)}`, heavy ? '#ffd27a' : '#f2e6cc', heavy ? (cg >= 2 ? 32 : 28) : 22);
   if (crit) addFloating(e.x + rand(-10, 10), e.y - 136, 'CRIT!', '#ffe27a', 24);
+  if (cg >= 2) addFloating(e.x + rand(-10, 10), e.y - (crit ? 162 : 136), 'CRUSH!', '#ffb04a', 26);
   meleeLifestealAndCombo(p, st);
+  // A full charged hit always staggers a stage foe: bigger hit reaction.
+  if (e.hp > 0 && cg >= 2) { e.staggerT = Math.max(e.staggerT || 0, .7); e.state = 'idle'; e.stateT = 0; e.cd = Math.max(e.cd || 0, .5); }
   if (e.hp > 0 && st.stagger > 0 && Math.random() < st.stagger) {
     e.staggerT = .6; e.state = 'idle'; e.stateT = 0; e.cd = Math.max(e.cd || 0, .45);
     addFloating(e.x + rand(-8, 8), e.y - 132, 'STAGGER', '#ffe27a', 22);
@@ -2060,6 +2128,7 @@ function hurtPlayer(p, amount, sx, sy, force, src) {
   if (p.isLocal) Sound.sfx('hurt');
   if (p.hp <= 0) {
     p.dead = true; p.deathT = 0; p.attack = null; p.queued = false; p.dashT = 0;
+    p.charging = false; p.chargeT = 0; p.tapQueued = 0;
     game.shake = Math.max(game.shake, 22);
     addFloating(p.x, p.y - 142, `${p.name} FALLS`, '#ff8f6a', 34);
     shardBurst(p.x, p.y - 50, p.color || '#8c2a1c', 14, 430);
@@ -2304,6 +2373,7 @@ function resetPlayerAtSpawn(p) {
   p.lastAttackEnd = -10; p.hurtInvuln = 1.0; p.dead = false; p.deathT = 0; p.faceX = 1; p.faceAng = 0;
   p.aimAngle = -Math.PI / 2; p.aimX = 0; p.aimY = -1; p.moving = false; p.flashT = 0;
   p.slideX = 0; p.slideY = 0;
+  p.charging = false; p.chargeT = 0; p.stam = STAM_MAX; p.stamDelay = 0; p.tapQueued = 0;
   p.netMove = { x: 0, y: 0 }; p.netAtk = false; p.netPrevAtk = false; p.netDash = false; p.netAim = -Math.PI / 2;
 }
 
@@ -3699,10 +3769,58 @@ function updatePlayer(p, dt) {
     if (p.attack && a.t >= a.dur) {
       p.attack = null;
       p.lastAttackEnd = game.time;
-      if (p.queued || attackHeldFor(p)) { p.queued = false; startAttackFor(p); }
+      p.queued = false;
+      // a buffered tap fires after the swing; holding starts a fresh charge next
+      if (!attackHeldFor(p) && p.tapQueued > 0) { p.tapQueued--; startAttackFor(p); }
+      else if (attackHeldFor(p)) p.tapQueued = 0;
     }
-  } else if (attackHeldFor(p) && hasAttackTargets() && p.dashT <= 0) {
-    startAttackFor(p);
+  }
+  // hold-to-charge: hold the attack to fill the ring, release to strike.
+  if (!p.attack && p.dashT <= 0) {
+    const held = attackHeldFor(p);
+    if (held && p.tapQueued > 0) {
+      // a sampled tap arrived on the same frame the button is held: let the tap hit first
+      p.tapQueued--;
+      p.charging = false; p.chargeT = 0;
+      startAttackFor(p);
+    } else if (held) {
+      if (!p.charging) { p.charging = true; p.chargeT = 0; }
+      const full = chargeFullFor(p);
+      if (p.chargeT < full) {
+        p.chargeT = Math.min(full, p.chargeT + dt);
+        p.stam = Math.max(0, p.stam - STAM_DRAIN * dt);
+        p.stamDelay = STAM_DELAY;
+        if (p.stam <= 0) {
+          // Out of stamina: the charge cancels into a normal light attack.
+          p.charging = false; p.chargeT = 0; p.tapQueued = 0;
+          startAttackFor(p);
+          addFloating(p.x, p.y - 136, 'OUT OF BREATH', '#ffb09a', 22, 800, .7);
+          sparkBurst(p.x, p.y - 70, '#ff8f7a', 6, 200);
+        }
+      }
+      // at full charge the hit stays ready while held: no drain and no auto attack
+    } else if (p.charging) {
+      // released: tap under the tap window, medium for a part charge, heavy at full
+      const chargeT = p.chargeT;
+      const full = chargeFullFor(p);
+      p.charging = false; p.chargeT = 0; p.stamDelay = STAM_DELAY; p.tapQueued = 0;
+      if (chargeT < CHARGE_TAP) startAttackFor(p);
+      else {
+        const ratio = clamp(chargeT / full, 0, 1);
+        if (ratio >= 1) startAttackFor(p, { tier: 2, k: 1 });
+        else {
+          const tapR = CHARGE_TAP / full;
+          startAttackFor(p, { tier: 1, k: clamp((ratio - tapR) / (1 - tapR), 0, 1) });
+        }
+      }
+    } else if (p.tapQueued > 0) {
+      p.tapQueued--; startAttackFor(p);
+    }
+  }
+  // stamina comes back after a short pause and keeps recovering while not charging
+  if (!p.charging) {
+    if (p.stamDelay > 0) p.stamDelay = Math.max(0, p.stamDelay - dt);
+    else if (p.stam < STAM_MAX) p.stam = Math.min(STAM_MAX, p.stam + STAM_REGEN * dt);
   }
 
   // motion
@@ -4672,6 +4790,8 @@ function onHostData(conn, data) {
     p.netMove.x = nx; p.netMove.y = ny;
     if (typeof data.a === 'number' && isFinite(data.a)) p.netAim = data.a;
     p.netAtk = !!data.atk;
+    const taps = Math.min(3, Math.max(0, Number(data.tap) | 0));
+    if (taps > 0) p.tapQueued = Math.min(3, (p.tapQueued || 0) + taps);
     if (data.d) p.netDash = true;
   } else if (data.t === 'pick') {
     hostSetPick(p, Number(data.i) | 0);
@@ -4794,7 +4914,8 @@ function buildSnapshot() {
       i: p.netId, sl: p.slot, nm: p.name, cl: p.classId || 'bjorn', x: r1(p.x), y: r1(p.y), kx: r1(p.knockX), ky: r1(p.knockY),
       hp: r1(p.hp), mhp: p.maxHp, aa: r2(p.aimAngle), ax: r2(p.aimX), ay: r2(p.aimY), fx: p.faceX, fa: r2(p.faceAng == null ? 0 : p.faceAng),
       wt: r2(p.walkT), mv: p.moving ? 1 : 0,
-      atk: p.attack ? { ty: p.attack.type, t: r2(p.attack.t), dur: r2(p.attack.dur), hitAt: r2(p.attack.hitAt), angle: r2(p.attack.angle), h: p.attack.hitDone ? 1 : 0 } : null,
+      atk: p.attack ? { ty: p.attack.type, t: r2(p.attack.t), dur: r2(p.attack.dur), hitAt: r2(p.attack.hitAt), angle: r2(p.attack.angle), h: p.attack.hitDone ? 1 : 0, cg: p.attack.charge || 0, ck: r2(p.attack.chargeK || 0) } : null,
+      cg: p.charging ? 1 : 0, cgt: r2(p.chargeT || 0), stm: r1(p.stam == null ? STAM_MAX : p.stam),
       ci: p.comboIndex, la: r2(p.lastAttackEnd), dt: r2(p.dashT), dc: r2(p.dashCd),
       dd: [r2(p.dashDir.x), r2(p.dashDir.y)], hi: r2(p.hurtInvuln), de: p.dead ? 1 : 0, det: r2(p.deathT), fl: r2(p.flashT),
       up: p.upgrades || [], pk: p.upgradePick || null, uc: p.upgradeChoices || null
@@ -5044,13 +5165,16 @@ function applySnapshot(s) {
     p.aimAngle = o.aa; p.aimX = o.ax; p.aimY = o.ay; p.faceX = o.fx; if (o.fa != null) p.faceAng = o.fa; p.walkT = o.wt; p.moving = !!o.mv;
     p.comboIndex = o.ci; p.lastAttackEnd = o.la; p.dashT = o.dt; p.dashCd = o.dc;
     p.dashDir = { x: o.dd[0], y: o.dd[1] }; p.hurtInvuln = o.hi; p.dead = !!o.de; p.deathT = o.det; p.flashT = o.fl;
-    p.queued = false;
+    p.queued = false; p.tapQueued = 0;
+    p.charging = !!o.cg; p.chargeT = o.cgt || 0;
+    if (typeof o.stm === 'number') p.stam = o.stm;
     if (p.isLocal && old && old.upgradePick && !o.pk && s.st === 'upgrade') p.upgradePick = old.upgradePick; // keep the local pick until the host confirms it
     else p.upgradePick = o.pk || null;
     p.upgradeChoices = Array.isArray(o.uc) ? o.uc.slice() : null;
     if (o.atk) {
-      const ast = attackStats(p, o.atk.ty);
-      p.attack = { type: o.atk.ty, t: o.atk.t, dur: o.atk.dur, hitAt: o.atk.hitAt, damage: ast.damage, range: ast.range, arc: ast.arc, width: ast.width, shape: ast.shape, heavy: ast.heavy, slow: ast.slow, lunge: ast.lunge, angle: o.atk.angle, hitDone: !!o.atk.h, lunged: true };
+      const cgTier = o.atk.cg || 0;
+      const ast = cgTier ? chargedAttackStats(p, cgTier, o.atk.ck || 0) : attackStats(p, o.atk.ty);
+      p.attack = { type: o.atk.ty, t: o.atk.t, dur: o.atk.dur, hitAt: o.atk.hitAt, damage: ast.damage, range: ast.range, arc: ast.arc, width: ast.width, shape: ast.shape, heavy: ast.heavy, slow: ast.slow, lunge: ast.lunge, angle: o.atk.angle, hitDone: !!o.atk.h, lunged: true, charge: cgTier, chargeK: o.atk.ck || 0 };
     } else p.attack = null;
 
     if (p.isLocal && old) {
@@ -5198,8 +5322,10 @@ function guestSendInput(force) {
     t: 'in', x: Math.round(mv.x * 100) / 100, y: Math.round(mv.y * 100) / 100,
     a: Math.round((lp ? lp.aimAngle : -Math.PI / 2) * 100) / 100,
     atk: game.state === 'playing' && !!lp && !lp.dead && attackHeldLocal(),
+    tap: input.tapQueued || 0,
     d: !!dash
   };
+  input.tapQueued = 0;
   try { net.conn.send(msg); } catch (err) { /* ignore */ }
 }
 
@@ -5211,6 +5337,14 @@ function guestLocalUpdate(dt) {
     if (p.attack) {
       p.attack.t += dt;
       if (p.attack.t >= p.attack.dur) { p.lastAttackEnd = game.time; p.attack = null; }
+    }
+    // smooth local fill for the charge ring between snapshots
+    if (p.charging && !p.dead) {
+      const full = chargeFullFor(p);
+      if (p.chargeT < full) {
+        p.chargeT = Math.min(full, p.chargeT + dt);
+        p.stam = Math.max(0, (p.stam == null ? STAM_MAX : p.stam) - STAM_DRAIN * dt);
+      }
     }
     if (p.hurtInvuln > 0) p.hurtInvuln = Math.max(0, p.hurtInvuln - dt);
     if (p.counterT > 0) p.counterT = Math.max(0, p.counterT - dt);
@@ -5452,6 +5586,7 @@ function onKeyDown(e) {
     return;
   }
   input.keys.add(e.code);
+  if (e.code === 'KeyJ' || e.code === 'KeyK') input.keyAtkAt = performance.now();
   if (e.code === 'Space' || e.code === 'ShiftLeft' || e.code === 'ShiftRight') { e.preventDefault(); tryDash(); }
   else if (e.code === 'KeyP' || e.code === 'Escape') { e.preventDefault(); if (!isGuest() || game.state === 'playing') togglePause(); }
   else if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
@@ -5459,6 +5594,7 @@ function onKeyDown(e) {
 }
 
 function onKeyUp(e) {
+  if ((e.code === 'KeyJ' || e.code === 'KeyK') && input.keys.has(e.code) && performance.now() - (input.keyAtkAt || 0) < CHARGE_TAP * 1000) queueLocalTap();
   input.keys.delete(e.code);
 }
 
@@ -5475,10 +5611,12 @@ function bindEvents() {
     if (e.button !== 0 || game.state !== 'playing' || e.target !== canvas) return;
     e.preventDefault();
     canvasPos(e);
-    input.mouseDown = true;
+    input.mouseDown = true; input.mouseDownAt = performance.now();
   });
   window.addEventListener('mouseup', (e) => {
-    if (e.button === 0) input.mouseDown = false;
+    if (e.button !== 0) return;
+    if (input.mouseDown && performance.now() - (input.mouseDownAt || 0) < CHARGE_TAP * 1000) queueLocalTap();
+    input.mouseDown = false;
   });
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
@@ -5609,10 +5747,14 @@ function bindEvents() {
   axeBtn.addEventListener('pointerdown', (e) => {
     e.preventDefault();
     input.touchAttack = true; axeBtn.classList.add('down');
+    input.touchAtkAt = performance.now();
     try { axeBtn.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
   });
   const axeEnd = () => { input.touchAttack = false; axeBtn.classList.remove('down'); };
-  axeBtn.addEventListener('pointerup', axeEnd);
+  axeBtn.addEventListener('pointerup', () => {
+    if (input.touchAttack && performance.now() - (input.touchAtkAt || 0) < CHARGE_TAP * 1000) queueLocalTap();
+    axeEnd();
+  });
   axeBtn.addEventListener('pointercancel', axeEnd);
   axeBtn.addEventListener('lostpointercapture', axeEnd);
   dashBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); tryDash(); });

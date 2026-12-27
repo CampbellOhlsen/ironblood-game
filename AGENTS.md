@@ -13,6 +13,7 @@ This project builds small browser games that the owner plays with friends. Most 
 - During a long task, after each big step, stop and post a short update in the chat.
 - Include a screenshot of the game right now, shown in the chat as an image in your message, not only a file path.
 - Keep each update short: what changed and what is next.
+- Every progress update must include your rough estimate of how much longer the task will take, for example "about 15 more minutes", updated each time.
 
 ## Gameplay and controls
 - Change only what was asked. Do not rebalance or redesign unasked.

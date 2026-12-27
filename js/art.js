@@ -2073,6 +2073,7 @@
   function drawPlayerAttack(c, p) {
     const a = p.attack;
     if (!a || a.dur <= 0) return;
+    const cg = a.charge || 0; // 2 = full charged heavy hit, 1 = medium charged hit
     const wid = (p.weapon && p.weapon.id) || 'sword';
     const wi = WEAPON_FX[wid] || WEAPON_FX.sword;
     const wind = clamp(a.t / Math.max(.001, a.hitAt), 0, 1);
@@ -2206,6 +2207,75 @@
         c.beginPath(); c.ellipse(hx2, hy2, 8 + 16 * rec, 5 + 9 * rec, 0, 0, TAU); c.stroke();
       }
     }
+    // charged release: a bright shock outline at the edge of the hit area when the blow lands
+    if (cg > 0 && struck && rec < .7) {
+      const ra = (1 - rec / .7) * (cg >= 2 ? .9 : .55);
+      c.save();
+      c.globalCompositeOperation = 'lighter';
+      c.strokeStyle = rgba(cg >= 2 ? '#fff3c4' : wi.glow, ra);
+      c.lineWidth = cg >= 2 ? 5 : 3;
+      if (a.shape === 'line') {
+        c.save(); c.rotate(a.angle); c.strokeRect(0, -hw, len, hw * 2); c.restore();
+      } else {
+        sectorPath(c, a.angle, half, len);
+        c.stroke();
+      }
+      c.restore();
+    }
+    c.restore();
+  }
+
+  /* ---- charged attack indicator, drawn near the fighter over the body:
+     an outer ring fills as the attack charges, an inner ring shows remaining
+     stamina. At full charge the ring turns bright gold with a pulsing outer
+     ring and notches: hold it ready, release to strike. Shown for every player. */
+  function drawPlayerCharge(c, p, t) {
+    const wid = (p.weapon && p.weapon.id) || 'sword';
+    const cfg = (IB.CHARGE_CFG && IB.CHARGE_CFG[wid]) || { full: .74 };
+    const k = clamp((p.chargeT || 0) / cfg.full, 0, 1);
+    const ready = k >= .999;
+    const col = ready ? '#fff3c4' : ({ sword: '#ffb054', axe: '#ff6a3a', spear: '#62c4ff', unarmed: '#ffd27a' }[wid] || '#ffb054');
+    const pulse = ready && !reducedMotion() ? .5 + .5 * Math.sin(t * 9) : 0;
+    const cx = 0, cy = -70, R = 50;
+    c.save();
+    c.translate(p.x, p.y);
+    c.lineCap = 'round';
+    // dark backing ring for contrast against any floor
+    c.strokeStyle = 'rgba(4,6,8,.72)'; c.lineWidth = 9;
+    c.beginPath(); c.arc(cx, cy, R, 0, TAU); c.stroke();
+    // charge fill: starts at the top and sweeps clockwise
+    if (k > 0) {
+      c.save();
+      c.globalCompositeOperation = 'lighter';
+      c.strokeStyle = rgba(col, ready ? .5 + .3 * pulse : .35); c.lineWidth = ready ? 14 + 4 * pulse : 11;
+      c.beginPath(); c.arc(cx, cy, R, -Math.PI / 2, -Math.PI / 2 + TAU * k); c.stroke();
+      c.restore();
+      c.strokeStyle = col; c.lineWidth = ready ? 7 : 6;
+      c.beginPath(); c.arc(cx, cy, R, -Math.PI / 2, -Math.PI / 2 + TAU * k); c.stroke();
+      if (ready) {
+        c.strokeStyle = '#ffffff'; c.lineWidth = 2.5;
+        c.beginPath(); c.arc(cx, cy, R, -Math.PI / 2, -Math.PI / 2 + TAU * k); c.stroke();
+        // outer ready ring + notches: distinct look when the charge is full
+        c.save();
+        c.globalCompositeOperation = 'lighter';
+        c.strokeStyle = rgba('#ffd27a', .45 + .35 * pulse); c.lineWidth = 3;
+        c.beginPath(); c.arc(cx, cy, R + 9 + 2 * pulse, 0, TAU); c.stroke();
+        c.restore();
+        c.fillStyle = '#fff6d8';
+        for (let i = 0; i < 8; i++) {
+          const an = i * Math.PI / 4;
+          c.beginPath(); c.arc(cx + Math.cos(an) * (R + 9), cy + Math.sin(an) * (R + 9), 2.6, 0, TAU); c.fill();
+        }
+      }
+    }
+    // inner stamina ring: drains while charging, turns red when nearly spent
+    const st = clamp((typeof p.stam === 'number' ? p.stam : 100) / ((IB.STAM_MAX) || 100), 0, 1);
+    c.strokeStyle = 'rgba(4,6,8,.6)'; c.lineWidth = 5;
+    c.beginPath(); c.arc(cx, cy, R - 11, 0, TAU); c.stroke();
+    if (st > 0) {
+      c.strokeStyle = st <= .25 ? '#ff6a52' : '#b7e36b'; c.lineWidth = 3.2;
+      c.beginPath(); c.arc(cx, cy, R - 11, -Math.PI / 2, -Math.PI / 2 + TAU * st); c.stroke();
+    }
     c.restore();
   }
 
@@ -2277,6 +2347,7 @@
       c.beginPath(); c.moveTo(-18, 10); c.lineTo(18, 10); c.stroke();
       c.restore();
     }
+    if (p.charging && !p.dead) drawPlayerCharge(c, p, t);
   }
 
   function drawGhost(c, g) {
