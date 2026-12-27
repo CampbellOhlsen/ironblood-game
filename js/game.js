@@ -10,10 +10,10 @@ const Art = IB.Art;
 const Sound = IB.Audio;
 const Core = IB.Core;
 const STEP = 1 / 60;
-const SNAP_MS = 50, INPUT_MS = 33, MAX_PLAYERS = 4;
+const SNAP_MS = 50, INPUT_MS = 50, MAX_PLAYERS = 4;
 
 /* Pure rules and helpers live in js/core.js so they can be unit tested in Node. */
-const { clamp, lerp, angDiff, formatScore, formatTime, escapeHtml, normalizeRoomCode, sortRuns } = Core;
+const { clamp, lerp, angDiff, formatScore, formatTime, escapeHtml, normalizeRoomCode, sortRuns, resolvePlayerName, cleanParty, partyFromRun, freshSaga } = Core;
 const rand = (a, b) => a + Math.random() * (b - a);
 const PLAYER_SPEED = 258;
 const DASH_SPEED = 850;
@@ -123,6 +123,7 @@ const CLASSES = [
 ];
 const CLASS_BY_ID = {};
 for (const c of CLASSES) CLASS_BY_ID[c.id] = c;
+const CLASS_IDS = CLASSES.map(c => c.id);
 function classFor(id) { return CLASS_BY_ID[id] || CLASSES[0]; }
 function applyClassToPlayer(p, cls, renameDefault) {
   if (!p || !cls) return;
@@ -183,6 +184,10 @@ const ARENAS = [
 ];
 const BOSS_COUNT = 8;
 
+/* Boss colour families (js/art.js IB.BOSS_PAL): Syldr's attacks, effects and
+   ground markers are violet; Fafnir's are deep red. */
+const SYL = IB.BOSS_PAL.syldr, FAF = IB.BOSS_PAL.fafnir;
+
 /* Eight bosses in fixed order. Bosses 1-2 fight in arena A, 3-4 in B,
    5-6 in C and 7-8 in D. Each boss has its own attack patterns, an
    enrage sequence and growing stats. */
@@ -197,7 +202,7 @@ const BOSSES = [
   {
     key: 'syldr', arena: 0, name: 'SYLDR THE ASH-PRIESTESS', title: 'HEARTH OF CURSES',
     sub: 'SHE WHO BURNS THE BRAVE', rageText: 'ASHEN VEIL',
-    hp: 640, radius: 46, speed: 82, color: '#ff9a45', aura: '#ff7a33', auraR: 88, shadowR: 46, flashR: 104, flashY: -88, top: 150,
+    hp: 640, radius: 46, speed: 82, color: SYL.color, aura: SYL.aura, auraR: 88, shadowR: 46, flashR: 104, flashY: -88, top: 150,
     patterns: ['fan', 'meteor', 'nova', 'barrage', 'ringstorm'], baseCount: 3,
     rage: ['fan', 'meteor', 'nova', 'barrage', 'fan', 'ringstorm', 'meteor']
   },
@@ -212,8 +217,8 @@ const BOSSES = [
   {
     key: 'fafnir', arena: 1, name: 'FÁFNIR THE GRAVEWYRM', title: 'TERROR OF THE DEEP',
     sub: 'THE JAW BENEATH THE FJORD', rageText: 'WYRMFIRE AWAKENS',
-    hp: 820, radius: 66, speed: 104, color: '#b7ff5a', aura: '#b7ff5a', shadowR: 106, flashR: 160, flashY: -92, top: 176, mouthY: 108,
-    breathPal: ['150,255,90', '255,225,120', '255,250,220'], breathP: ['#e7ffa3', '#b7ff5a', '#ff9a3c'],
+    hp: 820, radius: 66, speed: 104, color: FAF.color, aura: FAF.aura, shadowR: 106, flashR: 160, flashY: -92, top: 176, mouthY: 108,
+    breathPal: FAF.breathPal, breathP: FAF.breathP, breathCore: FAF.breathCore, smokeC: FAF.smoke,
     patterns: ['breath', 'sweep', 'eruption', 'flamewave', 'fangfire'], baseCount: 4,
     rage: ['breath', 'sweep', 'eruption', 'flamewave', 'breath', 'fangfire', 'eruption']
   },
@@ -554,6 +559,7 @@ const lbBackBtn = document.getElementById('lbBackBtn');
 const lbSummaryBtn = document.getElementById('lbSummaryBtn');
 const leaderboardBtn = document.getElementById('leaderboardBtn');
 const upgradeBoardEl = document.getElementById('upgradeBoard');
+const lobbyNameEl = document.getElementById('lobbyName');
 const menuNameEl = document.getElementById('menuName');
 const pauseNameEl = document.getElementById('pauseName');
 const classCardsEl = document.getElementById('classCards');
@@ -642,12 +648,46 @@ delete save.nameRejected;
 // Quitting a run or dying ends the saga: cycle, boons and boss progress reset.
 // The chosen name, class and all-time best score stay.
 function resetSagaProgress() {
-  save.cycle = 1;
-  save.upgrades = [];
-  save.highestBoss = 0;
+  const fresh = freshSaga();
+  save.cycle = fresh.cycle;
+  save.upgrades = fresh.upgrades;
+  save.highestBoss = fresh.highestBoss;
   writeSave();
   game.cycle = 1;
   hudCache.boss = -1; hudCache.trial = ''; hudCache.boons = ''; hudCache.cycle = ''; hudCache.boonHint = ''; hudCache.stagePct = -1; hudCache.bossName = '';
+}
+
+/* Clear one player's run state: boons, leftover picks, health, stamina and
+   combat leftovers. Name, class and weapon stay. Used when a co-op party
+   loses, starts a new run or cycle, or when a guest leaves. */
+function resetPlayerRunState(p) {
+  if (!p) return;
+  p.upgrades = [];
+  p.stats = statsFor([], p.classId);
+  p.maxHp = 100 + p.stats.hp;
+  p.hp = p.maxHp;
+  p.stam = STAM_MAX; p.stamDelay = 0;
+  p.upgradePick = null; p.upgradeChoices = null;
+  p.counterT = 0; p.attack = null; p.queued = false; p.tapQueued = 0;
+  p.charging = false; p.chargeT = 0;
+  p.blocking = false; p.blockT = 0; p.blockHitT = 0; p.blockBroken = false;
+  p.dashT = 0; p.dashCd = 0; p.hurtInvuln = 0; p.flashT = 0; p.dead = false; p.deathT = 0;
+  p.knockX = 0; p.knockY = 0; p.slideX = 0; p.slideY = 0;
+  p.netMove.x = 0; p.netMove.y = 0; p.netAtk = false; p.netPrevAtk = false; p.netBlk = false; p.netDash = false;
+}
+
+/* Clear the whole party's run state on a co-op loss. Called on the host
+   before the end snapshot goes out, so every screen clears together. */
+function clearPartyRunState() {
+  for (const p of players) resetPlayerRunState(p);
+  game.score = 0; game.kills = 0; game.combo = 0; game.comboTimer = 0; game.maxCombo = 0;
+  game.runTime = 0; game.allDownT = 0;
+  game.upgradeChoices = []; game.upgradeAt = 0;
+  game.damage = emptyBoard(); game.fightDamage = emptyBoard(); game.fightBoard = null;
+  hudCache.hp = -1; hudCache.name = ''; hudCache.party = ''; hudCache.boons = '';
+  hudCache.score = -1; hudCache.combo = -1; hudCache.mult = -1;
+  if (boonsEl) { boonsEl.classList.add('hidden'); boonsEl.innerHTML = ''; }
+  if (partyList) { partyList.classList.add('hidden'); partyList.innerHTML = ''; }
 }
 
 /* ---- run history: the leaderboard of past runs, kept on this device ----
@@ -667,6 +707,7 @@ function cleanRun(r) {
     diff: DIFFICULTY_BY_ID[r.diff] ? r.diff : 'normal',
     score: Math.max(0, Math.round(Number(r.score) || 0)),
     bosses: Math.max(0, Math.min(BOSS_COUNT, parseInt(r.bosses, 10) || 0)),
+    party: cleanParty(r.party, CLASS_IDS),
     at: Math.round(at)
   };
 }
@@ -704,6 +745,7 @@ function recordEndRun(info, cycle) {
     diff: difficultyFor(game.difficulty).id,
     score: info.score,
     bosses: info.kills,
+    party: cleanParty(info.party, CLASS_IDS),
     at: Date.now()
   });
 }
@@ -731,7 +773,8 @@ const net = {
   mode: 'solo', code: null, peer: null, conns: new Map(), conn: null,
   myId: 0, hostId: null, status: 'offline', welcome: false,
   joinAttempts: 0, hostTries: 0, retryTimer: null, timeoutTimer: null,
-  lastSnapAt: 0, lastInputAt: 0, dashRequest: false
+  lastSnapAt: 0, lastInputAt: 0, dashRequest: false,
+  structSig: '', lastFullSnapAt: 0, lastInputSig: '', lastInputSentAt: 0
 };
 
 let players = [];
@@ -1218,7 +1261,7 @@ function makeBoss(index, partySize, cycle, partyPlayers, difficultyId) {
     projMul: Math.min(1.6, 1 + .015 * index + .04 * (cyc - 1) + .04 * scale.power),
     extra: bossExtra(index + 1, cyc),
     patterns: def.patterns.slice(0, Math.min(def.patterns.length, def.baseCount + (cyc - 1))),
-    smokeC: def.breathP ? def.breathP[1] : '#8fdc4a',
+    smokeC: def.smokeC || (def.breathP ? def.breathP[1] : '#8fdc4a'),
     x: 640, y: 322,
     hp: maxHp, maxHp, phase: 1,
     state: 'intro', introT: 0,
@@ -1277,6 +1320,9 @@ function rosterOf() {
 /* ------------------------------------------------------------
    INPUT HELPERS
    ------------------------------------------------------------ */
+// One reused move vector: the update loop reads x/y at once, so no per-frame object is needed.
+const MOVE_IN = { x: 0, y: 0 };
+const STILL = { x: 0, y: 0 };
 function getMoveInput() {
   let x = 0, y = 0;
   if (input.keys.has('KeyA') || input.keys.has('ArrowLeft')) x -= 1;
@@ -1286,7 +1332,8 @@ function getMoveInput() {
   x += input.touchMoveX; y += input.touchMoveY;
   const l = Math.hypot(x, y);
   if (l > 1) { x /= l; y /= l; }
-  return { x, y };
+  MOVE_IN.x = x; MOVE_IN.y = y;
+  return MOVE_IN;
 }
 
 function attackHeldLocal() {
@@ -1565,8 +1612,9 @@ function applyGuestFx(list) {
       if (f.ek && IB.EnemyArt && IB.EnemyArt.death) IB.EnemyArt.death({ art: f.ek, x: f.ex == null ? f.x : f.ex, y: f.ey == null ? f.y : f.ey, seed: f.sd || 0, faceX: f.f || 1, kind: f.k });
     }
     else if (f.t === 'tele') {
-      smokePuff(f.o[0], f.o[1], '#3a2b35', 7, 42); emberBurst(f.o[0], f.o[1] - 10, '#ff9a45', 10, 250);
-      smokePuff(f.n[0], f.n[1], '#ff7a33', 5, 38); emberBurst(f.n[0], f.n[1] - 10, '#ffd27a', 12, 260);
+      const tc = f.c || SYL.color, th = f.hc || SYL.hot, ts = f.sm || SYL.smoke;
+      smokePuff(f.o[0], f.o[1], ts, 7, 42); emberBurst(f.o[0], f.o[1] - 10, tc, 10, 250);
+      smokePuff(f.n[0], f.n[1], tc, 5, 38); emberBurst(f.n[0], f.n[1] - 10, th, 12, 260);
     }
     else if (f.t === 'erupt') eruptLocal(!!f.b, f.x, f.y, f.c);
     else if (f.t === 'rage') {
@@ -1605,7 +1653,7 @@ function spawnBreathParticles(b, dt) {
 
 function spawnDeathBurst(b) {
   const cx = b.x + rand(-44, 44), cy = b.y - rand(20, 150);
-  const col = b.color || (b.key === 'fafnir' ? '#b7ff5a' : (b.key === 'syldr' ? '#ff8a3a' : '#ffb04d'));
+  const col = b.color || (b.key === 'fafnir' ? FAF.color : (b.key === 'syldr' ? SYL.color : '#ffb04d'));
   sparkBurst(cx, cy, col, 9, 520);
   emberBurst(cx, cy, col, 8, 320);
   if (Math.random() < .5) smokePuff(cx, cy + 20, '#4d3d32', 2, 44);
@@ -1717,7 +1765,7 @@ function updateAfterimages(dt) {
    ------------------------------------------------------------ */
 function tryDashFor(p, mv) {
   if (!p || p.dead || game.state !== 'playing' || p.dashCd > 0 || p.dashT > 0) return false;
-  if (!mv) mv = { x: 0, y: 0 };
+  if (!mv) mv = STILL;
   let dx = mv.x, dy = mv.y;
   if (Math.hypot(dx, dy) < .15) { dx = Math.cos(p.aimAngle); dy = Math.sin(p.aimAngle); }
   const l = Math.hypot(dx, dy) || 1;
@@ -1910,7 +1958,8 @@ function doMeleeHit(p, a) {
     }
   }
   // Stage foes use the same weapon hit area.
-  for (const e of enemies.slice()) {
+  for (let ei = enemies.length - 1; ei >= 0; ei--) {
+    const e = enemies[ei];
     if (!e) continue;
     if (e.spawnT < ENEMY_SPAWN_T) {
       // Still clawing out of the ground: cannot be hit and takes no damage.
@@ -2039,8 +2088,9 @@ function updateProjectiles(dt) {
     const p = projectiles[i];
     p.age += dt;
     p.x += p.vx * dt; p.y += p.vy * dt;
-    p.trail.push({ x: p.x, y: p.y });
-    if (p.trail.length > 9) p.trail.shift();
+    // Reuse the oldest trail point instead of allocating a new object per frame.
+    if (p.trail.length >= 9) { const q = p.trail.shift(); q.x = p.x; q.y = p.y; p.trail.push(q); }
+    else p.trail.push({ x: p.x, y: p.y });
     if (Math.random() < dt * 38) {
       addParticle({
         x: p.x + rand(-4, 4), y: p.y + rand(-4, 4), vx: rand(-26, 26) - p.vx * .08, vy: rand(-60, -10),
@@ -2159,7 +2209,7 @@ function startRage(b) {
         sparkBurst(b.x, b.y - 90, col, 24, 560);
         emberBurst(b.x, b.y - 90, col, 26, 420);
         addSmoke(b.x, b.y - 80, col, 9, 50);
-        addFloating(W / 2, 192, b.rageText, '#ff8a45', 42);
+        addFloating(W / 2, 192, b.rageText, b.color || '#ff8a45', 42);
         addRing(b.x, b.y, 300, 12, 0, col, 150);
         fx('rage', { x: b.x, y: b.y - 90, c: col });
         for (const p of players) {
@@ -2347,8 +2397,9 @@ function finishUpgradePhase() {
     p.upgradePick = null;
     p.upgradeChoices = null;
   }
-  // The host's (or solo player's) pick is stacked in the saga save for all later runs.
-  if (keptPick && UPGRADE_BY_ID[keptPick] && game.practice == null) {
+  // Only a solo run stacks the pick into the saga save. Co-op boons live for
+  // one run only and never rise into the host's saved saga.
+  if (keptPick && UPGRADE_BY_ID[keptPick] && game.practice == null && net.mode === 'solo') {
     save.upgrades.push(keptPick);
     save.highestBoss = Math.min(BOSS_COUNT, Math.max(save.highestBoss, game.roundIndex + 1));
     writeSave();
@@ -2382,7 +2433,7 @@ function resetPlayerAtSpawn(p) {
   p.slideX = 0; p.slideY = 0;
   p.charging = false; p.chargeT = 0; p.stam = STAM_MAX; p.stamDelay = 0; p.tapQueued = 0;
   p.blocking = false; p.blockT = 0; p.blockHitT = 0; p.blockBroken = false;
-  p.netMove = { x: 0, y: 0 }; p.netAtk = false; p.netPrevAtk = false; p.netBlk = false; p.netDash = false; p.netAim = -Math.PI / 2;
+  p.netMove.x = 0; p.netMove.y = 0; p.netAtk = false; p.netPrevAtk = false; p.netBlk = false; p.netDash = false; p.netAim = -Math.PI / 2;
 }
 
 function startRound(index, fromDeath) {
@@ -2471,8 +2522,16 @@ function startGame(practiceIndex) {
   if (game.state === 'playing' || game.state === 'paused') return;
   if (net.mode === 'guest') return;
   if (namePickNeeded()) { promptForName(); return; }
-  const beaten = Math.min(save.highestBoss, BOSS_COUNT);
-  const prac = (typeof practiceIndex === 'number' && practiceIndex >= 0 && practiceIndex < beaten) ? practiceIndex : null;
+  const coopHost = net.mode === 'host';
+  // A co-op run always starts clean: no carried boons, picks, boss progress,
+  // score, kills or health, even if the host has a solo saga in progress.
+  if (coopHost) {
+    const fresh = freshSaga();
+    save.upgrades = fresh.upgrades; save.highestBoss = fresh.highestBoss;
+    writeSave();
+  }
+  const beaten = coopHost ? 0 : Math.min(save.highestBoss, BOSS_COUNT);
+  const prac = (!coopHost && typeof practiceIndex === 'number' && practiceIndex >= 0 && practiceIndex < beaten) ? practiceIndex : null;
   // All eight bosses beaten: pressing play starts a fresh cycle from boss 1.
   if (prac == null && save.highestBoss >= BOSS_COUNT) { save.cycle++; save.highestBoss = 0; writeSave(); }
   resetInput();
@@ -2488,19 +2547,25 @@ function startGame(practiceIndex) {
   if (net.mode === 'solo' || !players.length) {
     players = [createPlayer(0, 0, true, save.class)];
   }
-  // The host (or solo player) keeps every saga boon from earlier bosses and
-  // cycles. Each guest keeps their own class, weapon and weapon boons.
+  // Solo keeps every saga boon from earlier bosses and cycles. A co-op host
+  // and every guest start with no boons, full health and full stamina.
   for (const p of players) {
-    if (p.isLocal && p.slot === 0 && net.mode !== 'guest') {
+    if (coopHost) {
+      resetPlayerRunState(p);
+    } else if (p.isLocal && p.slot === 0 && net.mode !== 'guest') {
       const cls = classFor(save.class);
       const pal = PALETTES[cls.palette] || PALETTES[0];
       p.classId = cls.id; p.title = cls.role; p.weapon = WEAPONS[cls.weapon] || WEAPONS.unarmed;
       p.color = pal.accent; p.palette = pal.art;
       p.name = save.name || cls.name;
       p.upgrades = save.upgrades.slice();
-    } else if (!Array.isArray(p.upgrades)) p.upgrades = [];
-    p.stats = statsFor(p.upgrades, p.classId);
-    p.maxHp = 100 + p.stats.hp; p.hp = p.maxHp; p.upgradePick = null; p.upgradeChoices = null; p.counterT = 0;
+      p.stats = statsFor(p.upgrades, p.classId);
+      p.maxHp = 100 + p.stats.hp; p.hp = p.maxHp; p.upgradePick = null; p.upgradeChoices = null; p.counterT = 0;
+    } else {
+      if (!Array.isArray(p.upgrades)) p.upgrades = [];
+      p.stats = statsFor(p.upgrades, p.classId);
+      p.maxHp = 100 + p.stats.hp; p.hp = p.maxHp; p.upgradePick = null; p.upgradeChoices = null; p.counterT = 0;
+    }
   }
   game.upgradeChoices = []; game.upgradeAt = 0;
   hideAllOverlays();
@@ -2508,7 +2573,7 @@ function startGame(practiceIndex) {
   hud.setAttribute('aria-hidden', 'false');
   hud.classList.toggle('guest', false);
   setTouchVisible(true);
-  startRound(prac != null ? prac : Math.min(BOSS_COUNT - 1, save.highestBoss), false);
+  startRound(prac != null ? prac : (coopHost ? 0 : Math.min(BOSS_COUNT - 1, save.highestBoss)), false);
   if (net.mode === 'host') hostSendSnapshot();
 }
 
@@ -2529,7 +2594,7 @@ function endGame(victory) {
       if (lp) addFloating(lp.x, lp.y - 140, `+${formatScore(bonus)} SURVIVOR'S BONUS`, '#ffd27a', 30);
     }
   }
-  if (victory && !practice && net.mode !== 'guest') {
+  if (victory && !practice && net.mode === 'solo') {
     save.highestBoss = BOSS_COUNT;
     writeSave();
   }
@@ -2580,6 +2645,8 @@ function endGame(victory) {
     kills: game.kills, maxCombo: game.maxCombo, runTime: game.runTime,
     boons: save.upgrades.length,
     board: leaderboardRows(game.damage),
+    // Co-op runs list every party member with class and own damage on the board.
+    party: (net.mode === 'host' && players.length > 1) ? cleanParty(partyFromRun(players, game.damage), CLASS_IDS) : [],
     runId: null
   };
   // Record the finished run for the leaderboard. A guest's device does not write
@@ -2587,6 +2654,9 @@ function endGame(victory) {
   const run = (practice || net.mode === 'guest') ? null : recordEndRun(info, runCycle);
   if (run) info.runId = run.id;
   game.endInfo = info;
+  // A lost co-op run clears every player's boons, health, stamina, score and
+  // leftover picks on the host before the end snapshot goes out to all guests.
+  if (!victory && net.mode === 'host') clearPartyRunState();
   // After the final boss, the leaderboard opens by itself with this run marked.
   if (victory && run) openLeaderboard(run.id, 'victory');
   else showEndScreen(info, net.mode === 'guest');
@@ -2793,15 +2863,15 @@ function teleportBoss(b) {
     if (dOld < 90) sc += 220;
     if (sc < bestScore) { bestScore = sc; best = { x, y }; }
   }
-  spawnBurst('portal', old.x, old.y - 46, { scale: 1.9, color: '#ff9a45' });
-  smokePuff(old.x, old.y - 64, '#3a2b35', 8, 42);
-  emberBurst(old.x, old.y - 74, '#ff9a45', 12, 260);
+  spawnBurst('portal', old.x, old.y - 46, { scale: 1.9, color: SYL.color });
+  smokePuff(old.x, old.y - 64, SYL.smoke, 8, 42);
+  emberBurst(old.x, old.y - 74, SYL.color, 12, 260);
   b.x = best.x; b.y = best.y;
-  spawnBurst('portal', b.x, b.y - 46, { scale: 2.1, color: '#ffb066' });
-  smokePuff(b.x, b.y - 64, '#ff7a33', 5, 38);
-  emberBurst(b.x, b.y - 74, '#ffd27a', 14, 280);
-  sparkBurst(b.x, b.y - 76, '#ffb45a', 8, 240);
-  fx('tele', { o: [old.x, old.y - 64], n: [b.x, b.y - 64] });
+  spawnBurst('portal', b.x, b.y - 46, { scale: 2.1, color: SYL.mid });
+  smokePuff(b.x, b.y - 64, SYL.color, 5, 38);
+  emberBurst(b.x, b.y - 74, SYL.hot, 14, 280);
+  sparkBurst(b.x, b.y - 76, SYL.hot, 8, 240);
+  fx('tele', { o: [old.x, old.y - 64], n: [b.x, b.y - 64], c: SYL.color, hc: SYL.hot, sm: SYL.smoke });
   b.teleportCd = BOSS_TELEPORT_INTERVAL;
   b.sinceTeleport = 0;
   b.lastTeleportAt = game.time;
@@ -2824,9 +2894,9 @@ function syldrFan(b) {
         const n = (b.phase === 2 ? 7 : 5) + (b.extra || 0), spread = b.phase === 2 ? .88 : .68, speed = (b.phase === 2 ? 330 : 280) * (b.projMul || 1);
         for (let i = 0; i < n; i++) {
           const ang = base + lerp(-spread / 2, spread / 2, i / (n - 1));
-          projectiles.push(makeEmber(ox + Math.cos(ang) * 24, oy + Math.sin(ang) * 24, ang, speed, bd(b, b.phase === 2 ? 17 : 15), '#ff8a3a', '#8a2a12', 'fireball'));
+          projectiles.push(makeEmber(ox + Math.cos(ang) * 24, oy + Math.sin(ang) * 24, ang, speed, bd(b, b.phase === 2 ? 17 : 15), SYL.color, SYL.dark, 'fireball'));
         }
-        emberBurst(ox, oy, '#ffd27a', 12, 280);
+        emberBurst(ox, oy, SYL.hot, 12, 280);
         game.shake = Math.max(game.shake, 5);
       }
     }
@@ -2845,7 +2915,7 @@ function syldrMeteor(b) {
           let x, y;
           if (i === 0) { x = tgt.x; y = tgt.y; }
           else { x = tgt.x + rand(-190, 190); y = tgt.y + rand(-110, 110); }
-          addGroundHit(x, y, 58, .6 + i * .14, bd(b, b.phase === 2 ? 18 : 16), '#ff9a3d', { force: .9, fx: 'fireball' });
+          addGroundHit(x, y, 58, .6 + i * .14, bd(b, b.phase === 2 ? 18 : 16), SYL.color, { force: .9, fx: 'fireball' });
         }
       }
     }
@@ -2859,22 +2929,22 @@ function syldrNova(b) {
       t: .2, fn: () => {
         const nx = b.x, ny = b.y, strong = b.phase === 2;
         addTelegraph({
-          shape: 'circle', x: nx, y: ny, r: 320, delay: .9, color: '#ffc24a', fx: 'explosion',
+          shape: 'circle', x: nx, y: ny, r: 320, delay: .9, color: SYL.color, fx: 'explosion',
           onHit: () => {
             if (b.state === 'dying') return;
-            spawnTelegraphBurst('explosion', nx, ny, 320, '#ffc24a');
-            addBoundedRing(nx, ny, strong ? 500 : 440, 26, bd(b, strong ? 25 : 22), '#ff8a3a', 320);
+            spawnTelegraphBurst('explosion', nx, ny, 320, SYL.color);
+            addBoundedRing(nx, ny, strong ? 500 : 440, 26, bd(b, strong ? 25 : 22), SYL.mid, 320);
             game.shake = Math.max(game.shake, 12);
-            emberBurst(nx, ny - 40, '#ffb04d', 18, 360);
+            emberBurst(nx, ny - 40, SYL.hot, 18, 360);
           }
         });
         if (strong) {
           addTelegraph({
-            shape: 'circle', x: nx, y: ny, r: 320, delay: 1.38, color: '#ffc24a', fx: 'explosion',
+            shape: 'circle', x: nx, y: ny, r: 320, delay: 1.38, color: SYL.color, fx: 'explosion',
             onHit: () => {
               if (b.state === 'dying') return;
-              spawnTelegraphBurst('explosion', nx, ny, 280, '#ffd27a');
-              addBoundedRing(nx, ny, 545, 22, bd(b, 20), '#ffd27a', 320);
+              spawnTelegraphBurst('explosion', nx, ny, 280, SYL.hot);
+              addBoundedRing(nx, ny, 545, 22, bd(b, 20), SYL.hot, 320);
               game.shake = Math.max(game.shake, 10);
             }
           });
@@ -2902,15 +2972,15 @@ function fafnirBreath(b) {
         const half = b.phase === 2 ? .42 : .36, len = (b.phase === 2 ? 500 : 440) + (b.extra || 0) * 12;
         b.breathDir = dir; b.breathHalf = half; b.breathLen = len;
         const tg = {
-          shape: 'cone', x: mouth.x, y: mouth.y, dir, half, length: len, delay: .95, color: '#b7ff5a', fx: 'wind',
+          shape: 'cone', x: mouth.x, y: mouth.y, dir, half, length: len, delay: .95, color: FAF.color, fx: 'wind',
           onHit: () => {
             if (b.state === 'dying') return;
             for (const p of players) {
               if (!p.dead && coneHits(tg, p)) hurtPlayer(p, bd(b, 26), mouth.x, mouth.y, 1.0);
             }
             b.breathT = .56; b.breathDir = dir; b.breathHalf = half; b.breathLen = len; b.fireAcc = 0;
-            emberBurst(mouth.x + Math.cos(dir) * 46, mouth.y + Math.sin(dir) * 34, '#c9ff70', 24, 560, .9, dir);
-            smokePuff(mouth.x + Math.cos(dir) * 60, mouth.y + Math.sin(dir) * 40, '#8fdc4a', 6, 42);
+            emberBurst(mouth.x + Math.cos(dir) * 46, mouth.y + Math.sin(dir) * 34, FAF.hot, 24, 560, .9, dir);
+            smokePuff(mouth.x + Math.cos(dir) * 60, mouth.y + Math.sin(dir) * 40, FAF.smoke, 6, 42);
             game.shake = Math.max(game.shake, 13);
           }
         };
@@ -2925,9 +2995,9 @@ function fafnirBreath(b) {
         const ox = b.x, oy = b.y - 108;
         const base = Math.atan2((tgt.y - 34) - oy, tgt.x - ox);
         for (let i = -1; i <= 1; i++) {
-          projectiles.push(makeEmber(ox + Math.cos(base) * 30, oy + Math.sin(base) * 30, base + i * .2, 250 * (b.projMul || 1), bd(b, 14), '#b7ff5a', '#3d6b18', 'fireball'));
+          projectiles.push(makeEmber(ox + Math.cos(base) * 30, oy + Math.sin(base) * 30, base + i * .2, 250 * (b.projMul || 1), bd(b, 14), FAF.color, FAF.dark, 'fireball'));
         }
-        emberBurst(ox + Math.cos(base) * 30, oy + Math.sin(base) * 30, '#c9ff70', 9, 240);
+        emberBurst(ox + Math.cos(base) * 30, oy + Math.sin(base) * 30, FAF.hot, 9, 240);
       }
     }
   ], .95);
@@ -2939,14 +3009,14 @@ function fafnirSweep(b) {
       t: .1, fn: () => {
         const sx = b.x, sy = b.y;
         addTelegraph({
-          shape: 'circle', x: sx, y: sy, r: 186, delay: .72, color: '#ffcf4a', fx: 'explosion',
+          shape: 'circle', x: sx, y: sy, r: 186, delay: .72, color: FAF.color, fx: 'explosion',
           onHit: () => {
             if (b.state === 'dying') return;
             for (const p of players) {
               if (!p.dead && inGroundCircle(p.x, p.y, sx, sy, 186)) hurtPlayer(p, bd(b, 22), sx, sy, 1.12);
             }
-            spawnTelegraphBurst('explosion', sx, sy, 186, '#ffcf4a');
-            impactBurst(sx, sy, '#ffd27a', 18);
+            spawnTelegraphBurst('explosion', sx, sy, 186, FAF.color);
+            impactBurst(sx, sy, FAF.hot, 18);
             for (let i = 0; i < 3; i++) {
               const a = rand(0, TAU);
               addParticle({
@@ -2976,7 +3046,7 @@ function fafnirEruption(b) {
             const a = rand(0, TAU), rr = i === 1 ? 46 : rand(72, 190);
             x = tgt.x + Math.cos(a) * rr; y = tgt.y + Math.sin(a) * rr * .72;
           }
-          addGroundHit(x, y, 58, .56 + i * .13 + rand(0, .05), bd(b, b.phase === 2 ? 18 : 16), '#b7ff5a', { rock: true, force: .95, fx: 'spike' });
+          addGroundHit(x, y, 58, .56 + i * .13 + rand(0, .05), bd(b, b.phase === 2 ? 18 : 16), FAF.color, { rock: true, force: .95, fx: 'spike' });
         }
       }
     }
@@ -3038,9 +3108,9 @@ function syldrBarrage(b) {
       const n = 3 + (b.phase === 2 ? 2 : 0);
       for (let k = 0; k < n; k++) {
         const ang = base + (k - (n - 1) / 2) * .22;
-        projectiles.push(makeEmber(ox + Math.cos(ang) * 24, oy + Math.sin(ang) * 24, ang, 330 * (b.projMul || 1), bd(b, 14), '#ff8a3a', '#8a2a12', 'fireball'));
+        projectiles.push(makeEmber(ox + Math.cos(ang) * 24, oy + Math.sin(ang) * 24, ang, 330 * (b.projMul || 1), bd(b, 14), SYL.color, SYL.dark, 'fireball'));
       }
-      emberBurst(ox, oy, '#ffd27a', 8, 240);
+      emberBurst(ox, oy, SYL.hot, 8, 240);
       game.shake = Math.max(game.shake, 5);
     } }))
   ], 1.0);
@@ -3053,13 +3123,13 @@ function syldrRingstorm(b) {
       const nx = b.x, ny = b.y, n = b.phase === 2 ? 3 : 2;
       for (let i = 0; i < n; i++) {
         addTelegraph({
-          shape: 'circle', x: nx, y: ny, r: 320, delay: .8 + i * .42, color: '#ff9a3d', fx: 'explosion',
+          shape: 'circle', x: nx, y: ny, r: 320, delay: .8 + i * .42, color: SYL.color, fx: 'explosion',
           onHit: () => {
             if (b.state === 'dying') return;
-            spawnTelegraphBurst('explosion', nx, ny, 260, i % 2 ? '#ffd27a' : '#ff9a3d');
-            addBoundedRing(nx, ny, 470, 24, bd(b, 20), i % 2 ? '#ffd27a' : '#ff8a3a', 320);
+            spawnTelegraphBurst('explosion', nx, ny, 260, i % 2 ? SYL.hot : SYL.color);
+            addBoundedRing(nx, ny, 470, 24, bd(b, 20), i % 2 ? SYL.hot : SYL.mid, 320);
             game.shake = Math.max(game.shake, 10);
-            emberBurst(nx, ny - 40, '#ffb04d', 14, 320);
+            emberBurst(nx, ny - 40, SYL.hot, 14, 320);
           }
         });
       }
@@ -3165,13 +3235,13 @@ function fafnirFlamewave(b) {
     { t: .14, fn: () => {
       const nx = b.x, ny = b.y;
       addTelegraph({
-        shape: 'circle', x: nx, y: ny, r: 200, delay: .85, color: '#b7ff5a', fx: 'explosion',
+        shape: 'circle', x: nx, y: ny, r: 200, delay: .85, color: FAF.color, fx: 'explosion',
         onHit: () => {
           if (b.state === 'dying') return;
-          spawnTelegraphBurst('explosion', nx, ny, 200, '#b7ff5a');
-          addBoundedRing(nx, ny, 500, 28, bd(b, 22), '#b7ff5a', 200);
-          addBoundedRing(nx, ny, 600, 22, bd(b, 16), '#7fe06a', 200);
-          emberBurst(nx, ny - 40, '#c9ff70', 20, 360);
+          spawnTelegraphBurst('explosion', nx, ny, 200, FAF.color);
+          addBoundedRing(nx, ny, 500, 28, bd(b, 22), FAF.color, 200);
+          addBoundedRing(nx, ny, 600, 22, bd(b, 16), FAF.deep, 200);
+          emberBurst(nx, ny - 40, FAF.hot, 20, 360);
           game.shake = Math.max(game.shake, 13);
         }
       });
@@ -3189,9 +3259,9 @@ function fafnirFangfire(b) {
       const n = 5 + (b.extra || 0) + (b.phase === 2 ? 2 : 0), spread = 1.0;
       for (let i = 0; i < n; i++) {
         const ang = base + lerp(-spread / 2, spread / 2, i / (n - 1)) + rand(-.04, .04);
-        projectiles.push(makeEmber(ox + Math.cos(ang) * 30, oy + Math.sin(ang) * 30, ang, 300 * (b.projMul || 1), bd(b, 15), '#b7ff5a', '#3d6b18', 'fireball'));
+        projectiles.push(makeEmber(ox + Math.cos(ang) * 30, oy + Math.sin(ang) * 30, ang, 300 * (b.projMul || 1), bd(b, 15), FAF.color, FAF.dark, 'fireball'));
       }
-      emberBurst(ox, oy, '#c9ff70', 12, 280);
+      emberBurst(ox, oy, FAF.hot, 12, 280);
       game.shake = Math.max(game.shake, 6);
     } }
   ], .95);
@@ -4032,7 +4102,9 @@ function setLobbyStatus(msg, kind) {
   lobbyStatusEl.classList.toggle('err', kind === 'err');
 }
 function nameErrorEl(el) {
-  return el === pauseNameEl ? document.getElementById('pauseNameError') : document.getElementById('menuNameError');
+  if (el === pauseNameEl) return document.getElementById('pauseNameError');
+  if (el === lobbyNameEl) return document.getElementById('lobbyNameError');
+  return document.getElementById('menuNameError');
 }
 function setNameError(el, on) {
   if (!el) return;
@@ -4061,7 +4133,7 @@ function syncNameInputs() {
   const lp = getLocalPlayer();
   const nm = save.name || '';
   const ph = lp && lp.isLocal ? defaultPlayerName(lp.slot, lp.classId) : defaultPlayerName(0, save.class);
-  for (const el of [menuNameEl, pauseNameEl]) {
+  for (const el of [menuNameEl, pauseNameEl, lobbyNameEl]) {
     if (!el) continue;
     // A refused draft stays in its field so the player can edit it.
     if (document.activeElement !== el && !el.classList.contains('invalid')) el.value = nm;
@@ -4089,7 +4161,7 @@ function setSavedName(raw, el) {
     return false;
   }
   nameMustPick = false;
-  for (const field of [menuNameEl, pauseNameEl]) {
+  for (const field of [menuNameEl, pauseNameEl, lobbyNameEl]) {
     if (!field) continue;
     setNameError(field, false);
     if (field !== el && document.activeElement !== field) field.value = nm;
@@ -4098,9 +4170,14 @@ function setSavedName(raw, el) {
   writeSave();
   const lp = getLocalPlayer();
   if (lp && lp.isLocal) {
+    // An empty field uses the default name (the class name).
     lp.name = nm || defaultPlayerName(lp.slot, lp.classId);
     if (net.mode === 'guest') {
       if (net.conn && net.conn.open) { try { net.conn.send({ t: 'name', name: nm }); } catch (err) { /* ignore */ } }
+      if (Array.isArray(game.lobbyRoster) && game.lobbyRoster.length) {
+        game.lobbyRoster = game.lobbyRoster.map(r => r.id === net.myId ? Object.assign({}, r, { name: lp.name }) : r);
+        if (game.state === 'lobby') renderLobby(game.lobbyRoster, false);
+      }
     } else if (game.state === 'lobby') {
       game.lobbyRoster = rosterOf();
       renderLobby(game.lobbyRoster, true);
@@ -4307,6 +4384,7 @@ function renderLobby(roster, isHost) {
   }
   lobbyRosterEl.innerHTML = html;
   syncSecondaryClassPickers();
+  syncNameInputs();
 }
 function showLobby(roster, isHost) {
   hideAllOverlays();
@@ -4535,16 +4613,40 @@ function renderRunBoard(highlightId) {
     const mine = !!highlightId && r.id === highlightId;
     const cls = classFor(r.cls);
     const diff = difficultyFor(r.diff);
-    return `<div class="lb-row${mine ? ' mine' : ''}" role="listitem"${mine ? ' aria-current="true"' : ''}>` +
+    const party = Array.isArray(r.party) ? r.party : [];
+    const isParty = party.length > 1;
+    // Solo rows keep the original single line. A co-op row shows the party on
+    // its own line and lists each Viking with class and own damage below it.
+    const nameCell = isParty
+      ? `<span class="lb-name"><span class="lb-name-text">WARBAND</span><em class="lb-party-badge">PARTY OF ${party.length}</em>${mine ? '<em>YOUR RUN</em>' : ''}</span>`
+      : `<span class="lb-name"><span class="lb-name-text">${escapeHtml(r.name)}</span>${mine ? '<em>YOUR RUN</em>' : ''}</span>`;
+    const clsCell = isParty ? party.map(m => classFor(m.cls).name).join(' · ') : cls.name;
+    let partyHtml = '';
+    if (isParty) {
+      partyHtml = '<div class="lb-party">' +
+        '<span class="lb-party-tag">ONE PARTY · EACH VIKING\'S DAMAGE</span>' +
+        party.map(m => {
+          const mc = classFor(m.cls);
+          const acc = (PALETTES[mc.palette] || PALETTES[0]).accent;
+          return `<span class="lb-party-member">` +
+            `<span class="lb-party-name"><i style="background:${acc}"></i>${escapeHtml(m.name)}</span>` +
+            `<span class="lb-party-cls">${escapeHtml(mc.name)}</span>` +
+            `<span class="lb-party-dmg">${formatScore(m.dmg)} DMG</span>` +
+            `</span>`;
+        }).join('') +
+        '</div>';
+    }
+    return `<div class="lb-entry${mine ? ' mine' : ''}" role="listitem"${mine ? ' aria-current="true"' : ''}>` +
+      `<div class="lb-row">` +
       `<span class="lb-rank">${i + 1}</span>` +
-      `<span class="lb-name"><span class="lb-name-text">${escapeHtml(r.name)}</span>${mine ? '<em>YOUR RUN</em>' : ''}</span>` +
-      `<span class="lb-class">${escapeHtml(cls.name)}</span>` +
+      nameCell +
+      `<span class="lb-class">${escapeHtml(clsCell)}</span>` +
       `<span class="lb-cycle">${r.cycle}</span>` +
       `<span class="lb-diff" data-diff="${diff.id}">${escapeHtml(diff.label)}</span>` +
       `<span class="lb-score">${formatScore(r.score)}</span>` +
       `<span class="lb-bosses">${r.bosses} / ${BOSS_COUNT}</span>` +
       `<span class="lb-date">${escapeHtml(leaderboardDate(r.at))}</span>` +
-      `</div>`;
+      `</div>${partyHtml}</div>`;
   }).join('');
 }
 function openLeaderboard(highlightId, mode) {
@@ -4576,6 +4678,10 @@ function closeLeaderboard() {
 function showEndScreen(info, guest) {
   if (!info) return;
   game.boardOpen = null; game.boardHighlight = null;
+  // The run is over: clear leftover boon and party HUD elements on every screen.
+  hudCache.boons = ''; hudCache.party = ''; hudCache.hp = -1; hudCache.name = '';
+  if (boonsEl) { boonsEl.classList.add('hidden'); boonsEl.innerHTML = ''; }
+  if (partyList) { partyList.classList.add('hidden'); partyList.innerHTML = ''; }
   hideAllOverlays();
   endEl.classList.remove('hidden');
   hud.classList.remove('show');
@@ -4661,7 +4767,11 @@ function goToMenu(message, kind) {
   }
   destroyPeer();
   net.mode = 'solo'; net.code = null; net.hostId = null; net.welcome = false; net.status = 'offline'; net.myId = 0; net.joinAttempts = 0; net.hostTries = 0;
+  net.structSig = ''; net.lastFullSnapAt = 0; net.lastInputSig = ''; net.lastInputSentAt = 0;
   nextNetId = 1;
+  // Leaving a raid ends that co-op run for this device: no boons or picks stay.
+  if (wasHost || wasGuest) resetSagaProgress();
+  if (copyLinkTimer) { clearTimeout(copyLinkTimer); copyLinkTimer = 0; }
   clearRaidVisuals();
   resetInput();
   if (wasGuest) game.best = loadBest();
@@ -4701,8 +4811,11 @@ function hostOpen() {
   if (namePickNeeded()) { promptForName(); return; }
   if (typeof Peer === 'undefined') { setMenuStatus('Could not load the co-op library. Check your connection and reload.', 'err'); return; }
   goToMenu('', '');
+  // Hosting a raid starts a fresh co-op saga: no solo boons or boss progress
+  // carry into the party, and the lobby shows Cycle 1.
+  resetSagaProgress();
   net.mode = 'host'; net.code = makeRoomCode(); net.myId = 0; net.hostId = hostPeerId(net.code);
-  net.status = 'opening'; net.hostTries = 0; net.welcome = true; net.conns = new Map(); nextNetId = 1;
+  net.status = 'opening'; net.hostTries = 0; net.welcome = true; net.conns = new Map(); net.structSig = ''; net.lastFullSnapAt = 0; nextNetId = 1;
   resetInput();
   players = [createPlayer(0, 0, true, save.class)];
   game.state = 'lobby'; game.lobbyRoster = rosterOf(); game.score = 0; game.kills = 0; game.combo = 0; game.maxCombo = 0; game.runTime = 0; game.roundIndex = 0;
@@ -4812,15 +4925,16 @@ function onHostData(conn, data) {
     }
     const slot = nextFreeSlot();
     const joinRaw = String(data.name == null ? '' : data.name);
-    const joinName = cleanPlayerName(joinRaw);
-    if (joinRaw.trim() !== '' && (!nameAllowed(joinRaw) || !nameAllowed(joinName))) {
+    // Empty field: use the default class name. Blocked names are refused.
+    const joinRes = resolvePlayerName(joinRaw, defaultPlayerName(slot, data.cl), nameAllowed);
+    if (joinRes.rejected) {
       // A guest cannot bring a blocked name into the raid.
       try { conn.send({ t: 'namebad' }); } catch (err) { /* ignore */ }
       setTimeout(() => { try { conn.close(); } catch (err) { /* ignore */ } }, 220);
       return;
     }
     const p = createPlayer(nextNetId++, slot, false, data.cl);
-    if (joinName) p.name = joinName;
+    p.name = joinRes.name;
     players.push(p);
     net.conns.set(conn.peer, { conn, player: p });
     resendWelcome(conn, p);
@@ -4847,27 +4961,25 @@ function onHostData(conn, data) {
     hostSetPick(p, Number(data.i) | 0);
   } else if (data.t === 'name') {
     const rawName = String(data.name == null ? '' : data.name);
-    const nm = cleanPlayerName(rawName);
-    if (rawName.trim() !== '' && (!nameAllowed(rawName) || !nameAllowed(nm))) {
+    const res = resolvePlayerName(rawName, defaultPlayerName(p.slot, p.classId), nameAllowed);
+    if (res.rejected) {
       // The host checks every guest name, so a modified client cannot slip one in.
       try { conn.send({ t: 'namebad' }); } catch (err) { /* ignore */ }
       return;
     }
-    if (nm) {
-      p.name = nm;
-      if (game.state === 'lobby') { game.lobbyRoster = rosterOf(); renderLobby(game.lobbyRoster, true); }
-      hudCache.party = ''; hudCache.name = '';
-      hostSendSnapshot();
-    }
+    p.name = res.name;
+    if (game.state === 'lobby') { game.lobbyRoster = rosterOf(); renderLobby(game.lobbyRoster, true); }
+    hudCache.party = ''; hudCache.name = '';
+    hostSendSnapshot();
   } else if (data.t === 'class') {
     const cls = CLASS_BY_ID[data.cl];
     if (!cls) return;
     applyClassToPlayer(p, cls, false);
     const rawName = String(data.name == null ? '' : data.name);
-    const nm = cleanPlayerName(rawName);
-    if (rawName.trim() !== '' && (!nameAllowed(rawName) || !nameAllowed(nm))) {
+    const res = resolvePlayerName(rawName, defaultPlayerName(p.slot, cls.id), nameAllowed);
+    if (res.rejected) {
       try { conn.send({ t: 'namebad' }); } catch (err) { /* ignore */ }
-    } else if (nm) p.name = nm;
+    } else p.name = res.name;
     if (game.state === 'lobby') {
       game.lobbyRoster = rosterOf();
       renderLobby(game.lobbyRoster, true);
@@ -4958,9 +5070,9 @@ function snapEnemy(e) {
   };
 }
 
-/** @param {object} p player (host or guest) @returns {object} wire record */
-function snapPlayer(p) {
-  return {
+/** @param {object} p player (host or guest) @param {boolean} full include slow-changing fields (boons, picks, choices) @returns {object} wire record */
+function snapPlayer(p, full) {
+  const o = {
     i: p.netId, sl: p.slot, nm: p.name, cl: p.classId || 'bjorn', x: r1(p.x), y: r1(p.y), kx: r1(p.knockX), ky: r1(p.knockY),
     hp: r1(p.hp), mhp: p.maxHp, aa: r2(p.aimAngle), ax: r2(p.aimX), ay: r2(p.aimY), fx: p.faceX, fa: r2(p.faceAng == null ? 0 : p.faceAng),
     wt: r2(p.walkT), mv: p.moving ? 1 : 0,
@@ -4968,9 +5080,16 @@ function snapPlayer(p) {
     cg: p.charging ? 1 : 0, cgt: r2(p.chargeT || 0), stm: r1(p.stam == null ? STAM_MAX : p.stam),
     bl: p.blocking ? 1 : 0, bh: r2(p.blockHitT || 0), bb: p.blockBroken ? 1 : 0,
     ci: p.comboIndex, la: r2(p.lastAttackEnd), dt: r2(p.dashT), dc: r2(p.dashCd),
-    dd: [r2(p.dashDir.x), r2(p.dashDir.y)], hi: r2(p.hurtInvuln), de: p.dead ? 1 : 0, det: r2(p.deathT), fl: r2(p.flashT),
-    up: p.upgrades || [], pk: p.upgradePick || null, uc: p.upgradeChoices || null
+    dd: [r2(p.dashDir.x), r2(p.dashDir.y)], hi: r2(p.hurtInvuln), de: p.dead ? 1 : 0, det: r2(p.deathT), fl: r2(p.flashT)
   };
+  // Boons, picks and upgrade choices change rarely: send them only on full
+  // snapshots (state change, party change or boon change) and on a slow refresh.
+  if (full) {
+    o.up = p.upgrades || [];
+    o.pk = p.upgradePick || null;
+    o.uc = p.upgradeChoices || null;
+  }
+  return o;
 }
 
 /** @param {object} b current boss @returns {object} wire record */
@@ -5003,7 +5122,7 @@ function snapRing(r) {
 function snapProjectile(p) {
   return {
     x: r1(p.x), y: r1(p.y), vx: r1(p.vx), vy: r1(p.vy), r: p.r, c: p.color, d: p.dark, f: p.fx || null,
-    l: r2(p.life), a: r2(p.age), tr: p.trail.map(q => [r1(q.x), r1(q.y)]), sd: r2(p.seed || 0)
+    l: r2(p.life), a: r2(p.age),     tr: p.trail.slice(-6).map(q => [r1(q.x), r1(q.y)]), sd: r2(p.seed || 0)
   };
 }
 
@@ -5023,48 +5142,68 @@ function snapText(t) {
 }
 
 /**
- * Build one full state snapshot for guests.
+ * Build one state snapshot for guests. Empty lists and slow-changing fields
+ * are left out to keep the message small; hostSendSnapshot() builds a full
+ * snapshot when structure changes.
+ * @param {boolean} full include boons, picks and upgrade choices
  * @returns {object} snapshot payload (see docs/API.md for the field table)
  */
-function buildSnapshot() {
-  return {
+function buildSnapshot(full) {
+  const s = {
     st: game.state, t: r2(game.time), ri: game.roundIndex, sc: game.score, be: game.best, nb: !!game.newBest,
     ki: game.kills, co: game.combo, ct: r2(game.comboTimer), mc: game.maxCombo, rt: r2(game.runTime),
     shake: r1(game.shake), rf: r2(game.redFlash), bf: r2(game.blockFlash || 0),
     cy: game.cycle, ar: game.arena, pr: game.practice == null ? -1 : game.practice,
     df: difficultyFor(game.difficulty).id,
     sg: { a: game.stageActive ? 1 : 0, tot: game.stageTotal, kil: game.stageKilled, cl: r2(game.stageClearT) },
-    fo: enemies.map(snapEnemy),
-    pk: pickups.map(snapPickup),
-    ps: players.map(snapPlayer),
+    ps: players.map(p => snapPlayer(p, full)),
     b: boss ? snapBoss(boss) : null,
-    // Every ground marker goes over the wire with its full shape, place, size
-    // and timing (age + charge time) so each client draws the same tell.
-    tg: telegraphs.map(snapTelegraph),
-    rg: rings.map(snapRing),
-    pj: projectiles.map(snapProjectile),
-    bs: bursts.map(snapBurst),
-    tx: texts.map(snapText),
-    bn: game.banner ? { ty: game.banner.type, k: game.banner.kicker, ti: game.banner.title, sb: game.banner.sub || '', a: r2(game.banner.age), d: game.banner.dur } : null,
-    fb: game.state === 'upgrade' ? leaderboardRows(game.fightDamage) : null,
-    ro: game.state === 'lobby' ? rosterOf() : null,
-    en: game.state === 'ended' && game.endInfo ? game.endInfo : null,
-    fx: netFx
+    bn: game.banner ? { ty: game.banner.type, k: game.banner.kicker, ti: game.banner.title, sb: game.banner.sub || '', a: r2(game.banner.age), d: game.banner.dur } : null
   };
+  if (enemies.length) s.fo = enemies.map(snapEnemy);
+  if (pickups.length) s.pk = pickups.map(snapPickup);
+  // Every ground marker goes over the wire with its full shape, place, size
+  // and timing (age + charge time) so each client draws the same tell.
+  if (telegraphs.length) s.tg = telegraphs.map(snapTelegraph);
+  if (rings.length) s.rg = rings.map(snapRing);
+  if (projectiles.length) s.pj = projectiles.map(snapProjectile);
+  if (bursts.length) s.bs = bursts.map(snapBurst);
+  if (texts.length) s.tx = texts.map(snapText);
+  if (game.state === 'upgrade') s.fb = leaderboardRows(game.fightDamage);
+  if (game.state === 'lobby') s.ro = rosterOf();
+  if (game.state === 'ended' && game.endInfo) s.en = game.endInfo;
+  if (netFx.length) s.fx = netFx;
+  return s;
+}
+
+/** Signature of the slow-changing snapshot fields (state, players, boons, picks). */
+let structSigBuf = '';
+function structSigNow() {
+  let sig = game.state + '|';
+  for (const p of players) {
+    sig += p.netId + ':' + p.slot + ':' + p.name + ':' + (p.classId || '') + ':' + (p.upgrades ? p.upgrades.join(',') : '') + ':' + (p.upgradePick || '') + ':' + (p.upgradeChoices ? p.upgradeChoices.join(',') : '') + '|';
+  }
+  return sig;
 }
 
 function hostSendSnapshot() {
   if (net.mode !== 'host') return;
   let any = false;
   for (const e of net.conns.values()) { if (e.player && e.conn && e.conn.open) { any = true; break; } }
-  if (!any) { netFx = []; net.lastSnapAt = performance.now(); return; }
-  const payload = { t: 'snap', s: buildSnapshot() };
+  const now = performance.now();
+  if (!any) { netFx = []; net.lastSnapAt = now; return; }
+  // Full snapshot when the party, state, boons or picks change, plus a 1 Hz
+  // refresh so late or missed data heals itself.
+  structSigBuf = structSigNow();
+  const full = structSigBuf !== net.structSig || now - (net.lastFullSnapAt || 0) >= 1000;
+  if (full) { net.structSig = structSigBuf; net.lastFullSnapAt = now; }
+  const payload = { t: 'snap', s: buildSnapshot(full) };
   for (const e of net.conns.values()) {
     if (!e.player || !e.conn || !e.conn.open) continue;
     try { e.conn.send(payload); } catch (err) { /* ignore */ }
   }
   netFx = [];
-  net.lastSnapAt = performance.now();
+  net.lastSnapAt = now;
 }
 
 /* ---- guest side ---- */
@@ -5121,6 +5260,9 @@ function joinRoom(rawCode, classId) {
   if (!pickedCls) { openJoinPick(code); return; }
   destroyPeer();
   resetInput();
+  // A guest starts every raid clean: the local saga and any old boons clear on
+  // join, so leaving and rejoining cannot bring stale state back into the room.
+  resetSagaProgress();
   net.mode = 'guest'; net.code = code; net.myId = 0; net.hostId = hostPeerId(code);
   net.welcome = false; net.status = 'connecting'; net.joinAttempts = 0; net.conn = null; net.conns = new Map();
   net.pickClass = pickedCls.id;
@@ -5259,7 +5401,8 @@ function applySnapshot(s) {
     const p = old || createPlayer(o.i, o.sl, false, cls.id);
     p.classId = cls.id; p.slot = o.sl; p.name = o.nm || cls.name; p.title = cls.role; p.color = pal.accent; p.palette = pal.art;
     p.weapon = WEAPONS[cls.weapon] || WEAPONS.unarmed;
-    p.upgrades = Array.isArray(o.up) ? o.up.slice() : []; p.stats = statsFor(p.upgrades, p.classId);
+    if (Array.isArray(o.up)) { p.upgrades = o.up.slice(); p.stats = statsFor(p.upgrades, p.classId); }
+    else if (!Array.isArray(p.upgrades)) { p.upgrades = []; p.stats = statsFor(p.upgrades, p.classId); }
     p.isLocal = (o.i === myId); p.netIsRemote = false;
     p.x = o.x; p.y = o.y; p.knockX = o.kx; p.knockY = o.ky; p.hp = o.hp; p.maxHp = o.mhp;
     p.aimAngle = o.aa; p.aimX = o.ax; p.aimY = o.ay; p.faceX = o.fx; if (o.fa != null) p.faceAng = o.fa; p.walkT = o.wt; p.moving = !!o.mv;
@@ -5269,9 +5412,13 @@ function applySnapshot(s) {
     p.charging = !!o.cg; p.chargeT = o.cgt || 0;
     p.blocking = !!o.bl; p.blockBroken = !!o.bb; p.blockHitT = o.bh || 0;
     if (typeof o.stm === 'number') p.stam = o.stm;
-    if (p.isLocal && old && old.upgradePick && !o.pk && s.st === 'upgrade') p.upgradePick = old.upgradePick; // keep the local pick until the host confirms it
-    else p.upgradePick = o.pk || null;
-    p.upgradeChoices = Array.isArray(o.uc) ? o.uc.slice() : null;
+    if (o.pk !== undefined) {
+      if (p.isLocal && old && old.upgradePick && !o.pk && s.st === 'upgrade') p.upgradePick = old.upgradePick; // keep the local pick until the host confirms it
+      else p.upgradePick = o.pk || null;
+    } else p.upgradePick = old ? old.upgradePick : null;
+    // uc is sent only on full snapshots; an explicit null clears leftover choices.
+    if (Object.prototype.hasOwnProperty.call(o, 'uc')) p.upgradeChoices = Array.isArray(o.uc) ? o.uc.slice() : null;
+    else p.upgradeChoices = old ? old.upgradeChoices : null;
     if (o.atk) {
       const cgTier = o.atk.cg || 0;
       const ast = cgTier ? chargedAttackStats(p, cgTier, o.atk.ck || 0) : attackStats(p, o.atk.ty);
@@ -5320,12 +5467,12 @@ function applySnapshot(s) {
     delay: g.dl || .05, t: g.t || 0, color: g.c || '#ff5a32', fx: g.f || null, style: g.sk || 'foe', dead: false, onHit: null
   }));
   rings = (s.rg || []).map(r => ({ x: r.x, y: r.y, r: r.r, thickness: r.th, color: r.c || '#ff8a3a', age: r.age, speed: r.sp || 0, damage: 0, maxR: r.mx || 1e9, hitIds: {}, style: r.sk || 'foe' }));
-  projectiles = s.pj.map(p => ({
+  projectiles = (s.pj || []).map(p => ({
     kind: 'ember', fx: p.f || 'fireball', x: p.x, y: p.y, vx: p.vx, vy: p.vy, r: p.r, color: p.c, dark: p.d,
     life: p.l, age: p.a, trail: p.tr.map(q => ({ x: q[0], y: q[1] })), seed: p.sd, damage: 0
   }));
   bursts = (s.bs || []).map(b => ({ id: b.i, x: b.x, y: b.y, age: b.a, dur: b.d, scale: b.s, rot: b.r || 0, color: b.c || null }));
-  texts = s.tx.map(t => ({ x: t.x, y: t.y, vx: t.vx, vy: t.vy, text: t.tx, color: t.c, size: t.s, weight: t.w, life: t.l, maxLife: t.ml }));
+  texts = (s.tx || []).map(t => ({ x: t.x, y: t.y, vx: t.vx, vy: t.vy, text: t.tx, color: t.c, size: t.s, weight: t.w, life: t.l, maxLife: t.ml }));
   game.banner = s.bn ? { type: s.bn.ty, kicker: s.bn.k, title: s.bn.ti, sub: s.bn.sb || '', age: s.bn.a, dur: s.bn.d } : null;
 
   if (s.fx && s.fx.length) applyGuestFx(s.fx);
@@ -5394,17 +5541,23 @@ function applySnapshot(s) {
     setTouchVisible(false);
     if (prevState !== 'ended' || endEl.classList.contains('hidden')) {
       resetInput();
-      showEndScreen(s.en || game.endInfo, true);
+      // The party lost: clear this device's saga progress too, so a later solo
+      // run or a rejoin cannot bring old boons back.
+      const info = s.en || game.endInfo;
+      if (info && !info.victory && !info.practice) resetSagaProgress();
+      showEndScreen(info, true);
     }
   }
 }
 
 function guestSendInput(force) {
   if (net.mode !== 'guest' || !net.conn || !net.conn.open) return;
-  const now = performance.now();
-  if (!force && now - net.lastInputAt < INPUT_MS) return;
-  net.lastInputAt = now;
   const lp = getLocalPlayer();
+  const now = performance.now();
+  const tap = input.tapQueued || 0;
+  // One-shot actions (tap, dash) go out at once and skip the held-input cap.
+  const urgent = !!force || tap > 0 || !!net.dashRequest;
+  if (!urgent && now - net.lastInputAt < INPUT_MS) return;
   const mv = getMoveInput();
   if (lp && !lp.dead) {
     let ang = lp.aimAngle;
@@ -5424,10 +5577,16 @@ function guestSendInput(force) {
     a: Math.round((lp ? lp.aimAngle : -Math.PI / 2) * 100) / 100,
     atk: game.state === 'playing' && !!lp && !lp.dead && attackHeldLocal(),
     blk: game.state === 'playing' && !!lp && !lp.dead && blockHeldLocal(),
-    tap: input.tapQueued || 0,
+    tap: tap,
     d: !!dash
   };
   input.tapQueued = 0;
+  // Held input is sent only when it changes, with a 5 Hz heartbeat so a lost
+  // packet cannot leave a key stuck. The rate cap is 20 Hz (INPUT_MS).
+  const sig = msg.x + '|' + msg.y + '|' + msg.a + '|' + (msg.atk ? 1 : 0) + '|' + (msg.blk ? 1 : 0) + '|' + msg.tap + '|' + (msg.d ? 1 : 0);
+  const heartbeat = now - (net.lastInputSentAt || 0) >= 200;
+  if (!urgent && !heartbeat && sig === net.lastInputSig) return;
+  net.lastInputAt = now; net.lastInputSentAt = now; net.lastInputSig = sig;
   try { net.conn.send(msg); } catch (err) { /* ignore */ }
 }
 
@@ -5564,7 +5723,14 @@ function togglePause() {
 
 function onNewCycle() {
   if (game.state !== 'ended' || isGuest()) return;
-  if (net.mode !== 'guest') { save.cycle++; save.highestBoss = 0; writeSave(); }
+  if (net.mode === 'host') {
+    // Co-op runs never carry boons into a new cycle.
+    const fresh = freshSaga();
+    save.cycle = fresh.cycle; save.highestBoss = fresh.highestBoss; save.upgrades = fresh.upgrades;
+    writeSave();
+  } else if (net.mode !== 'guest') {
+    save.cycle++; save.highestBoss = 0; writeSave();
+  }
   startGame();
 }
 
@@ -5594,6 +5760,9 @@ function sizeCanvas() {
 const drawList = [];
 const labelOptsOn = { showLabel: true };
 const labelOptsOff = { showLabel: false };
+const byFeetY = (a, b) => a.y - b.y;
+// Reused weather options: render() fills it each frame, Art reads it at once.
+const weatherOpts = { lowHp: false, redFlash: 0, blockFlash: 0, arena: 0 };
 
 /**
  * Draw players, stage foes and the boss sorted by their feet (y), so whoever
@@ -5607,7 +5776,7 @@ function drawFighters(c, EA) {
   for (const p of players) drawList.push(p);
   for (const e of enemies) drawList.push(e);
   if (boss) drawList.push(boss);
-  drawList.sort((a, b) => a.y - b.y);
+  drawList.sort(byFeetY);
   for (const it of drawList) {
     if (it === boss) Art.drawBoss(c, it, game.time);
     else if (it.slot != null) Art.drawPlayer(c, it, game.time, labelOpts);
@@ -5645,8 +5814,11 @@ function render() {
   ctx.restore();
 
   const lp = getLocalPlayer();
-  const lowHp = !!(lp && !lp.dead && lp.hp <= lp.maxHp * .3);
-  Art.drawWeather(ctx, game.time, { lowHp, redFlash: Math.min(1.25, game.redFlash), blockFlash: Math.min(1, game.blockFlash || 0), arena: game.arena });
+  weatherOpts.lowHp = !!(lp && !lp.dead && lp.hp <= lp.maxHp * .3);
+  weatherOpts.redFlash = Math.min(1.25, game.redFlash);
+  weatherOpts.blockFlash = Math.min(1, game.blockFlash || 0);
+  weatherOpts.arena = game.arena;
+  Art.drawWeather(ctx, game.time, weatherOpts);
 }
 
 /* ============================================================
@@ -5665,7 +5837,7 @@ function onKeyDown(e) {
   const inField = tag === 'input' || tag === 'textarea' || tag === 'select';
   if (inField) {
     if (e.code === 'Enter' && e.target === joinCodeEl && !joinBtn.disabled) { e.preventDefault(); joinBtn.click(); }
-    else if (e.code === 'Enter' && (e.target === menuNameEl || e.target === pauseNameEl)) { e.preventDefault(); e.target.blur(); }
+    else if (e.code === 'Enter' && (e.target === menuNameEl || e.target === pauseNameEl || e.target === lobbyNameEl)) { e.preventDefault(); e.target.blur(); }
     return;
   }
   // Escape and P cancel the quit confirmation and keep the run, even when a
@@ -5806,6 +5978,7 @@ function bindEvents() {
   };
   bindNameInput(menuNameEl);
   bindNameInput(pauseNameEl);
+  bindNameInput(lobbyNameEl);
   pauseBtn.addEventListener('click', () => { if (game.state === 'playing' || game.state === 'paused') togglePause(); });
   resumeBtn.addEventListener('click', togglePause);
   if (quitBtn) quitBtn.addEventListener('click', () => {

@@ -106,6 +106,73 @@
     return String(raw || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
   }
 
+  /**
+   * Resolve a player name for a room: clean it, fall back to the default
+   * when the field is empty, and flag a refused name.
+   * @param {*} raw typed or sent name
+   * @param {*} fallback default name (for example the class name)
+   * @param {(name: string) => boolean} [isAllowed] blocked-name check
+   * @returns {{name: string, rejected: boolean}}
+   */
+  function resolvePlayerName(raw, fallback, isAllowed) {
+    const fb = cleanPlayerName(fallback) || 'VIKING';
+    const clean = cleanPlayerName(raw);
+    if (!clean) return { name: fb, rejected: false };
+    const allowed = typeof isAllowed === 'function';
+    if (allowed && (!isAllowed(raw) || !isAllowed(clean))) return { name: fb, rejected: true };
+    return { name: clean, rejected: false };
+  }
+
+  /**
+   * Copy a list of co-op party members: clean name, valid class id, whole
+   * damage, capped at maxPlayers.
+   * @param {Array<{name?: string, cls?: string, dmg?: number}>|null|undefined} list
+   * @param {string[]} classIds valid class ids
+   * @param {number} [maxPlayers=4]
+   * @returns {Array<{name: string, cls: string, dmg: number}>}
+   */
+  function cleanParty(list, classIds, maxPlayers) {
+    const out = [];
+    if (!Array.isArray(list)) return out;
+    const ids = Array.isArray(classIds) ? classIds : [];
+    const cap = maxPlayers == null ? 4 : maxPlayers;
+    for (const m of list) {
+      if (!m || typeof m !== 'object') continue;
+      const name = cleanPlayerName(m.name) || 'VIKING';
+      const cls = ids.indexOf(m.cls) !== -1 ? m.cls : (ids[0] || 'bjorn');
+      const dmg = Math.max(0, Math.round(Number(m.dmg) || 0));
+      out.push({ name, cls, dmg });
+      if (out.length >= cap) break;
+    }
+    return out;
+  }
+
+  /**
+   * Build the party list for a finished run from the players and the damage
+   * board. A solo run (fewer than two players) gives an empty list.
+   * @param {Array<{netId?: number, name?: string, classId?: string}>} playerList
+   * @param {{players?: Object<string, {amount?: number}>}} board
+   * @returns {Array<{name: string, cls: string, dmg: number}>}
+   */
+  function partyFromRun(playerList, board) {
+    if (!Array.isArray(playerList) || playerList.length < 2) return [];
+    const dmg = (board && board.players) || {};
+    const out = [];
+    for (const p of playerList) {
+      if (!p) continue;
+      const e = dmg[String(p.netId)];
+      out.push({ name: p.name, cls: p.classId || 'bjorn', dmg: Math.round((e && e.amount) || 0) });
+    }
+    return out;
+  }
+
+  /**
+   * Fresh saga progress after a lost run or a quit: cycle 1, no boons, no
+   * boss beaten. Returns new arrays so saves never share state.
+   * @returns {{cycle: number, upgrades: string[], highestBoss: number}}
+   */
+  function freshSaga() { return { cycle: 1, upgrades: [], highestBoss: 0 }; }
+
   /* ------------------------------------------------------------
      CYCLE SCALING
      ------------------------------------------------------------ */
@@ -421,6 +488,7 @@
   return {
     GYS, NAME_MAX, BOON_SCALE, BOON_POOLS, VOLUME_DEFAULT,
     clamp, lerp, angDiff, formatScore, formatTime, escapeHtml, cleanPlayerName, normalizeRoomCode,
+    resolvePlayerName, cleanParty, partyFromRun, freshSaga,
     cycleHpMul, cycleDmgMul, cycleSpeedMul, cycleUpText,
     boonPowerOf, boonScaleFor, boonScalePct, hasBoonScale,
     weightedPick, rollPool, rollUpgradesFor,

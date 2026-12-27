@@ -21,6 +21,17 @@
     ]
   };
 
+  // Boss colour families. Syldr reads violet, Fafnir reads deep red, on every
+  // arena floor. Shared with the game rules (js/game.js reads IB.BOSS_PAL).
+  const BOSS_PAL = {
+    syldr: { color: '#b45cff', mid: '#8b3dff', deep: '#5a1fb8', dark: '#37136b', hot: '#f1ddff', smoke: '#6b3fa0', aura: '#a24cff' },
+    fafnir: {
+      color: '#d62828', mid: '#ff5a47', deep: '#8f1414', dark: '#4d0b0b', hot: '#ffb3a3', smoke: '#8a2a22', aura: '#d62828',
+      breathPal: ['214,40,40', '255,90,80', '255,200,185'], breathP: ['#ffcabf', '#ff6b5a', '#d62828'], breathCore: ['255,220,205', '214,40,40']
+    }
+  };
+  IB.BOSS_PAL = BOSS_PAL;
+  const SYL = BOSS_PAL.syldr, FAF = BOSS_PAL.fafnir;
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const lerp = (a, b, t) => a + (b - a) * t;
   const easeOut = (t) => 1 - Math.pow(1 - clamp(t, 0, 1), 3);
@@ -623,9 +634,9 @@
   const MARKER_STYLES = {
     foe:       { color: '#ff5a32', hot: '#ffe6c4', fill: 'plain',    tick: 'bars' },
     skarn:     { color: '#eadcae', hot: '#fff7dc', fill: 'fracture', tick: 'bone' },
-    syldr:     { color: '#ff8a3d', hot: '#ffe27a', fill: 'embers',   tick: 'flame' },
+    syldr:     { color: SYL.color, hot: SYL.hot, fill: 'embers',   tick: 'flame' },
     vargr:     { color: '#bfe9ff', hot: '#f4fbff', fill: 'claw',     tick: 'claw' },
-    fafnir:    { color: '#5fd6c8', hot: '#dcfff8', fill: 'scales',   tick: 'scale' },
+    fafnir:    { color: FAF.color, hot: FAF.hot, fill: 'scales',   tick: 'scale' },
     mordred:   { color: '#a8c060', hot: '#ffe6a8', fill: 'chains',   tick: 'chain' },
     ran:       { color: '#7fe8ff', hot: '#f0ffff', fill: 'frost',    tick: 'frost' },
     eirvig:    { color: '#ff5a48', hot: '#ffd27a', fill: 'runes',    tick: 'rune' },
@@ -2363,45 +2374,47 @@
     const baseCol = ({ sword: '#cfe4f7', axe: '#ff7a33', spear: '#ffd76a', unarmed: '#ff6a5a' }[wid] || '#cfe4f7');
     const col = ready ? '#fff6e0' : baseCol;
     const pulse = ready && !reducedMotion() ? .5 + .5 * Math.sin(t * 9) : 0;
-    const cx = 0, cy = -70, R = 50;
+    // Sized a little smaller than before (R 50 → 40, thinner strokes) so the
+    // ring stays readable without crowding the fighter or the top HUD.
+    const cx = 0, cy = -70, R = 40;
     c.save();
     c.translate(p.x, p.y);
     c.lineCap = 'round';
     // dark backing ring for contrast against any floor
-    c.strokeStyle = 'rgba(4,6,8,.72)'; c.lineWidth = 9;
+    c.strokeStyle = 'rgba(4,6,8,.72)'; c.lineWidth = 7;
     c.beginPath(); c.arc(cx, cy, R, 0, TAU); c.stroke();
     // charge fill: starts at the top and sweeps clockwise
     if (k > 0) {
       c.save();
       c.globalCompositeOperation = 'lighter';
-      c.strokeStyle = rgba(ready ? baseCol : col, ready ? .5 + .3 * pulse : .35); c.lineWidth = ready ? 14 + 4 * pulse : 11;
+      c.strokeStyle = rgba(ready ? baseCol : col, ready ? .5 + .3 * pulse : .35); c.lineWidth = ready ? 11 + 3 * pulse : 9;
       c.beginPath(); c.arc(cx, cy, R, -Math.PI / 2, -Math.PI / 2 + TAU * k); c.stroke();
       c.restore();
-      c.strokeStyle = col; c.lineWidth = ready ? 7 : 6;
+      c.strokeStyle = col; c.lineWidth = ready ? 5.6 : 4.8;
       c.beginPath(); c.arc(cx, cy, R, -Math.PI / 2, -Math.PI / 2 + TAU * k); c.stroke();
       if (ready) {
-        c.strokeStyle = '#ffffff'; c.lineWidth = 2.5;
+        c.strokeStyle = '#ffffff'; c.lineWidth = 2;
         c.beginPath(); c.arc(cx, cy, R, -Math.PI / 2, -Math.PI / 2 + TAU * k); c.stroke();
         // outer ready ring + notches: distinct look when the charge is full
         c.save();
         c.globalCompositeOperation = 'lighter';
-        c.strokeStyle = rgba(baseCol, .5 + .38 * pulse); c.lineWidth = 3;
-        c.beginPath(); c.arc(cx, cy, R + 9 + 2 * pulse, 0, TAU); c.stroke();
+        c.strokeStyle = rgba(baseCol, .5 + .38 * pulse); c.lineWidth = 2.4;
+        c.beginPath(); c.arc(cx, cy, R + 7 + 1.5 * pulse, 0, TAU); c.stroke();
         c.restore();
         c.fillStyle = '#fff6e0';
         for (let i = 0; i < 8; i++) {
           const an = i * Math.PI / 4;
-          c.beginPath(); c.arc(cx + Math.cos(an) * (R + 9), cy + Math.sin(an) * (R + 9), 2.6, 0, TAU); c.fill();
+          c.beginPath(); c.arc(cx + Math.cos(an) * (R + 7), cy + Math.sin(an) * (R + 7), 2.1, 0, TAU); c.fill();
         }
       }
     }
     // inner stamina ring: drains while charging, turns red when nearly spent
     const st = clamp((typeof p.stam === 'number' ? p.stam : 100) / ((IB.STAM_MAX) || 100), 0, 1);
-    c.strokeStyle = 'rgba(4,6,8,.6)'; c.lineWidth = 5;
-    c.beginPath(); c.arc(cx, cy, R - 11, 0, TAU); c.stroke();
+    c.strokeStyle = 'rgba(4,6,8,.6)'; c.lineWidth = 4;
+    c.beginPath(); c.arc(cx, cy, R - 9, 0, TAU); c.stroke();
     if (st > 0) {
-      c.strokeStyle = st <= .25 ? '#ff6a52' : '#b7e36b'; c.lineWidth = 3.2;
-      c.beginPath(); c.arc(cx, cy, R - 11, -Math.PI / 2, -Math.PI / 2 + TAU * st); c.stroke();
+      c.strokeStyle = st <= .25 ? '#ff6a52' : '#b7e36b'; c.lineWidth = 2.6;
+      c.beginPath(); c.arc(cx, cy, R - 9, -Math.PI / 2, -Math.PI / 2 + TAU * st); c.stroke();
     }
     c.restore();
   }
@@ -3056,7 +3069,7 @@
       c.beginPath(); c.moveTo(rx, ry - 3.6); c.lineTo(rx, ry + 3.6); c.moveTo(rx, ry - 2); c.lineTo(rx + 2.6, ry); c.lineTo(rx, ry + 1.4); c.stroke();
     }
     // embers and ash settled in the hem
-    c.fillStyle = 'rgba(255,130,50,.7)';
+    c.fillStyle = rgba(SYL.color, .72);
     for (const e of [[-34, -12], [-8, -10], [20, -12], [37, -14], [-44, -11]]) { c.beginPath(); c.arc(e[0] + sw * 1.5, e[1], 1.8, 0, TAU); c.fill(); }
     c.fillStyle = 'rgba(226,222,212,.2)';
     for (const e of [[-24, -8], [4, -9], [28, -10]]) { c.beginPath(); c.ellipse(e[0] + sw, e[1], 5, 1.4, .1, 0, TAU); c.fill(); }
@@ -3088,9 +3101,9 @@
       c.fillStyle = lgrad(c, n[0] - n[2], n[1], n[0] + n[2], n[1] + 9, '#d5c49e', .3, -.36);
       c.beginPath(); c.moveTo(n[0] - n[2], n[1]); c.lineTo(n[0] + n[2], n[1]); c.lineTo(n[0], n[1] + 9); c.closePath(); c.fill(); c.stroke();
     }
-    c.fillStyle = '#ffb247'; c.strokeStyle = '#050505'; c.lineWidth = 1.6;
+    c.fillStyle = SYL.color; c.strokeStyle = '#050505'; c.lineWidth = 1.6;
     c.beginPath(); c.moveTo(0, -86); c.lineTo(4.4, -80); c.lineTo(0, -73.6); c.lineTo(-4.4, -80); c.closePath(); c.fill(); c.stroke();
-    c.fillStyle = 'rgba(255,244,206,.7)'; c.beginPath(); c.ellipse(-1.2, -81, 1.4, 2, .3, 0, TAU); c.fill();
+    c.fillStyle = rgba(SYL.hot, .8); c.beginPath(); c.ellipse(-1.2, -81, 1.4, 2, .3, 0, TAU); c.fill();
 
     // right arm (raised, conjuring): bandaged sleeve and long clawed fingers
     c.save(); c.translate(20, -102); c.rotate(-.55 - wind * .45 + Math.sin(t * 2.3) * .05);
@@ -3148,21 +3161,21 @@
     c.save();
     c.globalCompositeOperation = 'lighter';
     const og = c.createRadialGradient(tx, ty, 2, tx, ty, 46 * orbGrow);
-    og.addColorStop(0, 'rgba(255,230,150,.95)'); og.addColorStop(.25, 'rgba(255,130,45,.7)'); og.addColorStop(1, 'rgba(255,80,20,0)');
+    og.addColorStop(0, rgba(SYL.hot, .95)); og.addColorStop(.25, rgba(SYL.mid, .72)); og.addColorStop(1, rgba(SYL.deep, 0));
     c.fillStyle = og; c.beginPath(); c.arc(tx, ty, 46 * orbGrow, 0, TAU); c.fill();
     c.restore();
     // iron ring around the orb with rune notches
     c.strokeStyle = 'rgba(10,8,8,.85)'; c.lineWidth = 4.6; c.beginPath(); c.arc(tx, ty, 18 * orbGrow, 0, TAU); c.stroke();
     c.strokeStyle = '#8b7a5c'; c.lineWidth = 2; c.beginPath(); c.arc(tx, ty, 18 * orbGrow, 0, TAU); c.stroke();
-    c.strokeStyle = 'rgba(255,214,140,.7)'; c.lineWidth = 1.2;
+    c.strokeStyle = rgba(SYL.hot, .7); c.lineWidth = 1.2;
     for (let i = 0; i < 4; i++) { const a = i / 4 * TAU + .5; c.beginPath(); c.moveTo(tx + Math.cos(a) * 16, ty + Math.sin(a) * 16); c.lineTo(tx + Math.cos(a) * 20 * orbGrow, ty + Math.sin(a) * 20 * orbGrow); c.stroke(); }
-    ell(c, tx, ty, 11 * orbGrow, 11 * orbGrow, rgrad(c, tx - 2.4, ty - 2.6, 1, 12 * orbGrow, '#ffd47a', .55, -.3), '#7a2412', 2.6);
-    ell(c, tx, ty, 5 * orbGrow, 5 * orbGrow, '#fff3cf');
+    ell(c, tx, ty, 11 * orbGrow, 11 * orbGrow, rgrad(c, tx - 2.4, ty - 2.6, 1, 12 * orbGrow, SYL.hot, .55, -.3), SYL.dark, 2.6);
+    ell(c, tx, ty, 5 * orbGrow, 5 * orbGrow, '#ffffff');
     c.save();
     c.globalCompositeOperation = 'lighter';
     for (let i = 0; i < 4; i++) {
       const a = t * (1.7 + i * .23) + i * 1.7;
-      c.fillStyle = i % 2 ? 'rgba(255,150,70,.8)' : 'rgba(255,212,122,.8)';
+      c.fillStyle = rgba(i % 2 ? SYL.mid : SYL.hot, .8);
       c.beginPath(); c.arc(tx + Math.cos(a) * (25 + i * 6), ty + Math.sin(a) * (17 + i * 4), 2.4 - i * .2, 0, TAU); c.fill();
     }
     c.restore();
@@ -3202,12 +3215,12 @@
     c.fillStyle = 'rgba(255,250,240,.3)'; c.beginPath(); c.ellipse(-7, -8, 5, 2.2, -.2, 0, TAU); c.fill();
     // eyes: two embers in dark sockets with a hot core
     c.fillStyle = 'rgba(30,20,18,.4)'; c.beginPath(); c.ellipse(-5, -3.6, 5.6, 3.4, .18, 0, TAU); c.fill(); c.beginPath(); c.ellipse(8, -3.6, 5.6, 3.4, -.18, 0, TAU); c.fill();
-    c.save(); c.shadowColor = '#ff7a2e'; c.shadowBlur = 14;
-    c.fillStyle = b.phase === 2 ? '#ffd36b' : '#ff9a3e';
+    c.save(); c.shadowColor = SYL.mid; c.shadowBlur = 14;
+    c.fillStyle = b.phase === 2 ? SYL.hot : SYL.color;
     c.beginPath(); c.ellipse(-5, -3, 4.2, 2.2, .18, 0, TAU); c.fill();
     c.beginPath(); c.ellipse(8, -3, 4.2, 2.2, -.18, 0, TAU); c.fill();
     c.restore();
-    c.fillStyle = '#fff0c4'; c.beginPath(); c.ellipse(-5, -3, 1.6, .9, .18, 0, TAU); c.fill(); c.beginPath(); c.ellipse(8, -3, 1.6, .9, -.18, 0, TAU); c.fill();
+    c.fillStyle = '#ffffff'; c.beginPath(); c.ellipse(-5, -3, 1.6, .9, .18, 0, TAU); c.fill(); c.beginPath(); c.ellipse(8, -3, 1.6, .9, -.18, 0, TAU); c.fill();
     c.fillStyle = '#1a0b06'; c.beginPath(); c.arc(-5, -3, 1.4, 0, TAU); c.fill(); c.beginPath(); c.arc(8, -3, 1.4, 0, TAU); c.fill();
     // brow, nose, lips
     c.strokeStyle = '#2a2320'; c.lineWidth = 2.4;
@@ -3221,7 +3234,7 @@
     // ashen tears and glowing ember cracks on the cheeks
     c.strokeStyle = 'rgba(50,35,32,.6)'; c.lineWidth = 1.6;
     c.beginPath(); c.moveTo(-5, 0); c.lineTo(-7, 8); c.moveTo(9, 0); c.lineTo(11, 5); c.stroke();
-    c.strokeStyle = 'rgba(255,140,60,.65)'; c.lineWidth = 1;
+    c.strokeStyle = rgba(SYL.color, .7); c.lineWidth = 1;
     c.beginPath(); c.moveTo(-6.4, 2); c.lineTo(-7.4, 5); c.moveTo(9.6, 1.4); c.lineTo(10.6, 3.6); c.stroke();
     c.strokeStyle = 'rgba(50,35,32,.5)'; c.lineWidth = 1.2;
     c.beginPath(); c.moveTo(-12, -2); c.lineTo(-9.4, -1); c.moveTo(12.4, 3.4); c.lineTo(12.8, 6.4); c.stroke();
@@ -3248,8 +3261,8 @@
     c.strokeStyle = '#050505'; c.lineWidth = 7; c.beginPath(); c.moveTo(-14, -13); c.lineTo(15, -14); c.stroke();
     c.strokeStyle = lgrad(c, -14, -16, 15, -11, '#a8743e', .38, -.35); c.lineWidth = 3.6; c.beginPath(); c.moveTo(-14, -13); c.lineTo(15, -14); c.stroke();
     c.strokeStyle = 'rgba(255,224,170,.5)'; c.lineWidth = 1.1; c.beginPath(); c.moveTo(-12, -14.4); c.lineTo(12, -15.2); c.stroke();
-    c.save(); c.shadowColor = '#ff7a2e'; c.shadowBlur = 12;
-    c.fillStyle = lgrad(c, -3, -20, 5, -7, '#ffb247', .4, -.25);
+    c.save(); c.shadowColor = SYL.mid; c.shadowBlur = 12;
+    c.fillStyle = lgrad(c, -3, -20, 5, -7, SYL.color, .4, -.25);
     c.beginPath(); c.moveTo(1, -20); c.lineTo(5, -14); c.lineTo(1, -7); c.lineTo(-3, -14); c.closePath(); c.fill();
     c.restore();
     c.strokeStyle = '#050505'; c.lineWidth = 1.4; c.beginPath(); c.moveTo(1, -20); c.lineTo(5, -14); c.lineTo(1, -7); c.lineTo(-3, -14); c.closePath(); c.stroke();
@@ -3419,11 +3432,11 @@
 
     // glowing chest fissures with branching cracks
     c.save();
-    c.shadowColor = '#a8ff5a'; c.shadowBlur = 14 + glow * 14;
-    c.strokeStyle = rgba('#c8ff6b', .55 + glow * .35); c.lineWidth = 4.5;
+    c.shadowColor = FAF.color; c.shadowBlur = 14 + glow * 14;
+    c.strokeStyle = rgba(FAF.mid, .55 + glow * .35); c.lineWidth = 4.5;
     c.beginPath(); c.moveTo(-8, -92); c.lineTo(2, -78); c.lineTo(-5, -66); c.lineTo(6, -52); c.lineTo(0, -38); c.moveTo(-5, -66); c.lineTo(-14, -58); c.moveTo(6, -52); c.lineTo(13, -44); c.moveTo(0, -38); c.lineTo(-6, -30); c.stroke();
     c.restore();
-    c.strokeStyle = 'rgba(244,255,200,.8)'; c.lineWidth = 1.4;
+    c.strokeStyle = rgba(FAF.hot, .8); c.lineWidth = 1.4;
     c.beginPath(); c.moveTo(-6.6, -89); c.lineTo(1, -78.4); c.lineTo(-4.4, -67); c.lineTo(5.4, -53.6); c.stroke();
 
     // ---- head (front-on, huge) ----
@@ -3457,12 +3470,12 @@
     c.strokeStyle = 'rgba(190,210,170,.35)'; c.lineWidth = 1.6;
     c.beginPath(); c.moveTo(-40, -26); c.quadraticCurveTo(-24, -27, -10, -21.4); c.stroke(); c.beginPath(); c.moveTo(40, -26); c.quadraticCurveTo(24, -27, 10, -21.4); c.stroke();
     // eyes: layered glow, hot core and a vertical slit pupil
-    c.save(); c.shadowColor = '#c8ff6b'; c.shadowBlur = 20;
-    c.fillStyle = '#d6ff79';
+    c.save(); c.shadowColor = FAF.color; c.shadowBlur = 20;
+    c.fillStyle = FAF.mid;
     c.beginPath(); c.ellipse(-23, -17, 10, 4.6, .14, 0, TAU); c.fill();
     c.beginPath(); c.ellipse(23, -17, 10, 4.6, -.14, 0, TAU); c.fill();
     c.restore();
-    c.fillStyle = '#f6ffd0';
+    c.fillStyle = FAF.hot;
     c.beginPath(); c.ellipse(-22, -17, 6.4, 2.6, .14, 0, TAU); c.fill();
     c.beginPath(); c.ellipse(22, -17, 6.4, 2.6, -.14, 0, TAU); c.fill();
     c.fillStyle = '#0a0d06'; c.beginPath(); c.ellipse(-23, -17, 2.2, 4.8, 0, 0, TAU); c.fill(); c.beginPath(); c.ellipse(23, -17, 2.2, 4.8, 0, 0, TAU); c.fill();
@@ -3488,7 +3501,7 @@
     // inner fire
     c.save(); c.globalCompositeOperation = 'lighter';
     const ig = c.createRadialGradient(0, 31 + open * .5, 2, 0, 31 + open * .5, 34 + open);
-    ig.addColorStop(0, `rgba(255,240,160,${.5 + mouthOpen * .45})`); ig.addColorStop(.4, `rgba(180,255,90,${.35 + mouthOpen * .35})`); ig.addColorStop(1, 'rgba(100,200,40,0)');
+    ig.addColorStop(0, `rgba(255,220,200,${.5 + mouthOpen * .45})`); ig.addColorStop(.4, `rgba(214,40,40,${.35 + mouthOpen * .35})`); ig.addColorStop(1, 'rgba(120,20,20,0)');
     c.fillStyle = ig; c.beginPath(); c.ellipse(0, 31 + open * .5, 36, 18 + open * .7, 0, 0, TAU); c.fill();
     c.restore();
     // dark gum line
@@ -3544,7 +3557,7 @@
       for (let i = 0; i < 12; i++) {
         const k = ((t * (.35 + i * .03) + i * .19) % 1);
         const ex = Math.sin(i * 4.1 + t * .7) * (42 + i * 3), ey = -10 - k * 200;
-        c.fillStyle = `rgba(190,255,100,${(1 - k) * .75})`;
+        c.fillStyle = `rgba(255,110,90,${(1 - k) * .75})`;
         c.beginPath(); c.arc(ex, ey, 2.2 - k, 0, TAU); c.fill();
       }
       c.restore();
@@ -3560,7 +3573,7 @@
 
   function drawBossAura(c, b, t) {
     if (b.phase !== 2 || b.state === 'dying') return;
-    const col = b.aura || (b.key === 'fafnir' ? '#b7ff5a' : '#ff7a33');
+    const col = b.aura || (b.key === 'fafnir' ? FAF.color : '#ff7a33');
     c.save();
     c.globalCompositeOperation = 'lighter';
     c.translate(b.x, b.y + 3); c.scale(1, GYS);
@@ -3651,8 +3664,8 @@
   function spawnSyldr(c, it, p, fade, R) {
     // Hearth embers and ash: glowing coals, rising embers and flame tongues.
     c.save(); c.scale(1, GYS);
-    softBlob(c, 0, 4, R * 1.8, R * 1.0, '#ff5a1e', .42 * fade);
-    softBlob(c, 0, 4, R * 1.0, R * .55, '#ffb04d', .5 * fade);
+    softBlob(c, 0, 4, R * 1.8, R * 1.0, SYL.deep, .45 * fade);
+    softBlob(c, 0, 4, R * 1.0, R * .55, SYL.mid, .5 * fade);
     c.fillStyle = rgba('#1a0f0a', .8 * fade);
     for (let i = 0; i < 9; i++) {
       const a = i * 2.4, d = R * (.4 + sph(i, 1) * .8);
@@ -3667,7 +3680,7 @@
       const h = (34 + sph(i, 5) * 40) * fl, w = 12 + sph(i, 6) * 8;
       c.save(); c.globalCompositeOperation = 'lighter';
       const g = c.createLinearGradient(0, y, 0, y - h);
-      g.addColorStop(0, rgba('#ffd27a', .75 * fl)); g.addColorStop(.5, rgba('#ff8a3d', .6 * fl)); g.addColorStop(1, rgba('#ff4a1e', 0));
+      g.addColorStop(0, rgba(SYL.hot, .78 * fl)); g.addColorStop(.5, rgba(SYL.color, .62 * fl)); g.addColorStop(1, rgba(SYL.deep, 0));
       c.fillStyle = g; c.beginPath(); c.moveTo(x - w, y); c.quadraticCurveTo(x - w * .5, y - h * .6, x + Math.sin(it * 19 + i) * 5, y - h); c.quadraticCurveTo(x + w * .5, y - h * .55, x + w, y); c.closePath(); c.fill();
       c.restore();
     }
@@ -3678,7 +3691,7 @@
       const x = Math.cos(a) * r, y = Math.sin(a) * r * GYS - ph * (150 + sph(i, 11) * 70);
       const s = (2.2 + sph(i, 12) * 3.8) * (1 - ph * .6);
       c.save(); c.globalCompositeOperation = 'lighter'; c.globalAlpha = fade * Math.sin(ph * Math.PI) * .95;
-      c.fillStyle = i % 4 === 0 ? '#fff1c4' : (i % 3 === 0 ? '#ffd27a' : '#ff9a3d');
+      c.fillStyle = i % 4 === 0 ? '#ffffff' : (i % 3 === 0 ? SYL.hot : SYL.color);
       c.beginPath(); c.arc(x, y, Math.max(.8, s), 0, TAU); c.fill(); c.restore();
     }
     for (let i = 0; i < 6; i++) {
@@ -3743,12 +3756,12 @@
   function spawnFafnir(c, it, p, fade, R) {
     // Gravewyrm scales and acid: shed scale plates burst out over green mire.
     c.save(); c.scale(1, GYS);
-    softBlob(c, 0, 4, R * 1.9, R * 1.0, '#5e7a1e', .4 * fade);
-    softBlob(c, 0, 3, R * 1.1, R * .58, '#b7ff5a', .28 * fade);
+    softBlob(c, 0, 4, R * 1.9, R * 1.0, FAF.deep, .45 * fade);
+    softBlob(c, 0, 3, R * 1.1, R * .58, FAF.color, .3 * fade);
     for (let i = 0; i < 8; i++) {
       const a = i * 2.2 + .7, d = R * (.35 + sph(i, 1) * .9);
       const b = .5 + .5 * Math.sin(it * 9 + i * 1.7);
-      c.fillStyle = rgba('#d6ff8a', .5 * b * fade); c.strokeStyle = rgba('#2c3a10', .7 * fade); c.lineWidth = 1.6;
+      c.fillStyle = rgba(FAF.hot, .5 * b * fade); c.strokeStyle = rgba(FAF.dark, .7 * fade); c.lineWidth = 1.6;
       c.beginPath(); c.arc(Math.cos(a) * d, Math.sin(a) * d * .5, 3 + sph(i, 2) * 5 * b, 0, TAU); c.fill(); c.stroke();
     }
     c.restore();
@@ -3756,12 +3769,12 @@
       const a = i * 2.399 + .3, d = spArc(p, a, R * .35, R * (1.05 + sph(i, 3) * .85));
       const x = Math.cos(a) * d, y = Math.sin(a) * d * GYS + spFlyY(p, 70 + sph(i, 4) * 80) - 4;
       const s = 13 + sph(i, 5) * 13;
-      scalePlate(c, x, y, s, a + p * (2.5 + sph(i, 6) * 2), i % 3 === 0 ? '#2f7a62' : '#3e8e6a', i % 2 ? '#d6ffb0' : '#ffe27a', fade * (1 - p * .15));
+      scalePlate(c, x, y, s, a + p * (2.5 + sph(i, 6) * 2), i % 3 === 0 ? FAF.deep : FAF.color, i % 2 ? FAF.hot : FAF.mid, fade * (1 - p * .15));
     }
     for (let i = 0; i < 10; i++) {
       const a = sph(i, 7) * TAU, d = R * (.25 + sph(i, 8) * .95);
       const ph = (it * (.7 + sph(i, 9) * .5) + sph(i, 10)) % 1;
-      dustPuff(c, Math.cos(a) * d, Math.sin(a) * d * GYS - ph * (70 + sph(i, 11) * 50), 16 + ph * 20, i % 2 ? '#b7ff5a' : '#4d6a2a', .34 * (1 - ph) * fade);
+      dustPuff(c, Math.cos(a) * d, Math.sin(a) * d * GYS - ph * (70 + sph(i, 11) * 50), 16 + ph * 20, i % 2 ? FAF.color : FAF.smoke, .34 * (1 - ph) * fade);
     }
   }
 
@@ -4069,9 +4082,10 @@
       c.fillStyle = g;
       c.beginPath(); c.moveTo(0, 0); c.arc(0, 0, l, -h + wob, h + wob); c.closePath(); c.fill();
     }
-    // bright core
+    // bright core (per-boss colour, so Fafnir's breath core is red-hot)
+    const corePal = b.breathCore || ['255,250,210', '255,200,90'];
     const g2 = c.createLinearGradient(0, 0, len * .82, 0);
-    g2.addColorStop(0, `rgba(255,250,210,${.55 * fade})`); g2.addColorStop(1, 'rgba(255,200,90,0)');
+    g2.addColorStop(0, `rgba(${corePal[0]},${.55 * fade})`); g2.addColorStop(1, `rgba(${corePal[1]},0)`);
     c.fillStyle = g2; c.beginPath(); c.moveTo(0, 0); c.arc(0, 0, len * .82, -half * .28, half * .28); c.closePath(); c.fill();
     c.restore();
   }
@@ -4100,7 +4114,7 @@
     c.fillStyle = core; c.beginPath(); c.arc(p.x, p.y, p.r, 0, TAU); c.fill();
     c.strokeStyle = 'rgba(30,10,5,.65)'; c.lineWidth = 2.2; c.stroke();
     // spinning wisp
-    c.strokeStyle = rgba('#ffd792', .7); c.lineWidth = 2.4; c.lineCap = 'round';
+    c.strokeStyle = rgba(p.color || '#ffd792', .75); c.lineWidth = 2.4; c.lineCap = 'round';
     const a = (p.age || 0) * 9 + (p.seed || 0);
     c.beginPath(); c.arc(p.x, p.y, p.r * 1.3, a, a + 1.3); c.stroke();
   }
@@ -4252,6 +4266,7 @@
   /* ============================================================
      PUBLIC API
      ============================================================ */
+  IB.BOSS_PAL = BOSS_PAL;
   IB.Draw = {
     W, H, TAU, GYS, ARENA, OUT, clamp, lerp, easeOut, easeInOut, mulberry32, reducedMotion, markerStyle,
     rgba, ell, line, tone, lgrad, rgrad, steel, rivet, stitch

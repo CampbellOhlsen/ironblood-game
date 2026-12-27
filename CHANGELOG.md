@@ -20,6 +20,22 @@ All notable changes to IRONBLOOD are listed here. The format follows
 - `IB.Core.parseVolume(v)` and `IB.Core.VOLUME_DEFAULT` (100); `parseSave()`
   reads and clamps `musicVol` and `sfxVol`.
 - Tests for volume parsing and save defaults (34 tests total).
+- Co-op username field in the raid lobby (`#lobbyName`) for host and guest.
+  Names go through the existing `IBNameFilter`; a refused name shows
+  "That name is not allowed. Please pick another." and keeps the typed text.
+  The last good name is saved in `ironblood.save.v2` and the field starts
+  empty → default class name. Names show above the character in co-op.
+- `IB.Core.resolvePlayerName(raw, fallback, isAllowed)`,
+  `IB.Core.cleanParty(list, classIds, maxPlayers)`,
+  `IB.Core.partyFromRun(playerList, board)` and `IB.Core.freshSaga()`;
+  5 new tests (39 tests total).
+- Leaderboard co-op entries: a game played as a party is shown as WARBAND
+  with a `PARTY OF N` badge, the class list, and each member's name, class
+  and own damage under `ONE PARTY · EACH VIKING'S DAMAGE`. Run records in
+  `ironblood.runs.v1` gain an optional `party` array; old solo records show
+  the same as before.
+- `IB.BOSS_PAL` colour families: Syldr violet (`#b45cff`) and Fáfnir deep
+  red (`#d62828`), shared by boss art, attacks, ground markers and effects.
 
 ### Changed
 
@@ -27,6 +43,30 @@ All notable changes to IRONBLOOD are listed here. The format follows
   Old saves without these fields load with both at 100 %; no migration step
   is needed. The music track, sound effects, track gains and compressor are
   unchanged, and at 100 % the mix is identical to the previous release.
+- Syldr's attacks, effects and ground markers use a new violet palette
+  instead of the old red tint; Fáfnir's use a deep-red palette, including
+  his cast-frame flame. Shapes and timings are unchanged, and the host sends
+  the attack colour in the snapshot so every co-op screen matches.
+- Charged attack ring is smaller (radius 40, was 50) with a smaller inner
+  stamina ring; still clear of the HUD at 1280×720 and 844×390.
+- Leaderboard column headers now sit exactly over their columns on desktop
+  and phone: shared column widths, ellipsis on header text, hidden scrollbar
+  on the row list and a wider DIFFICULTY column.
+- Co-op traffic: guest input is change-detected, capped at 20 Hz with a
+  5 Hz heartbeat, and urgent taps/dashes send at once. Host snapshots omit
+  empty effect lists, include boons/picks only on full snapshots, and send
+  a full snapshot only when state, players, boons or picks change (or once a
+  second), at most 20 Hz.
+- Hot loops reuse their objects and buffers (input, projectile trail, weather
+  options, melee hit pass) to avoid per-frame allocations.
+
+### Fixed
+
+- Co-op whole-party loss now clears every player's boons, health, stamina,
+  score, kills and leftover boon picks for all players on every screen. The
+  same fresh state applies when the host starts a new run or new cycle,
+  quits the run, or a guest leaves and rejoins. A solo run keeps its boons
+  only when it resumes a saga still in progress.
 
 ## [1.0.0] - 2026-12-27
 

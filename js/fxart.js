@@ -71,7 +71,10 @@
       // Ground-marker sprites (portal, wind) keep more of the boss colour so
       // each boss's marker stays recognisable; other effects keep the pale core.
       const marker = id === 'portal' || id === 'wind';
-      const hiMix = marker ? .42 : .8;
+      // Syldr (violet) and Fafnir (deep red) keep a stronger hue in their
+      // effect sprites so projectiles and bursts read clearly in their family.
+      const strong = color === '#b45cff' ? .42 : (color === '#d62828' ? .18 : 0);
+      const hiMix = strong || (marker ? .42 : .8);
       const lo = [c[0] * .16, c[1] * .16, c[2] * .16];
       const mid = [c[0], c[1], c[2]];
       const hi = [mix(c[0], 255, hiMix), mix(c[1], 255, hiMix), mix(c[2], 255, hiMix)];

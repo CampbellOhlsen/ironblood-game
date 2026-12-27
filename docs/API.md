@@ -80,6 +80,10 @@ All coordinates are arena units. Shapes use the squashed ground ellipse
 | `sortRuns(list)` | new array | Sort by `score` desc, then `at` desc, then `id` asc. Input is not mutated. |
 | `parseVolume(v)` | number | Saved volume percent: whole number 0–100; missing or invalid input gives `VOLUME_DEFAULT` (100). |
 | `parseSave(raw, opts)` | object or `null` | Parse a save JSON string. `null` for missing/unreadable input. `opts`: `{ upgradeIds, classIds, difficultyIds, bossCount, nameAllowed }`. Output: `{ cycle, highestBoss, upgrades, name, nameRejected, class, difficulty, blood, bestScore, musicVol, sfxVol }`. Clamps `cycle` 1–999, `highestBoss` 0–`bossCount`, caps `upgrades` at 500, drops unknown ids, sets `nameRejected` and clears `name` if `nameAllowed(name)` is false. Missing volume fields load as 100. |
+| `resolvePlayerName(raw, fallback, isAllowed)` | `{ name, rejected }` | Lobby name rule. Cleans `raw`; an empty field returns the cleaned `fallback` (or `'VIKING'`). If `isAllowed` is given and refuses the raw or cleaned name, returns the fallback with `rejected: true`. |
+| `cleanParty(list, classIds, maxPlayers = 4)` | array | Copies co-op party members as `{ name, cls, dmg }` with a clean name (`'VIKING'` fallback), a valid class id (first id or `'bjorn'`) and whole damage ≥ 0. Non-arrays give `[]`. |
+| `partyFromRun(playerList, board)` | array | Party list for a finished run from the players and the damage board. Fewer than two players gives `[]` (solo). |
+| `freshSaga()` | object | Fresh saga progress: `{ cycle: 1, upgrades: [], highestBoss: 0 }` with new arrays. Used after a lost or quit run and on co-op start, restart, new cycle and rejoin. |
 
 ### Example (Node)
 
@@ -120,6 +124,14 @@ Audio graph: `track gain -> duck gain (musicDuck) -> music bus (musicGain) -> ma
 easeOut, easeInOut, mulberry32, reducedMotion, markerStyle, rgba, ell, line,
 tone, lgrad, rgrad, steel, rivet, stitch`.
 
+`IB.BOSS_PAL` (also exported as `IB.BOSS_PAL`) holds the boss colour families:
+Syldr violet (`#b45cff`, mid `#8b3dff`, deep `#5a1fb8`, dark `#37136b`,
+hot `#f1ddff`) and Fáfnir deep red (`#d62828`, mid `#ff5a47`, deep
+`#8f1414`, dark `#4d0b0b`, hot `#ffb3a3`). Boss art, attacks, ground markers
+(styles `syldr` and `fafnir`) and FX tinting use these colours. The host sends
+the attack colour in the snapshot (`c`, `hc`, `sm`), so every co-op screen
+shows the same colour. Shapes and timings are unchanged.
+
 `IB.Art` is the drawing facade used by `game.js`:
 
 | Method | Notes |
@@ -133,6 +145,7 @@ tone, lgrad, rgrad, steel, rivet, stitch`.
 | `drawGhost(c, ghost)` | Dash afterimage. |
 | `drawPlayer(c, p, t, opts)` | Player body and weapon; `opts.showLabel` draws the co-op name tag. |
 | `drawPlayerAttack(c, p, t)` | Attack arc/thrust/chop effect. |
+| `drawPlayerCharge(c, p, t)` | Charge ring around the player (radius 40) and the inner stamina ring (radius 31). |
 | `drawBoss(c, b, t)` / `drawBreath(c, b, t)` | Boss body and breath attack. |
 | `drawBossSpawnFx(...)` | Boss spawn-in effect. |
 | `drawProjectile(c, p)` | Vector fallback when `IB.BossFx` has no strip. |
@@ -220,6 +233,33 @@ Host → guest snapshot built by `buildSnapshot()`:
 
 Guest → host messages: input packets (movement, aim, attack/charge/block,
 dash) and one-shot effects. The host clamps and validates every value.
+
+Sending rates and omission rules:
+
+- `buildSnapshot(full)` omits empty effect lists (`fo, pk, tg, rg, pj, bs, tx`,
+  `fx`). `up` (boons), `pk` (picks) and `uc` (upgrade choices) are included
+  only on full snapshots. `applySnapshot()` keeps the current value when a
+  field is omitted; an explicit `null` clears it (`applySnapshot` uses a
+  `hasOwnProperty` check for `uc`).
+- `hostSendSnapshot()` compares `structSigNow()` (state, players, boons,
+  picks) with the last full snapshot. On a change, or at least once every
+  1000 ms, it sends a full snapshot; otherwise it sends a compact one. The
+  host sends snapshots at most once per `SNAP_MS` (50 ms, 20 Hz) and never
+  from the draw loop.
+- `guestSendInput()` sends urgent taps and dashes at once. Changed held
+  input is capped at one packet per `INPUT_MS` (50 ms, 20 Hz), with a 5 Hz
+  heartbeat so the host does not drift. A repeated unchanged input is not
+  sent.
+- The co-op lobby name field is `#lobbyName` with error line
+  `#lobbyNameError`. Host `join`, `name` and `class` handlers and the guest
+  flows all use `IB.Core.resolvePlayerName(raw, fallback, isAllowed)`; the
+  last accepted name is stored in `save.name` (`ironblood.save.v2`). A
+  refused name shows `NAME_REJECT_MSG` and leaves the save and class as they
+  were.
+- Run records in `ironblood.runs.v1` carry an optional `party` array of
+  `{ name, cls, dmg }` (host co-op runs with two or more players only). Old
+  records without `party` are solo entries and render the same as before.
+  `cleanRun()` rebuilds `party` with `IB.Core.cleanParty()`.
 
 Snapshot versioning: fields are only added, never renamed without updating
 `applySnapshot()`, `buildSnapshot()` and this table.

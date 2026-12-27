@@ -155,6 +155,11 @@
         <div class="lobby-difficulty" id="lobbyDifficulty" data-diff="normal">DIFFICULTY · NORMAL</div>
 
         <div class="lobby-roster" id="lobbyRoster"></div>
+        <div class="name-row lobby-name-row">
+          <label class="name-label" for="lobbyName">VIKING NAME</label>
+          <input id="lobbyName" class="name-input" type="text" maxlength="14" placeholder="BJORN" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Your Viking name in the raid">
+        </div>
+        <div class="name-error" id="lobbyNameError" role="alert" aria-live="assertive"></div>
         <div class="class-pick lobby-class-pick" id="lobbyClassPick" aria-label="Your class">
           <div class="class-pick-label">YOUR CLASS · CLICK TO CHANGE</div>
           <div class="class-cards compact" id="lobbyClassCards" role="radiogroup" aria-label="Your class"></div>

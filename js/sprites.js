@@ -76,6 +76,42 @@
     tintedFrames[key] = cv;
     return cv;
   }
+  // Fafnir's attack frames have an orange breath flame baked into the sheet.
+  // Recolour only those flame pixels to his deep red, so the attack art matches
+  // his red effects and ground markers; the body art is unchanged.
+  var flameFrames = {};
+  // Every sheet colour with R >= 225 in this sheet belongs to the baked flame
+  // (the body art tops out at R 219), so this catches all four flame tones.
+  function isFlamePixel(r, g, b) {
+    return r >= 225 && r > g;
+  }
+  function fafnirFlameFrame(a, idx) {
+    if (!ok('fafnir')) return null;
+    var d = DATA.fafnir, f = frameAt(a, idx), key = 'fafnir:' + f;
+    if (key in flameFrames) return flameFrames[key];
+    flameFrames[key] = null;
+    var cv = document.createElement('canvas'); cv.width = d.cw; cv.height = d.ch;
+    var g = cv.getContext('2d');
+    if (!g) return null;
+    g.drawImage(images.fafnir, 0, f * d.ch, d.cw, d.ch, 0, 0, d.cw, d.ch);
+    var data;
+    try { data = g.getImageData(0, 0, d.cw, d.ch); } catch (err) { return null; }
+    var px = data.data, i, n = 0;
+    for (i = 0; i < px.length; i += 4) {
+      if (px[i + 3] > 100 && isFlamePixel(px[i], px[i + 1], px[i + 2])) n++;
+    }
+    if (!n) return null;
+    for (i = 0; i < px.length; i += 4) {
+      var r = px[i], gg = px[i + 1], b = px[i + 2];
+      if (px[i + 3] <= 100 || !isFlamePixel(r, gg, b)) continue;
+      px[i] = Math.min(255, Math.round(r * 0.94));
+      px[i + 1] = Math.round(gg * 0.34);
+      px[i + 2] = Math.min(110, Math.round(b * 0.5 + 15));
+    }
+    try { g.putImageData(data, 0, 0); } catch (err) { return null; }
+    flameFrames[key] = cv;
+    return cv;
+  }
   function flash(c, id, a, idx, k) {
     // cheap additive redraw of the same frame; no canvas filters
     c.save();
@@ -175,7 +211,8 @@
     }
     c.save();
     c.scale(b.faceX || 1, 1);
-    blit(c, id, a, idx);
+    var flame = (id === 'fafnir' && b.state === 'cast') ? fafnirFlameFrame(a, idx) : null;
+    blit(c, id, a, idx, flame);
     // the shared boss wrapper already adds the warm hit glow, so no second additive pass here
     c.restore();
     return true;

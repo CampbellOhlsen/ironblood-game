@@ -395,3 +395,79 @@ test('integration: saved boons drive the boss scale and the cycle text', () => {
   assert.equal(saved.cycle, 2);
   assert.match(C.cycleUpText(saved.cycle), /^Cycle 3/);
 });
+
+/* ---------------- co-op name, party and reset rules ---------------- */
+
+test('resolvePlayerName uses the fallback for an empty field and keeps clean names', () => {
+  const allow = () => true;
+  assert.deepEqual(C.resolvePlayerName('', 'ASTRID', allow), { name: 'ASTRID', rejected: false });
+  assert.deepEqual(C.resolvePlayerName('   ', 'ASTRID', allow), { name: 'ASTRID', rejected: false });
+  assert.deepEqual(C.resolvePlayerName(null, 'ASTRID', allow), { name: 'ASTRID', rejected: false });
+  assert.deepEqual(C.resolvePlayerName('ragnar', 'ASTRID', allow), { name: 'ragnar', rejected: false });
+  assert.deepEqual(C.resolvePlayerName('  <b>RAGNAR</b>  ', 'ASTRID', allow), { name: 'bRAGNAR/b', rejected: false });
+  assert.deepEqual(C.resolvePlayerName('  RAGNAR  ', 'ASTRID', allow), { name: 'RAGNAR', rejected: false });
+  // no fallback given: the default name is VIKING, never empty
+  assert.deepEqual(C.resolvePlayerName('', '', allow), { name: 'VIKING', rejected: false });
+  // no filter given: a clean name is accepted
+  assert.deepEqual(C.resolvePlayerName('FREYA', 'ASTRID'), { name: 'FREYA', rejected: false });
+});
+
+test('resolvePlayerName rejects a blocked name and returns the fallback', () => {
+  const allow = (n) => String(n).toUpperCase().indexOf('BAD') === -1;
+  assert.deepEqual(C.resolvePlayerName('badwolf', 'BJORN', allow), { name: 'BJORN', rejected: true });
+  assert.deepEqual(C.resolvePlayerName('GOODBAD', 'BJORN', allow), { name: 'BJORN', rejected: true });
+  assert.deepEqual(C.resolvePlayerName('GOOD', 'BJORN', allow), { name: 'GOOD', rejected: false });
+  // a name that cleans to nothing falls back without being flagged as blocked
+  assert.deepEqual(C.resolvePlayerName('   ', 'BJORN', () => false), { name: 'BJORN', rejected: false });
+});
+
+test('cleanParty keeps valid members, classes and whole damage, capped at four', () => {
+  assert.deepEqual(C.cleanParty(null, CLASS_IDS), []);
+  assert.deepEqual(C.cleanParty('nope', CLASS_IDS), []);
+  assert.deepEqual(C.cleanParty([null, 5, {}], CLASS_IDS), [{ name: 'VIKING', cls: 'bjorn', dmg: 0 }]);
+  const list = [
+    { name: 'ragnar', cls: 'astrid', dmg: 1234.6 },
+    { name: '  <b>FREYA</b> ', cls: 'sigrun', dmg: '987' },
+    { name: 'OLAF', cls: 'wizard', dmg: -50 },
+    { name: 'LEIF', cls: 'halvar', dmg: 10 },
+    { name: 'FIFTH', cls: 'bjorn', dmg: 99 }
+  ];
+  const out = C.cleanParty(list, CLASS_IDS);
+  assert.equal(out.length, 4);
+  assert.deepEqual(out[0], { name: 'ragnar', cls: 'astrid', dmg: 1235 });
+  assert.deepEqual(out[1], { name: 'bFREYA/b', cls: 'sigrun', dmg: 987 });
+  assert.deepEqual(out[2], { name: 'OLAF', cls: 'bjorn', dmg: 0 });
+  assert.deepEqual(out[3], { name: 'LEIF', cls: 'halvar', dmg: 10 });
+  // explicit cap
+  assert.equal(C.cleanParty(list, CLASS_IDS, 2).length, 2);
+});
+
+test('partyFromRun lists each co-op player with own damage; solo gives no party', () => {
+  const board = { players: { 1: { amount: 420 }, 4: { amount: 88.4 } } };
+  const players = [
+    { netId: 1, name: 'RAGNAR', classId: 'astrid' },
+    { netId: 4, name: 'FREYA', classId: 'sigrun' }
+  ];
+  assert.deepEqual(C.partyFromRun(players, board), [
+    { name: 'RAGNAR', cls: 'astrid', dmg: 420 },
+    { name: 'FREYA', cls: 'sigrun', dmg: 88 }
+  ]);
+  // a missing damage entry is 0, never NaN
+  const missing = C.partyFromRun(players, null);
+  assert.deepEqual(missing.map(m => m.dmg), [0, 0]);
+  // one player (solo) has no party block on the board
+  assert.deepEqual(C.partyFromRun([players[0]], board), []);
+  assert.deepEqual(C.partyFromRun([], board), []);
+  // cleaned through cleanParty, same as stored run records
+  const cleaned = C.cleanParty(C.partyFromRun(players, board), CLASS_IDS);
+  assert.equal(cleaned.length, 2);
+  assert.equal(cleaned[0].dmg, 420);
+});
+
+test('freshSaga resets cycle, boons and boss progress with new arrays', () => {
+  const a = C.freshSaga(), b = C.freshSaga();
+  assert.deepEqual(a, { cycle: 1, upgrades: [], highestBoss: 0 });
+  assert.notEqual(a.upgrades, b.upgrades);
+  a.upgrades.push('vigor'); a.cycle = 4; a.highestBoss = 6;
+  assert.deepEqual(b, { cycle: 1, upgrades: [], highestBoss: 0 });
+});

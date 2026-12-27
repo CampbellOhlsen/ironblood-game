@@ -952,12 +952,24 @@ body.touch .touch-ui:not(.hidden) { display: block; }
   grid-template-columns: 1fr 1fr;
   gap: 1px;
   max-width: 94%;
-  margin: 0 auto calc(var(--s) * .65);
+  margin: 0 auto calc(var(--s) * .55);
   background: rgba(182, 166, 136, .2);
   border: 1px solid rgba(182, 166, 136, .2);
   position: relative;
   z-index: 1;
 }
+/* Co-op raid name field: same plaque look as the title field, a little tighter
+   so the lobby still fits a 844x390 phone screen. */
+.lobby-name-row {
+  display: flex;
+  margin: 0 auto calc(var(--s) * .55);
+  padding: calc(var(--s) * .2) calc(var(--s) * .65);
+  gap: calc(var(--s) * .55);
+  transform: none;
+}
+.lobby-name-row .name-label { font-size: calc(var(--s) * .98); }
+.lobby-name-row .name-input { width: calc(var(--s) * 13); padding: calc(var(--s) * .2) calc(var(--s) * .5) calc(var(--s) * .14); font-size: calc(var(--s) * 1.16); }
+#lobby .name-error { margin: calc(var(--s) * .05) auto calc(var(--s) * .35); }
 .roster-row {
   display: flex;
   align-items: center;
@@ -1022,6 +1034,10 @@ body.touch .touch-ui:not(.hidden) { display: block; }
   .lobby-hint { font-size: calc(var(--s) * .76); margin-bottom: calc(var(--s) * .45); }
   .roster-row { min-height: calc(var(--s) * 2.1); padding: calc(var(--s) * .25) calc(var(--s) * .6); font-size: calc(var(--s) * .86); }
   .lobby-roster { margin-bottom: calc(var(--s) * .35); }
+  .lobby-name-row { margin-bottom: calc(var(--s) * .35); padding: calc(var(--s) * .1) calc(var(--s) * .5); gap: calc(var(--s) * .4); }
+  .lobby-name-row .name-label { font-size: calc(var(--s) * .9); }
+  .lobby-name-row .name-input { width: calc(var(--s) * 11.5); padding: calc(var(--s) * .12) calc(var(--s) * .4) calc(var(--s) * .08); font-size: calc(var(--s) * 1.02); }
+  #lobby .name-error { margin: 1px auto calc(var(--s) * .25); font-size: 10px; }
   .lobby-status { font-size: calc(var(--s) * .9); margin-bottom: calc(var(--s) * .3); }
   .btn-compact { font-size: calc(var(--s) * 1.25); padding: calc(var(--s) * .7) calc(var(--s) * 1.6) calc(var(--s) * .6); }
   .end-card .btn-ghost { margin-top: calc(var(--s) * .45); }
@@ -2151,7 +2167,7 @@ body.touch .touch-ui:not(.hidden) { display: block; }
 }
 .lb-head, .lb-row {
   display: grid;
-  grid-template-columns: 26px minmax(86px, 1.7fr) minmax(68px, 1.05fr) 44px 76px minmax(72px, .9fr) 58px 92px;
+  grid-template-columns: 26px minmax(86px, 1.7fr) minmax(68px, 1.05fr) 44px 84px minmax(72px, .9fr) 58px 92px;
   align-items: center;
   gap: 6px;
   padding: 0 10px;
@@ -2163,37 +2179,74 @@ body.touch .touch-ui:not(.hidden) { display: block; }
   font-family: var(--cond);
   font-weight: 800;
   font-size: clamp(9px, calc(var(--s) * .68), 12px);
-  letter-spacing: .14em;
+  letter-spacing: .12em;
   color: rgba(224, 168, 74, .92);
   white-space: nowrap;
 }
+/* Header cells share the row grid exactly. Each one clips instead of sliding
+   over its neighbour, and scrollbars are hidden so the two grids keep the
+   same inner width on desktop and phone. */
+.lb-head > span, .lb-row > span { min-width: 0; }
+.lb-head > span { overflow: hidden; text-overflow: ellipsis; }
+.lb-head > span.lb-score, .lb-row > span.lb-score { justify-self: stretch; }
 .lb-rows {
   max-height: min(44vh, calc(var(--s) * 31));
   overflow-y: auto;
   touch-action: pan-y;
   -webkit-overflow-scrolling: touch;
-  scrollbar-width: thin;
-  scrollbar-color: rgba(224, 168, 74, .55) rgba(8, 9, 9, .6);
+  scrollbar-width: none;
 }
-.lb-rows::-webkit-scrollbar { width: 9px; }
-.lb-rows::-webkit-scrollbar-track { background: rgba(8, 9, 9, .6); }
-.lb-rows::-webkit-scrollbar-thumb { background: rgba(224, 168, 74, .55); border: 2px solid rgba(8, 9, 9, .8); }
+.lb-rows::-webkit-scrollbar { width: 0; height: 0; display: none; }
 .lb-rows:focus-visible { outline: 1px solid rgba(224, 168, 74, .65); outline-offset: -2px; }
+.lb-entry { border-top: 1px solid rgba(182, 166, 136, .12); }
+.lb-entry:nth-child(odd) { background: rgba(255, 255, 255, .025); }
+.lb-entry.mine {
+  background: linear-gradient(90deg, rgba(224, 168, 74, .32), rgba(165, 39, 29, .3));
+  box-shadow: inset 3px 0 0 #ffd27a;
+  color: #fff3da;
+}
 .lb-row {
   min-height: 30px;
-  border-top: 1px solid rgba(182, 166, 136, .12);
+  border-top: 0;
   font-family: var(--cond);
   font-weight: 700;
   font-size: clamp(12px, calc(var(--s) * .98), 16px);
   letter-spacing: .04em;
   color: var(--bone);
 }
-.lb-row:nth-child(odd) { background: rgba(255, 255, 255, .025); }
-.lb-row.mine {
-  background: linear-gradient(90deg, rgba(224, 168, 74, .32), rgba(165, 39, 29, .3));
-  box-shadow: inset 3px 0 0 #ffd27a;
-  color: #fff3da;
+.lb-entry.mine .lb-row { color: #fff3da; }
+/* Co-op party block under its run row: one line for each Viking with class and own damage. */
+.lb-party {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: calc(var(--s) * .32) 10px calc(var(--s) * .42) calc(10px + 26px + 6px);
+  border-top: 1px dashed rgba(182, 166, 136, .18);
+  background: rgba(0, 0, 0, .24);
+  font-family: var(--cond);
+  font-weight: 700;
+  font-size: clamp(11px, calc(var(--s) * .86), 14px);
+  letter-spacing: .03em;
 }
+.lb-party-tag {
+  font-family: var(--cond);
+  font-weight: 800;
+  font-size: clamp(8px, calc(var(--s) * .62), 10px);
+  letter-spacing: .16em;
+  color: rgba(224, 168, 74, .88);
+  margin-bottom: 1px;
+}
+.lb-party-member {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 96px) auto;
+  align-items: center;
+  gap: 8px;
+  min-height: 18px;
+}
+.lb-party-name { display: flex; align-items: center; gap: 5px; min-width: 0; font-family: var(--serif); font-weight: 700; color: var(--bone); }
+.lb-party-name i { flex: 0 0 auto; width: 7px; height: 7px; border-radius: 50%; box-shadow: 0 0 0 1px rgba(0, 0, 0, .8); }
+.lb-party-cls { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: rgba(214, 198, 170, .82); text-transform: uppercase; }
+.lb-party-dmg { text-align: right; font-weight: 800; color: var(--gold); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .lb-rank { font-family: var(--serif); font-weight: 900; text-align: center; color: rgba(224, 168, 74, .85); }
 .lb-name { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .lb-name-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -2249,12 +2302,14 @@ body.touch .touch-ui:not(.hidden) { display: block; }
   .lb-note { margin-bottom: calc(var(--s) * .45); font-size: clamp(9px, calc(var(--s) * .95), 12px); letter-spacing: .06em; }
   .lb-victory { margin-bottom: calc(var(--s) * .45); padding: calc(var(--s) * .3) calc(var(--s) * .6); font-size: clamp(9px, calc(var(--s) * .98), 12px); }
   .lb-head, .lb-row {
-    grid-template-columns: 20px minmax(72px, 1.6fr) minmax(62px, 1fr) 36px 60px minmax(66px, .9fr) 52px 84px;
+    grid-template-columns: 20px minmax(72px, 1.6fr) minmax(62px, 1fr) 36px 70px minmax(66px, .9fr) 52px 84px;
     gap: 4px;
     padding: 0 6px;
   }
   .lb-head { min-height: 22px; font-size: 10px; letter-spacing: .06em; }
   .lb-row { min-height: 28px; }
+  .lb-party { padding: calc(var(--s) * .3) 6px calc(var(--s) * .4) calc(6px + 20px + 4px); font-size: 11px; }
+  .lb-party-member { grid-template-columns: minmax(0, 1fr) minmax(0, 84px) auto; gap: 6px; }
   .lb-rows { max-height: 42vh; }
   .lb-board { margin-bottom: calc(var(--s) * .6); }
   .lb-actions { gap: calc(var(--s) * .7); }
