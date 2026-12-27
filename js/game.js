@@ -125,7 +125,7 @@ const CLASSES = [
   { id: 'halvar', name: 'HALVAR', role: 'SWORD-SKALD', weapon: 'sword', palette: 2,
     desc: 'Hardy swordsman. +12% damage, +25 health, takes 10% less damage.',
     mods: { dmg: 1.12, hp: 25, armor: .10 } },
-  { id: 'sigrun', name: 'SIGRÚN', role: 'RUNE-KNIGHT', weapon: 'sword', palette: 3,
+  { id: 'sigrun', name: 'SIGRÚN', role: 'RUNE-KNIGHT', weapon: 'axe', palette: 3,
     desc: 'Swift duelist. +25% critical chance, +12% attack speed, dash recharges 20% faster.',
     mods: { critAdd: .25, atkSpd: 1.12, dashCd: .8 } }
 ];
@@ -150,11 +150,38 @@ function applyClassToPlayer(p, cls, renameDefault) {
   if (!p.name || renaming) p.name = cls.name;
 }
 
-const ATTACKS = [
-  { dur: .34, hitAt: .11, damage: 26, range: 112, arc: 1.38 },
-  { dur: .34, hitAt: .11, damage: 28, range: 112, arc: 1.38 },
-  { dur: .52, hitAt: .19, damage: 46, range: 144, arc: 2.72 }
-];
+/* Weapon attack chains: three hits in a row (light, second hit, heavy finisher).
+   Each entry sets the hit area shape, the timing and the damage:
+     shape 'cone' — an arc in front of the player (range = reach, arc = half-angle in rad)
+     shape 'line' — a narrow forward rectangle (length = reach, width = full width)
+     dur    total attack time, split into wind-up (0..hitAt), strike (at hitAt,
+            when the hit lands) and recovery (hitAt..dur).
+     lunge  how far the feet move forward at the start of the attack.
+     slow   movement speed multiplier while the attack runs.
+   The three-hit cycles stay close to the old damage per second for every
+   weapon; the spear is faster and longer but narrow, the axe slower and wider. */
+const ATTACKS = {
+  sword: [
+    { shape: 'cone', dur: .34, hitAt: .10, damage: 26, range: 118, arc: 1.32, lunge: 12, slow: .48 },
+    { shape: 'cone', dur: .34, hitAt: .10, damage: 28, range: 118, arc: 1.32, lunge: 12, slow: .48 },
+    { shape: 'cone', dur: .52, hitAt: .18, damage: 46, range: 142, arc: 2.05, lunge: 18, slow: .24, heavy: true }
+  ],
+  axe: [
+    { shape: 'cone', dur: .44, hitAt: .17, damage: 32, range: 106, arc: 1.15, lunge: 10, slow: .40 },
+    { shape: 'cone', dur: .46, hitAt: .18, damage: 34, range: 106, arc: 1.15, lunge: 10, slow: .40 },
+    { shape: 'cone', dur: .66, hitAt: .27, damage: 58, range: 122, arc: 1.45, lunge: 16, slow: .18, heavy: true }
+  ],
+  spear: [
+    { shape: 'line', dur: .30, hitAt: .07, damage: 22, range: 136, width: 42, lunge: 14, slow: .48 },
+    { shape: 'line', dur: .30, hitAt: .07, damage: 24, range: 136, width: 42, lunge: 14, slow: .48 },
+    { shape: 'line', dur: .42, hitAt: .11, damage: 38, range: 164, width: 54, lunge: 26, slow: .30, heavy: true }
+  ],
+  unarmed: [
+    { shape: 'cone', dur: .26, hitAt: .06, damage: 20, range: 88, arc: .82, lunge: 10, slow: .48 },
+    { shape: 'cone', dur: .26, hitAt: .06, damage: 22, range: 88, arc: .82, lunge: 10, slow: .48 },
+    { shape: 'cone', dur: .42, hitAt: .14, damage: 36, range: 104, arc: 1.15, lunge: 16, slow: .26, heavy: true }
+  ]
+};
 
 const ARENAS = [
   { id: 0, name: 'THE ASHEN PIT', short: 'ASHEN PIT', sub: 'MUD POOLS: HEAVY STEPS SLOW YOU BY 35%', accent: '#ff8a45' },
@@ -273,11 +300,14 @@ function boonScalePct(scale) {
 function hasBoonScale(scale) { return !!scale && scale.power >= 0.02; }
 
 /* ------------------------------------------------------------
-   WEAPONS — every Viking swings the weapon shown on their sprite.
-   Weapon boons take their name and text from here.
+   WEAPONS — every Viking fights with the weapon shown on their sprite.
+   Each weapon has its own attack chain (see ATTACKS below): a forward
+   spear thrust, a wide sword swing, a heavy overhead axe chop and quick
+   unarmed jabs. Weapon boons take their name and text from here.
    ------------------------------------------------------------ */
 const WEAPONS = {
   sword: { id: 'sword', label: 'SWORD', noun: 'sword', hit: 'sword hit' },
+  axe: { id: 'axe', label: 'AXE', noun: 'axe', hit: 'axe hit' },
   spear: { id: 'spear', label: 'SPEAR', noun: 'spear', hit: 'spear hit' },
   unarmed: { id: 'unarmed', label: 'UNARMED', noun: 'unarmed', hit: 'unarmed strike' }
 };
@@ -376,16 +406,32 @@ function statsFor(list, classId) {
   }
   return st;
 }
+function attackChainFor(p) {
+  const id = p && p.weapon && ATTACKS[p.weapon.id] ? p.weapon.id : 'sword';
+  return ATTACKS[id];
+}
 function attackStats(p, type) {
-  const cfg = ATTACKS[type] || ATTACKS[0];
+  const chain = attackChainFor(p);
+  const cfg = chain[type] || chain[0];
   const st = (p && p.stats) || emptyStats();
-  return {
+  const shape = cfg.shape === 'line' ? 'line' : 'cone';
+  const out = {
+    shape,
     dur: cfg.dur / st.atkSpd,
     hitAt: cfg.hitAt / st.atkSpd,
     damage: Math.max(1, Math.round(cfg.damage * st.dmg)),
-    range: cfg.range * st.range,
-    arc: Math.min(3.05, cfg.arc * st.arc)
+    range: 0, arc: 0, width: 0,
+    heavy: !!cfg.heavy, lunge: cfg.lunge, slow: cfg.slow
   };
+  if (shape === 'line') {
+    // LONG REACH stretches the thrust and widens it a little.
+    out.range = cfg.range * st.range;
+    out.width = cfg.width * st.arc;
+  } else {
+    out.range = cfg.range * st.range;
+    out.arc = Math.min(3.05, cfg.arc * st.arc);
+  }
+  return out;
 }
 function applyUpgrade(p, id) {
   const u = UPGRADE_BY_ID[id];
@@ -1404,11 +1450,16 @@ function startAttackFor(p) {
   p.comboIndex = chain;
   const ast = attackStats(p, chain);
   p.attack = {
-    type: chain, t: 0, dur: ast.dur, hitAt: ast.hitAt, damage: ast.damage, range: ast.range, arc: ast.arc,
+    type: chain, t: 0, dur: ast.dur, hitAt: ast.hitAt, damage: ast.damage, range: ast.range, arc: ast.arc, width: ast.width,
+    shape: ast.shape, heavy: ast.heavy, slow: ast.slow, lunge: ast.lunge,
     angle: p.aimAngle, hitDone: false, lunged: false
   };
   p.queued = false;
-  if (p.isLocal) Sound.sfx('swing', { rate: chain === 2 ? 0.82 : 1 });
+  if (p.isLocal) {
+    const wid = (p.weapon && p.weapon.id) || 'sword';
+    const base = wid === 'axe' ? .72 : wid === 'spear' ? 1.28 : wid === 'unarmed' ? 1.12 : 1;
+    Sound.sfx('swing', { rate: base * (chain === 2 ? .84 : 1) });
+  }
 }
 
 function meleeLifestealAndCombo(p, st) {
@@ -1495,9 +1546,39 @@ function killEnemy(e) {
   addFloating(e.x, e.y - 84, 'FOE SLAIN', '#ffd27a', 24, 800, .8);
   fx('kill', { x: e.x, y: e.y - 50, k: e.kind, ek: e.art, ex: e.x, ey: e.y, sd: e.seed || 0, f: e.faceX || 1 });
 }
+/* Weapon hit test: exact overlap between the attack's ground hit area (drawn
+   by Art.drawPlayerAttack, from the player's feet along a.angle) and the
+   target's ground circle of radius tr. A cone is a circular sector; a line is
+   a forward rectangle. Nothing outside the drawn area can be hit. */
+function meleeShapeHits(a, px, py, tx, ty, tr) {
+  const dx = tx - px, dy = ty - py, d = Math.hypot(dx, dy);
+  const R = Math.max(0, tr || 0);
+  const ux = Math.cos(a.angle), uy = Math.sin(a.angle);
+  if (a.shape === 'line') {
+    const L = a.range || 0, hw = (a.width || 0) * .5;
+    if (L <= 0 || hw <= 0) return false;
+    const along = dx * ux + dy * uy, perp = Math.abs(-dx * uy + dy * ux);
+    const ca = clamp(along, 0, L), cp = Math.min(perp, hw);
+    return Math.hypot(along - ca, perp - cp) <= R;
+  }
+  const L = a.range || 0, half = Math.min(Math.PI, a.arc || 0);
+  if (L <= 0 || half <= 0) return false;
+  if (d <= R) return true;
+  if (d > L + R) return false;
+  const phi = angDiff(Math.atan2(dy, dx), a.angle);
+  if (Math.abs(phi) <= half) return true;
+  // The target centre is outside the arc: its body circle can still reach an edge.
+  for (const s of [-1, 1]) {
+    const ea = a.angle + s * half;
+    const ex = Math.cos(ea) * L, ey = Math.sin(ea) * L;
+    const t = clamp((dx * ex + dy * ey) / (L * L), 0, 1);
+    if (Math.hypot(dx - ex * t, dy - ey * t) <= R) return true;
+  }
+  return false;
+}
 function doMeleeHit(p, a) {
   if (game.state !== 'playing') return;
-  const heavy = a.type === 2;
+  const heavy = !!a.heavy || a.type === 2;
   const st = p.stats || emptyStats();
   const b = boss;
   if (isBossAlive() && b) {
@@ -1510,19 +1591,14 @@ function doMeleeHit(p, a) {
         sparkBurst(b.x + rand(-34, 34), b.y - 84, b.aura || '#9fd8ff', 5, 220);
       }
       game.shake = Math.max(game.shake, 2);
-    } else {
-      const dx = b.x - p.x, dy = b.y - p.y;
-      const d = Math.hypot(dx, dy), ang = Math.atan2(dy, dx);
-      if (d <= a.range + b.radius && Math.abs(angDiff(ang, a.angle)) <= a.arc) hitBossWithMelee(p, b, a, st, heavy);
+    } else if (meleeShapeHits(a, p.x, p.y, b.x, b.y, b.radius)) {
+      hitBossWithMelee(p, b, a, st, heavy);
     }
   }
-  // Stage foes are smaller and can be struck in the same swing.
+  // Stage foes use the same weapon hit area.
   for (const e of enemies.slice()) {
     if (!e) continue;
-    const dx = e.x - p.x, dy = e.y - p.y;
-    const d = Math.hypot(dx, dy), ang = Math.atan2(dy, dx);
-    if (d > a.range + e.r || Math.abs(angDiff(ang, a.angle)) > a.arc) continue;
-    hitEnemyWithMelee(p, e, a, st, heavy);
+    if (meleeShapeHits(a, p.x, p.y, e.x, e.y, e.r || 20)) hitEnemyWithMelee(p, e, a, st, heavy);
   }
 }
 
@@ -3304,7 +3380,7 @@ function updatePlayer(p, dt) {
     a.t += dt;
     if (!a.lunged && a.t >= .02) {
       a.lunged = true;
-      const l = a.type === 2 ? 20 : 12;
+      const l = a.lunge != null ? a.lunge : (a.type === 2 ? 20 : 12);
       p.x += Math.cos(a.angle) * l; p.y += Math.sin(a.angle) * l;
     }
     if (!a.hitDone && a.t >= a.hitAt) { a.hitDone = true; doMeleeHit(p, a); }
@@ -3331,7 +3407,7 @@ function updatePlayer(p, dt) {
   } else {
     const mv = moveFor(p);
     let sp = PLAYER_SPEED * (p.stats ? p.stats.speed : 1);
-    if (p.attack) sp *= p.attack.type === 2 ? .22 : .48;
+    if (p.attack) sp *= p.attack.slow != null ? p.attack.slow : (p.attack.type === 2 ? .22 : .48);
     if (onIce(p)) {
       // Black ice: poor grip, so you build speed slowly and keep sliding.
       const k = 1 - Math.exp(-3.0 * dt);
@@ -4520,7 +4596,7 @@ function applySnapshot(s) {
     else p.upgradePick = o.pk || null;
     if (o.atk) {
       const ast = attackStats(p, o.atk.ty);
-      p.attack = { type: o.atk.ty, t: o.atk.t, dur: o.atk.dur, hitAt: o.atk.hitAt, damage: ast.damage, range: ast.range, arc: ast.arc, angle: o.atk.angle, hitDone: !!o.atk.h, lunged: true };
+      p.attack = { type: o.atk.ty, t: o.atk.t, dur: o.atk.dur, hitAt: o.atk.hitAt, damage: ast.damage, range: ast.range, arc: ast.arc, width: ast.width, shape: ast.shape, heavy: ast.heavy, slow: ast.slow, lunge: ast.lunge, angle: o.atk.angle, hitDone: !!o.atk.h, lunged: true };
     } else p.attack = null;
 
     if (p.isLocal && old) {
@@ -4690,7 +4766,7 @@ function guestLocalUpdate(dt) {
   const lp = getLocalPlayer();
   if (lp && !lp.dead && game.state === 'playing' && lp.dashT <= 0) {
     const mv = getMoveInput();
-    const sp = PLAYER_SPEED * (lp.stats ? lp.stats.speed : 1) * (lp.attack ? (lp.attack.type === 2 ? .22 : .48) : 1);
+    const sp = PLAYER_SPEED * (lp.stats ? lp.stats.speed : 1) * (lp.attack ? (lp.attack.slow != null ? lp.attack.slow : (lp.attack.type === 2 ? .22 : .48)) : 1);
     lp.x = clamp(lp.x + mv.x * sp * dt, ARENA.cx - ARENA.rx + 22, ARENA.cx + ARENA.rx - 22);
     lp.y = clamp(lp.y + mv.y * sp * dt, ARENA.cy - ARENA.ry + 22, ARENA.cy + ARENA.ry - 22);
     lp.moving = Math.hypot(mv.x, mv.y) > .12;

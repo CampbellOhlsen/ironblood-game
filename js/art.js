@@ -1519,28 +1519,38 @@
   // Every offset is squashed by GYS, so the arm, the axe and the slash arc
   // swing on the same ground plane as the battlefield (and the hit tests).
   function weaponPose(p, t) {
+    const kind = (p.weapon && p.weapon.id) || 'axe';
     let sw, heavy = false, armR = 36;
     if (p.attack) {
       const a = p.attack;
-      const sweep = a.arc * .97;
-      const start = a.angle - sweep, end = a.angle + sweep;
-      const prog = a.t < a.hitAt ? easeOut(clamp(a.t / (a.hitAt * 1.12), 0, 1)) : 1;
-      const follow = a.t > a.hitAt ? easeOut(clamp((a.t - a.hitAt) / Math.max(.001, a.dur - a.hitAt), 0, 1)) : 0;
-      heavy = a.type === 2;
-      // the blade rides the leading edge of the slash arc, then follows through
-      sw = lerp(start, end, prog) + (heavy ? .34 : .22) * follow;
-      armR = heavy ? 46 : 41;
+      if (kind === 'spear' || kind === 'unarmed') {
+        // straight thrust or jab: the hand drives forward along the aim line
+        const prog = a.t < a.hitAt ? easeOut(clamp(a.t / Math.max(.001, a.hitAt), 0, 1))
+          : 1 - .35 * clamp((a.t - a.hitAt) / Math.max(.001, a.dur - a.hitAt), 0, 1);
+        sw = Math.atan2(Math.sin(a.angle) * GYS, Math.cos(a.angle));
+        armR = (kind === 'spear' ? 30 : 34) + (kind === 'spear' ? 34 : 25) * prog;
+        heavy = !!a.heavy;
+      } else {
+        const sweep = a.arc * .97;
+        const start = a.angle - sweep, end = a.angle + sweep;
+        const prog = a.t < a.hitAt ? easeOut(clamp(a.t / (a.hitAt * 1.12), 0, 1)) : 1;
+        const follow = a.t > a.hitAt ? easeOut(clamp((a.t - a.hitAt) / Math.max(.001, a.dur - a.hitAt), 0, 1)) : 0;
+        heavy = a.type === 2 || !!a.heavy;
+        // the blade rides the leading edge of the slash arc, then follows through
+        sw = lerp(start, end, prog) + (heavy ? .34 : .22) * follow;
+        armR = heavy ? 46 : 41;
+      }
     } else {
-      // rest the axe on the near side, raised toward the aim, so the arm never crosses the face
+      // rest the weapon on the near side, raised toward the aim, so the arm never crosses the face
       const aim = Math.atan2(p.aimY, p.aimX);
       const rest = .55 + .3 * (Math.sin(aim) + 1) / 2;
       sw = (Math.cos(aim) < 0 ? Math.PI + rest : -rest) + Math.sin(t * 2.1) * .045;
     }
     const hx = Math.cos(sw) * armR;
     const hy = HAND_CY + Math.sin(sw) * armR * GYS;
-    // the axe handle lies along the ground direction of the swing
+    // the weapon lies along the ground direction of the swing or thrust
     const axeAng = Math.atan2(Math.sin(sw) * GYS, Math.cos(sw));
-    return { sw, heavy, hx, hy, axeAng, behind: !!p.attack && Math.sin(sw) < -.12 };
+    return { sw, heavy, kind, hx, hy, axeAng, behind: kind !== 'spear' && kind !== 'unarmed' && !!p.attack && Math.sin(sw) < -.12 };
   }
 
   function drawWeaponArm(c, sx, sy, hx, hy, pal) {
@@ -1683,6 +1693,60 @@
     c.restore();
   }
 
+  function drawSwordSprite(c, pose) {
+    c.save();
+    c.translate(pose.hx, pose.hy);
+    c.rotate(pose.axeAng);
+    c.lineCap = 'round'; c.lineJoin = 'round';
+    // leather grip and iron pommel
+    c.strokeStyle = OUT; c.lineWidth = 8; line(c, -16, 0, 4, 0);
+    c.strokeStyle = '#5d3d24'; c.lineWidth = 4.4; line(c, -14, 0, 3, 0);
+    ell(c, -17, 0, 3, 4.6, steel(c, -21, -5, -13, 5), OUT, 2);
+    // bronze crossguard
+    c.strokeStyle = OUT; c.lineWidth = 8; line(c, 5, -11, 5, 11);
+    c.strokeStyle = '#c79a52'; c.lineWidth = 4.4; line(c, 5, -10, 5, 10);
+    // steel blade: straight, double-edged, tapering to the point
+    c.fillStyle = steel(c, 6, -7, 78, 7, false); c.strokeStyle = OUT; c.lineWidth = 3.2;
+    c.beginPath(); c.moveTo(7, -7.5); c.lineTo(64, -6); c.lineTo(84, 0); c.lineTo(64, 6); c.lineTo(7, 7.5); c.closePath();
+    c.fill(); c.stroke();
+    c.strokeStyle = 'rgba(255,255,248,.7)'; c.lineWidth = 1.6; line(c, 12, -2.6, 68, -1.4);
+    c.strokeStyle = 'rgba(20,24,26,.45)'; c.lineWidth = 2; line(c, 12, 3, 62, 3.4);
+    c.strokeStyle = 'rgba(30,34,38,.4)'; c.lineWidth = 2.4; line(c, 14, 0, 56, 0);
+    c.restore();
+  }
+
+  function drawSpearSprite(c, pose) {
+    c.save();
+    c.translate(pose.hx, pose.hy);
+    c.rotate(pose.axeAng);
+    c.lineCap = 'round'; c.lineJoin = 'round';
+    // long ash shaft, gripped near the middle
+    c.strokeStyle = OUT; c.lineWidth = 8.4; line(c, -62, 0, 58, 0);
+    c.strokeStyle = '#6d4a2b'; c.lineWidth = 4.8; line(c, -60, 0, 57, 0);
+    c.strokeStyle = 'rgba(214,168,110,.55)'; c.lineWidth = 1.6; line(c, -58, -1.6, 52, -1.6);
+    // leather wraps at the grip
+    c.strokeStyle = '#2d1a10'; c.lineWidth = 2.2;
+    for (let i = 0; i < 5; i++) line(c, -14 + i * 5, -3, -11 + i * 5, 3);
+    // iron butt cap and socket
+    ell(c, -63, 0, 3.2, 3.6, steel(c, -67, -4, -59, 4), OUT, 2);
+    c.strokeStyle = OUT; c.lineWidth = 7.4; line(c, 54, 0, 66, 0);
+    c.strokeStyle = '#b9a57e'; c.lineWidth = 4; line(c, 55, 0, 65, 0);
+    // leaf-shaped spear head
+    c.fillStyle = steel(c, 60, -10, 108, 10, true); c.strokeStyle = OUT; c.lineWidth = 3;
+    c.beginPath(); c.moveTo(64, -3); c.quadraticCurveTo(80, -15, 98, -6); c.lineTo(116, 0); c.lineTo(98, 6); c.quadraticCurveTo(80, 15, 64, 3); c.closePath();
+    c.fill(); c.stroke();
+    c.strokeStyle = 'rgba(255,250,235,.75)'; c.lineWidth = 1.4; line(c, 72, -1, 110, -.4);
+    c.strokeStyle = 'rgba(20,24,26,.45)'; c.lineWidth = 1.6; line(c, 74, 2.4, 100, 2.6);
+    c.restore();
+  }
+
+  function drawHeldWeapon(c, pose, p) {
+    if (pose.kind === 'unarmed') return;
+    if (pose.kind === 'spear') { drawSpearSprite(c, pose); return; }
+    if (pose.kind === 'sword') { drawSwordSprite(c, pose); return; }
+    drawAxeSprite(c, pose, pose.heavy);
+  }
+
   function drawGripHand(c, hx, hy) {
     c.save();
     // shadow under the fist
@@ -1704,44 +1768,168 @@
     c.restore();
   }
 
-  function drawPlayerSlash(c, p) {
+  /* ---- weapon attack effects ----
+     Each weapon draws its hit area on the ground from the player's feet in the
+     exact shape the hit test uses (meleeShapeHits in game.js):
+       sword   a wide sweeping arc across the front
+       axe     a short, wide overhead chop that slams straight down the middle
+       spear   a long, narrow forward thrust
+       unarmed quick short jabs
+     Timing: wind-up (t < hitAt), the bright strike at hitAt, then recovery. */
+  const WEAPON_FX = {
+    sword: { glow: '#ff8a3c', edge: '#fff3d8', core: '#ffffff' },
+    axe: { glow: '#ff5626', edge: '#ffd9a6', core: '#fff7e6' },
+    spear: { glow: '#3fb6ff', edge: '#dff4ff', core: '#ffffff' },
+    unarmed: { glow: '#ffb04a', edge: '#fff0cc', core: '#ffffff' }
+  };
+  function sectorPath(c, ang, half, len) {
+    c.beginPath();
+    c.moveTo(0, 0);
+    c.arc(0, 0, len, ang - half, ang + half, false);
+    c.closePath();
+  }
+  function drawPlayerAttack(c, p) {
     const a = p.attack;
-    const sweep = a.arc * .97;
-    const start = a.angle - sweep;
-    const prog = a.t < a.hitAt ? easeOut(clamp(a.t / (a.hitAt * 1.12), 0, 1)) : 1;
-    const cur = start + sweep * 2 * prog;
-    const alpha = clamp(1 - Math.max(0, a.t - a.hitAt * .35) / Math.max(.05, a.dur - a.hitAt * .35), 0, 1);
-    if (alpha <= 0) return;
+    if (!a || a.dur <= 0) return;
+    const wid = (p.weapon && p.weapon.id) || 'sword';
+    const wi = WEAPON_FX[wid] || WEAPON_FX.sword;
+    const wind = clamp(a.t / Math.max(.001, a.hitAt), 0, 1);
+    const rec = clamp(Math.max(0, a.t - a.hitAt) / Math.max(.001, a.dur - a.hitAt), 0, 1);
+    const struck = a.t >= a.hitAt;
+    const len = a.range || 0, half = Math.min(Math.PI, a.arc || 0), hw = (a.width || 0) * .5;
+    if (len <= 0 || (a.shape === 'line' ? hw <= 0 : half <= 0)) return;
     c.save();
-    // same centre and GYS squash as the arm swing and the arena ground plane
-    c.translate(p.x, p.y + HAND_CY);
-    c.scale(1, GYS);
-    c.lineCap = 'round';
-    const R = a.range * .9;
-    const layers = [
-      { w: 34, col: rgba('#ff6c2e', alpha * .3) },
-      { w: 22, col: rgba('#f4e2ba', alpha * .75) },
-      { w: 10, col: rgba('#fff7e2', alpha * .92) }
-    ];
-    for (const L of layers) {
-      c.strokeStyle = L.col; c.lineWidth = L.w;
-      c.beginPath(); c.arc(0, 0, R, start, cur, false); c.stroke();
+    c.translate(p.x, p.y);
+    c.lineCap = 'round'; c.lineJoin = 'round';
+    // faint ground outline of the exact hit area
+    const outlineA = struck ? .78 - .45 * rec : .24 + .44 * wind;
+    if (a.shape === 'line') {
+      c.save();
+      c.rotate(a.angle);
+      const g = c.createLinearGradient(0, 0, len, 0);
+      g.addColorStop(0, rgba(wi.glow, .04 + .08 * wind));
+      g.addColorStop(1, rgba(wi.glow, .06 + .10 * (struck ? 1 : wind)));
+      c.fillStyle = g; c.fillRect(0, -hw, len, hw * 2);
+      c.strokeStyle = rgba(wi.edge, outlineA * .8); c.lineWidth = 2.4;
+      c.strokeRect(0, -hw, len, hw * 2);
+      c.restore();
+    } else {
+      sectorPath(c, a.angle, half, len);
+      const gg = c.createRadialGradient(0, 0, 8, 0, 0, len);
+      gg.addColorStop(0, rgba(wi.glow, .03 + .05 * wind));
+      gg.addColorStop(.75, rgba(wi.glow, .07 + .09 * wind));
+      gg.addColorStop(1, rgba(wi.glow, .05 + .04 * wind));
+      c.fillStyle = gg; c.fill();
+      c.strokeStyle = rgba(wi.edge, outlineA * .85); c.lineWidth = 2.6; c.stroke();
     }
-    // tattered speed streaks at the leading edge (projected by the same scale)
-    c.strokeStyle = rgba('#ffb06a', alpha * .7); c.lineWidth = 3.5;
-    for (let i = 0; i < 6; i++) {
-      const k = (i + .5) / 6;
-      const rr = R * (.68 + .32 * ((i % 3) / 2));
-      const ang = lerp(start, cur, .55 + k * .42);
-      c.globalAlpha = alpha * (.35 + .35 * k);
-      c.beginPath(); c.moveTo(Math.cos(ang) * (rr - 20), Math.sin(ang) * (rr - 20)); c.lineTo(Math.cos(ang) * (rr + 10), Math.sin(ang) * (rr + 10)); c.stroke();
+    const x0 = Math.cos(a.angle), y0 = Math.sin(a.angle);
+    if (wid === 'spear') {
+      // wind-up: the shaft pulls back; strike: the tip shoots out to full reach
+      const tip = len * (struck ? 1 : wind);
+      const tail = Math.max(0, tip - len * .52);
+      const alpha = struck ? clamp(1 - rec * .9, 0, 1) : .35 + .65 * wind;
+      c.save();
+      c.globalCompositeOperation = 'lighter';
+      c.strokeStyle = rgba(wi.glow, .5 * alpha); c.lineWidth = hw * 1.4;
+      line(c, x0 * tail, y0 * tail, x0 * tip, y0 * tip);
+      c.restore();
+      c.strokeStyle = rgba(wi.edge, .9 * alpha); c.lineWidth = Math.max(4, hw * .55);
+      line(c, x0 * tail, y0 * tail, x0 * tip, y0 * tip);
+      c.strokeStyle = rgba(wi.core, alpha); c.lineWidth = Math.max(2, hw * .22);
+      line(c, x0 * (tail + len * .12), y0 * (tail + len * .12), x0 * tip, y0 * tip);
+      // bright spear head at the tip of the thrust
+      const tx = x0 * tip, ty = y0 * tip, px = -y0, py = x0;
+      c.fillStyle = rgba(wi.edge, alpha);
+      c.beginPath();
+      c.moveTo(tx + x0 * 20, ty + y0 * 20);
+      c.lineTo(tx + px * 7 - x0 * 6, ty + py * 7 - y0 * 6);
+      c.lineTo(tx - x0 * 6, ty - y0 * 6);
+      c.lineTo(tx - px * 7 - x0 * 6, ty - py * 7 - y0 * 6);
+      c.closePath(); c.fill();
+      if (struck && rec < 1) {
+        // thrust shock ring at the tip
+        c.strokeStyle = rgba(wi.edge, (1 - rec) * .8); c.lineWidth = 2.6;
+        c.beginPath(); c.ellipse(tx, ty, 10 + 26 * rec, 6 + 14 * rec, 0, 0, TAU); c.stroke();
+      }
+    } else if (wid === 'sword') {
+      // wide sweep across the front: the blade trail rides the leading edge
+      const dir = a.type === 1 ? -1 : 1;
+      const sweepHalf = half * .96;
+      const start = a.angle - dir * sweepHalf;
+      const cur = start + dir * sweepHalf * 2 * (struck ? 1 : wind);
+      const alpha = struck ? clamp(1 - rec * .85, 0, 1) : .45 + .55 * wind;
+      const lo = Math.min(start, cur), hi = Math.max(start, cur);
+      const R = len * .94;
+      c.save();
+      c.globalCompositeOperation = 'lighter';
+      c.strokeStyle = rgba(wi.glow, .35 * alpha); c.lineWidth = 34;
+      c.beginPath(); c.arc(0, 0, R, lo, hi, false); c.stroke();
+      c.restore();
+      c.strokeStyle = rgba(wi.edge, .85 * alpha); c.lineWidth = 9;
+      c.beginPath(); c.arc(0, 0, R, lo, hi, false); c.stroke();
+      c.strokeStyle = rgba(wi.core, .95 * alpha); c.lineWidth = 3.2;
+      c.beginPath(); c.arc(0, 0, R, lo, hi, false); c.stroke();
+      if (struck && rec < 1) {
+        // full reach arc flash at the strike
+        c.strokeStyle = rgba(wi.edge, (1 - rec) * .7); c.lineWidth = 4;
+        c.beginPath(); c.arc(0, 0, len, a.angle - half, a.angle + half, false); c.stroke();
+      }
+    } else if (wid === 'axe') {
+      // overhead chop: the heavy blade drops straight down the middle and lands wide
+      const ease = easeOut(wind);
+      const R = struck ? len * .92 : len * .92 * (.30 + .55 * ease);
+      const alpha = struck ? clamp(1 - rec * .8, 0, 1) : .55 + .45 * wind;
+      const spread = struck ? half : half * (.45 + .55 * ease);
+      c.save();
+      c.globalCompositeOperation = 'lighter';
+      c.strokeStyle = rgba(wi.glow, .5 * alpha); c.lineWidth = 46;
+      c.beginPath(); c.arc(0, 0, R, a.angle - spread, a.angle + spread, false); c.stroke();
+      c.restore();
+      c.strokeStyle = rgba(wi.edge, .9 * alpha); c.lineWidth = 20;
+      c.beginPath(); c.arc(0, 0, R, a.angle - spread, a.angle + spread, false); c.stroke();
+      c.strokeStyle = rgba(wi.core, .95 * alpha); c.lineWidth = 7;
+      c.beginPath(); c.arc(0, 0, R, a.angle - spread, a.angle + spread, false); c.stroke();
+      // the cutting edge of the axe head at full reach
+      c.strokeStyle = rgba(wi.edge, (struck ? 1 : .5 + .5 * wind) * .9); c.lineWidth = 5;
+      c.beginPath(); c.arc(0, 0, Math.min(len, R + 6), a.angle - spread, a.angle + spread, false); c.stroke();
+      if (struck && rec < .9) {
+        // heavy ground slam: dust ring and cracks at the front
+        const fx = x0 * len * .62, fy = y0 * len * .62;
+        c.save(); c.globalAlpha = (1 - rec) * .85;
+        c.strokeStyle = rgba(wi.glow, .85); c.lineWidth = 4;
+        c.beginPath(); c.ellipse(fx, fy, 26 + 60 * rec, 12 + 24 * rec, 0, 0, TAU); c.stroke();
+        c.strokeStyle = rgba(wi.edge, .6 * (1 - rec)); c.lineWidth = 2.5;
+        for (let i = 0; i < 5; i++) {
+          const an = a.angle + (i - 2) * half * .42;
+          const r0 = len * (.34 + .12 * rec), r1 = r0 + 16 + 14 * rec;
+          line(c, Math.cos(an) * r0, Math.sin(an) * r0, Math.cos(an) * r1, Math.sin(an) * r1);
+        }
+        c.restore();
+      }
+    } else {
+      // unarmed: a fast jab with a short bright punch arc
+      const dir = a.type === 1 ? -1 : 1;
+      const R = len * .92;
+      const start = a.angle - dir * half * .9;
+      const cur = start + dir * half * 1.8 * (struck ? 1 : wind);
+      const alpha = struck ? clamp(1 - rec * .95, 0, 1) : .35 + .65 * wind;
+      const lo = Math.min(start, cur), hi = Math.max(start, cur);
+      c.strokeStyle = rgba(wi.glow, .45 * alpha); c.lineWidth = 16;
+      c.beginPath(); c.arc(0, 0, R, lo, hi, false); c.stroke();
+      c.strokeStyle = rgba(wi.edge, .85 * alpha); c.lineWidth = 6;
+      c.beginPath(); c.arc(0, 0, R, lo, hi, false); c.stroke();
+      if (struck && rec < 1) {
+        const hx2 = x0 * R, hy2 = y0 * R;
+        c.strokeStyle = rgba(wi.edge, (1 - rec) * .8); c.lineWidth = 2.6;
+        c.beginPath(); c.ellipse(hx2, hy2, 8 + 16 * rec, 5 + 9 * rec, 0, 0, TAU); c.stroke();
+      }
     }
     c.restore();
   }
 
   function drawPlayer(c, p, t, opts) {
-    // the slash arc lies on the battlefield plane under the fighter
-    if (p.attack && !p.dead) drawPlayerSlash(c, p);
+    // the weapon's hit area and strike trail lie on the battlefield plane under the fighter
+    if (p.attack && !p.dead) drawPlayerAttack(c, p);
     c.save();
     c.translate(p.x, p.y);
     // soft contact shadow, darkest right under the boots
@@ -1769,8 +1957,8 @@
     const pose = weaponPose(p, t);
     const pal = p.palette || DEFAULT_PAL;
     const face = p.faceX || 1;
-    // the axe passes behind the body while swinging across the far side
-    if (!p.dead && pose.behind) drawAxeSprite(c, pose, pose.heavy);
+    // a swinging axe or sword passes behind the body on the far side
+    if (!p.dead && pose.behind) drawHeldWeapon(c, pose, p);
     c.save(); c.scale(face, 1); drawVikingBody(c, p); c.restore();
     if (!p.dead) {
       const sx = face * 12, sy = -75;
@@ -1778,7 +1966,7 @@
       // fur tuft over the shoulder joint
       c.fillStyle = pal.fur; c.strokeStyle = '#070707'; c.lineWidth = 3;
       c.beginPath(); c.ellipse(sx, sy - 1, 9.5, 7.2, -.35 * face, 0, TAU); c.fill(); c.stroke();
-      if (!pose.behind) drawAxeSprite(c, pose, pose.heavy);
+      if (!pose.behind) drawHeldWeapon(c, pose, p);
       drawGripHand(c, pose.hx, pose.hy);
     }
     }
@@ -3106,6 +3294,6 @@
     build() { buildBackground(); buildGrunge(); if (IB.ArenaArt && IB.ArenaArt.buildAll) IB.ArenaArt.buildAll(); },
     drawBackdrop, drawWeather, drawGroundFx, drawTelegraph, drawRing, drawGhost,
     drawPlayer, drawBoss, drawBreath, drawProjectile, drawParticle, drawParticles, drawFloatingTexts, drawBanner,
-    drawPlayerSlash
+    drawPlayerAttack
   };
 })();
