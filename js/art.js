@@ -814,6 +814,201 @@
     c.restore();
   }
 
+  /* ---- cached ground-marker layers ----
+     Marker stamps and rim ticks have fixed geometry: only alpha (driven by
+     progress p) and the outer clip change each frame. Build their vector
+     layers once per style and size as Path2D objects, combining stamps that
+     share paint settings. Drawing then needs a few fill/stroke calls instead
+     of dozens of save/translate/rotate calls per marker, with the same pixels. */
+  const markerLayerCache = new Map();
+  const MARKER_CACHE_MAX = 256;
+
+  function colorParts(s) {
+    if (typeof s !== 'string') return null;
+    const m = s.match(/^rgba?\(([^)]+)\)$/);
+    if (!m) return null;
+    const v = m[1].split(',').map(parseFloat);
+    if (v.length < 3 || !isFinite(v[0]) || !isFinite(v[1]) || !isFinite(v[2])) return null;
+    return { r: v[0], g: v[1], b: v[2], a: v.length > 3 ? v[3] : 1 };
+  }
+
+  // Records the markerStamp / rimTick calls as Path2D paint operations in
+  // local marker space (translate + rotate only).
+  function makePathRecorder(cap, join) {
+    const ops = [];
+    let m = [1, 0, 0, 1, 0, 0];
+    let path = null;
+    const paint = { fillStyle: '#000', strokeStyle: '#000', lineWidth: 1, lineCap: cap || 'butt', lineJoin: join || 'miter' };
+    const stack = [];
+    const tx = (x, y) => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]];
+    const angle = () => Math.atan2(m[1], m[0]);
+    const cur = () => path || (path = new Path2D());
+    const op = (type) => ops.push({ type, path: cur(), fillStyle: paint.fillStyle, strokeStyle: paint.strokeStyle, lineWidth: paint.lineWidth, lineCap: paint.lineCap, lineJoin: paint.lineJoin });
+    return {
+      ops,
+      get fillStyle() { return paint.fillStyle; }, set fillStyle(v) { paint.fillStyle = v; },
+      get strokeStyle() { return paint.strokeStyle; }, set strokeStyle(v) { paint.strokeStyle = v; },
+      get lineWidth() { return paint.lineWidth; }, set lineWidth(v) { paint.lineWidth = v; },
+      get lineCap() { return paint.lineCap; }, set lineCap(v) { paint.lineCap = v; },
+      get lineJoin() { return paint.lineJoin; }, set lineJoin(v) { paint.lineJoin = v; },
+      save() { stack.push({ m: m.slice(), fillStyle: paint.fillStyle, strokeStyle: paint.strokeStyle, lineWidth: paint.lineWidth, lineCap: paint.lineCap, lineJoin: paint.lineJoin }); },
+      restore() {
+        const s = stack.pop(); if (!s) return;
+        m = s.m; paint.fillStyle = s.fillStyle; paint.strokeStyle = s.strokeStyle; paint.lineWidth = s.lineWidth; paint.lineCap = s.lineCap; paint.lineJoin = s.lineJoin;
+      },
+      translate(x, y) { m[4] += m[0] * x + m[2] * y; m[5] += m[1] * x + m[3] * y; },
+      rotate(a) {
+        const co = Math.cos(a), si = Math.sin(a), a0 = m[0], b0 = m[1], c0 = m[2], d0 = m[3];
+        m[0] = a0 * co + c0 * si; m[1] = b0 * co + d0 * si; m[2] = c0 * co - a0 * si; m[3] = d0 * co - b0 * si;
+      },
+      beginPath() { path = new Path2D(); },
+      moveTo(x, y) { const q = tx(x, y); cur().moveTo(q[0], q[1]); },
+      lineTo(x, y) { const q = tx(x, y); cur().lineTo(q[0], q[1]); },
+      quadraticCurveTo(cx, cy, x, y) { const a = tx(cx, cy), b = tx(x, y); cur().quadraticCurveTo(a[0], a[1], b[0], b[1]); },
+      closePath() { cur().closePath(); },
+      rect(x, y, w, h) {
+        const p = cur(), q = [tx(x, y), tx(x + w, y), tx(x + w, y + h), tx(x, y + h)];
+        p.moveTo(q[0][0], q[0][1]); p.lineTo(q[1][0], q[1][1]); p.lineTo(q[2][0], q[2][1]); p.lineTo(q[3][0], q[3][1]); p.closePath();
+      },
+      arc(cx, cy, r, a0, a1, ccw) { const q = tx(cx, cy), rr = angle(); cur().arc(q[0], q[1], r, a0 + rr, a1 + rr, !!ccw); },
+      ellipse(cx, cy, rx, ry, r0, a0, a1, ccw) { const q = tx(cx, cy), rr = angle(); cur().ellipse(q[0], q[1], rx, ry, r0 + rr, a0 + rr, a1 + rr, !!ccw); },
+      fill() { op('fill'); },
+      stroke() { op('stroke'); }
+    };
+  }
+
+  // Two recordings (p=0 and p=1) give each paint group its alpha ramp. Paint
+  // order is kept by first use, matching the original stamp loop.
+  function combineLayers(recA, recB) {
+    const a = recA.ops, b = recB.ops;
+    if (!a.length || a.length !== b.length) return null;
+    const groups = new Map(), order = [];
+    for (let i = 0; i < a.length; i++) {
+      const oa = a[i], ob = b[i];
+      if (oa.type !== ob.type) return null;
+      const prop = oa.type === 'fill' ? 'fillStyle' : 'strokeStyle';
+      const ca = colorParts(oa[prop]), cb = colorParts(ob[prop]);
+      if (!ca || !cb || ca.r !== cb.r || ca.g !== cb.g || ca.b !== cb.b) return null;
+      const key = [oa.type, ca.r, ca.g, ca.b, ca.a, cb.a, oa.lineWidth, oa.lineCap, oa.lineJoin].join('|');
+      let g = groups.get(key);
+      if (!g) {
+        g = { type: oa.type, r: ca.r, g: ca.g, b: ca.b, a0: ca.a, a1: cb.a, lineWidth: oa.lineWidth, lineCap: oa.lineCap, lineJoin: oa.lineJoin, path: new Path2D() };
+        groups.set(key, g); order.push(g);
+      }
+      g.path.addPath(oa.path);
+    }
+    return order;
+  }
+
+  function cachedLayers(key, build) {
+    let layers = markerLayerCache.get(key);
+    if (layers !== undefined) return layers;
+    layers = (typeof Path2D === 'undefined') ? null : build();
+    if (markerLayerCache.size >= MARKER_CACHE_MAX) markerLayerCache.delete(markerLayerCache.keys().next().value);
+    markerLayerCache.set(key, layers);
+    return layers;
+  }
+
+  function circleTextureLayers(st, r) {
+    return cachedLayers('ct|' + st.fill + '|' + st.color + '|' + st.hot + '|' + r, () => {
+      const local = { x: 0, y: 0, r, length: 0, width: 0, half: 0, dir: { x: 1, y: 0 }, t: 0 };
+      const a = makePathRecorder('round', 'round'); markerTexture(a, st, local, 0, 'circle');
+      const b = makePathRecorder('round', 'round'); markerTexture(b, st, local, 1, 'circle');
+      return combineLayers(a, b);
+    });
+  }
+
+  function circleRimLayers(st, r) {
+    return cachedLayers('cr|' + st.tick + '|' + st.color + '|' + st.hot + '|' + r, () => {
+      const build = (rec, pp) => {
+        const N = { bars: 12, bone: 16, flame: 14, claw: 8, scale: 20, chain: 14, frost: 24, rune: 12, rivets: 16 }[st.tick] || 12;
+        const size = st.tick === 'rune' ? Math.max(8, Math.min(15, r * .13)) : Math.max(7, Math.min(14, r * .12));
+        for (let i = 0; i < N; i++) {
+          const ang = i / N * TAU + (st.tick === 'rune' ? 0 : .2);
+          const rr = r + (st.tick === 'bars' ? 10 : 6);
+          rimTick(rec, st, Math.cos(ang) * rr, Math.sin(ang) * rr, ang, size, i, pp);
+        }
+      };
+      const a = makePathRecorder('butt', 'miter'); build(a, 0);
+      const b = makePathRecorder('butt', 'miter'); build(b, 1);
+      return combineLayers(a, b);
+    });
+  }
+
+  function lineTextureLayers(st, L, W) {
+    return cachedLayers('lt|' + st.fill + '|' + st.color + '|' + st.hot + '|' + L + '|' + (W || 0), () => {
+      const local = { x: 0, y: 0, r: 0, length: L, width: W, half: 0, dir: { x: 1, y: 0 }, t: 0 };
+      const a = makePathRecorder('round', 'round'); markerTexture(a, st, local, 0, 'line');
+      const b = makePathRecorder('round', 'round'); markerTexture(b, st, local, 1, 'line');
+      return combineLayers(a, b);
+    });
+  }
+
+  function lineRimLayers(st, L, W) {
+    return cachedLayers('lr|' + st.tick + '|' + st.color + '|' + st.hot + '|' + L + '|' + (W || 0), () => {
+      const hw = (W || 80) * .5;
+      const build = (rec, pp) => {
+        const nT = Math.max(2, Math.floor(L / 54));
+        for (let i = 0; i < nT; i++) {
+          const d = (i + .6) / nT * L;
+          rimTick(rec, st, d, -hw, -Math.PI / 2, 9, i, pp);
+          rimTick(rec, st, d, hw, Math.PI / 2, 9, i, pp);
+        }
+      };
+      const a = makePathRecorder('round', 'round'); build(a, 0);
+      const b = makePathRecorder('round', 'round'); build(b, 1);
+      return combineLayers(a, b);
+    });
+  }
+
+  function coneTextureLayers(st, L, half) {
+    return cachedLayers('nt|' + st.fill + '|' + st.color + '|' + st.hot + '|' + L + '|' + half, () => {
+      const local = { x: 0, y: 0, r: 0, length: L, width: 0, half, dir: 0, t: 0 };
+      const a = makePathRecorder('round', 'round'); markerTexture(a, st, local, 0, 'cone');
+      const b = makePathRecorder('round', 'round'); markerTexture(b, st, local, 1, 'cone');
+      return combineLayers(a, b);
+    });
+  }
+
+  function coneRimLayers(st, L, half) {
+    return cachedLayers('nr|' + st.tick + '|' + st.color + '|' + st.hot + '|' + L + '|' + half, () => {
+      const build = (rec, pp) => {
+        const nE = Math.max(2, Math.floor(L / 56));
+        for (let i = 0; i < nE; i++) {
+          const d = (i + .6) / nE * L;
+          for (const sgn of [-1, 1]) {
+            const ea = half * sgn;
+            rimTick(rec, st, Math.cos(ea) * d, Math.sin(ea) * d, ea + sgn * Math.PI / 2, 9, i, pp);
+          }
+        }
+        const nA = Math.max(3, Math.round(L * (half * 2) / 80));
+        for (let i = 0; i < nA; i++) {
+          const ang = -half + (i + .5) / nA * (half * 2);
+          rimTick(rec, st, Math.cos(ang) * (L + 4), Math.sin(ang) * (L + 4), ang, 9, i, pp);
+        }
+      };
+      const a = makePathRecorder('round', 'miter'); build(a, 0);
+      const b = makePathRecorder('round', 'miter'); build(b, 1);
+      return combineLayers(a, b);
+    });
+  }
+
+  function drawMarkerLayers(c, layers, p, rot) {
+    if (!layers) return false;
+    c.save();
+    if (rot) c.rotate(rot);
+    for (let i = 0; i < layers.length; i++) {
+      const g = layers[i];
+      const a = g.a0 + (g.a1 - g.a0) * p;
+      if (a <= 0) continue;
+      const col = 'rgba(' + g.r + ',' + g.g + ',' + g.b + ',' + a + ')';
+      if (g.type === 'fill') { c.fillStyle = col; c.fill(g.path); }
+      else { c.strokeStyle = col; c.lineWidth = g.lineWidth; c.lineCap = g.lineCap; c.lineJoin = g.lineJoin; c.stroke(g.path); }
+    }
+    c.restore();
+    return true;
+  }
+
   function drawTelegraph(c, tg) {
     const p = clamp(tg.t / tg.delay, 0, 1);
     const st = markerStyle(tg.style);
@@ -827,7 +1022,10 @@
       g.addColorStop(0, rgba(col, .18 + .17 * p)); g.addColorStop(.72, rgba(col, .11 + .13 * p)); g.addColorStop(1, rgba(col, .04));
       c.fillStyle = g; c.beginPath(); c.arc(0, 0, tg.r, 0, TAU); c.fill();
       // boss fill pattern, clipped to the real hit circle
-      c.save(); c.beginPath(); c.arc(0, 0, tg.r, 0, TAU); c.clip(); markerTexture(c, st, tg, p, 'circle'); c.restore();
+      c.save(); c.beginPath(); c.arc(0, 0, tg.r, 0, TAU); c.clip();
+      const cTex = circleTextureLayers(st, tg.r);
+      if (!drawMarkerLayers(c, cTex, p, st.fill === 'runes' ? tg.t * .3 : 0)) markerTexture(c, st, tg, p, 'circle');
+      c.restore();
       c.strokeStyle = rgba(col, .62 + .34 * p); c.lineWidth = 5; c.beginPath(); c.arc(0, 0, tg.r, 0, TAU); c.stroke();
       c.strokeStyle = rgba(hot, .42 + .32 * p); c.lineWidth = 2; c.beginPath(); c.arc(0, 0, tg.r + 6, 0, TAU); c.stroke();
       // collapsing timer ring
@@ -836,12 +1034,15 @@
       c.beginPath(); c.arc(0, 0, Math.max(2, tg.r * (1 - p * .9)), 0, TAU); c.stroke();
       c.setLineDash([]);
       // rim detail in the boss style
-      const N = { bars: 12, bone: 16, flame: 14, claw: 8, scale: 20, chain: 14, frost: 24, rune: 12, rivets: 16 }[st.tick] || 12;
-      const size = st.tick === 'rune' ? Math.max(8, Math.min(15, tg.r * .13)) : Math.max(7, Math.min(14, tg.r * .12));
-      for (let i = 0; i < N; i++) {
-        const a = i / N * TAU + (st.tick === 'rune' || st.tick === 'runes' ? tg.t * .35 : .2);
-        const rr = tg.r + (st.tick === 'bars' ? 10 : 6);
-        rimTick(c, st, Math.cos(a) * rr, Math.sin(a) * rr, a, size, i, p);
+      const cRim = circleRimLayers(st, tg.r);
+      if (!drawMarkerLayers(c, cRim, p, st.tick === 'rune' ? tg.t * .35 : 0)) {
+        const N = { bars: 12, bone: 16, flame: 14, claw: 8, scale: 20, chain: 14, frost: 24, rune: 12, rivets: 16 }[st.tick] || 12;
+        const size = st.tick === 'rune' ? Math.max(8, Math.min(15, tg.r * .13)) : Math.max(7, Math.min(14, tg.r * .12));
+        for (let i = 0; i < N; i++) {
+          const a = i / N * TAU + (st.tick === 'rune' || st.tick === 'runes' ? tg.t * .35 : .2);
+          const rr = tg.r + (st.tick === 'bars' ? 10 : 6);
+          rimTick(c, st, Math.cos(a) * rr, Math.sin(a) * rr, a, size, i, p);
+        }
       }
     } else if (tg.shape === 'line') {
       const dx = tg.dir.x, dy = tg.dir.y, nx = -dy, ny = dx, w = (tg.width || 80) * .5;
@@ -849,7 +1050,11 @@
       const g = c.createLinearGradient(x1, y1, x2, y2);
       g.addColorStop(0, rgba(col, .1 + .12 * p)); g.addColorStop(.7, rgba(col, .17 + .17 * p)); g.addColorStop(1, rgba(col, .05));
       c.beginPath(); c.moveTo(x1 + nx * w, y1 + ny * w); c.lineTo(x2 + nx * w, y2 + ny * w); c.lineTo(x2 - nx * w, y2 - ny * w); c.lineTo(x1 - nx * w, y1 - ny * w); c.closePath(); c.fillStyle = g; c.fill();
-      c.save(); c.clip(); markerTexture(c, st, tg, p, 'line'); c.restore();
+      c.save(); c.clip();
+      const lTex = lineTextureLayers(st, tg.length, tg.width);
+      if (lTex) { c.translate(tg.x, tg.y); c.rotate(Math.atan2(dy, dx)); drawMarkerLayers(c, lTex, p); }
+      else markerTexture(c, st, tg, p, 'line');
+      c.restore();
       c.strokeStyle = rgba(col, .72 + .25 * p); c.lineWidth = 4; c.beginPath(); c.moveTo(x1 + nx * w, y1 + ny * w); c.lineTo(x2 + nx * w, y2 + ny * w); c.moveTo(x1 - nx * w, y1 - ny * w); c.lineTo(x2 - nx * w, y2 - ny * w); c.stroke();
       // racing progress lane
       c.strokeStyle = rgba(hot, .42 + .35 * p); c.lineWidth = 2.4; c.setLineDash([26, 18]); c.lineDashOffset = -tg.t * 170;
@@ -862,11 +1067,15 @@
         c.beginPath(); c.moveTo(px - dx * 12 + nx * 22, py - dy * 12 + ny * 22); c.lineTo(px + dx * 8, py + dy * 8); c.lineTo(px - dx * 12 - nx * 22, py - dy * 12 - ny * 22); c.stroke();
       }
       // boss rim detail along both edges
-      const nT = Math.max(2, Math.floor(tg.length / 54));
-      for (let i = 0; i < nT; i++) {
-        const d = (i + .6) / nT * tg.length;
-        for (const sgn of [-1, 1]) {
-          rimTick(c, st, x1 + dx * d + nx * w * sgn, y1 + dy * d + ny * w * sgn, Math.atan2(ny * sgn, nx * sgn), 9, i, p);
+      const lRim = lineRimLayers(st, tg.length, tg.width);
+      if (lRim) { c.save(); c.translate(tg.x, tg.y); c.rotate(Math.atan2(dy, dx)); drawMarkerLayers(c, lRim, p); c.restore(); }
+      else {
+        const nT = Math.max(2, Math.floor(tg.length / 54));
+        for (let i = 0; i < nT; i++) {
+          const d = (i + .6) / nT * tg.length;
+          for (const sgn of [-1, 1]) {
+            rimTick(c, st, x1 + dx * d + nx * w * sgn, y1 + dy * d + ny * w * sgn, Math.atan2(ny * sgn, nx * sgn), 9, i, p);
+          }
         }
       }
     } else if (tg.shape === 'cone') {
@@ -875,7 +1084,10 @@
       const g = c.createLinearGradient(0, 0, len, 0);
       g.addColorStop(0, rgba(col, .09 + .1 * p)); g.addColorStop(.55, rgba(col, .13 + .14 * p)); g.addColorStop(1, rgba(col, .04));
       c.beginPath(); c.moveTo(0, 0); c.arc(0, 0, len, -half, half); c.closePath(); c.fillStyle = g; c.fill();
-      c.save(); c.clip(); markerTexture(c, st, tg, p, 'cone'); c.restore();
+      c.save(); c.clip();
+      const nTex = coneTextureLayers(st, len, half);
+      if (!drawMarkerLayers(c, nTex, p)) markerTexture(c, st, tg, p, 'cone');
+      c.restore();
       c.strokeStyle = rgba(col, .62 + .32 * p); c.lineWidth = 5; c.lineCap = 'round';
       c.beginPath(); c.moveTo(0, 0); c.lineTo(Math.cos(-half) * len, Math.sin(-half) * len); c.stroke();
       c.beginPath(); c.moveTo(0, 0); c.lineTo(Math.cos(half) * len, Math.sin(half) * len); c.stroke();
@@ -890,18 +1102,21 @@
       c.strokeStyle = rgba(hot, .4 + .4 * p); c.lineWidth = 4;
       c.beginPath(); c.arc(0, 0, len * (.9 + .1 * p), -half, half); c.stroke();
       // boss rim detail on both straight edges and the far arc
-      const nE = Math.max(2, Math.floor(len / 56));
-      for (let i = 0; i < nE; i++) {
-        const d = (i + .6) / nE * len;
-        for (const sgn of [-1, 1]) {
-          const ea = half * sgn;
-          rimTick(c, st, Math.cos(ea) * d, Math.sin(ea) * d, ea + sgn * Math.PI / 2, 9, i, p);
+      const nRim = coneRimLayers(st, len, half);
+      if (!drawMarkerLayers(c, nRim, p)) {
+        const nE = Math.max(2, Math.floor(len / 56));
+        for (let i = 0; i < nE; i++) {
+          const d = (i + .6) / nE * len;
+          for (const sgn of [-1, 1]) {
+            const ea = half * sgn;
+            rimTick(c, st, Math.cos(ea) * d, Math.sin(ea) * d, ea + sgn * Math.PI / 2, 9, i, p);
+          }
         }
-      }
-      const nA = Math.max(3, Math.round(len * (half * 2) / 80));
-      for (let i = 0; i < nA; i++) {
-        const a = -half + (i + .5) / nA * (half * 2);
-        rimTick(c, st, Math.cos(a) * (len + 4), Math.sin(a) * (len + 4), a, 9, i, p);
+        const nA = Math.max(3, Math.round(len * (half * 2) / 80));
+        for (let i = 0; i < nA; i++) {
+          const a = -half + (i + .5) / nA * (half * 2);
+          rimTick(c, st, Math.cos(a) * (len + 4), Math.sin(a) * (len + 4), a, 9, i, p);
+        }
       }
     }
     c.restore();

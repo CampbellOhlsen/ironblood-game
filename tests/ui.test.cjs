@@ -175,3 +175,26 @@ test('co-op victory screens describe a fresh Cycle 1 raid, not a harder cycle wi
   assert.equal(/THE HOST STARTS THE NEXT CYCLE/.test(show[1]), false);
   assert.equal(/info\.victory \? 'NEW CYCLE' :/.test(show[1]), false);
 });
+
+test('ground markers use cached Path2D layers with a plain-context fallback', () => {
+  const art = read('js/art.js');
+  for (const fn of ['makePathRecorder', 'combineLayers', 'cachedLayers', 'circleTextureLayers', 'circleRimLayers', 'lineTextureLayers', 'lineRimLayers', 'coneTextureLayers', 'coneRimLayers', 'drawMarkerLayers']) {
+    assert.match(art, new RegExp('function ' + fn + '\\('), fn + ' defined');
+  }
+  assert.match(art, /const markerLayerCache = new Map\(\);/);
+  assert.match(art, /const MARKER_CACHE_MAX = \d+;/);
+  assert.match(art, /typeof Path2D === 'undefined'/);
+  const tg = art.match(/function drawTelegraph\(c, tg\)\s*\{([\s\S]*?)\n  \}/);
+  assert.ok(tg, 'drawTelegraph found');
+  assert.match(tg[1], /circleTextureLayers\(st, tg\.r\)/);
+  assert.match(tg[1], /circleRimLayers\(st, tg\.r\)/);
+  assert.match(tg[1], /lineTextureLayers\(st, tg\.length, tg\.width\)/);
+  assert.match(tg[1], /lineRimLayers\(st, tg\.length, tg\.width\)/);
+  assert.match(tg[1], /coneTextureLayers\(st, len, half\)/);
+  assert.match(tg[1], /coneRimLayers\(st, len, half\)/);
+  assert.match(tg[1], /markerTexture\(c, st, tg, p, 'circle'\)/);
+  assert.match(tg[1], /markerTexture\(c, st, tg, p, 'line'\)/);
+  assert.match(tg[1], /markerTexture\(c, st, tg, p, 'cone'\)/);
+  assert.match(tg[1], /rimTick\(c, st, /);
+  assert.match(art, /g\.path\.addPath\(oa\.path\)/);
+});
