@@ -23,13 +23,10 @@ texts and pack records.
   asked for no AI art, and this pack is used on the owner's explicit request.
 - Pack format: one PNG sheet per animation, 8 rows in the order S, SE, E, NE,
   N, NW, W, SW, N frame columns; JSON with frame size, feet pivot and FPS.
-  Used the `_sizes/128` sheets (and 128x-equivalent downscales of the red
-  Knight and arctic/black Wolf colour variations).
+  Used the `_sizes/128` sheets (and 128x-equivalent downscales of the arctic/
+  black Wolf colour variations).
 
 Used in IRONBLOOD:
-- `assets/sprites/halvar.png` — Free Knight (base colour), all 8 directions:
-  idle, run, attack, attack2, hurt, death.
-- `assets/sprites/sigrun.png` — Free Knight, red/gold colour variation, same rows.
 - `assets/sprites/skarn.png` — Free Hellhound, all 8 directions: idle, run,
   attack, death.
 - `assets/sprites/vargr.png` — Free Spectral Wolf, all 8 directions: idle, run,
@@ -42,8 +39,6 @@ Used in IRONBLOOD:
   idle, run, attack, death.
 - `assets/sprites/enemies/wolfwhite.png` — Free Wolf, arctic colour variation.
 - `assets/sprites/enemies/wolfgray.png` — Free Wolf, black colour variation.
-- `assets/classes/halvar.png`, `assets/classes/sigrun.png` — class portraits
-  cropped from the same sheets.
 
 How the pack art was changed: frames repacked by `tools/build_sprites.py` and
 `tools/build_enemy_sprites.py` into 8-column sheets (columns E, SE, S, SW, W,

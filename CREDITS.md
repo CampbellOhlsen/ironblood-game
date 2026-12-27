@@ -16,8 +16,8 @@ sound effects section below. License texts are in `assets/audio/licenses/`.
 |---|---|---|---|---|
 | Bjorn (player look) | Medieval Warrior Pack 2 (`Idle`, `Run`, `Attack1-3` edited to remove the weapons so the attacks are bare-fisted, `Take Hit`, `Death`) | LuizMelo | https://luizmelo.itch.io/medieval-warrior-pack-2 | CC0 1.0 |
 | Astrið (player look) | Huntress (`Idle`, `Run`, `Attack1-3`, `Take hit`, `Death`) | LuizMelo | https://luizmelo.itch.io/huntress | CC0 1.0 |
-| Halvar (player look) | Free Knight, all 8 directions (`idle`, `run`, `attack`, `attack2`, `hurt`, `death`) | Sova Digital | https://sovdigital.itch.io/free-top-down-asset-pack (free item: https://sovdigital.itch.io/free-knight) | Free pack licence (see below) |
-| Sigrún (player look) | Free Knight, red/gold colour variation, all 8 directions (same rows) | Sova Digital | https://sovdigital.itch.io/free-top-down-asset-pack | Free pack licence (see below) |
+| Halvar (player look) | Medieval Warrior Pack 3 (`Idle`, `Run`, `Attack1-3`, `Get Hit`, `Death`) | LuizMelo | https://luizmelo.itch.io/medieval-warrior-pack-3 | CC0 1.0 |
+| Sigrún (player look) | Hero Knight 2 (`Idle`, `Run`, `Attack`, `Take Hit`, `Death`) | LuizMelo | https://luizmelo.itch.io/hero-knight-2 | CC0 1.0 |
 | Skarn the Bonecrusher | Free Hellhound, all 8 directions (`idle`, `run`, `attack`, `death`) | Sova Digital | https://sovdigital.itch.io/free-top-down-asset-pack (free item: https://sovdigital.itch.io/free-hellhound) | Free pack licence (see below) |
 | Syldr the Ash-Priestess | Evil Wizard 3 (`Idle`, `Run`, `Attack`, `Get hit`, `Death`) | LuizMelo | https://luizmelo.itch.io/evil-wizard-3 | CC0 1.0 |
 | Vargr the Winter-Fang | Free Spectral Wolf, all 8 directions (`idle`, `run`, `attack`, `death`) | Sova Digital | https://sovdigital.itch.io/free-top-down-asset-pack | Free pack licence (see below) |
@@ -29,8 +29,8 @@ sound effects section below. License texts are in `assets/audio/licenses/`.
 
 ## Sova Digital free top-down pack (8-direction art)
 
-Eight-direction sprites for Halvar, Sigrún, Skarn, Vargr, Eirvíg and four
-stage foes (Draugr Thrall, Rime Wolf, Frost Howler, Wyrmfire Kobold) come from
+Eight-direction sprites for Skarn, Vargr, Eirvíg and four stage foes
+(Draugr Thrall, Rime Wolf, Frost Howler, Wyrmfire Kobold) come from
 the free **Free Top-Down Asset Pack** by **Sova Digital**:
 https://sovdigital.itch.io/free-top-down-asset-pack
 
@@ -42,9 +42,9 @@ https://sovdigital.itch.io/free-top-down-asset-pack
   **AI Disclosure** badges **AI Assisted** and **AI Graphics** (tags "AI Assisted",
   "AI Graphics"). Earlier tasks asked for no AI art; this pack is used now on the
   owner's explicit request. The disclosure is recorded here as asked.
-- Used sheets: Free Knight (base + red/gold colour variation), Free Hellhound,
-  Free Spectral Wolf, Free Blade Assassin (base form), Free Skeleton, Free
-  Goblin Scout, Free Wolf (arctic and black colour variations). Each source
+- Used sheets: Free Hellhound, Free Spectral Wolf, Free Blade Assassin (base
+  form), Free Skeleton, Free Goblin Scout, Free Wolf (arctic and black colour
+  variations). Each source
   sheet has 8 rows in the order S, SE, E, NE, N, NW, W, SW, with frame size,
   feet pivot and FPS in its JSON. `tools/build_sprites.py` and
   `tools/build_enemy_sprites.py` cut the frames and repack them into 8 columns
@@ -60,8 +60,7 @@ the current side-view sprite is used (mirrored / widened / leaned).
 
 | Fighter | True 8-direction art from Sova Digital | Missing directions (current sprite kept) |
 |---|---|---|
-| Halvar, Sigrún | yes (Free Knight, base and red/gold) | none |
-| Björn, Astrið | none | all 8: E, SE, S, SW, W, NW, N, NE |
+| Björn, Astrið, Halvar, Sigrún | none | all 8: E, SE, S, SW, W, NW, N, NE |
 | Skarn, Vargr, Eirvíg | yes (Hellhound, Spectral Wolf, Blade Assassin) | none |
 | Syldr, Fáfnir, Mordred, Rán, The Ironblood | none | all 8 |
 | Draugr Thrall (skel), Wyrmfire Kobold (goblin), Rime Wolf (wolfwhite), Frost Howler (wolfgray) | yes | none |
@@ -221,8 +220,8 @@ browser playback; `bossDeath.mp3` mixes two Kenney impact sounds.
 
 `assets/classes/<id>.png` are single idle frames cropped from the player
 sprite sheets above (Bjorn: LuizMelo Medieval Warrior Pack 2, Astrið:
-LuizMelo Huntress, both CC0 1.0; Halvar and Sigrún: Sova Digital Free Knight,
-base and red/gold colour variation, front idle frame).
+LuizMelo Huntress, Halvar: LuizMelo Medieval Warrior Pack 3, Sigrún:
+LuizMelo Hero Knight 2, all CC0 1.0).
 
 ## Attribution required (CC BY 4.0)
 
@@ -243,14 +242,13 @@ CC0 packs need no credit; the authors are listed above as thanks.
 - Some sheets were colour-graded in the build script to fit the character and
   arena palette: Mordred (cold blue-green "drowned" grade) and The Ironblood
   (lifted out of pure black so the armour reads on the dark Doomspire). Sova
-  Digital sheets (Halvar, Sigrún, Skarn, Vargr, Eirvíg and the four Sova stage
-  foes) get a small darkening tint only; the pack art is kept.
+  Digital sheets (Skarn, Vargr, Eirvíg and the four Sova stage foes) get a
+  small darkening tint only; the pack art is kept.
 - Sova Digital 8-direction sheets are repacked by `tools/build_sprites.py` and
   `tools/build_enemy_sprites.py`: 8 columns in the order E, SE, S, SW, W, NW,
   N, NE (from the pack rows S, SE, E, NE, N, NW, W, SW), one stack of
   animation rows per column, the pack's feet pivot (ax, ay), and a `dirs` map
-  per animation for the renderer. Halvar and Sigrún use the `_sizes/128` Free
-  Knight sheets; the red/gold Knight and arctic/black Wolf colour variations
+  per animation for the renderer. The arctic/black Wolf colour variations
   ship at full resolution and are scaled to the same 128 px cell height.
 - Skarn uses the `without-stroke` files of the Hell Beast set (the fuller body).
 - Mordred's attack uses frames 1, 2 and 4 of `Attack1-3` (the baked oversized
