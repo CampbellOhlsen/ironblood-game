@@ -295,6 +295,19 @@
     return `Cycle ${c + 1} is harder: bosses gain +${hp}% health, +${dm}% damage, faster attacks and one more attack pattern. Your boons carry over.`;
   }
 
+  /**
+   * Copy for a host's co-op victory. Co-op never carries boons into a new
+   * cycle and the next raid always starts fresh at Cycle 1.
+   * @returns {{text: string, next: string, again: string}}
+   */
+  function coopVictoryCopy() {
+    return {
+      text: 'All eight cursed lords lie broken in the mud. The skalds will sing of this warband until the world burns. The next raid starts fresh at Cycle 1: every boon is cleared, and names and classes stay.',
+      next: 'CYCLE 1 · NO BOONS CARRIED · NAMES AND CLASSES STAY',
+      again: 'NEW RAID'
+    };
+  }
+
   /* ------------------------------------------------------------
      BOON SCALING (the boss grows with the party's boons)
      ------------------------------------------------------------ */
@@ -593,7 +606,7 @@
     clamp, lerp, angDiff, formatScore, formatTime, escapeHtml, cleanPlayerName, normalizeRoomCode,
     resolvePlayerName, cleanParty, partyFromRun, freshSaga, canChangeClass, volumePanelKey,
     partyKey, leaderboardRunNote, inputSignature, needsFullSnapshot,
-    cycleHpMul, cycleDmgMul, cycleSpeedMul, cycleUpText,
+    cycleHpMul, cycleDmgMul, cycleSpeedMul, cycleUpText, coopVictoryCopy,
     boonPowerOf, boonScaleFor, boonScalePct, hasBoonScale,
     weightedPick, rollPool, rollUpgradesFor,
     inCircle, inLine, inCone, inRing,

@@ -40,6 +40,9 @@ browser as `IB.Core` and in Node with `require('./js/core.js')`.
 | `cycleDmgMul(cycle)` | number | `1 + 0.3 · (cycle − 1)`. |
 | `cycleSpeedMul(cycle)` | number | `1 + 0.08 · (cycle − 1)`, capped at `1.45`. |
 | `cycleUpText(cycle)` | string | Banner text that announces the next cycle's gains. |
+| `coopVictoryCopy()` | object | Host co-op victory copy: `{ text, next, again }`. States that the next raid starts fresh at Cycle 1 with no boons carried. |
+| `partyKey(list)` | string | Co-op party HUD cache key; changes with member, name, class, HP, max HP, down state and local marker. |
+| `leaderboardRunNote(rows, highlightId, maxRuns)` | string | Victory banner note: run marked, missed the top 50, or could not be saved on this device. |
 
 ### Boon scaling
 

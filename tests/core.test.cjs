@@ -630,6 +630,19 @@ test('partyKey changes when any shown party field changes, including name and ma
   assert.notEqual(C.partyKey([{ netId: 2, slot: 1, name: 'SKADI', classId: 'astrid', hp: 0, maxHp: 100, dead: true, isLocal: false }]), key);
 });
 
+test('co-op victory copy promises a fresh Cycle 1 raid and no carried boons', () => {
+  const copy = C.coopVictoryCopy();
+  assert.equal(copy.again, 'NEW RAID');
+  assert.match(copy.text, /next raid starts fresh at Cycle 1/);
+  assert.match(copy.text, /every boon is cleared/);
+  assert.match(copy.text, /names and classes stay/);
+  assert.equal(/boons are carried|Cycle 2 is harder|Your boons carry over/.test(copy.text + ' ' + copy.next), false);
+  assert.equal(copy.next, 'CYCLE 1 · NO BOONS CARRIED · NAMES AND CLASSES STAY');
+  const copy2 = C.coopVictoryCopy();
+  assert.notEqual(copy, copy2, 'fresh object each call so callers cannot share mutable state');
+  assert.deepEqual(copy, copy2);
+});
+
 test('leaderboardRunNote says when a finished run is marked, missed the top 50, or could not be saved', () => {
   const rows = [{ id: 'new-run' }, { id: 'old-run' }];
   assert.equal(C.leaderboardRunNote(rows, 'new-run', 50), 'YOUR RUN IS MARKED BELOW');

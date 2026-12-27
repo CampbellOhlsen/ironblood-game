@@ -161,3 +161,17 @@ test('party HUD cache uses the tested Core.partyKey key and the victory note use
   assert.ok(render, 'renderRunBoard found');
   assert.match(render[1], /return rows;/);
 });
+
+test('co-op victory screens describe a fresh Cycle 1 raid, not a harder cycle with carried boons', () => {
+  const game = read('js/game.js');
+  const end = game.match(/function endGame\(victory\)\s*\{([\s\S]*?)\n\}/);
+  assert.ok(end, 'endGame found');
+  assert.match(end[1], /if \(net\.mode === 'host'\) \{\s*\/\/ Co-op starts every new raid fresh[\s\S]*?Core\.coopVictoryCopy\(\)/);
+  const show = game.match(/function showEndScreen\(info, guest\)\s*\{([\s\S]*?)\n\}/);
+  assert.ok(show, 'showEndScreen found');
+  assert.match(show[1], /Core\.coopVictoryCopy\(\)\.again/);
+  assert.match(show[1], /THE HOST STARTS THE NEXT RAID/);
+  assert.match(show[1], /PRESS ENTER TO BEGIN THE NEXT RAID/);
+  assert.equal(/THE HOST STARTS THE NEXT CYCLE/.test(show[1]), false);
+  assert.equal(/info\.victory \? 'NEW CYCLE' :/.test(show[1]), false);
+});

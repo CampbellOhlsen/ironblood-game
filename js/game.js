@@ -2629,10 +2629,17 @@ function endGame(victory) {
   } else if (victory) {
     title = 'SAGA COMPLETE';
     kicker = `ALL ${total} LORDS BROKEN · CYCLE ${save.cycle} CONQUERED`;
-    text = party
-      ? `All eight cursed lords lie broken in the mud. The skalds will sing of this warband until the world burns. ${save.upgrades.length} boons are carried into the next cycle.`
-      : `All eight cursed lords lie broken in the mud. The skalds will sing of your name until the world burns. ${save.upgrades.length} boons are carried into the next cycle.`;
-    next = cycleUpText(save.cycle);
+    if (net.mode === 'host') {
+      // Co-op starts every new raid fresh at Cycle 1 with no boons carried.
+      const coopCopy = Core.coopVictoryCopy();
+      text = coopCopy.text;
+      next = coopCopy.next;
+    } else {
+      text = party
+        ? `All eight cursed lords lie broken in the mud. The skalds will sing of this warband until the world burns. ${save.upgrades.length} boons are carried into the next cycle.`
+        : `All eight cursed lords lie broken in the mud. The skalds will sing of your name until the world burns. ${save.upgrades.length} boons are carried into the next cycle.`;
+      next = cycleUpText(save.cycle);
+    }
   } else {
     title = 'VALHALLA WAITS';
     kicker = 'THE RUN IS OVER';
@@ -4714,13 +4721,14 @@ function showEndScreen(info, guest) {
     endNextEl.classList.toggle('hidden', !info.next);
   }
   const prac = !!info.practice;
+  const coopWin = !!info.victory && net.mode === 'host';
   againBtn.disabled = !!guest;
-  againBtn.textContent = guest ? 'WAITING FOR HOST' : (prac ? 'RETURN TO TITLE' : (info.victory ? 'NEW CYCLE' : 'TRY AGAIN'));
+  againBtn.textContent = guest ? 'WAITING FOR HOST' : (prac ? 'RETURN TO TITLE' : (info.victory ? (coopWin ? Core.coopVictoryCopy().again : 'NEW CYCLE') : 'TRY AGAIN'));
   // Defeat: a clear way back to the main menu next to TRY AGAIN. Guests use LEAVE THE RAID.
   if (endMenuBtn) endMenuBtn.classList.toggle('hidden', !!guest || !!info.victory);
   endHint.textContent = guest
-    ? (info.victory ? 'THE HOST STARTS THE NEXT CYCLE' : 'THE HOST STARTS THE NEXT RAID')
-    : (prac ? 'PRESS ENTER TO RETURN' : (info.victory ? 'PRESS ENTER TO BEGIN THE NEXT CYCLE' : 'PRESS ENTER TO FIGHT AGAIN'));
+    ? 'THE HOST STARTS THE NEXT RAID'
+    : (prac ? 'PRESS ENTER TO RETURN' : (info.victory ? (coopWin ? 'PRESS ENTER TO BEGIN THE NEXT RAID' : 'PRESS ENTER TO BEGIN THE NEXT CYCLE') : 'PRESS ENTER TO FIGHT AGAIN'));
   leaveEndBtn.classList.toggle('hidden', !isOnline());
   leaveEndBtn.textContent = net.mode === 'host' ? 'CLOSE THE LONGHOUSE' : 'LEAVE THE RAID';
   refreshBestLabels();
@@ -5919,7 +5927,8 @@ function onAgain() {
   const info = game.endInfo || {};
   if (info.practice) { goToMenu('', ''); return; }
   if (info.victory) { onNewCycle(); return; }
-  // Defeat: retry the current boss with every boon kept.
+  // Defeat: start again from boss 1 with the party's names and classes kept
+  // and every boon cleared (fresh saga).
   if (net.mode === 'host' && players.length === 0) players = [createPlayer(0, 0, true)];
   startGame();
 }
