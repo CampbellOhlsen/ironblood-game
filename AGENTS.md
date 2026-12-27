@@ -37,6 +37,19 @@ This project builds small browser games that the owner plays with friends. Most 
 - Games with a Node server, WebSockets or a database need a server host such as Render. Static games can use GitHub Pages or similar.
 - Never ask the user to paste passwords, API keys or tokens in chat. Say where to save them.
 
+## Discord posts
+- When a deploy finishes and the game is live, post to Discord: a short message with the game name, what changed, and the live link.
+- When the agent makes a visual change, post a screenshot of it with the reply. For a deploy, also post a screenshot to Discord with the live link.
+- Post with the webhook URL in the `DISCORD_WEBHOOK_URL` secret. Send it with `curl` and multipart form data so the screenshot attaches as a file and the text is the message content. Take the live game URL from the README.
+- If the secret is missing or the post fails, say so in the reply. Never print the webhook URL or its value in chat, logs or commits.
+- Example (screenshot file in the project; the secret stays in the shell):
+
+```sh
+curl -sS -X POST "$DISCORD_WEBHOOK_URL" \
+  -F "content=GAME NAME is live: WHAT CHANGED. Play: LIVE URL" \
+  -F "file1=@screenshots/live-desktop.png;type=image/png"
+```
+
 ## How to report back
 - Lead with what works and how to try it.
 - List anything left out or untested plainly.
