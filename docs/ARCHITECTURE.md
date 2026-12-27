@@ -75,8 +75,9 @@ frame(now)
   │     ├─ projectiles, pickups, rings, bursts, particles, floating text
   │     ├─ hit shapes: inCircle / inLine / inCone / inRing (IB.Core)
   │     ├─ stage clear → boss spawn; boss dead → upgrade phase or cycle end
-  │     └─ host: buildSnapshot() → netSend(snapshot) every SNAP_MS
-  ├─ if guest: apply latest snapshot from host (applySnapshot)
+  │     └─ host: hostSendSnapshot() at most every SNAP_MS (50 ms); full when
+  │              IB.Core.needsFullSnapshot() says so (structure change or 1 s)
+  ├─ if guest: data handler → applySnapshot (players, boss, entities, screen)
   ├─ syncHud()                                  (DOM writes only on change)
   └─ render()                                   (canvas draw, depth-sorted)
 ```
@@ -118,38 +119,72 @@ the simulation does not advance while paused.
 ## 5. Co-op model (host-authoritative)
 
 One player is the host and owns the whole simulation. Guests send input
-packets; the host sends full snapshots. This removes lockstep drift and keeps
-one source of truth for damage, pickups and boss phases.
+packets; the host sends snapshots. This removes lockstep drift and keeps one
+source of truth for damage, pickups and boss phases.
 
 ```
    GUEST                              HOST
-     │  input {seq, mx, my, atk, ...}   │
-     ├─────────────────────────────────►│  applyGuestInput(netId, input)
+     │  in {x, y, a, atk, blk, tap, d}  │
+     │  urgent taps/dashes at once;     │
+     │  held input ≤20 Hz + 5 Hz beat    │
+     ├─────────────────────────────────►│  HOST_HANDLERS → hostHandleInput
      │                                  │  updateGame(dt)
-     │                                  │  buildSnapshot()
-     │  snapshot every SNAP_MS (50 ms)  │
-     │◄─────────────────────────────────┤  netSend(JSON)
-     │  applySnapshot(snap)             │
-     │  render()                        │  render()
+     │                                  │  structSigNow() + Core.needsFullSnapshot()
+     │  snap compact ≤20 Hz             │  buildSnapshot(full) → safeSend
+     │  full on structure change / 1 s  │
+     │◄─────────────────────────────────┤  snap { t: 'snap', s }
+     │  applySnapshot(s)                │
+     │   ├─ meta, players (reused)      │  render()
+     │   ├─ boss, enemies (reused)      │
+     │   ├─ entity buffers refilled     │
+     │   └─ SNAPSHOT_SCREENS[st]        │
+     │  render()                        │
      │                                  │
-     │  guest events (fx: hit, death)   │
-     ├─────────────────────────────────►│  netFx queue → snapshot.fx
+     │  pick / name / class / bye       │  host handlers; name filter both sides
+     ├─────────────────────────────────►│
 ```
 
 Timeline and teardown rules:
 - Room codes are 6 characters, normalised by `IB.Core.normalizeRoomCode`.
 - `net.conn` / `net.peer` are dropped through `disposePeer()` (removes
   listeners, then destroys) so stale events cannot fire after a retry or a
-  return to the menu.
-- Every timer (`net.retryTimer`, `net.timeoutTimer`, `copyLinkTimer`) is a
-  named field and is cleared on teardown. `pagehide` sends `bye` and calls
+  return to the menu. `net.conns` is a `Map` keyed by peer id (`{ conn, player }`).
+- Timers live in named fields: `net.retryTimer`, `net.timeoutTimer`,
+  `copyLinkTimer` and `net.closeTimers` (a `Set` of 160 / 220 ms hot-join
+  closes added by `closeConnSoon()` and cleared by `clearCloseTimers()` in
+  `destroyPeer()`). `pagehide` sends `bye` through `safeSend()` and calls
   `destroyPeer()`.
-- Host validates guest names with `IBNameFilter.isAllowed` and clamps every
-  wire value on receive; guest re-validates what it renders (all names go
-  through `escapeHtml` or `textContent`).
-- Snapshot format is defined in `buildSnapshot()` via `snapEnemy`,
+- Every network send goes through `safeSend(conn, msg)` or `sendGuest(msg)`;
+  a null, closed or throwing connection is ignored instead of throwing. Host
+  validates guest names with `IB.Core.resolvePlayerName(..., nameAllowed)` in
+  `hostHandleJoin`, `hostHandleName` and `hostHandleClass` and clamps every
+  wire value in `hostHandleInput`; the guest renders names through
+  `escapeHtml` / `textContent`.
+- Guest input: `guestSendInput(force)` calls `guestUpdateAim()`, builds the
+  packet with `buildGuestInput()`, and sends when `guestInputDue()` is true
+  (urgent tap/dash, 200 ms heartbeat, or a changed `IB.Core.inputSignature(msg)`).
+  Held input is capped by `INPUT_MS = 50 ms` (20 Hz).
+- Host snapshots: `hostSendSnapshot()` returns early when `hasOpenGuest()` is
+  false, uses `IB.Core.needsFullSnapshot(structSigNow(), net.structSig, now,
+  net.lastFullSnapAt, FULL_SNAP_MS)` (`FULL_SNAP_MS = 1000 ms`) to choose a
+  full snapshot (state, players, boons, picks, upgrade choices) or a compact
+  one, and sends at most once per `SNAP_MS = 50 ms` (20 Hz).
+- Name, class and lobby rules: the lobby name row is `#lobbyName`;
+  `setSavedName()` validates raw and cleaned drafts (`nameDraftAllowed`),
+  updates local fields (`syncNameFields`), the local player (`applyLocalName`)
+  and the guest lobby row (`updateGuestRoster`). Lobby class picks go through
+  `publishLobbyClass`; the pause screen has no class picker and
+  `IB.Core.canChangeClass` locks the class while playing, paused or picking a
+  boon. Leaderboard co-op records add an optional `party` array rendered by
+  `runRowHtml` / `runNameCell` / `runPartyHtml` with every name escaped.
+- The volume panel shows only on the title or pause screen while SOUND is on
+  (`IB.Core.volumePanelKey`); `audio.js` caches `#volPanel`, `#menu` and
+  `#pause` once in `initVolumeControls()` so the per-frame `syncPanel()` call
+  does no DOM lookups.
+- Snapshot format is defined by `buildSnapshot()` via `snapEnemy`,
   `snapPlayer`, `snapBoss`, `snapTelegraph`, `snapRing`, `snapProjectile`,
-  `snapPickup`, `snapBurst`, `snapText` (see `docs/API.md`).
+  `snapPickup`, `snapBurst`, `snapText` (see `docs/API.md`). No wire fields
+  changed in the 2026-12-27 pass.
 
 ## 6. Data structures and memory
 
@@ -167,6 +202,23 @@ Timeline and teardown rules:
 - **HUD** is cached behind `hudCache` string/number keys (`partyKeyOf()` builds
   the party key without allocating an array). A frame with no changes performs
   zero DOM writes.
+- **Guest snapshot buffers**: `snapPlayerBufs` and `snapEnemyBufs` swap each
+  snapshot so the previous list stays readable while the next is built;
+  `snapPickupsBuf`, `snapTelegraphsBuf`, `snapRingsBuf`, `snapProjectilesBuf`,
+  `snapBurstsBuf` and `snapTextsBuf` are refilled in place. Player objects and
+  `dashDir`, a same-key/same-cycle/same-party/same-difficulty boss, and
+  enemies by id + kind are reused. `snapProjectile` builds the last six trail
+  points in a loop. `fafnirFlameFrame` recolours and counts flame pixels in
+  one pass and caches the tinted frame per sheet frame.
+- **Co-op lookup tables**: `HOST_HANDLERS` maps post-join message types to
+  handlers and `SNAPSHOT_SCREENS` maps `game.state` values to guest screen
+  handlers, replacing long if/else chains. `net.closeTimers` is a `Set`.
+- **Audio**: two gain buses (`musicBus`, `sfxBus`) are created once in
+  `setupGraph()`; slider changes only write gain values. `#volPanel`, `#menu`
+  and `#pause` are cached once in `initVolumeControls()`.
+- **Image caches**: `flameFrames` (one entry per Fafnir frame, `null` cached
+  when no flame pixels), `tints` in `fxart.js` (keyed by sheet + colour) and
+  `IB.Sprites` sheets are bounded and never re-created per frame.
 - **Save data** lives in `localStorage`: `ironblood.save.v2` (saga save),
   `ironblood.best` (best score) and `ironblood.runs.v1` (leaderboard, capped
   and sorted by `IB.Core.sortRuns`: score desc, newest first, id).
@@ -196,15 +248,25 @@ canvas, so it scales cleanly on phones.
 ```
   js/core.js  ──► tests/core.test.cjs   (unit, edge, integration)
               ──► tests/perf.test.cjs   (micro-benchmarks with time ceilings)
+  static wiring ──► tests/ui.test.cjs   (DOM/script wiring + security checks)
   browser only ──► manual + scripted checks at 1280×720 and 844×390
               ──► tools/browser-perf.js (rAF frame sampling via DevTools)
 ```
 
 The split is deliberate: pure rules (scaling, boon rolls, hit shapes, save
-parsing, formatting, sanitising) live in `js/core.js` and must stay free of
-browser globals so Node can test them with no dependencies. Everything that
-needs a DOM, canvas, audio context or RTCPeerConnection is verified in the
-browser.
+parsing, formatting, sanitising, co-op input signature and snapshot refresh
+rule, class lock and volume-panel rule) live in `js/core.js` and must stay
+free of browser globals so Node can test them with no dependencies.
+Everything that needs a DOM, canvas, audio context or RTCPeerConnection is
+verified in the browser.
+
+Current suite: 63 tests pass; `js/core.js` coverage is 100 % lines, 94.01 %
+branches and 100 % functions. `tests/ui.test.cjs` checks the pause class lock,
+volume panel rule, snapshot buffers, timer cleanup, guarded sends, escaped
+leaderboard rows, single `IB.BOSS_PAL` export, single-pass Fafnir flame, and
+static security checks (no inline handlers, external scripts, `eval`,
+`new Function`, `document.write` or webhook URLs). See `docs/CODE-REVIEW.md`
+Part B for the 2026-12-27 stage log and results.
 
 ## 9. Where to make common changes
 
@@ -216,4 +278,6 @@ browser.
 | Blocked names | `js/namefilter.js` |
 | HUD layout or menu text | `index.html`, `style.css` |
 | Save format | `js/core.js` `parseSave` + `SAVE_OPTS` in `js/game.js` |
-| Wire format | `snap*` helpers + `applySnapshot` in `js/game.js`, then `docs/API.md` |
+| Wire format | `snap*` helpers, `hostHandle*` / `HOST_HANDLERS` and `applySnapshot*` / `SNAPSHOT_SCREENS` in `js/game.js`, then `docs/API.md` |
+| Pause class lock / volume panel | `IB.Core.canChangeClass` / `volumePanelKey`; `setSavedClass`, `hostHandleClass`, `js/audio.js` `syncPanel` |
+| Co-op name / lobby rules | `IB.Core.resolvePlayerName` / `cleanParty` / `partyFromRun`; `setSavedName`, `hostHandleJoin/Name/Class`, `renderRunBoard` |

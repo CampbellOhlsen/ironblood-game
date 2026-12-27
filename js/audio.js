@@ -1,9 +1,9 @@
-/* ============================================================
-   IRONBLOOD — audio.js
-   Music and sound effects powered by the Web Audio API.
-   Real licensed tracks from OpenGameArt and Kenney (CC0 / CC-BY 4.0).
-   See CREDITS.md and assets/audio/licenses/.
-   ============================================================ */
+/**
+ * @file IRONBLOOD — audio.js
+ * Music and sound effects powered by the Web Audio API.
+ * Real licensed tracks from OpenGameArt and Kenney (CC0 / CC-BY 4.0).
+ * See CREDITS.md and assets/audio/licenses/.
+ */
 (function () {
   'use strict';
 

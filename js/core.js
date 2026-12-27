@@ -1,10 +1,10 @@
-/* ============================================================
-   IRONBLOOD — core.js
-   Pure rules and helpers. No DOM, no canvas, no timers, no audio.
-   Loaded as a plain script (published as IB.Core) and also usable
-   from Node for unit tests (module.exports). Keep this file free
-   of browser globals so tests can run with `node --test`.
-   ============================================================ */
+/**
+ * @file IRONBLOOD — core.js
+ * Pure rules and helpers. No DOM, no canvas, no timers, no audio.
+ * Loaded as a plain script (published as IB.Core) and also usable
+ * from Node for unit tests (module.exports). Keep this file free
+ * of browser globals so tests can run with `node --test`.
+ */
 (function (root, factory) {
   'use strict';
   var Core = factory();

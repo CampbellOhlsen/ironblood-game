@@ -36,6 +36,16 @@ All notable changes to IRONBLOOD are listed here. The format follows
   the same as before.
 - `IB.BOSS_PAL` colour families: Syldr violet (`#b45cff`) and Fáfnir deep
   red (`#d62828`), shared by boss art, attacks, ground markers and effects.
+- `IB.Core.inputSignature(msg)` and
+  `IB.Core.needsFullSnapshot(sig, lastSig, now, lastFullAt, refreshMs)`: pure,
+  tested wire rules for guest input change detection and the host full-snapshot
+  refresh choice.
+- Quality-pass tests: co-op helper boundary and malformed-input cases,
+  over-cap party records, rejected saved names, static wiring checks and static
+  security checks (inline handlers, external scripts, unsafe sinks, webhook
+  URLs). The suite is now 63 tests (`tests/core.test.cjs`, `tests/perf.test.cjs`,
+  `tests/ui.test.cjs`); `js/core.js` is at 100 % lines, 94.01 % branches and
+  100 % functions.
 
 ### Changed
 
@@ -59,6 +69,16 @@ All notable changes to IRONBLOOD are listed here. The format follows
   second), at most 20 Hz.
 - Hot loops reuse their objects and buffers (input, projectile trail, weather
   options, melee hit pass) to avoid per-frame allocations.
+- 2026-12-27 quality pass on the new co-op feature set: split `applySnapshot`,
+  `onHostData`, `guestSendInput`, `setSavedName`, `pickLobbyClass` and
+  `renderRunBoard` into small helpers with `SNAPSHOT_SCREENS` / `HOST_HANDLERS`
+  lookup tables; guest snapshots reuse player, enemy and boss objects and fixed
+  buffers; `snapProjectile` builds its trail in a loop; `fafnirFlameFrame`
+  recolours in one pixel pass; `audio.js` caches the volume panel, menu and
+  pause elements; every send goes through `safeSend` / `sendGuest`;
+  `IB.BOSS_PAL` is exported once; `fxart.js` names its `STRONG_TINT` table;
+  `game.js` `initVolumeControls` is renamed `bindVolumeSave`. No look,
+  gameplay, balance, wire-format or save-format change.
 
 ### Fixed
 
@@ -77,6 +97,23 @@ All notable changes to IRONBLOOD are listed here. The format follows
   same fresh state applies when the host starts a new run or new cycle,
   quits the run, or a guest leaves and rejoins. A solo run keeps its boons
   only when it resumes a saga still in progress.
+- `cleanParty` with a cap of 0, a negative number or `NaN` now returns `[]`
+  instead of one member, and non-finite damage becomes 0; `partyFromRun`
+  tolerates a malformed damage board and non-object player entries.
+- A guest snapshot with missing or malformed `ps`, `dd`, `tr`, `fo`, `pk`,
+  `tg`, `rg`, `pj`, `bs` or `tx` no longer throws; missing lists count as
+  empty and bad vectors fall back to zero.
+- Delayed host connection closes (full room 160 ms, refused name 220 ms) are
+  tracked in `net.closeTimers` and cleared on teardown, so a closed room cannot
+  close a reused connection later.
+
+### Breaking changes
+
+- None for players. The co-op wire format, save keys (`ironblood.save.v2`,
+  `ironblood.runs.v1`, `ironblood.best`), controls, visuals, balance and the
+  pause / volume rules are unchanged. `IB.Core.inputSignature` and
+  `IB.Core.needsFullSnapshot` are additive exports; the split helpers in
+  `js/game.js` are internal.
 
 ## [1.0.0] - 2026-12-27
 

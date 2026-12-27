@@ -30,6 +30,14 @@ Both call Node's built-in test runner and need no network.
   fail, fix the code; do not raise the ceiling without a measured reason.
 - New tests use `node:test` and `node:assert/strict`. Prefer deterministic
   inputs (fixed RNG seeds) over timing or random values.
+- Static wiring and security checks live in `tests/ui.test.cjs` (pause class
+  lock, volume panel rule, snapshot buffers, timer cleanup, guarded sends,
+  escaped leaderboard rows, no inline handlers, no external scripts, no
+  `eval` / `new Function` / `document.write`, no webhook URLs). Keep them in
+  sync when you move a helper or rename a constant.
+- The suite currently has 63 tests; `js/core.js` coverage is 100 % lines,
+  94.01 % branches and 100 % functions. `npm run test:coverage` must stay above
+  the 80 % line and branch target.
 
 ## Check in a real browser
 
@@ -40,9 +48,12 @@ audio module needs a browser check before you open a pull request:
    pause/resume, boon pick, boss HUD, end screen. Console must have no errors.
 2. Phone: 844×390 (landscape, touch). Title, solo run, touch controls visible
    and working, console clean.
-3. Co-op: host a room in one tab, join with the code in a second tab, start
-   the run, confirm both screens show both players, then return to the menu
-   and confirm no console errors.
+3. Co-op: use two separate browser contexts (not two tabs of one profile,
+   because tabs share `localStorage`). Host a room in one, join with the code
+   in the other, pick classes in the jump-in picker, start the run, confirm
+   both screens show both players and the lobby name/class updates, check a
+   host pause shows the guest pause screen, then return to the menu and
+   confirm no console errors.
 4. Frame time probe (optional): paste `tools/browser-perf.js` in the DevTools
    console during a run and call `await IRONBLOOD_PERF(3000)`.
 

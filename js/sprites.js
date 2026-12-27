@@ -1,7 +1,10 @@
-/* IRONBLOOD - character sprite art.
-   Real pixel-art sprites replace the code-drawn fighters when their sheet loads.
-   Source packs, authors and licences are listed in CREDITS.md.
-   If a sheet is missing or fails to load, the original vector draw is used. */
+/**
+ * @file IRONBLOOD - character sprite art.
+ * Real pixel-art sprites replace the code-drawn fighters when their sheet loads.
+ * Source packs, authors and licences are listed in CREDITS.md.
+ * If a sheet is missing or fails to load, the original vector draw is used.
+ * Publishes IB.Sprites.
+ */
 (function () {
   'use strict';
   var IB = window.IB = window.IB || {};

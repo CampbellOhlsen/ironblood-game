@@ -519,7 +519,7 @@ Notes:
 | Check | Result |
 |---|---|
 | New DOM sinks | `renderRunBoard`: `r.name`, `m.name`, class names escaped; `r.cycle`, `r.bosses`, `r.score` numeric from `cleanRun`; `diff.id` from `DIFFICULTY_BY_ID`; member dot colour from `PALETTES` constants. `renderLobby` / party list / boons: escaped names, palette colours. `volPanel` and leaderboard labels are static markup. No new `eval`, `new Function`, `document.write`, inline event handlers. |
-| New wire inputs | Host: `join` name/class pass `resolvePlayerName` + `CLASS_BY_ID`; `in` numbers clamped (`x`, `y` to [-1, 1], angle finite, taps 0–3); `pick` integer; `class` only accepted in lobby and valid class; `name` via `resolvePlayerName`. Guest: `applySnapshot` uses values directly; defensive defaults planned for `ps` / `dd` / `tr` (B20). No HTML from wire goes unescaped. |
+| New wire inputs | Host: `join` name/class pass `resolvePlayerName` + `CLASS_BY_ID`; `in` numbers clamped (`x`, `y` to [-1, 1], angle finite, taps 0–3); `pick` integer; `class` only accepted in lobby and valid class; `name` via `resolvePlayerName`. Guest: `applySnapshot` now uses defensive defaults for `ps` / `dd` / `tr` and entity lists (stage 2, B20). No HTML from wire goes unescaped. |
 | Save / run records | `cleanRun` sanitises `id` (alphanumeric + `-`, 32 chars), `name` via `cleanPlayerName`, `cls` / `diff` via lookup, numeric clamps, `party` via `cleanParty`. Old records without `party` load and render as solo rows. |
 | Secrets | No keys, tokens or webhook URLs in tracked files. `tools/post_discord.sh` reads `DISCORD_WEBHOOK_URL` from the environment and the docs describe it without values. |
 | Third-party scripts | Only vendored `js/vendor/peerjs.min.js` (MIT) at runtime; no CDN scripts. `tools/post_discord.sh` is the only network script and is not loaded by the page. |
@@ -546,11 +546,11 @@ Notes:
 | Stage | Scope | Status |
 |---|---|---|
 | 1 | Audit only: this section, no code changes | done |
-| 2 | Algorithmic + memory: `cleanParty` cap and `partyFromRun` guard, `Core.inputSignature` + `Core.needsFullSnapshot` with tests, single-pass `fafnirFlameFrame`, loop-built projectile trail, guest snapshot reuse (players array, same-key boss, enemies by id, `dashDir`, reusable entity buffers), defensive snapshot defaults | planned |
-| 3 | Resource + async: cache DOM refs in `audio.js` `syncPanel`/`initVolumeControls`, track host close timers in `net.closeTimers` and clear in `destroyPeer()` | planned |
-| 4 | Code quality: split `applySnapshot`, `onHostData`, `guestSendInput`, `setSavedName`; `safeSend` / `sendGuest`; `hideBoonHud`, `applyFreshSaga`, `NAME_INPUTS`, `runRowHtml`/`runPartyHtml`; remove duplicate `IB.BOSS_PAL` assignment; name `fxart.js` tint table; rename `bindVolumeSave`; JSDoc on new helpers; keep remaining large dispatch functions documented | planned |
-| 5 | Tests: new unit / edge / integration / static checks, coverage, perf budgets, browser malformed-snapshot and co-op checks | planned |
-| 6 | Docs: README usage/test count, ARCHITECTURE diagram and wire format, API (`inputSignature`, `needsFullSnapshot`, snapshot/input rates, data structures), CHANGELOG, CONTRIBUTING/STYLE notes if needed; final browser verification and release | planned |
+| 2 | Algorithmic + memory: `cleanParty` cap and `partyFromRun` guard, `Core.inputSignature` + `Core.needsFullSnapshot` with tests, single-pass `fafnirFlameFrame`, loop-built projectile trail, guest snapshot reuse (players array, same-key boss, enemies by id, `dashDir`, reusable entity buffers), defensive snapshot defaults | done (`4ee351b`) |
+| 3 | Resource + async: cache DOM refs in `audio.js` `syncPanel`/`initVolumeControls`, track host close timers in `net.closeTimers` and clear in `destroyPeer()` | done (`cbe14fd`) |
+| 4 | Code quality: split `applySnapshot`, `onHostData`, `guestSendInput`, `setSavedName`; `safeSend` / `sendGuest`; `hideBoonHud`, `applyFreshSaga`, `NAME_INPUTS`, `runRowHtml`/`runPartyHtml`; remove duplicate `IB.BOSS_PAL` assignment; name `fxart.js` tint table; rename `bindVolumeSave`; JSDoc on new helpers; keep remaining large dispatch functions documented | done (`ae3fb26`) |
+| 5 | Tests: new unit / edge / integration / static checks, coverage, perf budgets, browser malformed-snapshot and co-op checks | done (`49e607c`) |
+| 6 | Docs: README usage/test count, ARCHITECTURE diagram and wire format, API (`inputSignature`, `needsFullSnapshot`, snapshot/input rates, data structures), CHANGELOG, CONTRIBUTING/STYLE notes if needed; final browser verification and release | done (docs commit after `49e607c`; see B11) |
 
 ## B10. Risks and guardrails
 
@@ -558,3 +558,93 @@ Notes:
 - Snapshot reuse must keep identical field values and reset any reused object field that the host omitted (compact vs full fields: `up`, `pk`, `uc` are only changed when present).
 - Any change to the wire format is additive only; old behaviour for solo saves and old run records stays.
 - Each stage is committed on its own so the game can be checked at every point; browser checks run after each stage at both widths, with a two-context co-op run.
+## B11. Results (completed 2026-12-27)
+
+### Commits
+
+| Stage | Commit | Summary |
+|---|---|---|
+| 1 | `a144c00` | Audit only: Part B findings, baseline measurements and plan |
+| 2 | `4ee351b` | Algorithmic and memory work (`cleanParty`, `partyFromRun`, `Core.inputSignature`, `Core.needsFullSnapshot`, snapshot reuse, trail loop, single-pass flame) |
+| 3 | `cbe14fd` | Resource and async cleanup (audio DOM cache, tracked close timers) |
+| 4 | `ae3fb26` | Code quality and formatting (split functions, lookup tables, DRY helpers, `safeSend`/`sendGuest`, duplicate palette export, named tint table, JSDoc) |
+| 5 | `49e607c` | Tests (boundary, integration, perf and static wiring/security checks, `cleanParty` finite damage) |
+| 6 | docs commit on top of `49e607c` | Documentation refresh and final results |
+
+### Findings closed
+
+| ID | Result |
+|---|---|
+| B01 | Closed in stage 4: `applySnapshot` split into meta, players, boss, enemies, entity-list mappers, events and `SNAPSHOT_SCREENS` handlers; top-level decisions 128 → 6. |
+| B02 | Closed in stage 4: `onHostData` split into `hostHandleJoin/Input/Pick/Name/Class/Bye` with `HOST_HANDLERS`, `rejectFullConn`, `rejectGuestName`, `replaceStaleConn`, `refreshLobbyStatus`; decisions 48 → 8; dead non-lobby branch in the class handler removed. |
+| B03 | Closed in stage 4: `setSavedName` split into `nameDraftAllowed`, `syncNameFields`, `applyLocalName`, `updateGuestRoster`; decisions 26 → 8. |
+| B04 | Closed in stages 2 and 4: `guestSendInput` split into `guestCanSend`, `guestUpdateAim`, `buildGuestInput`, `guestInputDue`, `guestInputUrgent`; signature uses `Core.inputSignature`; decisions 29 → 8. |
+| B05 | Closed in stages 2 and 4: `Core.needsFullSnapshot` + `FULL_SNAP_MS = 1000` + `hasOpenGuest()`; decisions 15 → 8. |
+| B06 | Closed in stage 2: player/enemy buffer swap, player and `dashDir` reuse, same-boss reuse, enemies by id + kind, entity buffers refilled in place. Browser checks confirmed identical object references across snapshots. |
+| B07 | Closed in stage 2: `snapProjectile` builds the last six trail points in one loop (no `slice`/`map`). |
+| B08 | Accepted: `structSigNow` stays a simple string builder at 20 Hz; bounded and documented in `docs/API.md`. |
+| B09 | Closed in stage 2: `fafnirFlameFrame` recolours and counts in one pixel pass; static test enforces one `for` loop. |
+| B10 | Closed in stage 4: duplicate `IB.BOSS_PAL` assignment removed (single export; static test); `STRONG_TINT` table named in `fxart.js` and documented. |
+| B11 | Closed in stage 2 (code) and stage 5 (tests): cap checked before push; 0, negative and `NaN` caps return `[]`; fractional caps round down; non-finite damage becomes 0. |
+| B12 | Closed in stage 2/5: `partyFromRun` tolerates a malformed `board.players` and non-object entries; edge tests added. |
+| B13 | Closed in stage 3: `#volPanel`, `#menu`, `#pause` cached in `initVolumeControls()`; `syncPanel` has no `getElementById` (static test). |
+| B14 | Closed in stage 4: all sends use `safeSend(conn, msg)` or `sendGuest(msg)`; static test enforces one `conn.send` call site (inside `safeSend`). |
+| B15 | Closed in stage 3: `closeConnSoon` records timers in `net.closeTimers`; `destroyPeer` calls `clearCloseTimers`. The 0 ms blur timer stays a one-shot UI callback. Browser test with a fake delayed close confirmed `pending: 1 → 0` and no close after teardown. |
+| B16 | Closed in stage 4: `hideBoonHud()` shared by `clearPartyRunState` and `showEndScreen`. |
+| B17 | Closed in stage 4: `applyFreshSaga()` used by `resetSagaProgress`, `hostOpen`, `startGame` (host) and `onNewCycle` (host). |
+| B18 | Closed in stage 4: `game.js` `initVolumeControls` renamed `bindVolumeSave()`, JSDoc added; `audio.js` keeps `initVolumeControls`. |
+| B19 | Closed in stage 4: `NAME_FIELDS` hoisted; `renderRunBoard` split into `runRowHtml`, `runNameCell`, `runPartyClasses`, `runPartyHtml`. |
+| B20 | Closed in stage 2: `snapList`, `dd` and `tr` defaults. Browser checks in stages 2, 3 and 5 and the final run sent snapshots with `ps: null`, `dd: 'bad'`, `tr: 'bad'` and null list entries: no throw, players restored (2), state stayed `playing`. |
+| B21 | Verified safe (stage 5 static test checks `escapeHtml` on member and class names and palette-only accent colour); inline accent kept to leave the look unchanged. |
+| B22 | Verified and documented: urgent taps/dashes bypass the rate cap by design; held input is change-detected with a 200 ms heartbeat; no timer drives input. |
+| B23 | Closed in stage 6: README usage/test count, `docs/API.md`, `docs/ARCHITECTURE.md`, `CHANGELOG.md`, `docs/STYLE.md`, `CONTRIBUTING.md` and this section updated; module file headers converted to `@file` JSDoc blocks. |
+
+### Complexity (same heuristic as B4)
+
+| Function | Before | After | Lines after |
+|---|---:|---:|---:|
+| `applySnapshot` | 128 | 6 | 18 |
+| `onHostData` | 48 | 8 | 8 |
+| `guestSendInput` | 29 | 8 | 19 |
+| `setSavedName` | 26 | 8 | 19 |
+| `hostSendSnapshot` | 15 | 8 | 17 |
+| `renderRunBoard` | 9 | 3 | 9 |
+
+New split helpers under 10: `hostHandleJoin` 8, `hostHandleInput` 9, `hostHandleName` 3, `hostHandleClass` 4, `guestInputDue` 3, `guestUpdateAim` 5, `runRowHtml` 7, `runNameCell` 3, `runPartyHtml` 2, `publishLobbyClass` 7, `pickLobbyClass` 5, `applyLocalName` 9, `updateGuestRoster` 7, `applyFreshSaga` 1, `hideBoonHud` 3, `safeSend` 3, `closeConnSoon` 2, `hasOpenGuest` 5, `applySnapshotScreen` 2.
+
+Remaining functions above 10: **62 of 359** (baseline 66 of 283; the new count includes the new single-purpose helpers). New helpers above 10 are single-purpose wire mappers where inline defaults and `||` / `?:` inflate the heuristic: `applySnapshotPlayers` (51, 53 lines), `applySnapshotTelegraphs` (17), `applySnapshotEnemies` (14), `applySnapshotMeta` (13), `applySnapshotBoss` (11). They are safe and readable; split further only when changing them. Old dispatch and gameplay functions remain documented exceptions, unchanged by this pass: `bindEvents` 92, `onKeyDown` 75, `updatePlayer` 65, `renderUpgradeScreen` 42, `updateBoss` 42, `updateEnemies` 38, `endGame` 36, `applyGuestFx` 32, `hurtPlayer` 30, `hitBossWithMelee` 29, `hitEnemyWithMelee` 28, `startGame` 28, `syncHudCentre` 26, `syncHud` 22, `handleGuestData` 22.
+
+### Tests and coverage
+
+- `npm test`: **63 tests pass, 0 fail** — `tests/core.test.cjs` 47, `tests/perf.test.cjs` 5, `tests/ui.test.cjs` 11.
+- `npm run test:coverage`: 47 core tests; `js/core.js` **100 % lines, 94.01 % branches, 100 % functions** (from 99.82 % / 92.13 % / 100 % before stage 5). Remaining uncovered branches are defensive fallbacks (for example non-positive refresh, odd caps, non-finite inputs).
+- All 44 existing tests stayed green at every stage (48 after stage 2, 63 after stage 5).
+- New coverage: `weightedPick` roll-equals-total fallback, `cleanParty` cap/non-finite boundaries, malformed party boards, `inputSignature` normalisation, `needsFullSnapshot` boundaries, over-cap party record integration, rejected saved-name flow, unknown states for `canChangeClass`, muted/pause precedence for `volumePanelKey`, null/odd helper inputs, 200k-call perf budget for the two new co-op helpers, and static wiring/security checks.
+
+### Browser verification
+
+Local server, cloud Chromium, cache-busting URL, clean console. After every stage: 1280×720 desktop solo and two-context co-op (host + guest in separate contexts), and 844×390 touch solo.
+
+| Case | Before (B5) | Final (stage 6) |
+|---|---|---|
+| Solo desktop | 187 frames / 3.12 s, 60.0 fps, p95 16.7, max 16.8, 0 > 20 ms | 192 frames / 3.21 s, 59.8 fps, p95 16.8, max 16.8, 0 > 20 ms |
+| Solo phone (touch hold) | 175 / 2.93 s, 59.7 fps, p95 16.8, max 33.3, 1 > 20 ms | 180 / 3.01 s, 59.8 fps, p95 16.8, max 16.8, 0 > 20 ms; scrollY 0, page height 390 |
+| Co-op desktop host | 198 / 3.65 s, 54.2 fps, p95 33.3, max 50.0, 20 > 20 ms | 191 / 3.20 s, 59.6 fps, p95 16.8, max 33.3, 1 > 20 ms |
+| Co-op desktop guest | 194 / 3.70 s, 52.4 fps, p95 33.4, max 49.9, 26 > 20 ms | 191 / 3.21 s, 59.5 fps, p95 16.7, max 33.3, 1 > 20 ms |
+
+Per-stage co-op probes (host / guest fps): stage 2 59.2 / 59.5, stage 3 60.0 / 59.8, stage 4 60.0 / 59.4, stage 5 59.8 / 59.2, stage 6 59.6 / 59.5. All stages had clean consoles and no page errors.
+
+Behaviour checks at both widths and in co-op:
+
+- **Solo desktop and phone:** start, move, attack, pause/resume; pause screen has 0 class cards; desktop pause shows the volume panel, phone pause keeps its existing hidden state; SOUND off hides the panel and SOUND on brings it back; phone has no scroll and touch movement works.
+- **Co-op:** host/guest names (`RAGNAR`, `FREYA`), guest jump-in class picker, lobby class change to Sigrún updates the host roster (`cl: 'sigrun'`), lobby name change to `BRYNJA` updates the host roster, start raid with 2 players, both moving and attacking; player and enemy object identity preserved across snapshots; malformed snapshots ignored without throwing and state restored; host pause shows the guest pause screen (`.pause-card.guest`, 0 class cards), resume returns both to `playing`; host menu exit returns both to menu with `conns: 0`, `closeTimers: 0`.
+- **Boss colours and HUD:** Syldr colour `#b45cff` on host and guest, Fáfnir colour `#d62828` on host and guest, both matching `IB.BOSS_PAL`; the guest reuses the Fáfnir boss object across snapshots; charge ring, party HUD, stage banner and boss HUD screenshots show no visual change.
+- **Leaderboard flow (stage 5):** forced co-op loss recorded one run on the host only (`party`: RAGNAR bjorn 0 dmg, FREYA astrid 0 dmg), guest wrote no run; end screens appeared on both; ledger rendered `WARBAND`, `PARTY OF 2`, 2 member rows; leave/back returned both to the menu with a clean console.
+- **Volume panel rule:** verified on menu, pause, SOUND off/on, desktop and phone; `syncPanel` no longer performs DOM lookups.
+
+### Residual follow-ups
+
+- Single-purpose snapshot mappers above 10 decisions (`applySnapshotPlayers`, `applySnapshotTelegraphs`, `applySnapshotEnemies`, `applySnapshotMeta`, `applySnapshotBoss`) are readable and tested in the browser; split them only if they need changes.
+- The old dispatch/gameplay functions listed above remain for a future pass; they are outside this feature set.
+- `applyVolumes()` still cancels scheduled gain values on each slider input; documented, no issue measured.
+- No change to look, gameplay, balance, boss colours, charge HUD size, leaderboard layout, pause rules, wire format or save format. Old saves and old solo run records keep working (covered by `parseSave` tests and browser save flows).

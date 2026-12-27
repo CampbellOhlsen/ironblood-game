@@ -1,8 +1,9 @@
-/* ============================================================
-   IRONBLOOD — art.js
-   All procedural art: fjord backdrop, grunge, vikings, bosses,
-   telegraphs and effects. No external images are needed.
-   ============================================================ */
+/**
+ * @file IRONBLOOD — art.js
+ * All procedural art: fjord backdrop, grunge, vikings, bosses,
+ * telegraphs and effects. No external images are needed.
+ * Publishes IB.Art, IB.Draw and IB.BOSS_PAL.
+ */
 (function () {
   'use strict';
 

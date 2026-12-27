@@ -72,7 +72,7 @@ js/bossart.js         boss art (IB.BossArt)
 js/arenaart.js        arena backgrounds and weather (IB.ArenaArt)
 js/vendor/peerjs.min.js  online co-op transport (MIT)
 assets/               sprites, FX strips, class portraits, audio
-tests/                Node tests (core.test.cjs, perf.test.cjs)
+tests/                Node tests (core.test.cjs, perf.test.cjs, ui.test.cjs)
 tools/                asset build scripts, browser-perf.js, post_discord.sh
 docs/                 CODE-REVIEW.md, ARCHITECTURE.md, API.md, STYLE.md
 package.json          npm test / test:coverage / serve (no dependencies)
@@ -87,7 +87,7 @@ render.yaml           Render Blueprint (static site named "ironblood")
 The test suite uses Node's built-in runner (Node 20+) and needs no install:
 
 ```sh
-npm test                # 44 tests: unit, edge, integration, UI wiring and perf budgets
+npm test                # 63 tests: unit, edge, integration, UI wiring/security and perf budgets
 npm run test:coverage   # line/branch coverage for js/core.js
 ```
 
@@ -95,8 +95,18 @@ npm run test:coverage   # line/branch coverage for js/core.js
 power and boss scaling, weighted boon rolls (all four classes, fixed RNG),
 ground hit shapes at centre/edge/outside points, run sorting, save parsing,
 name/HTML sanitising, co-op name resolution, party run records and fresh
-saga state, plus an integration test from a saved run to the boss scale. `tests/perf.test.cjs` keeps the hot pure helpers inside generous
-time budgets.
+saga state, the co-op input signature and full-snapshot refresh rules, the
+class lock and volume-panel rules, boundary and malformed-input cases, plus
+integration tests from a saved run to the boss scale and from a finished
+party to a cleaned leaderboard record. `tests/ui.test.cjs` holds static
+wiring and security checks (pause class lock, volume panel, snapshot
+buffers, timer cleanup, guarded sends, escaped leaderboard rows, single
+boss palette export, single-pass Fafnir flame, no inline handlers, external
+scripts, unsafe sinks or webhook URLs). `tests/perf.test.cjs` keeps the hot
+pure helpers and the 20 Hz co-op helpers inside generous time budgets.
+
+Current result: 63 tests pass; `js/core.js` is at 100 % lines, 94.01 %
+branches and 100 % functions.
 
 The browser-only code (loop, canvas, audio, PeerJS, DOM) is checked in a real
 browser at 1280×720 and 844×390 (touch) with the console open, and with a
@@ -119,6 +129,12 @@ Core.formatScore(1234567);                 // '1,234,567'
 Core.normalizeRoomCode('ab-cd 12');        // 'ABCD12'
 Core.rollUpgradesFor('halvar', 3);         // three distinct boon ids
 Core.inCone(px, py, x, y, angle, half, reach); // hit test for a cone marker
+Core.resolvePlayerName('  RAGNAR ', 'ASTRID', isAllowed); // { name: 'RAGNAR', rejected: false }
+Core.cleanParty([{ name: '<b>FREYA</b>', cls: 'astrid', dmg: 42.6 }], ['bjorn', 'astrid']); // [{ name: 'bFREYA/b', cls: 'astrid', dmg: 43 }]
+Core.inputSignature({ x: 0.5, y: 0, a: 1.57, atk: true, blk: false, tap: 0, d: false }); // '0.5|0|1.57|1|0|0|0'
+Core.needsFullSnapshot('party', 'party', 1500, 500, 1000); // true (1 s refresh)
+Core.canChangeClass('paused');             // false
+Core.volumePanelKey('paused', false, false, true); // 'pause'
 
 // Browser console on the game page
 IB.Core.boonScaleFor([{ upgrades: ['vigor', 'sweep'] }], { vigor: { power: .3 }, sweep: { power: .14 } });

@@ -1,13 +1,13 @@
-/* ============================================================
-   IRONBLOOD - fxart.js
-   Pixel-art boss attack effects. The sprite strips in assets/fx/
-   are packed from free CC0 packs (Cethiel, CodeManu, DevWizard;
-   see CREDITS.md) by tools/build_fx.py. No effect pixels are drawn
-   by code at runtime.
-   Every draw call returns false (or draws nothing) when its strip
-   has not loaded, so art.js keeps its vector attack shapes as the
-   fallback.
-   ============================================================ */
+/**
+ * @file IRONBLOOD - fxart.js
+ * Pixel-art boss attack effects. The sprite strips in assets/fx/
+ * are packed from free CC0 packs (Cethiel, CodeManu, DevWizard;
+ * see CREDITS.md) by tools/build_fx.py. No effect pixels are drawn
+ * by code at runtime.
+ * Every draw call returns false (or draws nothing) when its strip
+ * has not loaded, so art.js keeps its vector attack shapes as the
+ * fallback. Publishes IB.BossFx.
+ */
 (function () {
   'use strict';
   const IB = window.IB;

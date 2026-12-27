@@ -47,8 +47,16 @@ dependencies at runtime. Follow this guide for every change in `js/`.
 
 - Keep functions small and single-purpose. Target fewer than 10 decision
   points (`if`, `for`, `while`, `case`, `catch`, `&&`, `||`, ternary) per
-  function. Some dispatch-heavy functions (`applySnapshot`, `bindEvents`,
-  `onKeyDown`) are documented exceptions; extract helpers when you touch them.
+  function. The co-op helpers added in December 2026 (`applySnapshot`,
+  `onHostData`, `guestSendInput`, `setSavedName`, `pickLobbyClass`,
+  `renderRunBoard`, `hostSendSnapshot`) are split into small helpers. Old
+  dispatch-heavy functions (`bindEvents`, `onKeyDown`, `updatePlayer`,
+  `renderUpgradeScreen`, `updateBoss`, `updateEnemies`, `applyGuestFx`,
+  `guestLocalUpdate`) remain documented exceptions; extract helpers when you
+  touch them. Single-purpose wire/state mappers such as
+  `applySnapshotPlayers`, `applySnapshotTelegraphs` and `applySnapshotMeta`
+  can exceed 10 because inline defaults and `||` / `?:` count in the heuristic;
+  keep them single-purpose and list them in `docs/CODE-REVIEW.md`.
 - Prefer early `return` over deep nesting.
 - Never leave a parameter unused; delete dead code instead of commenting it out.
 - Extract repeated literals and formulas into named constants
@@ -63,15 +71,24 @@ dependencies at runtime. Follow this guide for every change in `js/`.
 - Cache DOM writes behind `hudCache` keys; a frame with unchanged values must
   not touch the DOM.
 - Reuse preallocated pools where they exist (`BLOOD_POOL`).
+- Guest snapshots reuse fixed buffers and objects (`snapPlayerBufs`,
+  `snapEnemyBufs`, entity buffers, same-key boss, enemies by id + kind, a
+  reused `dashDir`); do not add per-snapshot object churn.
 
 ## Async and resources
 
 - Timer ids live in named fields (`net.retryTimer`, `net.timeoutTimer`,
-  `copyLinkTimer`) and every clear path clears them.
+  `copyLinkTimer`, and the `net.closeTimers` Set used by `closeConnSoon()`) and
+  every clear path clears them (`clearCloseTimers()` runs in `destroyPeer()`).
+- Every network send goes through `safeSend(conn, msg)` or `sendGuest(msg)`;
+  never call `conn.send()` directly.
 - PeerJS handles are dropped through `disposePeer()` / `destroyPeer()` so
   listeners are removed before destroy.
 - Network callbacks check identity first (`net.peer === peer`,
-  `net.conn === conn`) before acting.
+  `net.conn === conn`) before acting; guest snapshot lists and vectors default
+  safely through `snapList()`, `dd` and `tr` checks.
+- Cache DOM lookups used on a per-frame path (for example the volume panel,
+  menu and pause elements cached in `audio.js` `initVolumeControls()`).
 - Audio nodes are created per sound and left to the Web Audio graph to collect;
   music nodes cross-fade and stop the old source.
 - Wrap optional browser APIs (`localStorage`, `clipboard`, `setPointerCapture`)

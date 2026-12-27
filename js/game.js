@@ -1,8 +1,9 @@
-/* ============================================================
-   IRONBLOOD — game.js
-   Solo and online co-op boss rush. Host-authoritative simulation,
-   player-to-player connections through PeerJS, shared score.
-   ============================================================ */
+/**
+ * @file IRONBLOOD — game.js
+ * Solo and online co-op boss rush. Host-authoritative simulation,
+ * player-to-player connections through PeerJS, shared score.
+ * Depends on IB.Core, IB.Art, IB.Audio and the draw modules loaded before it.
+ */
 'use strict';
 
 const W = IB.W, H = IB.H, TAU = IB.TAU, GYS = IB.GYS, ARENA = IB.ARENA;

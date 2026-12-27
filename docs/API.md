@@ -81,8 +81,10 @@ All coordinates are arena units. Shapes use the squashed ground ellipse
 | `parseVolume(v)` | number | Saved volume percent: whole number 0–100; missing or invalid input gives `VOLUME_DEFAULT` (100). |
 | `parseSave(raw, opts)` | object or `null` | Parse a save JSON string. `null` for missing/unreadable input. `opts`: `{ upgradeIds, classIds, difficultyIds, bossCount, nameAllowed }`. Output: `{ cycle, highestBoss, upgrades, name, nameRejected, class, difficulty, blood, bestScore, musicVol, sfxVol }`. Clamps `cycle` 1–999, `highestBoss` 0–`bossCount`, caps `upgrades` at 500, drops unknown ids, sets `nameRejected` and clears `name` if `nameAllowed(name)` is false. Missing volume fields load as 100. |
 | `resolvePlayerName(raw, fallback, isAllowed)` | `{ name, rejected }` | Lobby name rule. Cleans `raw`; an empty field returns the cleaned `fallback` (or `'VIKING'`). If `isAllowed` is given and refuses the raw or cleaned name, returns the fallback with `rejected: true`. |
-| `cleanParty(list, classIds, maxPlayers = 4)` | array | Copies co-op party members as `{ name, cls, dmg }` with a clean name (`'VIKING'` fallback), a valid class id (first id or `'bjorn'`) and whole damage ≥ 0. Non-arrays give `[]`. |
-| `partyFromRun(playerList, board)` | array | Party list for a finished run from the players and the damage board. Fewer than two players gives `[]` (solo). |
+| `cleanParty(list, classIds, maxPlayers = 4)` | array | Copies co-op party members as `{ name, cls, dmg }` with a clean name (`'VIKING'` fallback), a valid class id (first id or `'bjorn'`) and whole damage ≥ 0 (non-finite damage becomes 0). Non-arrays give `[]`. A cap of `0`, a negative number or `NaN` gives `[]`; fractional caps round down; `Infinity` means no cap. |
+| `partyFromRun(playerList, board)` | array | Party list for a finished run from the players and the damage board. Fewer than two players gives `[]` (solo). A missing or malformed `board.players` (non-object) counts as zero damage for everyone; non-object player entries are skipped. Names are cleaned by `cleanParty()` when stored. |
+| `inputSignature(msg)` | string | Signature of a guest input packet: `x`, `y`, `a`, `atk`, `blk`, `tap`, `d`. Booleans normalise to `0`/`1`, a missing `tap` counts as `0`, and non-object input gives `''`. Used by `guestSendInput()` to detect changed held input. |
+| `needsFullSnapshot(sig, lastSig, now, lastFullAt, refreshMs = 1000)` | boolean | Full-snapshot rule for the host: true when `sig !== lastSig`, or when `now - lastFullAt >= refreshMs` (calls with no `refreshMs` use 1000 ms; a non-positive or non-finite refresh never forces a refresh on an unchanged signature). `now`/`lastFullAt` are milliseconds. |
 | `freshSaga()` | object | Fresh saga progress: `{ cycle: 1, upgrades: [], highestBoss: 0 }` with new arrays. Used after a lost or quit run and on co-op start, restart, new cycle and rejoin. |
 | `canChangeClass(state)` | boolean | False for `'paused'`, `'playing'` and `'upgrade'`; true for `'menu'`, `'lobby'` and `'joining'`. The pause screen has no class picker, `setSavedClass()` checks this rule, and the co-op host ignores guest `class` messages outside the lobby. |
 | `volumePanelKey(state, muted, menuOpen, pauseOpen)` | `'menu'`, `'pause'` or `''` | Which volume panel to show. `muted` (SOUND off) always gives `''`. Otherwise a visible pause screen gives `'pause'`, a visible title screen in state `'menu'` gives `'menu'`, and a fight or lobby gives `''`. Hidden sliders keep their saved levels. |
@@ -118,7 +120,7 @@ skipped until a user gesture unlocks the context.
 | `onVolumeChange` | Optional callback `(music, sfx) => {}` called when the player moves a slider. `game.js` uses it to save the levels in the saga save. |
 | `state()` | Debug snapshot: `{ unlocked, ready, context, track, wantedTrack, muted, musicVol, sfxVol, masterGain, sfxGain, musicGain, musicDuck, trackGain, loaded, totalFiles, loadErrors, decodeErrors, totalPlays, plays }`. `musicGain` is the music volume bus (percent / 100), `sfxGain` the effects volume bus, `musicDuck` the pause duck gain (1 or 0.45), `masterGain` the mute bus. Gains are rounded linear values. |
 
-Audio graph: `track gain -> duck gain (musicDuck) -> music bus (musicGain) -> master (mute) -> compressor -> destination`; effects go `sound gain -> effects bus (sfxGain) -> master`. At 100 % both buses are 1.0, so the mix is the same as before the sliders existed. The sliders live in `#volPanel` (`#musicVol`, `#sfxVol`) and show only while SOUND is on and the title screen or the pause screen is open. `syncPanel()` asks `IB.Core.volumePanelKey(state, muted, menuOpen, pauseOpen)`; when SOUND is off the panel gets `.hidden` (display none), so the layout closes up, and the saved levels stay in the save until SOUND is on again. The save fields are `musicVol` and `sfxVol` (percent 0–100) inside `ironblood.save.v2`; old saves without them load as 100 / 100.
+Audio graph: `track gain -> duck gain (musicDuck) -> music bus (musicGain) -> master (mute) -> compressor -> destination`; effects go `sound gain -> effects bus (sfxGain) -> master`. At 100 % both buses are 1.0, so the mix is the same as before the sliders existed. The sliders live in `#volPanel` (`#musicVol`, `#sfxVol`) and show only while SOUND is on and the title screen or the pause screen is open. `syncPanel()` asks `IB.Core.volumePanelKey(state, muted, menuOpen, pauseOpen)`; when SOUND is off the panel gets `.hidden` (display none), so the layout closes up, and the saved levels stay in the save until SOUND is on again. The save fields are `musicVol` and `sfxVol` (percent 0–100) inside `ironblood.save.v2`; old saves without them load as 100 / 100. `initVolumeControls()` caches `#volPanel`, `#menu` and `#pause` once; `syncPanel()` runs from `syncState()` every animation frame without DOM lookups and only writes classes when the panel key changes.
 
 ## 3. `IB.Art` and `IB.Draw` (`js/art.js`)
 
@@ -126,7 +128,7 @@ Audio graph: `track gain -> duck gain (musicDuck) -> music bus (musicGain) -> ma
 easeOut, easeInOut, mulberry32, reducedMotion, markerStyle, rgba, ell, line,
 tone, lgrad, rgrad, steel, rivet, stitch`.
 
-`IB.BOSS_PAL` (also exported as `IB.BOSS_PAL`) holds the boss colour families:
+`IB.BOSS_PAL` (defined once in `js/art.js` and read by `js/game.js`) holds the boss colour families:
 Syldr violet (`#b45cff`, mid `#8b3dff`, deep `#5a1fb8`, dark `#37136b`,
 hot `#f1ddff`) and Fáfnir deep red (`#d62828`, mid `#ff5a47`, deep
 `#8f1414`, dark `#4d0b0b`, hot `#ffb3a3`). Boss art, attacks, ground markers
@@ -158,7 +160,10 @@ shows the same colour. Shapes and timings are unchanged.
 
 Sprite-sheet animator for players and bosses. `data`, `ready(id)`,
 `playerReady(p)`, `drawPlayer(c, p, t)` (returns `false` if no sheet),
-`drawBoss(c, b, t)`.
+`drawBoss(c, b, t)`. Fáfnir's cast frames pass through `fafnirFlameFrame(a, idx)`,
+which recolours the orange breath flame pixels to his deep red in one pixel
+pass, caches the tinted frame per sheet frame, and caches `null` when a frame
+has no flame or cannot be read.
 
 ## 5. `IB.EnemyArt` (`js/enemyart.js`)
 
@@ -178,7 +183,9 @@ Pixel-art boss FX strips and telegraph styles. `sheets`, `sheet(id)`,
 `ready(id)`, `draw(...)`, `drawProjectile(c, p)`, `drawRing(c, r, t)`,
 `drawTelegraphUnder(c, tg)`, `drawTelegraphOver(c, tg)`,
 `drawBursts(c, bursts)`. Each returns a truthy value when it drew, so the
-caller can fall back to vector art.
+caller can fall back to vector art. `buildTint()` uses the named `STRONG_TINT`
+table (`'#b45cff'`: 0.42 Syldr, `'#d62828'`: 0.18 Fáfnir) for the high-tone
+white mix, so both boss families keep their hue in projectiles and bursts.
 
 ## 7. `IB.ArenaArt` (`js/arenaart.js`)
 
@@ -213,7 +220,23 @@ and browser checks rely on:
 | `players`, `enemies`, `boss`, `telegraphs`, `rings`, `projectiles`, `pickups`, `particles`, `texts`, `bursts` | Active entity lists. |
 | `save`, `writeSave()`, `loadSave()` | Save data (keys: `ironblood.save.v2`, `ironblood.best`, `ironblood.runs.v1`). |
 | `beginUpgradePhase()` | Opens the boon pick screen (used by tests). |
-| `net` | Co-op transport state: `{ peer, conn, mode, room, retryTimer, timeoutTimer, ... }`. |
+| `net` | Co-op transport state: `{ peer, conn, conns, mode, code, status, welcome, myId, retryTimer, timeoutTimer, closeTimers, lastSnapAt, lastFullSnapAt, structSig, lastInputAt, lastInputSig, lastInputSentAt, ... }`. `conns` is a `Map` keyed by peer id; `closeTimers` is a `Set` of pending delayed connection closes. |
+| `hostSendSnapshot()`, `guestSendInput(force)`, `applySnapshot(s)` | Co-op send/receive entry points; `hostSendSnapshot` runs at most every `SNAP_MS` (50 ms), `guestSendInput` at most every `INPUT_MS` (50 ms) plus urgent taps/dashes. |
+
+Internal helpers added in the 2026-12-27 pass (not exported, used by the
+globals above; stable for browser checks): `safeSend(conn, msg)` and
+`sendGuest(msg)` (the only places that call `conn.send`), `closeConnSoon(conn, ms)`
+and `clearCloseTimers()`, `applyFreshSaga()`, `hideBoonHud()`, `hasOpenGuest()`,
+`guestCanSend()`, `guestUpdateAim()`, `buildGuestInput()`, `guestInputDue()`,
+`applySnapshotMeta/Players/Boss/Enemies/Pickups/Telegraphs/Rings/Projectiles/Bursts/Texts/Events/Screen`,
+`findReusableSnapEnemy()`, `snapList()`, `HOST_HANDLERS` (join is handled first;
+`in`, `pick`, `name`, `class`, `bye` map to `hostHandleInput/Pick/Name/Class/Bye`),
+`SNAPSHOT_SCREENS` (`lobby`, `playing`, `upgrade`, `paused`, `ended`),
+`refreshLobbyStatus()`, `runRowHtml()`, `runNameCell()`, `runPartyClasses()`,
+`runPartyHtml()`, `nameDraftAllowed()`, `syncNameFields()`, `applyLocalName()`,
+`updateGuestRoster()`, `publishLobbyClass()`, `replaceStaleConn()`, and
+`bindVolumeSave()` (renamed from the old duplicate `initVolumeControls`).
+Each has a one-line JSDoc block.
 
 ### Co-op wire format
 
@@ -244,14 +267,34 @@ Sending rates and omission rules:
   field is omitted; an explicit `null` clears it (`applySnapshot` uses a
   `hasOwnProperty` check for `uc`).
 - `hostSendSnapshot()` compares `structSigNow()` (state, players, boons,
-  picks) with the last full snapshot. On a change, or at least once every
-  1000 ms, it sends a full snapshot; otherwise it sends a compact one. The
-  host sends snapshots at most once per `SNAP_MS` (50 ms, 20 Hz) and never
-  from the draw loop.
+  picks) with the last full snapshot using
+  `IB.Core.needsFullSnapshot(structSigBuf, net.structSig, now, net.lastFullSnapAt, FULL_SNAP_MS)`
+  (`FULL_SNAP_MS = 1000`). On a change, or at least once every 1000 ms, it
+  sends a full snapshot; otherwise it sends a compact one. The host sends
+  snapshots at most once per `SNAP_MS` (50 ms, 20 Hz) and never from the
+  draw loop. `hostSendSnapshot()` calls `hasOpenGuest()` first and skips the
+  build when no guest connection is open.
 - `guestSendInput()` sends urgent taps and dashes at once. Changed held
   input is capped at one packet per `INPUT_MS` (50 ms, 20 Hz), with a 5 Hz
-  heartbeat so the host does not drift. A repeated unchanged input is not
-  sent.
+  heartbeat (200 ms) so the host does not drift. A repeated unchanged input
+  is not sent: `Core.inputSignature(msg)` decides whether the held packet
+  changed. `guestUpdateAim()` handles mouse / auto aim and `buildGuestInput()`
+  builds the packet.
+- Guest snapshots reuse memory without changing the wire format:
+  `applySnapshotPlayers()` swaps two buffers (`snapPlayerBufs`) and reuses
+  player objects and their `dashDir`; `applySnapshotBoss()` reuses the boss
+  object while key, cycle, party size and difficulty match;
+  `applySnapshotEnemies()` swaps two buffers (`snapEnemyBufs`) and reuses an
+  enemy with the same id and kind; `snapPickupsBuf`, `snapTelegraphsBuf`,
+  `snapRingsBuf`, `snapProjectilesBuf`, `snapBurstsBuf` and `snapTextsBuf` are
+  refilled in place. Missing lists count as empty (`snapList`), a bad `dd`
+  falls back to `[0, 0]`, a bad projectile `tr` to an empty trail, and a
+  missing `uc` keeps the previous upgrade choices. `SNAPSHOT_SCREENS` maps
+  `st` to the lobby / playing / upgrade / paused / ended handler.
+- Delayed connection closes (160 ms for a full room, 220 ms for a refused
+  name) are tracked in `net.closeTimers` via `closeConnSoon()` and cleared by
+  `destroyPeer()` through `clearCloseTimers()`. Every send goes through
+  `safeSend()` or `sendGuest()`.
 - The co-op lobby name field is `#lobbyName` with error line
   `#lobbyNameError`. Host `join`, `name` and `class` handlers and the guest
   flows all use `IB.Core.resolvePlayerName(raw, fallback, isAllowed)`; the
