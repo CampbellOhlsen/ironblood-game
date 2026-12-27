@@ -75,3 +75,27 @@ test('perf: 1M boon scale computations stay fast (HUD and boss scaling path)', (
   assert.ok(p > 1);
   assert.ok(ms < 4000, `1M boonScaleFor took ${ms.toFixed(1)} ms`);
 });
+
+test('perf: co-op input signatures and snapshot refresh checks stay fast (20 Hz path)', () => {
+  // guestSendInput and hostSendSnapshot call these at up to 20 Hz per player.
+  const msg = { x: 0.5, y: -0.5, a: 1.2, atk: true, blk: false, tap: 0, d: false };
+  let signed = 0;
+  const sigMs = timed(() => {
+    for (let i = 0; i < 200000; i++) {
+      msg.x = (i % 100) / 100;
+      if (C.inputSignature(msg).length) signed++;
+    }
+  });
+  assert.equal(signed, 200000);
+  assert.ok(sigMs < 1500, `200k inputSignature took ${sigMs.toFixed(1)} ms`);
+  let fulls = 0, lastFull = 0, lastSig = '';
+  const fullMs = timed(() => {
+    for (let i = 0; i < 200000; i++) {
+      const now = i * 5;
+      const sig = 'party';
+      if (C.needsFullSnapshot(sig, lastSig, now, lastFull, 1000)) { fulls++; lastSig = sig; lastFull = now; }
+    }
+  });
+  assert.ok(fulls > 0);
+  assert.ok(fullMs < 500, `200k needsFullSnapshot took ${fullMs.toFixed(1)} ms`);
+});

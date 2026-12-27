@@ -545,3 +545,59 @@ test('needsFullSnapshot fires on a signature change and on the slow refresh', ()
   assert.equal(C.needsFullSnapshot('a', 'a', 500, 0, 0), false);
   assert.equal(C.needsFullSnapshot('a', 'a', 5000, 500, 'oops'), false);
 });
+
+test('weightedPick falls back to the last entry when the roll equals the total', () => {
+  assert.equal(C.weightedPick([['a', 1], ['b', 2]], () => 1), 'b');
+  assert.equal(C.weightedPick([['only', 5]], () => 1), 'only');
+});
+
+test('cleanParty clamps non-finite damage and handles missing class lists and caps', () => {
+  const out = C.cleanParty([
+    { name: 'A', cls: 'astrid', dmg: Infinity },
+    { name: 'B', cls: 'sigrun', dmg: -Infinity },
+    { name: 'C', cls: 'sigrun', dmg: NaN }
+  ], CLASS_IDS);
+  assert.deepEqual(out.map(m => m.dmg), [0, 0, 0]);
+  assert.deepEqual(C.cleanParty([{ name: 'A', cls: 'halvar', dmg: 4 }], null), [{ name: 'A', cls: 'bjorn', dmg: 4 }]);
+  assert.equal(C.cleanParty([{ name: 'A' }, { name: 'B' }], CLASS_IDS, Infinity).length, 2);
+  assert.deepEqual(C.cleanParty([{ name: 'A' }], CLASS_IDS, ''), []);
+});
+
+test('new co-op helpers tolerate missing or odd inputs', () => {
+  assert.equal(C.inputSignature(undefined), '');
+  assert.equal(C.inputSignature({}), 'undefined|undefined|undefined|0|0|0|0');
+  assert.equal(C.needsFullSnapshot('same', 'same'), false);
+  assert.equal(C.needsFullSnapshot('one', 'two'), true);
+  assert.equal(C.needsFullSnapshot('same', 'same', '2500', '1000', '1000'), true);
+  assert.equal(C.needsFullSnapshot('same', 'same', 2000, -1, 1000), true);
+});
+
+test('integration: over-cap co-op party records are trimmed and cleaned', () => {
+  const players = [1, 2, 3, 4, 5, 6].map(i => ({ netId: i, name: '  <b>P' + i + '</b> ', classId: i % 2 ? 'astrid' : 'sigrun' }));
+  const board = { players: Object.fromEntries(players.map(p => [String(p.netId), { amount: p.netId * 100.4 }])) };
+  const party = C.partyFromRun(players, board);
+  assert.equal(party.length, 6);
+  const cleaned = C.cleanParty(party, CLASS_IDS, 4);
+  assert.equal(cleaned.length, 4);
+  assert.deepEqual(cleaned.map(m => m.cls), ['astrid', 'sigrun', 'astrid', 'sigrun']);
+  assert.equal(cleaned[0].name, 'bP1/b');
+  assert.deepEqual(cleaned.map(m => m.dmg), [100, 201, 301, 402]);
+});
+
+test('integration: a rejected saved name stays empty and resolves to the class default', () => {
+  const allow = (n) => n.toUpperCase().indexOf('BAD') === -1;
+  const parsed = C.parseSave(JSON.stringify({ name: 'BADNAME', class: 'astrid' }), Object.assign({}, SAVE_OPTS, { nameAllowed: allow }));
+  assert.equal(parsed.nameRejected, true);
+  assert.equal(parsed.name, '');
+  assert.equal(parsed.class, 'astrid');
+  const resolved = C.resolvePlayerName(parsed.name, C.cleanPlayerName('ASTRID'), allow);
+  assert.deepEqual(resolved, { name: 'ASTRID', rejected: false });
+});
+
+test('class lock and volume panel rules hold for unknown and boundary states', () => {
+  for (const st of ['ended', 'connecting', 'lobby', 'menu', '', undefined]) assert.equal(C.canChangeClass(st), true);
+  for (const st of ['paused', 'playing', 'upgrade']) assert.equal(C.canChangeClass(st), false);
+  assert.equal(C.volumePanelKey('paused', true, true, true), '');
+  assert.equal(C.volumePanelKey('menu', false, true, true), 'pause');
+  assert.equal(C.volumePanelKey('ended', false, true, true), 'pause');
+});

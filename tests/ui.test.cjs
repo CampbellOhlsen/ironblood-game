@@ -36,3 +36,92 @@ test('volume panel visibility uses the sound-gated rule', () => {
   assert.match(html, /id="sfxVol"/);
   assert.match(html, /id="audioToggle"/);
 });
+
+test('new co-op helpers are wired: input signature, snapshot refresh, buffers', () => {
+  const game = read('js/game.js');
+  assert.match(game, /SNAP_MS = 50, INPUT_MS = 50, MAX_PLAYERS = 4, FULL_SNAP_MS = 1000/);
+  assert.match(game, /const sig = inputSignature\(msg\);/);
+  assert.match(game, /needsFullSnapshot\(structSigBuf, net\.structSig, now, net\.lastFullSnapAt, FULL_SNAP_MS\)/);
+  for (const fn of ['applySnapshotPlayers', 'applySnapshotBoss', 'applySnapshotEnemies', 'applySnapshotScreen', 'findReusableSnapEnemy', 'snapList']) {
+    assert.match(game, new RegExp('function ' + fn + '\\('));
+  }
+  assert.match(game, /const SNAPSHOT_SCREENS = \{/);
+  assert.match(game, /const snapPlayerBufs = \[\[\], \[\]\];/);
+  assert.match(game, /if \(Array\.isArray\(b\.events\)\) b\.events\.length = 0; else b\.events = \[\];/);
+});
+
+test('snapProjectile builds the last six trail points without slice or map', () => {
+  const game = read('js/game.js');
+  const m = game.match(/function snapProjectile\(p\)\s*\{([\s\S]*?)\n\}/);
+  assert.ok(m, 'snapProjectile found');
+  assert.equal(/\.slice\(|\.map\(/.test(m[1]), false);
+  assert.match(m[1], /Math\.max\(0, trail\.length - 6\)/);
+});
+
+test('audio caches the menu and pause elements for syncPanel', () => {
+  const audio = read('js/audio.js');
+  const init = audio.match(/function initVolumeControls\(\)\s*\{([\s\S]*?)\n  \}/);
+  assert.ok(init, 'initVolumeControls found');
+  assert.match(init[1], /menuEl = document\.getElementById\('menu'\)/);
+  assert.match(init[1], /pauseEl = document\.getElementById\('pause'\)/);
+  const sync = audio.match(/function syncPanel\(state\)\s*\{([\s\S]*?)\n  \}/);
+  assert.ok(sync, 'syncPanel found');
+  assert.equal(/getElementById/.test(sync[1]), false);
+});
+
+test('delayed host connection closes are tracked and cleared, sends are guarded', () => {
+  const game = read('js/game.js');
+  assert.match(game, /closeTimers: new Set\(\)/);
+  assert.match(game, /closeConnSoon\(conn, 160\)/);
+  assert.match(game, /closeConnSoon\(conn, 220\)/);
+  const dp = game.match(/function destroyPeer\(\)\s*\{([\s\S]*?)\n\}/);
+  assert.ok(dp, 'destroyPeer found');
+  assert.match(dp[1], /clearCloseTimers\(\)/);
+  assert.match(game, /for \(const timer of net\.closeTimers\) clearTimeout\(timer\);/);
+  const ss = game.match(/function safeSend\(conn, msg\)\s*\{([\s\S]*?)\n\}/);
+  assert.ok(ss, 'safeSend found');
+  assert.match(ss[1], /conn\.send\(msg\)/);
+  assert.equal((game.match(/\.send\(/g) || []).length, 1, 'all sends go through safeSend/sendGuest');
+});
+
+test('boss palette is exported once and the effect tint table is named', () => {
+  assert.equal((read('js/art.js').match(/IB\.BOSS_PAL\s*=/g) || []).length, 1);
+  const fx = read('js/fxart.js');
+  assert.match(fx, /const STRONG_TINT = \{ '#b45cff': \.42, '#d62828': \.18 \};/);
+});
+
+test('fafnir flame recolour uses a single pixel pass', () => {
+  const sprites = read('js/sprites.js');
+  const m = sprites.match(/function fafnirFlameFrame\(a, idx\)\s*\{([\s\S]*?)\n  \}\n  function flash/);
+  assert.ok(m, 'fafnirFlameFrame found');
+  assert.equal((m[1].match(/\bfor\s*\(/g) || []).length, 1);
+  assert.match(m[1], /n\+\+;/);
+});
+
+test('leaderboard party rows escape every name and class label', () => {
+  const game = read('js/game.js');
+  const m = game.match(/function runPartyHtml\(party\)\s*\{([\s\S]*?)\n\}/);
+  assert.ok(m, 'runPartyHtml found');
+  assert.match(m[1], /escapeHtml\(m\.name\)/);
+  assert.match(m[1], /escapeHtml\(mc\.name\)/);
+  assert.equal(/\$\{m\.name\}|\$\{mc\.name\}/.test(m[1]), false);
+  assert.match(m[1], /\(PALETTES\[mc\.palette\] \|\| PALETTES\[0\]\)\.accent/);
+});
+
+test('static site security: no inline handlers, external scripts, unsafe sinks or webhook URLs', () => {
+  const html = read('index.html');
+  assert.equal(/\son[a-z]+\s*=/i.test(html), false, 'no inline event handlers');
+  const scripts = [...html.matchAll(/<script[^>]*\bsrc="([^"]+)"/g)].map(m => m[1]);
+  assert.ok(scripts.length > 0, 'scripts found');
+  for (const s of scripts) assert.equal(/^(https?:)?\/\//.test(s), false, 'script is local: ' + s);
+  assert.equal(scripts.some(s => /vendor\/peerjs\.min\.js$/.test(s)), true);
+  const jsFiles = fs.readdirSync(path.join(root, 'js')).filter(f => f.endsWith('.js'));
+  const files = ['index.html', 'style.css', ...jsFiles.map(f => 'js/' + f), 'README.md', 'CHANGELOG.md', 'docs/API.md', 'docs/ARCHITECTURE.md'];
+  for (const rel of files) {
+    assert.equal(/\bdiscord(?:app)?\.com\/api\/webhooks\/\d+/.test(read(rel)), false, 'no webhook URL in ' + rel);
+  }
+  for (const f of jsFiles) {
+    const txt = read('js/' + f);
+    assert.equal(/\beval\s*\(|\bnew Function\s*\(|document\.write\s*\(/.test(txt), false, 'no unsafe sink in js/' + f);
+  }
+});

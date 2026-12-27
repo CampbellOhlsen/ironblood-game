@@ -142,7 +142,8 @@
       if (!m || typeof m !== 'object') continue;
       const name = cleanPlayerName(m.name) || 'VIKING';
       const cls = ids.indexOf(m.cls) !== -1 ? m.cls : (ids[0] || 'bjorn');
-      const dmg = Math.max(0, Math.round(Number(m.dmg) || 0));
+      const rawDmg = Number(m.dmg);
+      const dmg = isFinite(rawDmg) ? Math.max(0, Math.round(rawDmg)) : 0;
       out.push({ name, cls, dmg });
     }
     return out;
