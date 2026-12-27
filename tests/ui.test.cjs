@@ -125,3 +125,39 @@ test('static site security: no inline handlers, external scripts, unsafe sinks o
     assert.equal(/\beval\s*\(|\bnew Function\s*\(|document\.write\s*\(/.test(txt), false, 'no unsafe sink in js/' + f);
   }
 });
+
+test('guest snapshot handlers take (s, prevState) so playing snapshots keep guest input and menus', () => {
+  const game = read('js/game.js');
+  for (const fn of ['applySnapshotLobby', 'applySnapshotPlaying', 'applySnapshotUpgrade', 'applySnapshotPaused', 'applySnapshotEnded']) {
+    assert.match(game, new RegExp('function ' + fn + '\\(s, prevState\\)'), fn + ' signature');
+  }
+  const m = game.match(/function applySnapshotPlaying\(s, prevState\)\s*\{([\s\S]*?)\n\}/);
+  assert.ok(m, 'applySnapshotPlaying found');
+  assert.match(m[1], /^\s*if \(prevState === 'playing'\) return;/, 'playing snapshots return before resetInput/hideAllOverlays');
+  assert.match(m[1], /resetInput\(\)/);
+});
+
+test('untrusted message keys and ids cannot hit prototype lookups', () => {
+  const game = read('js/game.js');
+  for (const name of ['DIFFICULTY_BY_ID', 'CLASS_BY_ID', 'UPGRADE_BY_ID']) {
+    assert.match(game, new RegExp('const ' + name + ' = Object\\.create\\(null\\);'), name + ' has no prototype');
+  }
+  assert.match(game, /hasOwnProperty\.call\(HOST_HANDLERS, data\.t\)/);
+  assert.match(game, /typeof handler === 'function'/);
+  assert.match(game, /hasOwnProperty\.call\(SNAPSHOT_SCREENS, s\.st\)/);
+  assert.match(game, /typeof fn === 'function'/);
+  assert.match(read('js/art.js'), /hasOwnProperty\.call\(MARKER_STYLES, key\)/);
+});
+
+test('party HUD cache uses the tested Core.partyKey key and the victory note uses Core.leaderboardRunNote', () => {
+  const game = read('js/game.js');
+  assert.match(game, /function partyKeyOf\(\) \{ return Core\.partyKey\(players\); \}/);
+  const open = game.match(/function openLeaderboard\(highlightId, mode\)\s*\{([\s\S]*?)\n\}/);
+  assert.ok(open, 'openLeaderboard found');
+  assert.match(open[1], /const rows = renderRunBoard\(game\.boardHighlight\);\s*\n\s*if \(lbVictoryEl\)/);
+  assert.match(open[1], /Core\.leaderboardRunNote\(rows, game\.boardHighlight, RUNS_MAX\)/);
+  assert.equal(/YOUR RUN IS MARKED BELOW/.test(open[1]), false, 'banner text comes from the helper');
+  const render = game.match(/function renderRunBoard\(highlightId\)\s*\{([\s\S]*?)\n\}/);
+  assert.ok(render, 'renderRunBoard found');
+  assert.match(render[1], /return rows;/);
+});

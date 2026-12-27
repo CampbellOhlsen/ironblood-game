@@ -601,3 +601,43 @@ test('class lock and volume panel rules hold for unknown and boundary states', (
   assert.equal(C.volumePanelKey('menu', false, true, true), 'pause');
   assert.equal(C.volumePanelKey('ended', false, true, true), 'pause');
 });
+
+test('prototype keys are ignored by boon rolls and boon scaling', () => {
+  const r = lcg(5);
+  for (const key of ['__proto__', 'constructor', 'toString', 'hasOwnProperty', '']) {
+    const rolled = C.rollUpgradesFor(key, 3, r);
+    assert.equal(rolled.length, 3, 'three cards for ' + key);
+    assert.equal(new Set(rolled).size, 3);
+    for (const id of rolled) assert.ok(['sweep', 'parry', 'whetstone', 'reach', 'ruin', 'vigor', 'hide', 'boots', 'wind', 'thirst', 'bane', 'fury'].includes(id));
+    assert.equal(C.boonPowerOf([key], UPGRADE_BY_ID), 0);
+    assert.equal(C.boonScaleFor([{ upgrades: [key] }], UPGRADE_BY_ID).power, 0);
+  }
+  assert.equal(C.rollUpgradesFor(undefined, 3, r).length, 3);
+  assert.equal(C.boonPowerOf(['toString', 'vigor'], UPGRADE_BY_ID), 0.30);
+  assert.equal(C.boonPowerOf(['vigor'], Object.create(null)), 0);
+  assert.equal(C.boonPowerOf(['ghost'], { ghost: {} }), 0.15);
+});
+
+test('partyKey changes when any shown party field changes, including name and max HP', () => {
+  const base = [{ netId: 1, slot: 0, name: 'RUNE', classId: 'halvar', hp: 100, maxHp: 125, dead: false, isLocal: true }];
+  const key = C.partyKey(base);
+  assert.ok(key.length > 0);
+  assert.equal(C.partyKey(base.map(p => Object.assign({}, p))), key);
+  assert.equal(C.partyKey(null), '');
+  assert.equal(C.partyKey([null, undefined]), '');
+  const changes = [{ name: 'FREYA' }, { maxHp: 150 }, { hp: 99 }, { classId: 'sigrun' }, { dead: true }, { isLocal: false }, { netId: 2 }];
+  for (const ch of changes) assert.notEqual(C.partyKey([Object.assign({}, base[0], ch)]), key, JSON.stringify(ch));
+  assert.notEqual(C.partyKey([{ netId: 2, slot: 1, name: 'SKADI', classId: 'astrid', hp: 0, maxHp: 100, dead: true, isLocal: false }]), key);
+});
+
+test('leaderboardRunNote says when a finished run is marked, missed the top 50, or could not be saved', () => {
+  const rows = [{ id: 'new-run' }, { id: 'old-run' }];
+  assert.equal(C.leaderboardRunNote(rows, 'new-run', 50), 'YOUR RUN IS MARKED BELOW');
+  const full = Array.from({ length: 50 }, (_, i) => ({ id: 'r' + i }));
+  assert.equal(C.leaderboardRunNote(full, 'new-run', 50), 'THIS RUN DID NOT REACH THE TOP 50');
+  assert.equal(C.leaderboardRunNote([], 'new-run', 50), 'THIS RUN COULD NOT BE SAVED ON THIS DEVICE');
+  assert.equal(C.leaderboardRunNote(rows, null, 50), 'THIS RUN COULD NOT BE SAVED ON THIS DEVICE');
+  assert.equal(C.leaderboardRunNote(null, 'x'), 'THIS RUN COULD NOT BE SAVED ON THIS DEVICE');
+  assert.equal(C.leaderboardRunNote(full, 'r0', 'bad'), 'YOUR RUN IS MARKED BELOW');
+  assert.equal(C.leaderboardRunNote([{ id: '__proto__' }], '__proto__', 50), 'YOUR RUN IS MARKED BELOW');
+});

@@ -220,6 +220,42 @@
   }
 
   /**
+   * Key for the co-op party health list. It changes when a member, name,
+   * class, health, max health, down state or local marker changes, so the
+   * DOM list is rebuilt only when something it shows changes.
+   * @param {Array<object>|null|undefined} list party players
+   * @returns {string}
+   */
+  function partyKey(list) {
+    let key = '';
+    if (!Array.isArray(list)) return key;
+    for (const p of list) {
+      if (!p) continue;
+      if (key) key += '|';
+      const hp = Math.max(0, Math.ceil(Number(p.hp) || 0));
+      const maxHp = Math.max(0, Math.ceil(Number(p.maxHp) || 0));
+      key += p.netId + ':' + p.slot + ':' + (p.name || '') + ':' + (p.classId || '') + ':' + hp + ':' + maxHp + ':' + (p.dead ? 1 : 0) + ':' + (p.isLocal ? 1 : 0);
+    }
+    return key;
+  }
+
+  /**
+   * Banner note for the automatic leaderboard after a victory. The run can
+   * miss the board when 50 higher runs are already saved on this device.
+   * @param {Array<{id?: string}>|null|undefined} rows runs shown on the board
+   * @param {string|null|undefined} highlightId id of the run just finished
+   * @param {number} [maxRuns=50] board size
+   * @returns {string}
+   */
+  function leaderboardRunNote(rows, highlightId, maxRuns) {
+    const list = Array.isArray(rows) ? rows : [];
+    const cap = Math.max(1, parseInt(maxRuns, 10) || 50);
+    if (highlightId && list.some(r => r && r.id === highlightId)) return 'YOUR RUN IS MARKED BELOW';
+    if (list.length >= cap) return `THIS RUN DID NOT REACH THE TOP ${cap}`;
+    return 'THIS RUN COULD NOT BE SAVED ON THIS DEVICE';
+  }
+
+  /**
    * Which volume panel to show: '' (hidden), 'menu' or 'pause'. The sliders
    * show only while SOUND is on (not muted), on the title screen or on the
    * pause screen (including a guest's local pause). Hidden sliders keep their
@@ -273,7 +309,10 @@
    */
   function boonPowerOf(list, upgradeById) {
     let p = 0;
-    if (list) for (const id of list) { const u = upgradeById && upgradeById[id]; if (u) p += (u.power || 0.15); }
+    if (list) for (const id of list) {
+      const u = upgradeById && Object.prototype.hasOwnProperty.call(upgradeById, id) ? upgradeById[id] : null;
+      if (u) p += (u.power || 0.15);
+    }
     return p;
   }
 
@@ -374,7 +413,7 @@
    */
   function rollUpgradesFor(classId, n, rng) {
     const rand = rng || Math.random;
-    const pool = BOON_POOLS[classId] || BOON_POOLS.halvar;
+    const pool = Object.prototype.hasOwnProperty.call(BOON_POOLS, classId) ? BOON_POOLS[classId] : BOON_POOLS.halvar;
     const own = pool.own;
     const ownIds = {};
     for (const e of own) ownIds[e[0]] = true;
@@ -553,7 +592,7 @@
     GYS, NAME_MAX, BOON_SCALE, BOON_POOLS, VOLUME_DEFAULT,
     clamp, lerp, angDiff, formatScore, formatTime, escapeHtml, cleanPlayerName, normalizeRoomCode,
     resolvePlayerName, cleanParty, partyFromRun, freshSaga, canChangeClass, volumePanelKey,
-    inputSignature, needsFullSnapshot,
+    partyKey, leaderboardRunNote, inputSignature, needsFullSnapshot,
     cycleHpMul, cycleDmgMul, cycleSpeedMul, cycleUpText,
     boonPowerOf, boonScaleFor, boonScalePct, hasBoonScale,
     weightedPick, rollPool, rollUpgradesFor,

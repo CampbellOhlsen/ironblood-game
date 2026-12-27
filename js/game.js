@@ -29,7 +29,7 @@ const DIFFICULTIES = [
   { id: 'normal', label: 'NORMAL', desc: 'The intended saga. Bosses fight at full strength.', hpMul: 1, dmgMul: 1, speedMul: 1, castMul: 1, attackGap: 2.1 },
   { id: 'hard', label: 'HARD', desc: 'Bosses are faster, stronger and attack more often.', hpMul: 1.28, dmgMul: 1.28, speedMul: 1.12, castMul: .9, attackGap: 1.7 }
 ];
-const DIFFICULTY_BY_ID = {};
+const DIFFICULTY_BY_ID = Object.create(null);
 for (const d of DIFFICULTIES) DIFFICULTY_BY_ID[d.id] = d;
 function difficultyFor(id) { return DIFFICULTY_BY_ID[id] || DIFFICULTY_BY_ID.normal; }
 
@@ -122,7 +122,7 @@ const CLASSES = [
     desc: 'Swift duelist. +25% critical chance, +12% attack speed, dash recharges 20% faster.',
     mods: { critAdd: .25, atkSpd: 1.12, dashCd: .8 } }
 ];
-const CLASS_BY_ID = {};
+const CLASS_BY_ID = Object.create(null);
 for (const c of CLASSES) CLASS_BY_ID[c.id] = c;
 const CLASS_IDS = CLASSES.map(c => c.id);
 function classFor(id) { return CLASS_BY_ID[id] || CLASSES[0]; }
@@ -336,7 +336,7 @@ const UPGRADES = [
     desc: (w, n) => `+${25 * n}% damage for 2.5 s after you are hit`,
     apply: (st) => { st.counter += .25; } }
 ];
-const UPGRADE_BY_ID = {};
+const UPGRADE_BY_ID = Object.create(null);
 for (const u of UPGRADES) UPGRADE_BY_ID[u.id] = u;
 const UPGRADE_IDS = UPGRADES.map(u => u.id);
 
@@ -4446,14 +4446,7 @@ function renderBoons(lp) {
  * down state changes, so the DOM list is rebuilt only then.
  * @returns {string}
  */
-function partyKeyOf() {
-  let key = '';
-  for (const p of players) {
-    if (key) key += '|';
-    key += p.netId + ':' + p.slot + ':' + p.classId + ':' + Math.max(0, Math.ceil(p.hp)) + ':' + (p.dead ? 1 : 0) + ':' + (p.isLocal ? 1 : 0);
-  }
-  return key;
-}
+function partyKeyOf() { return Core.partyKey(players); }
 
 /**
  * Sync the stage progress bar and title, or the boss health bar and title,
@@ -4657,13 +4650,14 @@ function runRowHtml(r, i, highlightId) {
     `</div>${partyHtml}</div>`;
 }
 function renderRunBoard(highlightId) {
-  if (!lbRowsEl) return;
+  if (!lbRowsEl) return [];
   const rows = loadRuns();
   if (!rows.length) {
     lbRowsEl.innerHTML = '<div class="lb-empty">NO RUNS YET. FINISH A RUN TO WRITE YOUR NAME IN THE LEDGER.</div>';
-    return;
+    return rows;
   }
   lbRowsEl.innerHTML = rows.map((r, i) => runRowHtml(r, i, highlightId)).join('');
+  return rows;
 }
 function openLeaderboard(highlightId, mode) {
   hideAllOverlays();
@@ -4674,17 +4668,18 @@ function openLeaderboard(highlightId, mode) {
   hud.classList.remove('show');
   hud.setAttribute('aria-hidden', 'true');
   touchUI.classList.add('hidden');
+  const rows = renderRunBoard(game.boardHighlight);
   if (lbVictoryEl) {
     lbVictoryEl.classList.toggle('hidden', !victory);
     if (victory) {
       const info = game.endInfo || {};
-      lbVictoryEl.innerHTML = `<b>SAGA COMPLETE</b><span>CYCLE ${info.cycle || save.cycle} CONQUERED · ALL ${BOSS_COUNT} LORDS BROKEN · FINAL SCORE ${formatScore(info.score || 0)} · YOUR RUN IS MARKED BELOW</span>`;
+      const note = Core.leaderboardRunNote(rows, game.boardHighlight, RUNS_MAX);
+      lbVictoryEl.innerHTML = `<b>SAGA COMPLETE</b><span>CYCLE ${info.cycle || save.cycle} CONQUERED · ALL ${BOSS_COUNT} LORDS BROKEN · FINAL SCORE ${formatScore(info.score || 0)} · ${escapeHtml(note)}</span>`;
     } else {
       lbVictoryEl.innerHTML = '';
     }
   }
   if (lbSummaryBtn) lbSummaryBtn.classList.toggle('hidden', !victory);
-  renderRunBoard(game.boardHighlight);
   if (lbRowsEl) lbRowsEl.scrollTop = 0;
 }
 function closeLeaderboard() {
@@ -5044,8 +5039,8 @@ function onHostData(conn, data) {
   const entry = net.conns.get(conn.peer);
   if (data.t === 'join') { hostHandleJoin(conn, data, entry); return; }
   if (!entry || entry.conn !== conn || !entry.player) return;
-  const handler = HOST_HANDLERS[data.t];
-  if (handler) handler(conn, entry.player, data);
+  const handler = Object.prototype.hasOwnProperty.call(HOST_HANDLERS, data.t) ? HOST_HANDLERS[data.t] : null;
+  if (typeof handler === 'function') handler(conn, entry.player, data);
 }
 
 function onHostConnClosed(conn) {
@@ -5641,7 +5636,7 @@ function applySnapshotLobby(s, prevState) {
   setLobbyStatus(n >= MAX_PLAYERS ? 'The warband is full. Waiting for the host...' : (n > 1 ? `Vikings gathered: ${n} / ${MAX_PLAYERS}. Waiting for the host...` : 'Waiting for the host...'), 'ok');
 }
 
-function applySnapshotPlaying(prevState) {
+function applySnapshotPlaying(s, prevState) {
   if (prevState === 'playing') return;
   showGuestPause(false);
   hideAllOverlays();
@@ -5698,8 +5693,8 @@ const SNAPSHOT_SCREENS = {
   paused: applySnapshotPaused, ended: applySnapshotEnded
 };
 function applySnapshotScreen(s, prevState) {
-  const fn = SNAPSHOT_SCREENS[s.st];
-  if (fn) fn(s, prevState);
+  const fn = Object.prototype.hasOwnProperty.call(SNAPSHOT_SCREENS, s.st) ? SNAPSHOT_SCREENS[s.st] : null;
+  if (typeof fn === 'function') fn(s, prevState);
 }
 
 /** Apply one host snapshot on a guest (see docs/API.md for the wire fields). */

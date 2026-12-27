@@ -643,7 +643,7 @@
     eirvig:    { color: '#ff5a48', hot: '#ffd27a', fill: 'runes',    tick: 'rune' },
     ironblood: { color: '#cfd3da', hot: '#ff9a45', fill: 'cracks',   tick: 'rivets' }
   };
-  function markerStyle(key) { return MARKER_STYLES[key] || MARKER_STYLES.foe; }
+  function markerStyle(key) { return Object.prototype.hasOwnProperty.call(MARKER_STYLES, key) ? MARKER_STYLES[key] : MARKER_STYLES.foe; }
 
   function runeGlyph(c, x, y, s, k) {
     c.beginPath();
