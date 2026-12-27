@@ -135,14 +135,15 @@
     const out = [];
     if (!Array.isArray(list)) return out;
     const ids = Array.isArray(classIds) ? classIds : [];
-    const cap = maxPlayers == null ? 4 : maxPlayers;
+    let cap = maxPlayers == null ? 4 : Math.floor(Number(maxPlayers));
+    if (!(cap > 0)) return out;
     for (const m of list) {
+      if (out.length >= cap) break;
       if (!m || typeof m !== 'object') continue;
       const name = cleanPlayerName(m.name) || 'VIKING';
       const cls = ids.indexOf(m.cls) !== -1 ? m.cls : (ids[0] || 'bjorn');
       const dmg = Math.max(0, Math.round(Number(m.dmg) || 0));
       out.push({ name, cls, dmg });
-      if (out.length >= cap) break;
     }
     return out;
   }
@@ -156,10 +157,11 @@
    */
   function partyFromRun(playerList, board) {
     if (!Array.isArray(playerList) || playerList.length < 2) return [];
-    const dmg = (board && board.players) || {};
+    const raw = board && typeof board === 'object' ? board.players : null;
+    const dmg = raw && typeof raw === 'object' ? raw : {};
     const out = [];
     for (const p of playerList) {
-      if (!p) continue;
+      if (!p || typeof p !== 'object') continue;
       const e = dmg[String(p.netId)];
       out.push({ name: p.name, cls: p.classId || 'bjorn', dmg: Math.round((e && e.amount) || 0) });
     }
@@ -182,6 +184,38 @@
    */
   function canChangeClass(state) {
     return state !== 'paused' && state !== 'playing' && state !== 'upgrade';
+  }
+
+  /**
+   * Signature of the guest input fields that decide whether a new held-input
+   * packet is sent. Booleans are normalised to 0/1 so `true` and `1` match.
+   * @param {{x?: number, y?: number, a?: number, atk?: *, blk?: *, tap?: number, d?: *}} msg
+   * @returns {string} empty string for a non-object message
+   */
+  function inputSignature(msg) {
+    if (!msg || typeof msg !== 'object') return '';
+    return String(msg.x) + '|' + String(msg.y) + '|' + String(msg.a) + '|' +
+      (msg.atk ? 1 : 0) + '|' + (msg.blk ? 1 : 0) + '|' +
+      (msg.tap == null ? 0 : msg.tap) + '|' + (msg.d ? 1 : 0);
+  }
+
+  /**
+   * Does the host need a full snapshot now? True when the structure signature
+   * changed (state, players, boons, picks) or when the slow refresh elapsed.
+   * @param {string} sig current structure signature
+   * @param {string} lastSig signature of the last full snapshot
+   * @param {number} now current time in ms
+   * @param {number} lastFullAt time of the last full snapshot in ms
+   * @param {number} [refreshMs=1000] slow refresh period in ms
+   * @returns {boolean}
+   */
+  function needsFullSnapshot(sig, lastSig, now, lastFullAt, refreshMs) {
+    if (sig !== lastSig) return true;
+    const every = refreshMs == null ? 1000 : Number(refreshMs);
+    if (!isFinite(every) || every <= 0) return false;
+    const last = Number(lastFullAt) || 0;
+    const t = Number(now) || 0;
+    return t - last >= every;
   }
 
   /**
@@ -518,6 +552,7 @@
     GYS, NAME_MAX, BOON_SCALE, BOON_POOLS, VOLUME_DEFAULT,
     clamp, lerp, angDiff, formatScore, formatTime, escapeHtml, cleanPlayerName, normalizeRoomCode,
     resolvePlayerName, cleanParty, partyFromRun, freshSaga, canChangeClass, volumePanelKey,
+    inputSignature, needsFullSnapshot,
     cycleHpMul, cycleDmgMul, cycleSpeedMul, cycleUpText,
     boonPowerOf, boonScaleFor, boonScalePct, hasBoonScale,
     weightedPick, rollPool, rollUpgradesFor,

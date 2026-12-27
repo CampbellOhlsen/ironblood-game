@@ -498,3 +498,50 @@ test('volumePanelKey shows sliders only when SOUND is on and a menu is open', ()
   assert.equal(C.volumePanelKey('lobby', false, false, false), '');
   assert.equal(C.volumePanelKey('menu', false, false, false), '');
 });
+
+test('cleanParty enforces zero, negative, fractional and non-numeric caps', () => {
+  const list = [{ name: 'A', cls: 'bjorn', dmg: 1 }, { name: 'B', cls: 'bjorn', dmg: 2 }];
+  assert.deepEqual(C.cleanParty(list, CLASS_IDS, 0), []);
+  assert.deepEqual(C.cleanParty(list, CLASS_IDS, -3), []);
+  assert.deepEqual(C.cleanParty(list, CLASS_IDS, NaN), []);
+  assert.equal(C.cleanParty(list, CLASS_IDS, 1.9).length, 1);
+  assert.equal(C.cleanParty(list, CLASS_IDS, '2').length, 2);
+  assert.equal(C.cleanParty(list, CLASS_IDS, 1).length, 1);
+  // the cap counts valid members only: invalid entries are skipped first
+  assert.equal(C.cleanParty([null, 5, { name: 'C', cls: 'bjorn', dmg: 0 }], CLASS_IDS, 1).length, 1);
+});
+
+test('partyFromRun tolerates a malformed damage board and bad player entries', () => {
+  const players = [{ netId: 1, name: 'A', classId: 'astrid' }, { netId: 2, name: 'B', classId: 'sigrun' }];
+  for (const board of [null, undefined, {}, { players: null }, { players: 'oops' }, { players: 7 }]) {
+    const out = C.partyFromRun(players, board);
+    assert.equal(out.length, 2);
+    assert.deepEqual(out.map(m => m.dmg), [0, 0]);
+  }
+  assert.deepEqual(C.partyFromRun(players, { players: { 1: { amount: 5 }, 2: { amount: 6.4 } } }).map(m => m.dmg), [5, 6]);
+  assert.deepEqual(C.partyFromRun([{ netId: 0, name: 'A' }, { netId: 1, name: 'B' }], { players: [{ amount: 5 }, { amount: 6.4 }] }).map(m => m.dmg), [5, 6]);
+  assert.equal(C.partyFromRun([null, players[0], 'x', 9], { players: { 1: { amount: 2 } } }).length, 1);
+});
+
+test('inputSignature normalises booleans and notices every held-input field', () => {
+  const base = { x: 0.5, y: -0.25, a: 1.57, atk: true, blk: false, tap: 0, d: false };
+  assert.equal(C.inputSignature(base), '0.5|-0.25|1.57|1|0|0|0');
+  assert.equal(C.inputSignature(Object.assign({}, base, { atk: 1, blk: 0 })), C.inputSignature(base));
+  for (const ch of [{ x: 0 }, { y: 0 }, { a: 0 }, { atk: false }, { blk: true }, { tap: 1 }, { d: true }]) {
+    assert.notEqual(C.inputSignature(Object.assign({}, base, ch)), C.inputSignature(base));
+  }
+  assert.equal(C.inputSignature(null), '');
+  assert.equal(C.inputSignature('in'), '');
+  assert.equal(C.inputSignature({ x: 0, y: 0, a: 0 }), '0|0|0|0|0|0|0');
+});
+
+test('needsFullSnapshot fires on a signature change and on the slow refresh', () => {
+  assert.equal(C.needsFullSnapshot('a', 'a', 999, 0, 1000), false);
+  assert.equal(C.needsFullSnapshot('a', 'a', 1000, 0, 1000), true);
+  assert.equal(C.needsFullSnapshot('b', 'a', 10, 500, 1000), true);
+  assert.equal(C.needsFullSnapshot('a', 'a', 1499, 500), false);
+  assert.equal(C.needsFullSnapshot('a', 'a', 1500, 500), true);
+  assert.equal(C.needsFullSnapshot('a', 'a', 600, 500, 50), true);
+  assert.equal(C.needsFullSnapshot('a', 'a', 500, 0, 0), false);
+  assert.equal(C.needsFullSnapshot('a', 'a', 5000, 500, 'oops'), false);
+});

@@ -97,17 +97,18 @@
     var data;
     try { data = g.getImageData(0, 0, d.cw, d.ch); } catch (err) { return null; }
     var px = data.data, i, n = 0;
+    // One pass: recolour each flame pixel and count it. No flame pixels means
+    // no tinted frame (null is cached too).
     for (i = 0; i < px.length; i += 4) {
-      if (px[i + 3] > 100 && isFlamePixel(px[i], px[i + 1], px[i + 2])) n++;
-    }
-    if (!n) return null;
-    for (i = 0; i < px.length; i += 4) {
+      if (px[i + 3] <= 100) continue;
       var r = px[i], gg = px[i + 1], b = px[i + 2];
-      if (px[i + 3] <= 100 || !isFlamePixel(r, gg, b)) continue;
+      if (!isFlamePixel(r, gg, b)) continue;
       px[i] = Math.min(255, Math.round(r * 0.94));
       px[i + 1] = Math.round(gg * 0.34);
       px[i + 2] = Math.min(110, Math.round(b * 0.5 + 15));
+      n++;
     }
+    if (!n) return null;
     try { g.putImageData(data, 0, 0); } catch (err) { return null; }
     flameFrames[key] = cv;
     return cv;

@@ -10,10 +10,10 @@ const Art = IB.Art;
 const Sound = IB.Audio;
 const Core = IB.Core;
 const STEP = 1 / 60;
-const SNAP_MS = 50, INPUT_MS = 50, MAX_PLAYERS = 4;
+const SNAP_MS = 50, INPUT_MS = 50, MAX_PLAYERS = 4, FULL_SNAP_MS = 1000;
 
 /* Pure rules and helpers live in js/core.js so they can be unit tested in Node. */
-const { clamp, lerp, angDiff, formatScore, formatTime, escapeHtml, normalizeRoomCode, sortRuns, resolvePlayerName, cleanParty, partyFromRun, freshSaga, canChangeClass } = Core;
+const { clamp, lerp, angDiff, formatScore, formatTime, escapeHtml, normalizeRoomCode, sortRuns, resolvePlayerName, cleanParty, partyFromRun, freshSaga, canChangeClass, inputSignature, needsFullSnapshot } = Core;
 const rand = (a, b) => a + Math.random() * (b - a);
 const PLAYER_SPEED = 258;
 const DASH_SPEED = 850;
@@ -5101,9 +5101,16 @@ function snapRing(r) {
 
 /** @param {object} p projectile @returns {object} */
 function snapProjectile(p) {
+  // Last six trail points, built in one loop (no slice copy or closure).
+  const trail = Array.isArray(p.trail) ? p.trail : [];
+  const tr = [];
+  for (let i = Math.max(0, trail.length - 6); i < trail.length; i++) {
+    const q = trail[i];
+    if (q) tr.push([r1(q.x), r1(q.y)]);
+  }
   return {
     x: r1(p.x), y: r1(p.y), vx: r1(p.vx), vy: r1(p.vy), r: p.r, c: p.color, d: p.dark, f: p.fx || null,
-    l: r2(p.life), a: r2(p.age),     tr: p.trail.slice(-6).map(q => [r1(q.x), r1(q.y)]), sd: r2(p.seed || 0)
+    l: r2(p.life), a: r2(p.age), tr: tr, sd: r2(p.seed || 0)
   };
 }
 
@@ -5167,16 +5174,19 @@ function structSigNow() {
   return sig;
 }
 
+function hasOpenGuest() {
+  for (const e of net.conns.values()) { if (e.player && e.conn && e.conn.open) return true; }
+  return false;
+}
+
 function hostSendSnapshot() {
   if (net.mode !== 'host') return;
-  let any = false;
-  for (const e of net.conns.values()) { if (e.player && e.conn && e.conn.open) { any = true; break; } }
   const now = performance.now();
-  if (!any) { netFx = []; net.lastSnapAt = now; return; }
+  if (!hasOpenGuest()) { netFx = []; net.lastSnapAt = now; return; }
   // Full snapshot when the party, state, boons or picks change, plus a 1 Hz
   // refresh so late or missed data heals itself.
   structSigBuf = structSigNow();
-  const full = structSigBuf !== net.structSig || now - (net.lastFullSnapAt || 0) >= 1000;
+  const full = needsFullSnapshot(structSigBuf, net.structSig, now, net.lastFullSnapAt, FULL_SNAP_MS);
   if (full) { net.structSig = structSigBuf; net.lastFullSnapAt = now; }
   const payload = { t: 'snap', s: buildSnapshot(full) };
   for (const e of net.conns.values()) {
@@ -5358,6 +5368,15 @@ function showGuestPause(show) {
   }
 }
 
+/* Guest snapshot scratch space. Two player and enemy buffers swap each
+   snapshot so the previous list stays readable while the next one is filled;
+   the single-entity lists are refilled in place. Objects are reused when the
+   player id, enemy id + kind or boss identity matches. */
+const snapPlayerBufs = [[], []];
+const snapEnemyBufs = [[], []];
+let snapPlayerBufIdx = 0, snapEnemyBufIdx = 0;
+const snapPickupsBuf = [], snapTelegraphsBuf = [], snapRingsBuf = [], snapProjectilesBuf = [], snapBurstsBuf = [], snapTextsBuf = [];
+
 function applySnapshot(s) {
   if (net.mode !== 'guest' || !net.welcome || !s) return;
   const myId = net.myId;
@@ -5373,9 +5392,11 @@ function applySnapshot(s) {
   game.endInfo = s.en || null;
   game.fightBoard = s.fb || null;
 
-  const prevPlayers = players;
-  const nextPlayers = [];
-  for (const o of s.ps) {
+  const prevPlayers = Array.isArray(players) ? players : [];
+  const nextPlayers = snapPlayerBufs[snapPlayerBufIdx ^= 1];
+  nextPlayers.length = 0;
+  for (const o of (Array.isArray(s.ps) ? s.ps : [])) {
+    if (!o) continue;
     const old = prevPlayers.find(x => x.netId === o.i);
     const cls = classFor(o.cl || (old && old.classId));
     const pal = PALETTES[cls.palette] || PALETTES[0];
@@ -5388,7 +5409,10 @@ function applySnapshot(s) {
     p.x = o.x; p.y = o.y; p.knockX = o.kx; p.knockY = o.ky; p.hp = o.hp; p.maxHp = o.mhp;
     p.aimAngle = o.aa; p.aimX = o.ax; p.aimY = o.ay; p.faceX = o.fx; if (o.fa != null) p.faceAng = o.fa; p.walkT = o.wt; p.moving = !!o.mv;
     p.comboIndex = o.ci; p.lastAttackEnd = o.la; p.dashT = o.dt; p.dashCd = o.dc;
-    p.dashDir = { x: o.dd[0], y: o.dd[1] }; p.hurtInvuln = o.hi; p.dead = !!o.de; p.deathT = o.det; p.flashT = o.fl;
+    const dd = Array.isArray(o.dd) ? o.dd : [0, 0];
+    if (p.dashDir && typeof p.dashDir === 'object') { p.dashDir.x = dd[0] || 0; p.dashDir.y = dd[1] || 0; }
+    else p.dashDir = { x: dd[0] || 0, y: dd[1] || 0 };
+    p.hurtInvuln = o.hi; p.dead = !!o.de; p.deathT = o.det; p.flashT = o.fl;
     p.queued = false; p.tapQueued = 0;
     p.charging = !!o.cg; p.chargeT = o.cgt || 0;
     p.blocking = !!o.bl; p.blockBroken = !!o.bb; p.blockHitT = o.bh || 0;
@@ -5422,38 +5446,86 @@ function applySnapshot(s) {
 
   if (s.b) {
     const idx = Math.max(0, BOSSES.findIndex(d => d.key === s.b.k));
-    const b = makeBoss(idx, players.length, game.cycle, players, game.difficulty);
+    const sameBoss = boss && boss.key === s.b.k && boss.cycle === game.cycle && boss.partySize === players.length && boss.difficulty === game.difficulty;
+    const b = sameBoss ? boss : makeBoss(idx, players.length, game.cycle, players, game.difficulty);
     b.x = s.b.x; b.y = s.b.y; b.maxHp = s.b.mhp; b.hp = s.b.hp; b.phase = s.b.ph; b.state = s.b.st;
     b.introT = s.b.it; b.castT = s.b.ct; b.castDur = s.b.cd; b.act = s.b.ac; b.recover = s.b.rc; b.timer = s.b.tm;
     b.dashT = s.b.dsh; b.faceX = s.b.f; b.flashT = s.b.fl; b.dieT = s.b.det;
     b.breathT = s.b.bt; b.breathDir = s.b.bd; b.breathLen = s.b.bl; b.breathHalf = s.b.bh; b.moveT = s.b.mt;
     b.chargeDir = s.b.cdv ? { x: s.b.cdv[0] || 0, y: s.b.cdv[1] || 0 } : null;
-    b.pendingRage = false; b.events = [];
+    b.pendingRage = false;
+    if (Array.isArray(b.events)) b.events.length = 0; else b.events = [];
     boss = b;
   } else boss = null;
 
-  enemies = (s.fo || []).map(o => {
-    const e = createEnemyVisual(o.k === 'ranged' ? 'ranged' : 'melee', o.x, o.y, o.sd || 0, game.roundIndex);
-    e.id = o.i; e.hp = o.hp; e.maxHp = o.mhp; e.faceX = o.fx || 1; e.state = o.st || 'idle'; e.stateT = o.stt || 0;
+  const prevEnemies = Array.isArray(enemies) ? enemies : [];
+  const nextEnemies = snapEnemyBufs[snapEnemyBufIdx ^= 1];
+  nextEnemies.length = 0;
+  for (const o of (Array.isArray(s.fo) ? s.fo : [])) {
+    if (!o) continue;
+    const kind = o.k === 'ranged' ? 'ranged' : 'melee';
+    let e = null;
+    for (let i = 0; i < prevEnemies.length; i++) {
+      const pe = prevEnemies[i];
+      if (pe && pe.id === o.i && pe.kind === kind) { e = pe; break; }
+    }
+    if (!e) e = createEnemyVisual(kind, o.x, o.y, o.sd || 0, game.roundIndex);
+    e.id = o.i; e.kind = kind; e.seed = o.sd || 0; e.x = o.x; e.y = o.y;
+    e.hp = o.hp; e.maxHp = o.mhp; e.faceX = o.fx || 1; e.state = o.st || 'idle'; e.stateT = o.stt || 0;
     e.moving = !!o.mv; e.walkT = o.wt || 0; e.flashT = o.fl || 0;
     e.spawnT = typeof o.sp === 'number' ? o.sp : ENEMY_SPAWN_T;
-    return e;
-  });
-  pickups = (s.pk || []).map(o => ({ id: o.i, x: o.x, y: o.y, heal: PICKUP_HEAL, t: o.t || 0, life: o.life, maxLife: PICKUP_LIFE, seed: o.sd || 0 }));
+    nextEnemies.push(e);
+  }
+  enemies = nextEnemies;
 
-  telegraphs = (s.tg || []).map(g => ({
-    shape: g.sh, x: g.x, y: g.y, r: g.r || 0,
-    dir: g.sh === 'line' ? { x: Math.cos(g.dr || 0), y: Math.sin(g.dr || 0) } : (g.sh === 'cone' ? (g.dr || 0) : 0),
-    half: g.ha || 0, length: g.le || 0, width: g.w || 0,
-    delay: g.dl || .05, t: g.t || 0, color: g.c || '#ff5a32', fx: g.f || null, style: g.sk || 'foe', dead: false, onHit: null
-  }));
-  rings = (s.rg || []).map(r => ({ x: r.x, y: r.y, r: r.r, thickness: r.th, color: r.c || '#ff8a3a', age: r.age, speed: r.sp || 0, damage: 0, maxR: r.mx || 1e9, hitIds: {}, style: r.sk || 'foe' }));
-  projectiles = (s.pj || []).map(p => ({
-    kind: 'ember', fx: p.f || 'fireball', x: p.x, y: p.y, vx: p.vx, vy: p.vy, r: p.r, color: p.c, dark: p.d,
-    life: p.l, age: p.a, trail: p.tr.map(q => ({ x: q[0], y: q[1] })), seed: p.sd, damage: 0
-  }));
-  bursts = (s.bs || []).map(b => ({ id: b.i, x: b.x, y: b.y, age: b.a, dur: b.d, scale: b.s, rot: b.r || 0, color: b.c || null }));
-  texts = (s.tx || []).map(t => ({ x: t.x, y: t.y, vx: t.vx, vy: t.vy, text: t.tx, color: t.c, size: t.s, weight: t.w, life: t.l, maxLife: t.ml }));
+  snapPickupsBuf.length = 0;
+  for (const o of (Array.isArray(s.pk) ? s.pk : [])) {
+    if (o) snapPickupsBuf.push({ id: o.i, x: o.x, y: o.y, heal: PICKUP_HEAL, t: o.t || 0, life: o.life, maxLife: PICKUP_LIFE, seed: o.sd || 0 });
+  }
+  pickups = snapPickupsBuf;
+
+  snapTelegraphsBuf.length = 0;
+  for (const g of (Array.isArray(s.tg) ? s.tg : [])) {
+    if (!g) continue;
+    snapTelegraphsBuf.push({
+      shape: g.sh, x: g.x, y: g.y, r: g.r || 0,
+      dir: g.sh === 'line' ? { x: Math.cos(g.dr || 0), y: Math.sin(g.dr || 0) } : (g.sh === 'cone' ? (g.dr || 0) : 0),
+      half: g.ha || 0, length: g.le || 0, width: g.w || 0,
+      delay: g.dl || .05, t: g.t || 0, color: g.c || '#ff5a32', fx: g.f || null, style: g.sk || 'foe', dead: false, onHit: null
+    });
+  }
+  telegraphs = snapTelegraphsBuf;
+
+  snapRingsBuf.length = 0;
+  for (const r of (Array.isArray(s.rg) ? s.rg : [])) {
+    if (!r) continue;
+    snapRingsBuf.push({ x: r.x, y: r.y, r: r.r, thickness: r.th, color: r.c || '#ff8a3a', age: r.age, speed: r.sp || 0, damage: 0, maxR: r.mx || 1e9, hitIds: {}, style: r.sk || 'foe' });
+  }
+  rings = snapRingsBuf;
+
+  snapProjectilesBuf.length = 0;
+  for (const p of (Array.isArray(s.pj) ? s.pj : [])) {
+    if (!p) continue;
+    const trail = [];
+    if (Array.isArray(p.tr)) for (const q of p.tr) if (Array.isArray(q)) trail.push({ x: q[0], y: q[1] });
+    snapProjectilesBuf.push({
+      kind: 'ember', fx: p.f || 'fireball', x: p.x, y: p.y, vx: p.vx, vy: p.vy, r: p.r, color: p.c, dark: p.d,
+      life: p.l, age: p.a, trail: trail, seed: p.sd, damage: 0
+    });
+  }
+  projectiles = snapProjectilesBuf;
+
+  snapBurstsBuf.length = 0;
+  for (const b of (Array.isArray(s.bs) ? s.bs : [])) {
+    if (b) snapBurstsBuf.push({ id: b.i, x: b.x, y: b.y, age: b.a, dur: b.d, scale: b.s, rot: b.r || 0, color: b.c || null });
+  }
+  bursts = snapBurstsBuf;
+
+  snapTextsBuf.length = 0;
+  for (const t of (Array.isArray(s.tx) ? s.tx : [])) {
+    if (t) snapTextsBuf.push({ x: t.x, y: t.y, vx: t.vx, vy: t.vy, text: t.tx, color: t.c, size: t.s, weight: t.w, life: t.l, maxLife: t.ml });
+  }
+  texts = snapTextsBuf;
   game.banner = s.bn ? { type: s.bn.ty, kicker: s.bn.k, title: s.bn.ti, sub: s.bn.sb || '', age: s.bn.a, dur: s.bn.d } : null;
 
   if (s.fx && s.fx.length) applyGuestFx(s.fx);
@@ -5564,7 +5636,7 @@ function guestSendInput(force) {
   input.tapQueued = 0;
   // Held input is sent only when it changes, with a 5 Hz heartbeat so a lost
   // packet cannot leave a key stuck. The rate cap is 20 Hz (INPUT_MS).
-  const sig = msg.x + '|' + msg.y + '|' + msg.a + '|' + (msg.atk ? 1 : 0) + '|' + (msg.blk ? 1 : 0) + '|' + msg.tap + '|' + (msg.d ? 1 : 0);
+  const sig = inputSignature(msg);
   const heartbeat = now - (net.lastInputSentAt || 0) >= 200;
   if (!urgent && !heartbeat && sig === net.lastInputSig) return;
   net.lastInputAt = now; net.lastInputSentAt = now; net.lastInputSig = sig;
