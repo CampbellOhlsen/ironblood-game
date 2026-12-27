@@ -28,11 +28,13 @@ const DASH_SPEED = 850;
 const COMBO_WINDOW = 2.8;
 const SPAWN_POINTS = [[640, 606], [470, 600], [810, 600], [640, 628]];
 
-/* ---- difficulty: changes boss health, damage, speed and attack pace ---- */
+/* ---- difficulty: changes boss health, damage, speed and attack pace ----
+   attackGap is the hard cap on the boss attack rate: the minimum number of
+   seconds between two boss attack starts, in every phase, cycle and boon level. */
 const DIFFICULTIES = [
-  { id: 'easy', label: 'EASY', desc: 'Bosses are slower, weaker and attack less often.', hpMul: .78, dmgMul: .72, speedMul: .9, castMul: 1.16 },
-  { id: 'normal', label: 'NORMAL', desc: 'The intended saga. Bosses fight at full strength.', hpMul: 1, dmgMul: 1, speedMul: 1, castMul: 1 },
-  { id: 'hard', label: 'HARD', desc: 'Bosses are faster, stronger and attack more often.', hpMul: 1.28, dmgMul: 1.28, speedMul: 1.12, castMul: .9 }
+  { id: 'easy', label: 'EASY', desc: 'Bosses are slower, weaker and attack less often.', hpMul: .78, dmgMul: .72, speedMul: .9, castMul: 1.16, attackGap: 2.6 },
+  { id: 'normal', label: 'NORMAL', desc: 'The intended saga. Bosses fight at full strength.', hpMul: 1, dmgMul: 1, speedMul: 1, castMul: 1, attackGap: 2.1 },
+  { id: 'hard', label: 'HARD', desc: 'Bosses are faster, stronger and attack more often.', hpMul: 1.28, dmgMul: 1.28, speedMul: 1.12, castMul: .9, attackGap: 1.7 }
 ];
 const DIFFICULTY_BY_ID = {};
 for (const d of DIFFICULTIES) DIFFICULTY_BY_ID[d.id] = d;
@@ -42,8 +44,8 @@ function difficultyFor(id) { return DIFFICULTY_BY_ID[id] || DIFFICULTY_BY_ID.nor
    Every stage has its own melee and ranged foe set, themed to that boss.
    Art sheets are built from real CC0 / CC-BY packs by tools/build_enemy_sprites.py. */
 const ENEMY_BASE = {
-  melee: { hp: 70, dmg: 11, speed: 112, r: 22, meleeR: 58, windup: .42, recover: .55, color: '#ff8a3d' },
-  ranged: { hp: 50, dmg: 7, speed: 96, r: 20, rangeMin: 210, rangeMax: 360, windup: .50, recover: .78, projSpeed: 300, shotRange: 560, color: '#ffd38a', dark: '#5a4028' }
+  melee: { hp: 70, dmg: 9, speed: 112, r: 22, meleeR: 58, windup: .46, recover: .68, color: '#ff8a3d' },
+  ranged: { hp: 50, dmg: 6, speed: 96, r: 20, rangeMin: 210, rangeMax: 360, windup: .55, recover: .92, projSpeed: 300, shotRange: 560, color: '#ffd38a', dark: '#5a4028' }
 };
 const ENEMY_SETS = [
   {
@@ -241,7 +243,7 @@ function cycleUpText(c) {
 /* ---- boon scaling: the boss grows with the party's boons. It is
    recalculated for every fight, so a boon picked in the upgrade
    screen makes the next boss stronger. ---- */
-const BOON_SCALE = { hp: 0.45, dmg: 0.32, speed: 0.12 };
+const BOON_SCALE = { hp: 0.40, dmg: 0.28, speed: 0.07 };
 function boonPowerOf(list) {
   let p = 0;
   if (list) for (const id of list) { const u = UPGRADE_BY_ID[id]; if (u) p += (u.power || 0.15); }
@@ -448,6 +450,7 @@ const statTime = document.getElementById('statTime');
 const menuBestEl = document.getElementById('menuBest');
 const pauseBtn = document.getElementById('pauseBtn');
 const againBtn = document.getElementById('againBtn');
+const endMenuBtn = document.getElementById('endMenuBtn');
 const leaveEndBtn = document.getElementById('leaveEndBtn');
 const touchUI = document.getElementById('touchUI');
 const upgradeEl = document.getElementById('upgrade');
@@ -1011,21 +1014,24 @@ function updatePickups(dt) {
 }
 
 /* ---- boss difficulty tuning (boon and cycle scaling stack on top) ---- */
-const BOSS_HP_TUNE = 1.55;
-const BOSS_DMG_TUNE = 1.15;
-const BOSS_SPEED_TUNE = 1.12;
+const BOSS_HP_TUNE = 1.32;
+const BOSS_DMG_TUNE = 1.02;
+const BOSS_SPEED_TUNE = 0.95;
 // Attack rate ceiling: the minimum time between two boss attack starts.
-// It applies in every phase, cycle and boon level. Health, damage and
-// projectile scaling are not capped.
-const BOSS_ATTACK_MIN_GAP = 1.5;
+// It applies in every phase, cycle and boon level; each difficulty sets its
+// own value (see DIFFICULTIES.attackGap). Health, damage and projectile
+// scaling are not capped.
+const BOSS_ATTACK_MIN_GAP = 2.1;
 // Teleporting bosses (Syldr) wait at least this long between teleports and
 // a hard minimum gap is enforced in every phase, cycle and difficulty.
 const BOSS_TELEPORT_INTERVAL = 8.5;
 const BOSS_TELEPORT_MIN_GAP = 6.0;
 function bossBaseHp(defHp, cyc, scale, diff) { return Math.round(defHp * BOSS_HP_TUNE * cycleHpMul(cyc) * scale.hpMul * ((diff && diff.hpMul) || 1)); }
 function bossDmgMul(index, cyc, scale, diff) { return BOSS_DMG_TUNE * (1 + .075 * index) * cycleDmgMul(cyc) * scale.dmgMul * ((diff && diff.dmgMul) || 1); }
-function bossSpeedMul(index, cyc, scale, diff) { return (1 + .045 * index) * cycleSpeedMul(cyc) * scale.speedMul * BOSS_SPEED_TUNE * ((diff && diff.speedMul) || 1); }
-function bossCastMul(cyc, scale, diff) { return ((diff && diff.castMul) || 1) / Math.min(1.9, 1.3 * cycleSpeedMul(cyc) * scale.speedMul); }
+function bossSpeedMul(index, cyc, scale, diff) { return (1 + .032 * index) * cycleSpeedMul(cyc) * scale.speedMul * BOSS_SPEED_TUNE * ((diff && diff.speedMul) || 1); }
+// Attack cast speed: never faster than the base pattern; cycles, boons and
+// Hard shorten casts a little, capped at 1.6x.
+function bossCastMul(cyc, scale, diff) { return ((diff && diff.castMul) || 1) / Math.min(1.6, cycleSpeedMul(cyc) * scale.speedMul); }
 function bossExtra(order, cyc) { return Math.min(5, (cyc - 1) + Math.floor((order - 1) / 2)); }
 
 function makeBoss(index, partySize, cycle, partyPlayers, difficultyId) {
@@ -1045,17 +1051,18 @@ function makeBoss(index, partySize, cycle, partyPlayers, difficultyId) {
     dmgMul: bossDmgMul(index, cyc, scale, diff),
     speedMul, pace: 1 / Math.min(2.1, speedMul * 1.12),
     castMul: bossCastMul(cyc, scale, diff),
-    moveMul: Math.min(1.7, 1 + .03 * index + .07 * (cyc - 1)),
-    projMul: Math.min(1.8, 1 + .02 * index + .05 * (cyc - 1) + .05 * scale.power),
+    attackGap: diff.attackGap || BOSS_ATTACK_MIN_GAP,
+    moveMul: Math.min(1.6, 1 + .022 * index + .06 * (cyc - 1)),
+    projMul: Math.min(1.6, 1 + .015 * index + .04 * (cyc - 1) + .04 * scale.power),
     extra: bossExtra(index + 1, cyc),
     patterns: def.patterns.slice(0, Math.min(def.patterns.length, def.baseCount + (cyc - 1))),
     smokeC: def.breathP ? def.breathP[1] : '#8fdc4a',
     x: 640, y: 322,
     hp: maxHp, maxHp, phase: 1,
     state: 'intro', introT: 0,
-    castT: 0, castDur: 0, events: [], recover: 0, timer: 0, cd: .25, act: null, attackCount: 0, sinceAttack: BOSS_ATTACK_MIN_GAP,
+    castT: 0, castDur: 0, events: [], recover: 0, timer: 0, cd: .25, act: null, attackCount: 0, sinceAttack: diff.attackGap || BOSS_ATTACK_MIN_GAP,
     sinceTeleport: BOSS_TELEPORT_MIN_GAP, teleportCd: 0, teleportCount: 0, lastTeleportAt: -999, teleportLog: [],
-    dashLine: null, dashDist: 0,
+    dashLine: null, dashDist: 0, dashTg: null,
     flashT: 0, dieT: 0, deathFx: 0, finisher: false, pendingRage: false, followUp: null, forceAct: null,
     breathT: 0, breathDir: 0, breathLen: 440, breathHalf: .36, fireAcc: 0,
     faceX: 1, moveT: 0, chargeDir: null, chargeHitIds: {}, dashT: 0, dashDur: 0, dashSpeed: 0, trailT: 0,
@@ -1554,8 +1561,14 @@ function makeEmber(x, y, ang, speed, dmg, color, dark, fx) {
   };
 }
 
-function addRing(x, y, speed, thickness, damage, color, maxR) {
-  rings.push({ x, y, r: 14, speed, thickness, damage, color, maxR: maxR || 360, hitIds: {}, age: 0 });
+function addRing(x, y, speed, thickness, damage, color, maxR, bound) {
+  rings.push({ x, y, r: 14, speed, thickness, damage, color, maxR: maxR || 360, bound: bound || 0, hitIds: {}, age: 0 });
+}
+// Expanding shockwave rings must stay inside the ground marker that released
+// them: the ring stops at (marker radius - half its thickness) and damage is
+// also clamped to the marker circle, so nothing outside the marker is hit.
+function addBoundedRing(x, y, speed, thickness, damage, color, markerR) {
+  return addRing(x, y, speed, thickness, damage, color, Math.max(1, markerR - thickness * .5), markerR);
 }
 
 function updateTelegraphs(dt) {
@@ -1598,7 +1611,7 @@ function updateRings(dt) {
     if (r.damage > 0) {
       for (const p of players) {
         if (p.dead || r.hitIds[p.netId]) continue;
-        if (inGroundRing(p.x, p.y, r.x, r.y, r.r, r.thickness)) {
+        if (inGroundRing(p.x, p.y, r.x, r.y, r.r, r.thickness) && (!r.bound || inGroundCircle(p.x, p.y, r.x, r.y, r.bound))) {
           if (hurtPlayer(p, r.damage, r.x, r.y, .7)) r.hitIds[p.netId] = true;
           else if (p.dashT > 0) r.hitIds[p.netId] = true;
         }
@@ -1719,6 +1732,7 @@ function killBoss() {
   b.hp = 0; b.state = 'dying'; b.dieT = 0; b.deathFx = 0; b.finisher = false;
   Sound.sfx('bossDeath');
   b.events = []; b.pendingRage = false; b.act = null; b.breathT = 0; b.chargeDir = null; b.followUp = null; b.forceAct = null; b.dashLine = null; b.dashDist = 0;
+  if (b.dashTg) { b.dashTg.dead = true; b.dashTg = null; }
   const mult = comboMult();
   const bonus = Math.round((KILL_BONUS[game.roundIndex] || 1500) * mult);
   game.score += bonus;
@@ -2208,7 +2222,10 @@ function skarnCharge(b) {
         const len = 760, width = 84;
         b.dashLine = { x: b.x, y: b.y, dir: { x: dir.x, y: dir.y }, length: len, width };
         b.dashDist = 0;
-        addTelegraph({ shape: 'line', x: b.x, y: b.y, dir, length: len, width, delay: .72, color: '#ff5a32', fx: 'wind', onHit: () => {} });
+        // The line stays lit until the dash finishes: (.8-.08) is the cast time
+        // from this event to the dash event and both scale with castMul.
+        const cm = b.castMul || 1;
+        b.dashTg = addTelegraph({ shape: 'line', x: b.x, y: b.y, dir, length: len, width, delay: (.8 - .08) * cm + .8 + .08, color: '#ff5a32', fx: 'wind', onHit: () => {} });
       }
     },
     {
@@ -2257,6 +2274,7 @@ function updateSkarnDash(b, dt) {
   if (hitEdge || reachedEnd || b.dashT >= b.dashDur) {
     b.state = 'recover'; b.timer = b.recover; b.act = 'charge';
     b.chargeDir = null; b.chargeHitIds = {}; b.dashLine = null; b.dashDist = 0;
+    if (b.dashTg) { b.dashTg.dead = true; b.dashTg = null; }
     game.shake = Math.max(game.shake, 12);
     spawnTelegraphBurst('explosion', b.x, b.y, 70, b.dashCol || '#d0a878');
     impactBurst(b.x, b.y, '#d0a878', 9);
@@ -2376,7 +2394,7 @@ function syldrNova(b) {
           onHit: () => {
             if (b.state === 'dying') return;
             spawnTelegraphBurst('explosion', nx, ny, 320, '#ffc24a');
-            addRing(nx, ny, strong ? 500 : 440, 26, bd(b, strong ? 25 : 22), '#ff8a3a', 370);
+            addBoundedRing(nx, ny, strong ? 500 : 440, 26, bd(b, strong ? 25 : 22), '#ff8a3a', 320);
             game.shake = Math.max(game.shake, 12);
             emberBurst(nx, ny - 40, '#ffb04d', 18, 360);
           }
@@ -2387,7 +2405,7 @@ function syldrNova(b) {
             onHit: () => {
               if (b.state === 'dying') return;
               spawnTelegraphBurst('explosion', nx, ny, 280, '#ffd27a');
-              addRing(nx, ny, 545, 22, bd(b, 20), '#ffd27a', 380);
+              addBoundedRing(nx, ny, 545, 22, bd(b, 20), '#ffd27a', 320);
               game.shake = Math.max(game.shake, 10);
             }
           });
@@ -2514,8 +2532,8 @@ function skarnQuake(b) {
         onHit: () => {
           if (b.state === 'dying') return;
           spawnTelegraphBurst('explosion', nx, ny, 250, '#ff8a3d');
-          addRing(nx, ny, 520 * Math.min(1.2, b.projMul || 1), 26, bd(b, 22), '#ff8a3d', 430);
-          if (b.phase === 2) addRing(nx, ny, 640, 20, bd(b, 18), '#ffb04d', 470);
+          addBoundedRing(nx, ny, 520 * Math.min(1.2, b.projMul || 1), 26, bd(b, 22), '#ff8a3d', 250);
+          if (b.phase === 2) addBoundedRing(nx, ny, 640, 20, bd(b, 18), '#ffb04d', 250);
           impactBurst(nx, ny, '#ff8a3d', 16);
           game.shake = Math.max(game.shake, 18);
         }
@@ -2570,7 +2588,7 @@ function syldrRingstorm(b) {
           onHit: () => {
             if (b.state === 'dying') return;
             spawnTelegraphBurst('explosion', nx, ny, 260, i % 2 ? '#ffd27a' : '#ff9a3d');
-            addRing(nx, ny, 470, 24, bd(b, 20), i % 2 ? '#ffd27a' : '#ff8a3a', 410);
+            addBoundedRing(nx, ny, 470, 24, bd(b, 20), i % 2 ? '#ffd27a' : '#ff8a3a', 320);
             game.shake = Math.max(game.shake, 10);
             emberBurst(nx, ny - 40, '#ffb04d', 14, 320);
           }
@@ -2595,7 +2613,8 @@ function vargrPounce(b) {
       b.dashHitR = 72; b.dashDmg = 22; b.dashCol = '#c8d8e8';
       b.dashLine = { x: b.x, y: b.y, dir: { x: dir.x, y: dir.y }, length: len, width };
       b.dashDist = 0;
-      addTelegraph({ shape: 'line', x: b.x, y: b.y, dir, length: len, width, delay: .66, color: '#7fd6ff', fx: 'wind', onHit: () => {} });
+      const cm = b.castMul || 1;
+      b.dashTg = addTelegraph({ shape: 'line', x: b.x, y: b.y, dir, length: len, width, delay: (.72 - .06) * cm + b.dashDur + .08, color: '#7fd6ff', fx: 'wind', onHit: () => {} });
     } },
     { t: .72, fn: () => {
       b.state = 'dash'; b.dashT = 0; b.dashDist = 0; b.chargeHitIds = {}; b.trailT = 0;
@@ -2681,8 +2700,8 @@ function fafnirFlamewave(b) {
         onHit: () => {
           if (b.state === 'dying') return;
           spawnTelegraphBurst('explosion', nx, ny, 200, '#b7ff5a');
-          addRing(nx, ny, 500, 28, bd(b, 22), '#b7ff5a', 460);
-          addRing(nx, ny, 600, 22, bd(b, 16), '#7fe06a', 480);
+          addBoundedRing(nx, ny, 500, 28, bd(b, 22), '#b7ff5a', 200);
+          addBoundedRing(nx, ny, 600, 22, bd(b, 16), '#7fe06a', 200);
           emberBurst(nx, ny - 40, '#c9ff70', 20, 360);
           game.shake = Math.max(game.shake, 13);
         }
@@ -2760,11 +2779,11 @@ function mordredTidewave(b) {
         onHit: () => {
           if (b.state === 'dying') return;
           spawnTelegraphBurst('geyser', nx, ny, 190, '#5fe0c8');
-          addRing(nx, ny, 470, 26, bd(b, 22), '#5fe0c8', 440);
+          addBoundedRing(nx, ny, 470, 26, bd(b, 22), '#5fe0c8', 190);
           if (b.phase === 2) {
             addTelegraph({
               shape: 'circle', x: nx, y: ny, r: 190, delay: .42, color: '#5fe0c8', fx: 'geyser',
-              onHit: () => { if (b.state !== 'dying') { spawnTelegraphBurst('geyser', nx, ny, 190, '#a8fff0'); addRing(nx, ny, 560, 22, bd(b, 18), '#a8fff0', 470); } }
+              onHit: () => { if (b.state !== 'dying') { spawnTelegraphBurst('geyser', nx, ny, 190, '#a8fff0'); addBoundedRing(nx, ny, 560, 22, bd(b, 18), '#a8fff0', 190); } }
             });
           }
           emberBurst(nx, ny - 30, '#7ff0dc', 18, 360);
@@ -2845,7 +2864,7 @@ function ranTidal(b) {
           onHit: () => {
             if (b.state === 'dying') return;
             spawnTelegraphBurst('geyser', nx, ny, 170 + i * 12, i % 2 ? '#a8ecff' : '#4fd0ff');
-            addRing(nx, ny, 450 + i * 40, 24, bd(b, 20), i % 2 ? '#a8ecff' : '#4fd0ff', 430);
+            addBoundedRing(nx, ny, 450 + i * 40, 24, bd(b, 20), i % 2 ? '#a8ecff' : '#4fd0ff', 170);
             game.shake = Math.max(game.shake, 9);
             emberBurst(nx, ny - 30, '#7fe8ff', 12, 300);
           }
@@ -2929,7 +2948,8 @@ function eirvigDive(b) {
       b.dashDur = .8; b.dashHitR = 74; b.dashDmg = 24; b.dashCol = '#c88a7a';
       b.dashLine = { x: b.x, y: b.y, dir: { x: dir.x, y: dir.y }, length: len, width };
       b.dashDist = 0;
-      addTelegraph({ shape: 'line', x: b.x, y: b.y, dir, length: len, width, delay: .72, color: '#ff6a4a', fx: 'wind', onHit: () => {} });
+      const cm = b.castMul || 1;
+      b.dashTg = addTelegraph({ shape: 'line', x: b.x, y: b.y, dir, length: len, width, delay: (.8 - .08) * cm + .8 + .08, color: '#ff6a4a', fx: 'wind', onHit: () => {} });
     } },
     { t: .8, fn: () => {
       b.state = 'dash'; b.dashT = 0; b.dashDist = 0; b.chargeHitIds = {}; b.trailT = 0;
@@ -2992,7 +3012,7 @@ function eirvigGust(b) {
         onHit: () => {
           if (b.state === 'dying') return;
           spawnTelegraphBurst('explosion', nx, ny, 200, '#ffb04d');
-          addRing(nx, ny, 520, 26, bd(b, 20), '#ffb04d', 440);
+          addBoundedRing(nx, ny, 520, 26, bd(b, 20), '#ffb04d', 200);
           const n = 8 + (b.extra || 0) * 2;
           for (let i = 0; i < n; i++) {
             const ang = i / n * TAU + .2;
@@ -3057,7 +3077,7 @@ function ironRings(b) {
           onHit: () => {
             if (b.state === 'dying') return;
             spawnTelegraphBurst('explosion', nx, ny, 210, i % 2 ? '#ffb04d' : '#ff5a2e');
-            addRing(nx, ny, 470 + i * 30, 26, bd(b, 22), i % 2 ? '#ffb04d' : '#ff5a2e', 470);
+            addBoundedRing(nx, ny, 470 + i * 30, 26, bd(b, 22), i % 2 ? '#ffb04d' : '#ff5a2e', 210);
             game.shake = Math.max(game.shake, 11);
             emberBurst(nx, ny - 40, '#ff8a3d', 14, 320);
           }
@@ -3096,7 +3116,8 @@ function ironCharge(b) {
       b.dashDur = .82; b.dashHitR = 92; b.dashDmg = 30; b.dashCol = '#b08a7a';
       b.dashLine = { x: b.x, y: b.y, dir: { x: dir.x, y: dir.y }, length: len, width };
       b.dashDist = 0;
-      addTelegraph({ shape: 'line', x: b.x, y: b.y, dir, length: len, width, delay: .77, color: '#ff5a2e', fx: 'wind', onHit: () => {} });
+      const cm = b.castMul || 1;
+      b.dashTg = addTelegraph({ shape: 'line', x: b.x, y: b.y, dir, length: len, width, delay: (.85 - .08) * cm + .82 + .08, color: '#ff5a2e', fx: 'wind', onHit: () => {} });
     } },
     { t: .85, fn: () => {
       b.state = 'dash'; b.dashT = 0; b.dashDist = 0; b.chargeHitIds = {}; b.trailT = 0;
@@ -3147,7 +3168,7 @@ function idleBoss(b, dt) {
   const tgt = nearestAlive(b.x, b.y);
   if (!tgt) return;
   const dx = tgt.x - b.x, dy = tgt.y - b.y, d = Math.hypot(dx, dy) || 1;
-  let mx = 0, my = 0, sp = b.speed * BOSS_SPEED_TUNE * (b.diffMoveMul || 1) * (b.phase === 2 ? 1.36 : 1) * (b.moveMul || 1);
+  let mx = 0, my = 0, sp = b.speed * BOSS_SPEED_TUNE * (b.diffMoveMul || 1) * (b.phase === 2 ? 1.22 : 1) * (b.moveMul || 1);
   if (b.key === 'skarn') {
     if (d > 94) { mx = dx / d; my = dy / d; }
   } else if (b.key === 'fafnir') {
@@ -3171,7 +3192,8 @@ function idleBoss(b, dt) {
 
 function updateBoss(b, dt) {
   b.flashT = Math.max(0, b.flashT - dt);
-  b.sinceAttack = Math.min(BOSS_ATTACK_MIN_GAP, (b.sinceAttack || 0) + dt);
+  const attackGap = b.attackGap || BOSS_ATTACK_MIN_GAP;
+  b.sinceAttack = Math.min(attackGap, (b.sinceAttack || 0) + dt);
   b.sinceTeleport = (b.sinceTeleport || 0) + dt;
   if (b.teleportCd > 0) b.teleportCd = Math.max(0, b.teleportCd - dt);
 
@@ -3201,7 +3223,7 @@ function updateBoss(b, dt) {
     b.breathT -= dt;
     spawnBreathParticles(b, dt);
   }
-  if (b.pendingRage && (b.state === 'idle' || b.state === 'recover') && b.sinceAttack >= BOSS_ATTACK_MIN_GAP) {
+  if (b.pendingRage && (b.state === 'idle' || b.state === 'recover') && b.sinceAttack >= attackGap) {
     startRage(b);
     return;
   }
@@ -3251,7 +3273,7 @@ function updateBoss(b, dt) {
     idleBoss(b, dt);
     setBossFace(b);
     b.cd -= dt;
-    if (b.cd <= 0 && b.sinceAttack >= BOSS_ATTACK_MIN_GAP) chooseBossAttack(b);
+    if (b.cd <= 0 && b.sinceAttack >= attackGap) chooseBossAttack(b);
   }
 }
 
@@ -3915,6 +3937,8 @@ function showEndScreen(info, guest) {
   const prac = !!info.practice;
   againBtn.disabled = !!guest;
   againBtn.textContent = guest ? 'WAITING FOR HOST' : (prac ? 'RETURN TO TITLE' : (info.victory ? 'NEW CYCLE' : 'TRY AGAIN'));
+  // Defeat: a clear way back to the main menu next to TRY AGAIN. Guests use LEAVE THE RAID.
+  if (endMenuBtn) endMenuBtn.classList.toggle('hidden', !!guest || !!info.victory);
   endHint.textContent = guest
     ? (info.victory ? 'THE HOST STARTS THE NEXT CYCLE' : 'THE HOST STARTS THE NEXT RAID')
     : (prac ? 'PRESS ENTER TO RETURN' : (info.victory ? 'PRESS ENTER TO BEGIN THE NEXT CYCLE' : 'PRESS ENTER TO FIGHT AGAIN'));
@@ -4257,11 +4281,16 @@ function buildSnapshot() {
       bl: Math.round(boss.breathLen), bh: r2(boss.breathHalf), mt: r2(boss.moveT),
       cdv: boss.chargeDir ? [r2(boss.chargeDir.x), r2(boss.chargeDir.y)] : null
     } : null,
+    // Every ground marker goes over the wire with its full shape, place, size
+    // and timing (age + charge time) so each client draws the same tell.
+    // Line markers carry a unit vector, so send it as an angle.
     tg: telegraphs.map(g => ({
-      sh: g.shape, x: r1(g.x), y: r1(g.y), r: g.r, dr: g.dir == null ? 0 : r2(g.dir), ha: g.half == null ? 0 : r2(g.half),
+      sh: g.shape, x: r1(g.x), y: r1(g.y), r: g.r || 0,
+      dr: g.dir == null ? 0 : (typeof g.dir === 'object' ? Math.atan2(g.dir.y, g.dir.x) : r2(g.dir)),
+      ha: g.half == null ? 0 : r2(g.half),
       le: g.length == null ? 0 : Math.round(g.length), w: g.width || 0, dl: g.delay, t: r2(g.t), c: g.color || null, f: g.fx || null
     })),
-    rg: rings.map(r => ({ x: Math.round(r.x), y: Math.round(r.y), r: r1(r.r), th: r.thickness, c: r.color || null, age: r2(r.age) })),
+    rg: rings.map(r => ({ x: Math.round(r.x), y: Math.round(r.y), r: r1(r.r), sp: r1(r.speed || 0), mx: r1(r.maxR || 0), th: r.thickness, c: r.color || null, age: r2(r.age) })),
     pj: projectiles.map(p => ({
       x: r1(p.x), y: r1(p.y), vx: r1(p.vx), vy: r1(p.vy), r: p.r, c: p.color, d: p.dark, f: p.fx || null,
       l: r2(p.life), a: r2(p.age), tr: p.trail.map(q => [r1(q.x), r1(q.y)]), sd: r2(p.seed || 0)
@@ -4524,13 +4553,13 @@ function applySnapshot(s) {
   });
   pickups = (s.pk || []).map(o => ({ id: o.i, x: o.x, y: o.y, heal: PICKUP_HEAL, t: o.t || 0, life: o.life, maxLife: PICKUP_LIFE, seed: o.sd || 0 }));
 
-  telegraphs = s.tg.map(g => ({
-    shape: g.sh, x: g.x, y: g.y, r: g.r,
-    dir: g.sh === 'line' ? { x: Math.cos(g.dr), y: Math.sin(g.dr) } : g.dr,
-    half: g.ha, length: g.le, width: g.w,
-    delay: g.dl, t: g.t, color: g.c || '#ff5a32', fx: g.f || null, dead: false, onHit: null
+  telegraphs = (s.tg || []).map(g => ({
+    shape: g.sh, x: g.x, y: g.y, r: g.r || 0,
+    dir: g.sh === 'line' ? { x: Math.cos(g.dr || 0), y: Math.sin(g.dr || 0) } : (g.sh === 'cone' ? (g.dr || 0) : 0),
+    half: g.ha || 0, length: g.le || 0, width: g.w || 0,
+    delay: g.dl || .05, t: g.t || 0, color: g.c || '#ff5a32', fx: g.f || null, dead: false, onHit: null
   }));
-  rings = s.rg.map(r => ({ x: r.x, y: r.y, r: r.r, thickness: r.th, color: r.c || '#ff8a3a', age: r.age, speed: 0, damage: 0, maxR: 1e9, hitIds: {} }));
+  rings = (s.rg || []).map(r => ({ x: r.x, y: r.y, r: r.r, thickness: r.th, color: r.c || '#ff8a3a', age: r.age, speed: r.sp || 0, damage: 0, maxR: r.mx || 1e9, hitIds: {} }));
   projectiles = s.pj.map(p => ({
     kind: 'ember', fx: p.f || 'fireball', x: p.x, y: p.y, vx: p.vx, vy: p.vy, r: p.r, color: p.c, dark: p.d,
     life: p.l, age: p.a, trail: p.tr.map(q => ({ x: q[0], y: q[1] })), seed: p.sd, damage: 0
@@ -4640,6 +4669,9 @@ function guestSendInput(force) {
 }
 
 function guestLocalUpdate(dt) {
+  // Keep the host's ground markers running on the same clock between snapshots.
+  for (const tg of telegraphs) { if (tg.t < tg.delay + .12) tg.t += dt; }
+  for (const r of rings) { if (r.speed > 0) r.r = Math.min(r.maxR || 1e9, r.r + r.speed * dt); }
   for (const p of players) {
     if (p.attack) {
       p.attack.t += dt;
@@ -4956,6 +4988,7 @@ function bindEvents() {
     setSavedClass(card.getAttribute('data-class'));
   });
   againBtn.addEventListener('click', () => { if (game.state === 'ended' && !isGuest()) onAgain(); });
+  if (endMenuBtn) endMenuBtn.addEventListener('click', () => { if (game.state === 'ended') goToMenu('', ''); });
   leaveEndBtn.addEventListener('click', () => goToMenu('', ''));
   upgradeOptions.addEventListener('click', (e) => {
     const btn = e.target && e.target.closest ? e.target.closest('.upgrade-card') : null;
