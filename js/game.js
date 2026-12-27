@@ -247,7 +247,7 @@ function cycleSpeedMul(c) { return Math.min(1.45, 1 + 0.08 * (c - 1)); }
 function cycleUpText(c) {
   const hp = Math.round((cycleHpMul(c + 1) / cycleHpMul(c) - 1) * 100);
   const dm = Math.round((cycleDmgMul(c + 1) / cycleDmgMul(c) - 1) * 100);
-  return `Cycle ${c + 1} is harder: bosses gain +${hp}% health, +${dm}% damage, faster attacks and one more attack pattern. Your boons carry over.`;
+  return `Cycle ${c + 1} is harder: bosses gain +${hp}% health, +${dm}% damage, faster attacks and one more attack pattern. Every cycle starts fresh: no boons carried over.`;
 }
 
 /* ---- boon scaling: the boss grows with the party's boons. It is
@@ -2543,6 +2543,40 @@ function resetPlayerAtSpawn(p) {
   p.netMove = { x: 0, y: 0 }; p.netAtk = false; p.netPrevAtk = false; p.netBlk = false; p.netDash = false; p.netAim = -Math.PI / 2;
 }
 
+/* ---- run reset: every player goes back to a fresh start ----
+   Boons and stats cleared, full health and stamina, the class weapon, no
+   boon pick or choices left over, every attack/dash/block state dropped.
+   Used when a run ends (loss or win), when the host quits the run, when the
+   host starts any new run or new cycle, and when a guest leaves and rejoins. */
+function resetPlayerRun(p) {
+  if (!p) return;
+  const cls = classFor(p.classId);
+  p.upgrades = [];
+  p.stats = statsFor([], cls.id);
+  p.maxHp = 100 + p.stats.hp;
+  p.hp = p.maxHp;
+  p.stam = STAM_MAX; p.stamDelay = 0;
+  p.weapon = WEAPONS[cls.weapon] || WEAPONS.unarmed;
+  p.upgradePick = null; p.upgradeChoices = null;
+  p.attack = null; p.queued = false; p.tapQueued = 0;
+  p.charging = false; p.chargeT = 0;
+  p.blocking = false; p.blockT = 0; p.blockHitT = 0; p.blockBroken = false;
+  p.comboIndex = 0; p.lastAttackEnd = -10; p.counterT = 0;
+  p.dashT = 0; p.dashCd = 0; p.slideX = 0; p.slideY = 0; p.knockX = 0; p.knockY = 0;
+  p.dead = false; p.deathT = 0;
+}
+function resetRunForAll() {
+  if (net.mode === 'guest') return;
+  for (const p of players) resetPlayerRun(p);
+  game.upgradeChoices = []; game.upgradeAt = 0; upgradeRenderKey = '';
+  game.score = 0; game.kills = 0; game.combo = 0; game.comboTimer = 0; game.maxCombo = 0; game.runTime = 0;
+  game.roundIndex = 0; game.stageActive = false; game.stageClearT = 0; game.stageTotal = 0; game.stageKilled = 0;
+  game.banner = null; game.bannerQueue = [];
+  hudCache.hp = -1; hudCache.boss = -1; hudCache.name = ''; hudCache.party = ''; hudCache.trial = ''; hudCache.cycle = ''; hudCache.boons = ''; hudCache.boonHint = ''; hudCache.bossName = ''; hudCache.bossPhase = -1; hudCache.stagePct = -1;
+  if (boonsEl) { boonsEl.classList.add('hidden'); boonsEl.innerHTML = ''; }
+  if (boonHintEl) { boonHintEl.classList.add('hidden'); boonHintEl.textContent = ''; }
+}
+
 function startRound(index, fromDeath) {
   telegraphs = []; projectiles = []; rings = []; afterimages = []; bursts = [];
   if (IB.EnemyArt && IB.EnemyArt.clearDeaths) IB.EnemyArt.clearDeaths();
@@ -2632,7 +2666,11 @@ function startGame(practiceIndex) {
   const beaten = Math.min(save.highestBoss, BOSS_COUNT);
   const prac = (typeof practiceIndex === 'number' && practiceIndex >= 0 && practiceIndex < beaten) ? practiceIndex : null;
   // All eight bosses beaten: pressing play starts a fresh cycle from boss 1.
-  if (prac == null && save.highestBoss >= BOSS_COUNT) { save.cycle++; save.highestBoss = 0; writeSave(); }
+  if (prac == null && save.highestBoss >= BOSS_COUNT) { save.cycle++; save.highestBoss = 0; save.upgrades = []; writeSave(); }
+  // A solo player who closed the tab mid-saga keeps the boons already won in
+  // that same saga. Every other start is a clean run: no boons for anyone.
+  const keepSagaBoons = prac == null && net.mode === 'solo' && save.highestBoss > 0 && save.highestBoss < BOSS_COUNT;
+  if (prac == null && !keepSagaBoons && save.upgrades.length) { save.upgrades = []; writeSave(); }
   resetInput();
   game.score = 0; game.kills = 0; game.combo = 0; game.comboTimer = 0; game.maxCombo = 0;
   game.runTime = 0; game.time = 0; game.hitstop = 0; game.shake = 0; game.redFlash = 0; game.blockFlash = 0;
@@ -2646,8 +2684,9 @@ function startGame(practiceIndex) {
   if (net.mode === 'solo' || !players.length) {
     players = [createPlayer(0, 0, true, save.class)];
   }
-  // The host (or solo player) keeps every saga boon from earlier bosses and
-  // cycles. Each guest keeps their own class, weapon and weapon boons.
+  // New run: every player (host and every guest) goes back to a clean start.
+  // Boons, health, stamina, weapon, picks and choices are all reset.
+  resetRunForAll();
   for (const p of players) {
     if (p.isLocal && p.slot === 0 && net.mode !== 'guest') {
       const cls = classFor(save.class);
@@ -2655,12 +2694,16 @@ function startGame(practiceIndex) {
       p.classId = cls.id; p.title = cls.role; p.weapon = WEAPONS[cls.weapon] || WEAPONS.unarmed;
       p.color = pal.accent; p.palette = pal.art;
       p.name = save.name || cls.name;
+    }
+    resetPlayerRun(p);
+    if (keepSagaBoons && p.isLocal && p.slot === 0 && save.upgrades.length) {
       p.upgrades = save.upgrades.slice();
-    } else if (!Array.isArray(p.upgrades)) p.upgrades = [];
-    p.stats = statsFor(p.upgrades, p.classId);
-    p.maxHp = 100 + p.stats.hp; p.hp = p.maxHp; p.upgradePick = null; p.upgradeChoices = null; p.counterT = 0;
+      p.stats = statsFor(p.upgrades, p.classId);
+      p.maxHp = 100 + p.stats.hp; p.hp = p.maxHp;
+    }
   }
-  game.upgradeChoices = []; game.upgradeAt = 0;
+  game.upgradeChoices = []; game.upgradeAt = 0; upgradeRenderKey = '';
+  game.runSeq = (game.runSeq || 0) + 1;
   hideAllOverlays();
   hud.classList.add('show');
   hud.setAttribute('aria-hidden', 'false');
@@ -2719,8 +2762,8 @@ function endGame(victory) {
     title = 'SAGA COMPLETE';
     kicker = `ALL ${total} LORDS BROKEN · CYCLE ${save.cycle} CONQUERED`;
     text = party
-      ? `All eight cursed lords lie broken in the mud. The skalds will sing of this warband until the world burns. ${save.upgrades.length} boons are carried into the next cycle.`
-      : `All eight cursed lords lie broken in the mud. The skalds will sing of your name until the world burns. ${save.upgrades.length} boons are carried into the next cycle.`;
+      ? `All eight cursed lords lie broken in the mud. The skalds will sing of this warband until the world burns. Boons are cleared: every Viking starts the next cycle with none.`
+      : `All eight cursed lords lie broken in the mud. The skalds will sing of your name until the world burns. Boons are cleared: the next cycle starts with none.`;
     next = cycleUpText(save.cycle);
   } else {
     title = 'VALHALLA WAITS';
@@ -2744,6 +2787,14 @@ function endGame(victory) {
   // the board: the host's device records the raid.
   const run = (practice || net.mode === 'guest') ? null : recordEndRun(info, runCycle);
   if (run) info.runId = run.id;
+  // A real run (loss or win) ends with a clean reset for everyone: no boons,
+  // full health and stamina, class weapon, no picks left over. The snapshot
+  // below carries the empty boon list to every guest.
+  if (!practice && net.mode !== 'guest') {
+    if (victory) save.upgrades = [];
+    resetRunForAll();
+    writeSave();
+  }
   game.endInfo = info;
   // After the final boss, the leaderboard opens by itself with this run marked.
   if (victory && run) openLeaderboard(run.id, 'victory');
@@ -4749,7 +4800,11 @@ function clearRaidVisuals() {
   game.stageActive = false; game.stageTotal = 0; game.stageKilled = 0; game.stageClearT = 0; game.pickupT = 0;
   nextEnemyId = 1; nextPickupId = 1;
   pendingJoinCode = null; pendingJoinClass = null;
-  hudCache.diff = ''; hudCache.stagePct = -1; hudCache.bossName = ''; hudCache.bossPhase = -1; hudCache.boons = '';
+  hudCache.diff = ''; hudCache.stagePct = -1; hudCache.bossName = ''; hudCache.bossPhase = -1; hudCache.boons = ''; hudCache.boonHint = '';
+  // Leaving a raid clears the boon bar at once, so no old boon is ever shown
+  // on the menu or lobby screens.
+  if (boonsEl) { boonsEl.classList.add('hidden'); boonsEl.innerHTML = ''; }
+  if (boonHintEl) { boonHintEl.classList.add('hidden'); boonHintEl.textContent = ''; }
 }
 
 function goToMenu(message, kind) {
@@ -4898,7 +4953,14 @@ function onHostData(conn, data) {
   const entry = net.conns.get(conn.peer);
 
   if (data.t === 'join') {
-    if (entry && entry.conn === conn && entry.player) { resendWelcome(conn, entry.player); return; }
+    if (entry && entry.conn === conn && entry.player) {
+      // A player who leaves and rejoins starts clean: no boons, full health,
+      // class weapon, fresh boon choices, back at the spawn point.
+      resetReturningGuest(entry.player);
+      resendWelcome(conn, entry.player);
+      hostSendSnapshot();
+      return;
+    }
     if (entry && entry.conn !== conn) {
       // a fresh connection replaces a stale one from the same peer
       if (entry.player) removePlayerFromRaid(entry.player);
@@ -4921,6 +4983,8 @@ function onHostData(conn, data) {
     }
     const p = createPlayer(nextNetId++, slot, false, data.cl);
     if (joinName) p.name = joinName;
+    // A joining player always starts with no boons and a clean run state.
+    resetPlayerRun(p);
     players.push(p);
     net.conns.set(conn.peer, { conn, player: p });
     resendWelcome(conn, p);
@@ -5001,6 +5065,21 @@ function onGuestJoined(p, slot) {
   }
 }
 
+/* A guest who leaves and rejoins the raid: wipe their run state and put them
+   back at a spawn point. In the upgrade screen they roll fresh boon cards. */
+function resetReturningGuest(p) {
+  if (!p) return;
+  resetPlayerRun(p);
+  if (game.state === 'playing' || game.state === 'paused' || game.state === 'upgrade') {
+    resetPlayerAtSpawn(p);
+    if (game.state === 'upgrade') {
+      p.upgradePick = null;
+      p.upgradeChoices = rollUpgradesFor(p, 3);
+    }
+  }
+  hudCache.party = ''; hudCache.name = ''; hudCache.trial = ''; hudCache.boons = '';
+}
+
 function removePlayerFromRaid(p) {
   const idx = players.indexOf(p);
   if (idx < 0) return;
@@ -5031,7 +5110,7 @@ function removePlayerFromRaid(p) {
 /* ---- snapshots ---- */
 function buildSnapshot() {
   const s = {
-    st: game.state, t: r2(game.time), ri: game.roundIndex, sc: game.score, be: game.best, nb: !!game.newBest,
+    st: game.state, t: r2(game.time), ri: game.roundIndex, sc: game.score, be: game.best, nb: !!game.newBest, rq: game.runSeq || 0,
     ki: game.kills, co: game.combo, ct: r2(game.comboTimer), mc: game.maxCombo, rt: r2(game.runTime),
     shake: r1(game.shake), rf: r2(game.redFlash), bf: r2(game.blockFlash || 0),
     cy: game.cycle, ar: game.arena, pr: game.practice == null ? -1 : game.practice,
@@ -5272,6 +5351,17 @@ function applySnapshot(s) {
   if (net.mode !== 'guest' || !net.welcome || !s) return;
   const myId = net.myId;
   const prevState = game.state;
+  // Host started a new run (or reset the run): drop every stale local value so
+  // the boon bar, upgrade cards and picks start fresh on this screen too.
+  if (s.rq !== net.runSeq) {
+    net.runSeq = s.rq;
+    upgradeRenderKey = '';
+    game.upgradeChoices = [];
+    hudCache.hp = -1; hudCache.boss = -1; hudCache.name = ''; hudCache.party = ''; hudCache.trial = ''; hudCache.cycle = '';
+    hudCache.boons = ''; hudCache.boonHint = ''; hudCache.bossName = ''; hudCache.bossPhase = -1; hudCache.stagePct = -1;
+    if (boonsEl) { boonsEl.classList.add('hidden'); boonsEl.innerHTML = ''; }
+    if (boonHintEl) { boonHintEl.classList.add('hidden'); boonHintEl.textContent = ''; }
+  }
   game.time = s.t; game.roundIndex = s.ri; game.score = s.sc; game.best = s.be; game.newBest = !!s.nb;
   game.kills = s.ki; game.combo = s.co; game.comboTimer = s.ct; game.maxCombo = s.mc; game.runTime = s.rt;
   game.shake = s.shake; game.redFlash = s.rf; game.blockFlash = s.bf || 0;
@@ -5324,6 +5414,13 @@ function applySnapshot(s) {
     nextPlayers.push(p);
   }
   players = nextPlayers;
+  // Keep this screen's boon bar in step with the snapshot (clear it as soon as
+  // the host clears the boons, on the end screen as well as in play).
+  const glpTmp = getLocalPlayer();
+  if (glpTmp) {
+    const bk = ((glpTmp.upgrades && glpTmp.upgrades.join(',')) || '') + '|' + (glpTmp.weapon ? glpTmp.weapon.id : '');
+    if (hudCache.boons !== bk) { hudCache.boons = bk; renderBoons(glpTmp); }
+  }
 
   if (s.b) {
     const idx = Math.max(0, BOSSES.findIndex(d => d.key === s.b.k));
@@ -5547,7 +5644,9 @@ function showQuitConfirm(on) {
 function confirmQuitRun() {
   if (game.state !== 'paused') return;
   showQuitConfirm(false);
+  // Explicit reset: quitting the run clears the saga and every player's run state.
   if (net.mode !== 'guest' && game.practice == null) resetSagaProgress();
+  resetRunForAll();
   goToMenu('', '');
 }
 
@@ -5599,7 +5698,7 @@ function togglePause() {
 
 function onNewCycle() {
   if (game.state !== 'ended' || isGuest()) return;
-  if (net.mode !== 'guest') { save.cycle++; save.highestBoss = 0; writeSave(); }
+  if (net.mode !== 'guest') { save.cycle++; save.highestBoss = 0; save.upgrades = []; writeSave(); }
   startGame();
 }
 
