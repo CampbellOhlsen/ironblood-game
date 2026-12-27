@@ -198,3 +198,23 @@ test('ground markers use cached Path2D layers with a plain-context fallback', ()
   assert.match(tg[1], /rimTick\(c, st, /);
   assert.match(art, /g\.path\.addPath\(oa\.path\)/);
 });
+
+test('loading prewarm builds arena backdrops and tinted FX strips before play', () => {
+  const game = read('js/game.js'), fx = read('js/fxart.js'), art = read('js/art.js');
+  assert.match(fx, /function warm\(id, color\)/);
+  assert.match(fx, /function prewarm\(plan\)/);
+  assert.match(fx, /function prewarmStatus\(\)/);
+  assert.match(fx, /if \(seen\[key\] \|\| tints\[key\]\) continue;/);
+  assert.match(fx, /setTimeout\(step, 0\);/);
+  assert.match(fx, /warm,\n    prewarm,\n    prewarmStatus,/);
+  assert.match(game, /function fxPrewarmPlan\(\)/);
+  assert.match(game, /Core\.fxPrewarmPlan\(styles, IB\.BOSS_PAL\)/);
+  assert.match(game, /function prewarmCaches\(\)/);
+  assert.match(game, /if \(IB\.BossFx && IB\.BossFx\.prewarm\) IB\.BossFx\.prewarm\(fxPrewarmPlan\(\)\);/);
+  assert.match(game, /if \(IB\.ArenaArt && IB\.ArenaArt\.buildAll\) IB\.ArenaArt\.buildAll\(\);/);
+  const boot = game.match(/function boot\(\) \{([\s\S]*?)\n\}/);
+  assert.ok(boot, 'boot found');
+  assert.ok(boot[1].indexOf('render();') !== -1 && boot[1].indexOf('prewarmCaches();') !== -1);
+  assert.ok(boot[1].indexOf('render();') < boot[1].indexOf('prewarmCaches();'), 'title draws before the prewarm queue starts');
+  assert.match(art, /build\(\) \{ buildBackground\(\); buildGrunge\(\); if \(IB\.ArenaArt && IB\.ArenaArt\.buildAll\) IB\.ArenaArt\.buildAll\(\); \}/);
+});

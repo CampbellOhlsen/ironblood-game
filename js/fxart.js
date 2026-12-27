@@ -108,6 +108,60 @@
     if (!tints[key]) tints[key] = buildTint(id, color);
     return tints[key];
   }
+  /* ---- prewarm: build tinted strips while the title / loading phase runs ----
+     Strips load in the background, so the queue waits for each image and then
+     builds one tint per task. The tints are kept in the usual cache and reused
+     by the first attack, which avoids a one-time 10-24 ms frame hitch. */
+  const prewarmState = { total: 0, done: 0, active: false, ready: true };
+  let prewarmSeq = 0;
+  function warm(id, color) {
+    if (!SHEETS[id] || !color || !loaded[id]) return false;
+    return !!sheetFor(id, color);
+  }
+  function prewarmStatus() {
+    return { total: prewarmState.total, done: prewarmState.done, active: prewarmState.active, ready: prewarmState.ready };
+  }
+  function prewarm(plan) {
+    const items = [];
+    const seen = Object.create(null);
+    for (let i = 0; i < (plan ? plan.length : 0); i++) {
+      const it = plan[i];
+      if (!it || !SHEETS[it[0]] || !it[1]) continue;
+      const key = it[0] + '|' + it[1];
+      if (seen[key] || tints[key]) continue;
+      seen[key] = 1;
+      items.push([it[0], it[1]]);
+    }
+    const seq = ++prewarmSeq;
+    prewarmState.total = items.length; prewarmState.done = 0;
+    prewarmState.active = items.length > 0; prewarmState.ready = items.length === 0;
+    return new Promise((resolve) => {
+      let i = 0;
+      let waitTicks = 0;
+      const finish = () => {
+        if (seq !== prewarmSeq) { resolve(prewarmState.done); return; }
+        prewarmState.done = items.length;
+        prewarmState.active = false; prewarmState.ready = true;
+        resolve(items.length);
+      };
+      const step = () => {
+        if (seq !== prewarmSeq) { resolve(prewarmState.done); return; }
+        if (i >= items.length) { finish(); return; }
+        const id = items[i][0], color = items[i][1];
+        if (!loaded[id]) {
+          waitTicks++;
+          if (waitTicks < 600) { setTimeout(step, 30); return; }
+          // Missing strip: skip it after about 18 s so the queue cannot hang.
+          waitTicks = 0; i++; prewarmState.done = i; setTimeout(step, 0); return;
+        }
+        waitTicks = 0;
+        try { sheetFor(id, color); } catch (e) { /* keep loading the rest */ }
+        i++; prewarmState.done = i;
+        setTimeout(step, 0);
+      };
+      setTimeout(step, 0);
+    });
+  }
   function frameOf(id, age) {
     const sh = SHEETS[id];
     let f = Math.floor((age || 0) * sh.fps);
@@ -326,6 +380,9 @@
     sheets: SHEETS,
     sheet: (id) => SHEETS[id] || null,
     ready: (id) => !!loaded[id],
+    warm,
+    prewarm,
+    prewarmStatus,
     draw,
     drawProjectile,
     drawRing,

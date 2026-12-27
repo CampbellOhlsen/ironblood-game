@@ -654,3 +654,40 @@ test('leaderboardRunNote says when a finished run is marked, missed the top 50, 
   assert.equal(C.leaderboardRunNote(full, 'r0', 'bad'), 'YOUR RUN IS MARKED BELOW');
   assert.equal(C.leaderboardRunNote([{ id: '__proto__' }], '__proto__', 50), 'YOUR RUN IS MARKED BELOW');
 });
+
+test('fxPrewarmPlan lists unique tint keys for every boss marker and projectile', () => {
+  const styles = { foe: '#ff5a32', skarn: '#eadcae', syldr: '#b45cff', vargr: '#bfe9ff', fafnir: '#d62828', mordred: '#a8c060', ran: '#7fe8ff', eirvig: '#ff5a48', ironblood: '#cfd3da' };
+  const pal = { syldr: { mid: '#8b3dff', hot: '#f1ddff' }, fafnir: { color: '#d62828' } };
+  const plan = C.fxPrewarmPlan(styles, pal);
+  const seen = new Set();
+  for (const pair of plan) {
+    assert.equal(pair.length, 2);
+    assert.ok(pair[0] && pair[1]);
+    const key = pair[0] + '|' + pair[1];
+    assert.equal(seen.has(key), false, 'duplicate ' + key);
+    seen.add(key);
+  }
+  for (const style of Object.keys(styles)) {
+    for (const id of ['portal', 'explosion', 'wind']) assert.ok(seen.has(id + '|' + styles[style]), style + ' ' + id);
+  }
+  for (const [id, style] of [['rocks', 'skarn'], ['fireball', 'syldr'], ['earth_spike', 'vargr'], ['earth_spike', 'fafnir'], ['earth_spike', 'mordred'], ['geyser', 'ran'], ['tornado', 'ran'], ['spear', 'eirvig'], ['rocks', 'ironblood'], ['fireball', 'ironblood'], ['earth_spike', 'foe'], ['geyser', 'foe']]) {
+    assert.ok(seen.has(id + '|' + styles[style]), id + ' for ' + style);
+  }
+  for (const [id, color] of [['fireball', '#d62828'], ['fireball', '#ff5a2e'], ['water', '#5fe0c8'], ['water', '#4fd0ff'], ['spear', '#ff6a4a'], ['tornado', '#4fd0ff'], ['portal', '#8b3dff'], ['explosion', '#f1ddff']]) {
+    assert.ok(seen.has(id + '|' + color), id + ' ' + color);
+  }
+  for (const [id, color] of [['explosion', '#ff8a3d'], ['explosion', '#8b7862'], ['explosion', '#ff5a2e'], ['explosion', '#ffb04d'], ['explosion', '#ff7a33'], ['explosion', '#38d8c0'], ['explosion', '#bfeaff'], ['rocks', '#ff8a3d'], ['rocks', '#ff7a33'], ['earth_spike', '#9fe6ff'], ['earth_spike', '#ff7a33'], ['geyser', '#a8fff0'], ['wind', '#ff5a2e']]) {
+    assert.ok(seen.has(id + '|' + color), id + ' ' + color);
+  }
+  assert.equal(plan.length, 76);
+  const sparse = C.fxPrewarmPlan({ skarn: '#eadcae' }, null);
+  assert.ok(sparse.some(p => p[0] === 'rocks' && p[1] === '#eadcae'));
+  assert.equal(sparse.some(p => p[0] === 'portal' && p[1] === '#b45cff'), false);
+  const empty = C.fxPrewarmPlan(null, null);
+  assert.ok(empty.some(p => p[0] === 'fireball' && p[1] === '#ff5a2e'));
+  assert.ok(empty.some(p => p[0] === 'explosion' && p[1] === '#8b7862'));
+  assert.equal(empty.some(p => p[1] === '#b45cff' || p[1] === '#eadcae'), false);
+  assert.equal(empty.some(p => p[0] === 'portal'), false);
+  assert.equal(empty.some(p => p[0] === 'wind' && p[1] === '#bfe9ff'), false);
+  assert.deepEqual(C.fxPrewarmPlan('bad', 'bad'), empty);
+});

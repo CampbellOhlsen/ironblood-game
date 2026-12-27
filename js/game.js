@@ -6340,6 +6340,23 @@ function bindVolumeSave() {
   };
   Sound.setVolumes(save.musicVol, save.sfxVol);
 }
+/* Tinted FX strips used by boss ground markers and projectiles. Art strips
+   load in the background, so the boot prewarm builds them one by one during
+   the title / loading phase; the first attack then reuses the cached tints. */
+function fxPrewarmPlan() {
+  const styles = {};
+  const keys = ['foe'].concat(BOSSES.map(b => b.key));
+  for (let i = 0; i < keys.length; i++) {
+    const key = keys[i];
+    if (IB.Draw && IB.Draw.markerStyle) styles[key] = IB.Draw.markerStyle(key).color;
+  }
+  return Core.fxPrewarmPlan(styles, IB.BOSS_PAL);
+}
+function prewarmCaches() {
+  // Arena backdrops are built here (and by Art.build) before any arena appears.
+  if (IB.ArenaArt && IB.ArenaArt.buildAll) IB.ArenaArt.buildAll();
+  if (IB.BossFx && IB.BossFx.prewarm) IB.BossFx.prewarm(fxPrewarmPlan());
+}
 function boot() {
   sizeCanvas();
   if (Art.build) Art.build();
@@ -6355,6 +6372,7 @@ function boot() {
   }
   refreshBestLabels();
   render();
+  prewarmCaches();
   requestAnimationFrame(frame);
 
   const autoRoom = roomCodeFromUrl();

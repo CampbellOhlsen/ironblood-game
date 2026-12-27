@@ -601,12 +601,79 @@
     };
   }
 
+  /**
+   * Tint keys to prebuild during the loading / title phase so a boss's first
+   * ground marker or projectile does not build its tinted strip mid-fight.
+   * @param {Object<string, string>} styleColors marker style id -> colour
+   * @param {{syldr?: {mid?: string, hot?: string}, fafnir?: {color?: string}}} [pal] boss palette
+   * @returns {Array<[string, string]>} unique [sheetId, colour] pairs
+   */
+  function fxPrewarmPlan(styleColors, pal) {
+    const out = [];
+    const seen = Object.create(null);
+    function add(id, color) {
+      if (!id || !color) return;
+      const key = id + '|' + color;
+      if (seen[key]) return;
+      seen[key] = 1;
+      out.push([id, color]);
+    }
+    // Sheets each boss's ground markers can show, beyond the base three.
+    const EXTRA = {
+      foe: ['earth_spike', 'geyser'],
+      skarn: ['rocks'],
+      syldr: ['fireball'],
+      vargr: ['earth_spike'],
+      fafnir: ['earth_spike'],
+      mordred: ['earth_spike'],
+      ran: ['geyser', 'tornado'],
+      eirvig: ['spear'],
+      ironblood: ['rocks', 'fireball']
+    };
+    const sc = styleColors && typeof styleColors === 'object' ? styleColors : {};
+    for (const style of Object.keys(EXTRA)) {
+      const color = sc[style];
+      if (!color) continue;
+      add('portal', color);
+      add('explosion', color);
+      add('wind', color);
+      for (let i = 0; i < EXTRA[style].length; i++) add(EXTRA[style][i], color);
+    }
+    const syl = pal && pal.syldr ? pal.syldr : {};
+    const faf = pal && pal.fafnir ? pal.fafnir : {};
+    // Projectiles and extra bursts use colours that differ from marker styles.
+    add('fireball', faf.color);
+    add('fireball', '#ff5a2e');
+    add('water', '#5fe0c8');
+    add('water', '#4fd0ff');
+    add('spear', '#ff6a4a');
+    add('tornado', '#4fd0ff');
+    add('portal', syl.mid);
+    add('explosion', syl.hot);
+    // Impact bursts, boss auras, arena hazards and stage foes use their own
+    // colours. Warm them too so the first hit of a fight reuses the cache.
+    const BURST_EXPLOSIONS = [
+      '#ff8a3d', '#8b7862', '#ff6a32', '#ffb04d', '#ff5a2e', '#ff6a4a', '#ff7a33', '#a24cff',
+      '#8fd8ff', '#38d8c0', '#4fd0ff', '#ff3b2e', '#ffb066', '#bfeaff', '#ff9a7a', '#ff7a6a'
+    ];
+    for (let i = 0; i < BURST_EXPLOSIONS.length; i++) add('explosion', BURST_EXPLOSIONS[i]);
+    const BURST_SMALL = [
+      ['rocks', '#ff8a3d'], ['rocks', '#ff7a33'],
+      ['earth_spike', '#8fd8ff'], ['earth_spike', '#9fe6ff'], ['earth_spike', '#5fe0c8'], ['earth_spike', '#ff7a33'],
+      ['geyser', '#5fe0c8'], ['geyser', '#a8fff0'], ['geyser', '#a8ecff'], ['geyser', '#4fd0ff'],
+      ['wind', '#5fe0c8'], ['wind', '#7fe8ff'], ['wind', '#ff6a4a'], ['wind', '#ff5a2e']
+    ];
+    for (let i = 0; i < BURST_SMALL.length; i++) add(BURST_SMALL[i][0], BURST_SMALL[i][1]);
+    return out;
+  }
+
   return {
     GYS, NAME_MAX, BOON_SCALE, BOON_POOLS, VOLUME_DEFAULT,
     clamp, lerp, angDiff, formatScore, formatTime, escapeHtml, cleanPlayerName, normalizeRoomCode,
     resolvePlayerName, cleanParty, partyFromRun, freshSaga, canChangeClass, volumePanelKey,
     partyKey, leaderboardRunNote, inputSignature, needsFullSnapshot,
     cycleHpMul, cycleDmgMul, cycleSpeedMul, cycleUpText, coopVictoryCopy,
+    fxPrewarmPlan,
     boonPowerOf, boonScaleFor, boonScalePct, hasBoonScale,
     weightedPick, rollPool, rollUpgradesFor,
     inCircle, inLine, inCone, inRing,
