@@ -352,7 +352,22 @@ const UPGRADES = [
     apply: (st) => { st.armorN += 1; } },
   { id: 'bane', name: "GIANT'S BANE", color: '#ff9d5c', power: .14,
     desc: (w, n) => `+${35 * n}% damage to a boss below half health`,
-    apply: (st) => { st.bane += .35; } }
+    apply: (st) => { st.bane += .35; } },
+  { id: 'sweep', name: (w) => (w.id === 'sword' ? 'SWEEPING EDGE' : `${w.label} SWEEP`), color: '#ffe08a', power: .14,
+    desc: (w, n) => `+${22 * n}% wider attack area`,
+    apply: (st) => { st.arc += .22; } },
+  { id: 'parry', name: (w) => (w.id === 'sword' ? 'SWORD PARRY' : 'GUARD STANCE'), color: '#9fd8ff', power: .12,
+    desc: (w, n) => `Take ${Math.min(60, 12 * n)}% less damage`,
+    apply: (st) => { st.parry += .12; } },
+  { id: 'pierce', name: (w) => (w.id === 'spear' ? 'PIERCING THRUST' : 'PIERCING BLOW'), color: '#7ff0d0', power: .15,
+    desc: (w, n) => `+${18 * n}% damage`,
+    apply: (st) => { st.pierce += .18; } },
+  { id: 'stagger', name: (w) => (w.id === 'axe' ? 'STAGGERING CLEAVE' : 'STAGGERING BLOW'), color: '#ffb56a', power: .16,
+    desc: (w, n) => `+${Math.min(90, 18 * n)}% chance to stagger a foe · +${8 * n}% damage to bosses`,
+    apply: (st) => { st.stagger += .18; st.staggerBoss += .08; } },
+  { id: 'counter', name: (w) => (w.id === 'unarmed' ? 'COUNTER STRIKE' : 'RIPOSTE'), color: '#b7e36b', power: .14,
+    desc: (w, n) => `+${25 * n}% damage for 2.5 s after you are hit`,
+    apply: (st) => { st.counter += .25; } }
 ];
 const UPGRADE_BY_ID = {};
 for (const u of UPGRADES) UPGRADE_BY_ID[u.id] = u;
@@ -380,7 +395,7 @@ function boonNumHtml(text) {
 }
 
 function emptyStats() {
-  return { dmg: 1, atkSpd: 1, speed: 1, range: 1, arc: 1, hp: 0, dashCd: 1, dashN: 0, lifesteal: 0, crit: 0, critN: 0, critMult: 2, armor: 0, armorN: 0, bane: 0 };
+  return { dmg: 1, atkSpd: 1, speed: 1, range: 1, arc: 1, hp: 0, dashCd: 1, dashN: 0, lifesteal: 0, crit: 0, critN: 0, critMult: 2, armor: 0, armorN: 0, bane: 0, pierce: 0, parry: 0, stagger: 0, staggerBoss: 0, counter: 0 };
 }
 function statsFor(list, classId) {
   const st = emptyStats();
@@ -391,6 +406,8 @@ function statsFor(list, classId) {
   st.armor = Math.min(.9, 1 - Math.pow(.82, st.armorN));
   st.crit = Math.min(1, .2 * st.critN);
   st.critMult = 2 + .5 * Math.max(0, st.critN - 5);
+  st.parry = Math.min(.6, st.parry);
+  st.stagger = Math.min(.9, st.stagger);
   // Class strengths sit on top of the boons.
   const cls = classId ? CLASS_BY_ID[classId] : null;
   if (cls && cls.mods) {
@@ -419,7 +436,7 @@ function attackStats(p, type) {
     shape,
     dur: cfg.dur / st.atkSpd,
     hitAt: cfg.hitAt / st.atkSpd,
-    damage: Math.max(1, Math.round(cfg.damage * st.dmg)),
+    damage: Math.max(1, Math.round(cfg.damage * st.dmg * (1 + (st.pierce || 0)) * (1 + ((st.counter || 0) > 0 && p.counterT > 0 ? st.counter : 0)))),
     range: 0, arc: 0, width: 0,
     heavy: !!cfg.heavy, lunge: cfg.lunge, slow: cfg.slow
   };
@@ -446,6 +463,51 @@ function applyUpgrade(p, id) {
 function rollUpgrades(n) {
   const pool = UPGRADES.map(u => u.id), out = [];
   while (out.length < n && pool.length) out.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
+  return out;
+}
+
+/* Class boon pools: the first cards of a roll come from the class's own
+   fighting style, and the last card is a common boon 1 time in 4. Every
+   boon in every pool still works with every weapon. */
+const BOON_POOLS = {
+  halvar: { own: [['sweep', 5], ['parry', 4], ['whetstone', 2], ['reach', 2], ['ruin', 2]], common: ['vigor', 'hide', 'boots', 'wind', 'thirst', 'bane', 'fury'] },
+  astrid: { own: [['pierce', 5], ['reach', 4], ['ruin', 2], ['fury', 2], ['wind', 2]], common: ['vigor', 'hide', 'boots', 'thirst', 'whetstone', 'bane'] },
+  sigrun: { own: [['stagger', 5], ['whetstone', 4], ['bane', 3], ['ruin', 2], ['reach', 2]], common: ['vigor', 'hide', 'boots', 'wind', 'thirst', 'fury'] },
+  bjorn: { own: [['counter', 5], ['fury', 4], ['boots', 3], ['wind', 2], ['thirst', 2]], common: ['vigor', 'hide', 'whetstone', 'ruin', 'bane', 'reach'] }
+};
+function weightedPick(entries) {
+  let total = 0;
+  for (const e of entries) total += e[1];
+  if (total <= 0) return null;
+  let roll = Math.random() * total;
+  for (const e of entries) { roll -= e[1]; if (roll < 0) return e[0]; }
+  return entries[entries.length - 1][0];
+}
+function rollUpgradesFor(p, n) {
+  const cls = classFor(p && p.classId);
+  const pool = BOON_POOLS[cls.id] || BOON_POOLS.halvar;
+  const own = new Map(pool.own);
+  const common = pool.common.filter(id => !own.has(id)).map(id => [id, 1]);
+  const out = [];
+  const takeOwn = () => {
+    const left = [...own.entries()].filter(e => !out.includes(e[0]));
+    const id = weightedPick(left);
+    if (id) out.push(id);
+    return !!id;
+  };
+  const takeCommon = () => {
+    const left = common.filter(e => !out.includes(e[0]));
+    const id = weightedPick(left);
+    if (id) out.push(id);
+    return !!id;
+  };
+  while (out.length < n) {
+    const ownLeft = [...own.keys()].some(id => !out.includes(id));
+    if (out.length === 0) { if (!takeOwn() && !takeCommon()) break; }
+    else if (n - out.length >= 2) { if (!(ownLeft && takeOwn())) { if (!takeCommon()) break; } }
+    else if (ownLeft && Math.random() < .75) { if (takeOwn()) continue; if (!takeCommon() && !takeOwn()) break; }
+    else if (!takeCommon() && !takeOwn()) break;
+  }
   return out;
 }
 
@@ -506,6 +568,7 @@ const touchUI = document.getElementById('touchUI');
 const upgradeEl = document.getElementById('upgrade');
 const upgradeKicker = document.getElementById('upgradeKicker');
 const upgradeSub = document.getElementById('upgradeSub');
+const upgradePool = document.getElementById('upgradePool');
 const upgradeOptions = document.getElementById('upgradeOptions');
 const upgradePicks = document.getElementById('upgradePicks');
 const upgradeHint = document.getElementById('upgradeHint');
@@ -808,7 +871,7 @@ function createPlayer(netId, slot, isLocal, classId) {
   return {
     netId, slot, classId: cls.id, name: ownName, title: cls.role, color: pal.accent, palette: pal.art, weapon: wp,
     isLocal: !!isLocal, netIsRemote: !isLocal,
-    upgrades: [], stats: statsFor([], cls.id), upgradePick: null,
+    upgrades: [], stats: statsFor([], cls.id), upgradePick: null, upgradeChoices: null, counterT: 0,
     x: SPAWN_POINTS[slot][0], y: SPAWN_POINTS[slot][1], knockX: 0, knockY: 0,
     hp: 100 + (statsFor([], cls.id).hp || 0), maxHp: 100 + (statsFor([], cls.id).hp || 0), r: 20,
     aimAngle: -Math.PI / 2, aimX: 0, aimY: -1, faceX: 1, faceAng: 0,
@@ -927,6 +990,7 @@ function enemyFireShot(e) {
 function updateEnemies(dt) {
   for (const e of enemies) {
     e.flashT = Math.max(0, e.flashT - dt);
+    if (e.staggerT > 0) { e.staggerT -= dt; e.moving = false; continue; }
     e.stateT += dt;
     if (e.cd > 0) e.cd -= dt;
     const tgt = nearestAlive(e.x, e.y);
@@ -1552,6 +1616,7 @@ function hitBossWithMelee(p, b, a, st, heavy) {
   const ang = Math.atan2(dy, dx);
   let dmg = a.damage;
   if (st.bane > 0 && b.hp <= b.maxHp * .5) dmg = Math.round(dmg * (1 + st.bane));
+  if (st.staggerBoss > 0) dmg = Math.round(dmg * (1 + st.staggerBoss));
   let crit = false;
   if (st.crit > 0 && Math.random() < st.crit) { crit = true; dmg *= (st.critMult || 2); }
   game.combo++;
@@ -1605,6 +1670,10 @@ function hitEnemyWithMelee(p, e, a, st, heavy) {
   addFloating(e.x + rand(-12, 12), e.y - 108, `+${formatScore(pts)}`, heavy ? '#ffd27a' : '#f2e6cc', heavy ? 28 : 22);
   if (crit) addFloating(e.x + rand(-10, 10), e.y - 136, 'CRIT!', '#ffe27a', 24);
   meleeLifestealAndCombo(p, st);
+  if (e.hp > 0 && st.stagger > 0 && Math.random() < st.stagger) {
+    e.staggerT = .6; e.state = 'idle'; e.stateT = 0; e.cd = Math.max(e.cd || 0, .45);
+    addFloating(e.x + rand(-8, 8), e.y - 132, 'STAGGER', '#ffe27a', 22);
+  }
   if (e.hp <= 0) killEnemy(e);
 }
 function killEnemy(e) {
@@ -1823,7 +1892,10 @@ function hurtPlayer(p, amount, sx, sy, force, src) {
   if (!p || game.state !== 'playing' || p.dead || p.hurtInvuln > 0 || p.dashT > 0) return false;
   force = force == null ? 1 : force;
   const armor = p.stats ? p.stats.armor : 0;
-  if (armor > 0) amount = Math.max(1, Math.round(amount * (1 - armor)));
+  const parry = p.stats ? Math.min(.6, p.stats.parry || 0) : 0;
+  const guard = 1 - (1 - armor) * (1 - parry);
+  if (guard > 0) amount = Math.max(1, Math.round(amount * (1 - guard)));
+  if (p.stats && p.stats.counter > 0) p.counterT = 2.5;
   const hpBefore = p.hp;
   p.hp = Math.max(0, p.hp - amount);
   recordSourceDamage(src, Math.min(amount, hpBefore));
@@ -1922,11 +1994,15 @@ function finishBossDeath(b) {
 function beginUpgradePhase() {
   if (net.mode === 'guest') return;
   game.state = 'upgrade';
-  game.upgradeChoices = rollUpgrades(3);
+  // Every player draws their own three cards from their own class pool.
+  for (const p of players) {
+    p.upgradePick = null;
+    p.upgradeChoices = rollUpgradesFor(p, 3);
+  }
+  game.upgradeChoices = (players[0] && players[0].upgradeChoices) || [];
   game.upgradeAt = performance.now();
   game.banner = null;
   enemies = []; pickups = []; game.stageActive = false; game.stageClearT = 0;
-  for (const p of players) p.upgradePick = null;
   upgradeRenderKey = '';
   resetInput();
   setTouchVisible(false);
@@ -1940,13 +2016,17 @@ function renderUpgradeScreen() {
   if (game.state !== 'upgrade') return;
   const lp = getLocalPlayer();
   const weapon = (lp && lp.weapon) || WEAPONS.sword;
-  const choices = game.upgradeChoices || [];
+  const cls = classFor(lp && lp.classId);
+  const choices = (lp && lp.upgradeChoices) || [];
   const fb = net.mode === 'guest' ? (game.fightBoard || { rows: [], total: 0 }) : leaderboardRows(game.fightDamage);
   const fbKey = (fb.rows || []).map(r => r.name + ':' + r.amount).join(',');
   // Rebuild the cards only when something changed, so hover and clicks stay steady between snapshots.
-  const key = [choices.join(','), players.length, lp ? (lp.upgradePick || '-') : '-', lp && lp.upgrades ? lp.upgrades.join(',') : '', players.map(p => p.upgradePick || '-').join('|'), isTouch ? 1 : 0, weapon.id, fbKey].join(';');
+  const key = [choices.join(','), players.length, lp ? (lp.upgradePick || '-') : '-', lp && lp.upgrades ? lp.upgrades.join(',') : '', players.map(p => p.upgradePick || '-').join('|'), isTouch ? 1 : 0, weapon.id, cls.id, fbKey].join(';');
   if (key === upgradeRenderKey) return;
   upgradeRenderKey = key;
+  if (upgradePool) {
+    upgradePool.innerHTML = `<span class="upgrade-pool-mark">${escapeHtml(cls.name)}</span><span class="upgrade-pool-text">YOUR BOON POOL · ${escapeHtml(cls.role)} · ${escapeHtml(weapon.label)}</span>`;
+  }
   const next = Math.min(BOSSES.length - 1, game.roundIndex + 1);
   upgradeKicker.textContent = `BOSS ${game.roundIndex + 1} OF ${BOSSES.length} SLAIN · BOSS ${next + 1} OF ${BOSSES.length} AWAITS` + (game.practice != null ? ' · PRACTICE' : '');
   const nextFoes = enemySetForIndex(next);
@@ -2001,8 +2081,8 @@ function renderUpgradeScreen() {
 
 function pickUpgrade(i) {
   if (game.state !== 'upgrade') return;
-  const choice = (game.upgradeChoices || [])[i];
   const lp = getLocalPlayer();
+  const choice = ((lp && lp.upgradeChoices) || [])[i];
   if (!choice || !lp || lp.upgradePick) return;
   Sound.sfx('boonPickup');
   if (isGuest()) {
@@ -2017,7 +2097,7 @@ function pickUpgrade(i) {
 
 function hostSetPick(p, i) {
   if (net.mode === 'guest' || game.state !== 'upgrade') return;
-  const choice = (game.upgradeChoices || [])[i];
+  const choice = ((p && p.upgradeChoices) || [])[i];
   if (!p || !choice || p.upgradePick) return;
   p.upgradePick = choice;
   if (hostCheckUpgradeDone()) return;
@@ -2044,6 +2124,7 @@ function finishUpgradePhase() {
       if (p === local) keptPick = p.upgradePick;
     }
     p.upgradePick = null;
+    p.upgradeChoices = null;
   }
   // The host's (or solo player's) pick is stacked in the saga save for all later runs.
   if (keptPick && UPGRADE_BY_ID[keptPick] && game.practice == null) {
@@ -2060,10 +2141,10 @@ function finishUpgradePhase() {
 
 function hostAutoPick() {
   if (game.state !== 'upgrade' || net.mode !== 'host') return;
-  const choices = game.upgradeChoices || [];
-  if (!choices.length) return;
+  if (!players.length) return;
   for (const p of players) {
-    if (!p.upgradePick) p.upgradePick = choices[Math.floor(Math.random() * choices.length)];
+    const choices = p.upgradeChoices || [];
+    if (!p.upgradePick && choices.length) p.upgradePick = choices[Math.floor(Math.random() * choices.length)];
   }
   finishUpgradePhase();
 }
@@ -2198,7 +2279,7 @@ function startGame(practiceIndex) {
       p.upgrades = save.upgrades.slice();
     } else if (!Array.isArray(p.upgrades)) p.upgrades = [];
     p.stats = statsFor(p.upgrades, p.classId);
-    p.maxHp = 100 + p.stats.hp; p.hp = p.maxHp; p.upgradePick = null;
+    p.maxHp = 100 + p.stats.hp; p.hp = p.maxHp; p.upgradePick = null; p.upgradeChoices = null; p.counterT = 0;
   }
   game.upgradeChoices = []; game.upgradeAt = 0;
   hideAllOverlays();
@@ -3440,6 +3521,7 @@ function updateBoss(b, dt) {
    ------------------------------------------------------------ */
 function updatePlayer(p, dt) {
   p.hurtInvuln = Math.max(0, p.hurtInvuln - dt);
+  if (p.counterT > 0) p.counterT = Math.max(0, p.counterT - dt);
   p.flashT = Math.max(0, p.flashT - dt);
   if (p.dashCd > 0) p.dashCd = Math.max(0, p.dashCd - dt);
   if (p.dead) { p.deathT += dt; return; }
@@ -4379,6 +4461,7 @@ function onGuestJoined(p, slot) {
     hostSendSnapshot();
   } else if (game.state === 'upgrade') {
     p.upgradePick = null;
+    p.upgradeChoices = rollUpgradesFor(p, 3);
     renderUpgradeScreen();
     hostSendSnapshot();
   } else if (game.state === 'ended') {
@@ -4434,7 +4517,7 @@ function buildSnapshot() {
       atk: p.attack ? { ty: p.attack.type, t: r2(p.attack.t), dur: r2(p.attack.dur), hitAt: r2(p.attack.hitAt), angle: r2(p.attack.angle), h: p.attack.hitDone ? 1 : 0 } : null,
       ci: p.comboIndex, la: r2(p.lastAttackEnd), dt: r2(p.dashT), dc: r2(p.dashCd),
       dd: [r2(p.dashDir.x), r2(p.dashDir.y)], hi: r2(p.hurtInvuln), de: p.dead ? 1 : 0, det: r2(p.deathT), fl: r2(p.flashT),
-      up: p.upgrades || [], pk: p.upgradePick || null
+      up: p.upgrades || [], pk: p.upgradePick || null, uc: p.upgradeChoices || null
     })),
     b: boss ? {
       k: boss.key, x: r1(boss.x), y: r1(boss.y), hp: r1(boss.hp), mhp: boss.maxHp, ph: boss.phase, st: boss.state,
@@ -4460,7 +4543,6 @@ function buildSnapshot() {
     bs: bursts.map(b => ({ i: b.id, x: r1(b.x), y: r1(b.y), a: r2(b.age), d: r2(b.dur), s: r2(b.scale), r: r2(b.rot || 0), c: b.color || null })),
     tx: texts.map(t => ({ x: r1(t.x), y: r1(t.y), vx: r1(t.vx), vy: r1(t.vy), tx: t.text, c: t.color, s: t.size, w: t.weight, l: r2(t.life), ml: r2(t.maxLife) })),
     bn: game.banner ? { ty: game.banner.type, k: game.banner.kicker, ti: game.banner.title, sb: game.banner.sub || '', a: r2(game.banner.age), d: game.banner.dur } : null,
-    ug: game.state === 'upgrade' ? game.upgradeChoices : null,
     fb: game.state === 'upgrade' ? leaderboardRows(game.fightDamage) : null,
     ro: game.state === 'lobby' ? rosterOf() : null,
     en: game.state === 'ended' && game.endInfo ? game.endInfo : null,
@@ -4676,6 +4758,7 @@ function applySnapshot(s) {
     p.queued = false;
     if (p.isLocal && old && old.upgradePick && !o.pk && s.st === 'upgrade') p.upgradePick = old.upgradePick; // keep the local pick until the host confirms it
     else p.upgradePick = o.pk || null;
+    p.upgradeChoices = Array.isArray(o.uc) ? o.uc.slice() : null;
     if (o.atk) {
       const ast = attackStats(p, o.atk.ty);
       p.attack = { type: o.atk.ty, t: o.atk.t, dur: o.atk.dur, hitAt: o.atk.hitAt, damage: ast.damage, range: ast.range, arc: ast.arc, width: ast.width, shape: ast.shape, heavy: ast.heavy, slow: ast.slow, lunge: ast.lunge, angle: o.atk.angle, hitDone: !!o.atk.h, lunged: true };
@@ -4764,7 +4847,8 @@ function applySnapshot(s) {
   if (s.st === 'upgrade') {
     showGuestPause(false);
     setTouchVisible(false);
-    game.upgradeChoices = Array.isArray(s.ug) ? s.ug.slice() : [];
+    const glp = getLocalPlayer();
+    game.upgradeChoices = (glp && glp.upgradeChoices) || [];
     if (prevState !== 'upgrade') {
       resetInput();
       upgradeRenderKey = '';
@@ -4839,6 +4923,7 @@ function guestLocalUpdate(dt) {
       if (p.attack.t >= p.attack.dur) { p.lastAttackEnd = game.time; p.attack = null; }
     }
     if (p.hurtInvuln > 0) p.hurtInvuln = Math.max(0, p.hurtInvuln - dt);
+    if (p.counterT > 0) p.counterT = Math.max(0, p.counterT - dt);
     if (p.flashT > 0) p.flashT = Math.max(0, p.flashT - dt);
     if (p.dead) p.deathT += dt;
     if (p.dashT > 0) p.dashT = Math.max(0, p.dashT - dt);
