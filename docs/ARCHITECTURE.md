@@ -243,6 +243,12 @@ by DPR):
 Screen shake is a canvas translate around steps 1–8. The HUD is DOM, not
 canvas, so it scales cleanly on phones.
 
+Ground markers (`Art.drawTelegraph`) build their texture and rim ticks into
+combined `Path2D` layers cached per style and geometry (circle radius, line
+or cone length and width, capped at 256 entries). On a canvas without
+`Path2D` the same shapes fall back to the direct `markerTexture` / `rimTick`
+loops. The cached layers keep the same shapes, colours and animation.
+
 ## 8. Testing boundary
 
 ```

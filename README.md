@@ -87,7 +87,7 @@ render.yaml           Render Blueprint (static site named "ironblood")
 The test suite uses Node's built-in runner (Node 20+) and needs no install:
 
 ```sh
-npm test                # 63 tests: unit, edge, integration, UI wiring/security and perf budgets
+npm test                # 72 tests: unit, edge, integration, UI wiring/security and perf budgets
 npm run test:coverage   # line/branch coverage for js/core.js
 ```
 
@@ -105,7 +105,7 @@ boss palette export, single-pass Fafnir flame, no inline handlers, external
 scripts, unsafe sinks or webhook URLs). `tests/perf.test.cjs` keeps the hot
 pure helpers and the 20 Hz co-op helpers inside generous time budgets.
 
-Current result: 63 tests pass; `js/core.js` is at 100 % lines, 94.01 %
+Current result: 72 tests pass; `js/core.js` is at 100 % lines, 93.12 %
 branches and 100 % functions.
 
 The browser-only code (loop, canvas, audio, PeerJS, DOM) is checked in a real

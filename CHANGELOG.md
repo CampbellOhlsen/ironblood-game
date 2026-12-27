@@ -49,6 +49,16 @@ All notable changes to IRONBLOOD are listed here. The format follows
 
 ### Changed
 
+- Round 1 repeat pass (bug, co-op and performance): ground markers now draw
+  from cached `Path2D` layers keyed by style, shape, radius or length/width,
+  with the plain-context path kept as a fallback. `drawTelegraph` calls fell
+  from 0.15 to 0.06 ms on desktop and 0.14 to 0.07 ms on phone; render fell
+  from 1.32 to 0.97 ms (desktop), 1.27 to 0.99 ms (phone), 1.53 to 1.22 ms
+  (co-op host) and 1.38 to 1.08 ms (co-op guest) in the Ironblood boss fight.
+  Frame gaps over 25 ms fell from 50 to 25 (desktop), 45 to 26 (phone),
+  79 to 50 (co-op host) and 74 to 45 (co-op guest). Marker shapes, colours,
+  positions and animation are unchanged; only subpixel antialiasing of
+  rotated rivets differs.
 - The saga save (`ironblood.save.v2`) now stores `musicVol` and `sfxVol`.
   Old saves without these fields load with both at 100 %; no migration step
   is needed. The music track, sound effects, track gains and compressor are
@@ -82,6 +92,24 @@ All notable changes to IRONBLOOD are listed here. The format follows
 
 ### Fixed
 
+- Co-op guests now keep held keys, charge, block and their local pause panel
+  while play snapshots arrive: `applySnapshotPlaying` takes the snapshot and
+  the previous state, so a 20 Hz snapshot no longer resets input every tick.
+- Host handlers and style/screen lookups now use own-property checks, so
+  malformed messages such as `{t:'hasOwnProperty'}` or a class named
+  `__proto__` are ignored without errors. A room now rejects a fifth Viking
+  with "That warband is full (4 Vikings max)." and returns to the menu.
+- Co-op victory screens say the host's next raid starts fresh at Cycle 1
+  with boons cleared and names/classes kept (`NEW RAID`, `CYCLE 1 · NO BOONS
+  CARRIED · NAMES AND CLASSES STAY`), instead of promising a harder Cycle 2
+  with carried boons. The phrase now comes from `IB.Core.coopVictoryCopy`.
+- A finished victory run that does not reach the top 50 leaderboard now
+  shows "THIS RUN DID NOT REACH THE TOP 50" (or the save-failure note),
+  not "YOUR RUN IS MARKED BELOW". `IB.Core.leaderboardRunNote` decides it.
+- The party HUD now refreshes when a co-op name, health, death state or other
+  partner field changes; `IB.Core.partyKey` builds the cache key.
+- Added tests for all fixes above (72 tests total); `js/core.js` is at 100 %
+  lines, 93.12 % branches and 100 % functions.
 - A player can no longer change class from the pause screen. The pause class
   picker and its `setRunClass` path are removed on desktop and phone, solo
   and co-op; the co-op host also ignores guest class messages outside the
