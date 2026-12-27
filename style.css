@@ -1046,18 +1046,24 @@ body.touch .touch-ui:not(.hidden) { display: block; }
 }
 .boon b.boon-ico {
   flex: 0 0 auto;
-  width: calc(var(--s) * 1.8);
-  height: calc(var(--s) * 1.8);
+  width: calc(var(--s) * 2.3);
+  height: calc(var(--s) * 2.3);
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-family: var(--display);
-  font-weight: 400;
-  font-size: calc(var(--s) * 1.35);
   line-height: 1;
 }
-.boon-svg { width: 100%; height: 100%; display: block; filter: drop-shadow(0 1px 0 #000); }
-.boon-rune { font-family: var(--display); }
+/* Boon icons: 32x32 free human-made pixel art, Shikashi's Fantasy Icons Pack (CC BY 4.0). */
+.boon-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+  pointer-events: none;
+  filter: drop-shadow(0 calc(var(--s) * .1) 0 rgba(0, 0, 0, .78));
+}
 .boon-txt { display: flex; flex-direction: column; min-width: 0; }
 .boon-name {
   font-weight: 800;
@@ -1067,13 +1073,34 @@ body.touch .touch-ui:not(.hidden) { display: block; }
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.boon-name i { font-style: normal; color: var(--u-col, var(--gold)); margin-left: calc(var(--s) * .2); }
+.boon-name i { font-style: normal; color: #ffd451; margin-left: calc(var(--s) * .2); font-family: var(--serif); font-weight: 900; }
 .boon-eff {
   font-weight: 600;
   font-size: calc(var(--s) * .7);
-  line-height: 1.14;
+  line-height: 1.24;
   letter-spacing: .04em;
   color: rgba(214, 198, 170, .84);
+}
+/* Boon effect numbers: the digits are bigger, bolder and bright gold, with the
+   unit smaller than the number, so "+15% damage" reads at a glance. */
+.bn { white-space: nowrap; }
+.bn-num {
+  font-family: var(--serif);
+  font-weight: 900;
+  font-size: 1.5em;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: .02em;
+  color: #ffd451;
+  text-shadow: 0 calc(var(--s) * .12) 0 #3a1505, 0 0 calc(var(--s) * .8) rgba(255, 176, 60, .55);
+}
+.bn-unit {
+  font-family: var(--serif);
+  font-weight: 900;
+  font-size: .9em;
+  letter-spacing: 0;
+  color: #ffbe43;
+  text-shadow: 0 calc(var(--s) * .1) 0 #3a1505;
+  margin-left: .03em;
 }
 
 #upgrade {
@@ -1157,11 +1184,13 @@ body.touch .touch-ui:not(.hidden) { display: block; }
   color: rgba(182, 166, 136, .55);
 }
 .upgrade-rune {
-  font-family: var(--display);
-  font-size: calc(var(--s) * 5.6);
-  line-height: 1.05;
-  color: var(--u-col, var(--gold));
-  text-shadow: 0 calc(var(--s) * .22) 0 #000, 0 0 calc(var(--s) * 1.8) rgba(255, 160, 80, .22);
+  flex: 0 0 auto;
+  width: calc(var(--s) * 5);
+  height: calc(var(--s) * 5);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  filter: drop-shadow(0 0 calc(var(--s) * 1.1) rgba(255, 160, 80, .28));
 }
 .upgrade-name {
   font-family: var(--serif);
@@ -1175,7 +1204,7 @@ body.touch .touch-ui:not(.hidden) { display: block; }
 .upgrade-desc {
   font-weight: 600;
   font-size: calc(var(--s) * 1.08);
-  line-height: 1.32;
+  line-height: 1.36;
   letter-spacing: .045em;
   color: var(--bone-dim);
 }
@@ -1186,6 +1215,7 @@ body.touch .touch-ui:not(.hidden) { display: block; }
   font-size: calc(var(--s) * .8);
   letter-spacing: .18em;
 }
+.upgrade-own .bn-num, .upgrade-picked .bn-num, .upgrade-now .bn-num { font-size: 1.35em; letter-spacing: 0; }
 .upgrade-own { color: rgba(224, 168, 74, .85); }
 .upgrade-picked { color: var(--u-col, var(--gold)); }
 .upgrade-picks {
@@ -1224,7 +1254,7 @@ body.touch .touch-ui:not(.hidden) { display: block; }
 @media (max-height: 470px) {
   .upgrade-options { margin: calc(var(--s) * 1) 0 calc(var(--s) * .7); gap: calc(var(--s) * 1.2); }
   .upgrade-card { min-height: calc(var(--s) * 21.5); padding: calc(var(--s) * 1.9) calc(var(--s) * 1.2) calc(var(--s) * .9); gap: calc(var(--s) * .3); }
-  .upgrade-rune { font-size: calc(var(--s) * 4.2); }
+  .upgrade-rune { width: calc(var(--s) * 4.2); height: calc(var(--s) * 4.2); }
   .upgrade-name { font-size: calc(var(--s) * 1.18); }
   .upgrade-desc { font-size: calc(var(--s) * .95); }
   .upgrade-sub { font-size: calc(var(--s) * .86); }
@@ -1471,14 +1501,14 @@ body.touch .touch-ui:not(.hidden) { display: block; }
   white-space: nowrap;
 }
 
-.upgrade-rune .boon-svg { width: calc(var(--s) * 4.8); height: calc(var(--s) * 4.8); }
 .upgrade-count {
   font-style: normal;
-  font-family: var(--cond);
-  font-weight: 800;
-  font-size: calc(var(--s) * 1.05);
-  color: var(--u-col, var(--gold));
-  letter-spacing: .04em;
+  font-family: var(--serif);
+  font-weight: 900;
+  font-size: calc(var(--s) * 1.2);
+  color: #ffd451;
+  letter-spacing: .02em;
+  text-shadow: 0 calc(var(--s) * .12) 0 #3a1505;
 }
 .upgrade-now {
   font-weight: 700;
@@ -1588,7 +1618,9 @@ body.touch .touch-ui:not(.hidden) { display: block; }
   .menu-actions { margin-top: calc(var(--s) * .75); }
   .menu-actions .btn { font-size: calc(var(--s) * 1.85); padding: calc(var(--s) * .85) calc(var(--s) * 2.5) calc(var(--s) * .72); }
   .join-row { margin-top: calc(var(--s) * .6); }
-  .boons { max-height: calc(var(--s) * 20); }
+  .boons { max-height: calc(var(--s) * 29); gap: calc(var(--s) * .18); }
+  .boons .boon { padding-top: calc(var(--s) * .12); padding-bottom: calc(var(--s) * .1); }
+  .boon b.boon-ico { width: calc(var(--s) * 2.1); height: calc(var(--s) * 2.1); }
   .boon-eff { font-size: calc(var(--s) * .64); }
   .upgrade-card { min-height: calc(var(--s) * 23.5); }
   .boon-hint { font-size: calc(var(--s) * .72); }

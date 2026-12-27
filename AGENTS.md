@@ -25,6 +25,8 @@ This project builds small browser games that the owner plays with friends. Most 
 ## Art and content
 - Use original art, names and moves. Do not copy Pokemon, Nintendo or other game sprites, fonts or data.
 - Never use the owner's real name in game text, placeholders, examples or tests. Use neutral made-up names.
+- Boon numbers are visually highlighted. On boon pick cards and anywhere a boon's effect is shown during a run, the numbers are bigger, bolder and brighter than the body text, in a bright colour such as gold, with the unit smaller than the number.
+- Boon art comes only from free, human-made, credited sources (CC0 or CC-BY). Do not use code-drawn or AI-made boon icons. Record each icon and its licence in CREDITS.md. If no icon fits a boon, choose a different icon set instead of reusing a wrong icon.
 - Use real licensed art from online packs and record it in CREDITS.md.
 - Use real free licensed music and sound effects from online sources (CC0 or CC-BY) and record them in CREDITS.md. Put the license files in the repo. No silent games.
 - Follow any style the game already has. Do not switch art style unless asked.

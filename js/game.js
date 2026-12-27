@@ -274,55 +274,53 @@ function hasBoonScale(scale) { return !!scale && scale.power >= 0.02; }
 
 /* ------------------------------------------------------------
    WEAPONS — every Viking swings the weapon shown on their sprite.
-   Weapon boons take their name, icon and text from here.
+   Weapon boons take their name and text from here.
    ------------------------------------------------------------ */
 const WEAPONS = {
-  sword: { id: 'sword', label: 'SWORD', noun: 'sword', hit: 'sword hit', icon: 'sword' },
-  spear: { id: 'spear', label: 'SPEAR', noun: 'spear', hit: 'spear hit', icon: 'spear' },
-  unarmed: { id: 'unarmed', label: 'UNARMED', noun: 'unarmed', hit: 'unarmed strike', icon: 'fist' }
+  sword: { id: 'sword', label: 'SWORD', noun: 'sword', hit: 'sword hit' },
+  spear: { id: 'spear', label: 'SPEAR', noun: 'spear', hit: 'spear hit' },
+  unarmed: { id: 'unarmed', label: 'UNARMED', noun: 'unarmed', hit: 'unarmed strike' }
 };
-function weaponIconSvg(kind) {
-  if (kind === 'spear') return '<svg class="boon-svg" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.2 14.4 10.6 6" stroke="#b98a4e" stroke-width="1.7" stroke-linecap="square"/><path d="M10.2 6.4 13.4 1.4 14.6 2.6 9.6 7.8Z" fill="#e9e4d4"/><path d="M13.4 1.4 14.6 2.6 12.4 4.2 11 3Z" fill="#ffffff"/><path d="M8.2 8.2 10.8 10.8 9.6 11.6 7.2 9Z" fill="#a5271d"/><path d="M1.4 15.2 2.6 14 3.4 14.8 2.2 16Z" fill="#e0a84a"/></svg>';
-  if (kind === 'fist') return '<svg class="boon-svg" viewBox="0 0 16 16" aria-hidden="true"><path d="M5.4 3.2 11 2l.5 2.2-5.6 1.2Z" fill="#8a8f96"/><path d="M3 5.2h9.4V7H3Z" fill="#d9a273"/><path d="M3 7h10v4.6a1.4 1.4 0 0 1-1.4 1.4H4.4A1.4 1.4 0 0 1 3 11.6Z" fill="#c98f63"/><path d="M6 8v-1.2h1.2V8ZM8 8v-1.2h1.2V8ZM10 8v-1.2h1.2V8Z" fill="#e6b689"/><path d="M3 11.6h10v1H3Z" fill="#8a5a38"/></svg>';
-  return '<svg class="boon-svg" viewBox="0 0 16 16" aria-hidden="true"><path d="M12.2 1 15 1 15 3.8 6.4 12.4 3.6 9.6Z" fill="#dfe3e2"/><path d="M12.6 1.6 14.4 1.6 14.4 3.4 6 11.8 5 10.8Z" fill="#ffffff"/><path d="M2.6 9.2 6.8 13.4 5.6 14.6 1.4 10.4Z" fill="#c9a24a"/><path d="M1.2 13 3 14.8 2.2 15.6.4 13.8Z" fill="#7a5a2e"/></svg>';
-}
 
 /* ------------------------------------------------------------
    BOONS — choose one upgrade after every boss (rogue-like).
    Every copy stacks. desc(weapon, n) gives the total effect at n copies.
+   Icons are free human-made pixel art from Shikashi's Fantasy Icons Pack
+   (CC BY 4.0, credit Matt Firth (shikashipx) and game-icons.net).
+   The file for each boon is assets/icons/boons/<id>.png; see CREDITS.md.
    ------------------------------------------------------------ */
 const UPGRADES = [
-  { id: 'whetstone', rune: 'ᚹ', color: '#ffb066', power: .25, weaponArt: true,
+  { id: 'whetstone', color: '#ffb066', power: .25,
     name: (w) => (w.id === 'unarmed' ? 'WAR PAINT' : `${w.label} WHETSTONE`),
     desc: (w, n) => `+${25 * n}% ${w.noun} damage`,
     apply: (st) => { st.dmg += .25; } },
-  { id: 'fury', name: 'BERSERKER FURY', rune: 'ᚠ', color: '#ff8a4a', power: .20,
+  { id: 'fury', name: 'BERSERKER FURY', color: '#ff8a4a', power: .20,
     desc: (w, n) => `+${20 * n}% attack speed`,
     apply: (st) => { st.atkSpd += .2; } },
-  { id: 'boots', name: 'WOLFHIDE BOOTS', rune: 'ᛁ', color: '#b7e36b', power: .08,
+  { id: 'boots', name: 'WOLFHIDE BOOTS', color: '#b7e36b', power: .08,
     desc: (w, n) => `+${15 * n}% movement speed`,
     apply: (st) => { st.speed += .15; } },
-  { id: 'reach', name: 'LONG REACH', rune: 'ᛚ', color: '#7fd6ff', power: .10,
+  { id: 'reach', name: 'LONG REACH', color: '#7fd6ff', power: .10,
     desc: (w, n) => `+${18 * n}% reach · +${12 * n}% wider swings`,
     apply: (st) => { st.range += .18; st.arc += .12; } },
-  { id: 'vigor', name: "JARL'S VIGOR", rune: 'ᛃ', color: '#ffd166', power: .13,
+  { id: 'vigor', name: "JARL'S VIGOR", color: '#ffd166', power: .13,
     desc: (w, n) => `+${30 * n} max health`,
     apply: (st) => { st.hp += 30; } },
-  { id: 'wind', name: 'SECOND WIND', rune: 'ᛋ', color: '#d9c8ff', power: .10,
+  { id: 'wind', name: 'SECOND WIND', color: '#d9c8ff', power: .10,
     desc: (w, n) => `Dash recharges ${Math.round((1 - Math.pow(.82, n)) * 100)}% faster`,
     apply: (st) => { st.dashN += 1; } },
-  { id: 'thirst', name: 'BLOODTHIRST', rune: 'ᛒ', color: '#ff7777', power: .20, weaponArt: true,
+  { id: 'thirst', name: 'BLOODTHIRST', color: '#ff7777', power: .20,
     desc: (w, n) => `Heal ${3 * n} health with every ${w.hit}`,
     apply: (st) => { st.lifesteal += 3; } },
-  { id: 'ruin', name: 'RUNE OF RUIN', rune: 'ᚱ', color: '#ffe27a', power: .20,
+  { id: 'ruin', name: 'RUNE OF RUIN', color: '#ffe27a', power: .20,
     desc: (w, n) => (n > 5
       ? `Always critical hits · critical damage ×${Math.round((2 + .5 * (n - 5)) * 10) / 10}`
       : `+${20 * n}% chance to deal double damage`),
     apply: (st) => { st.critN += 1; } },
-  { id: 'hide', name: 'IRON HIDE', rune: 'ᛏ', color: '#a9b6bf', power: .15,
+  { id: 'hide', name: 'IRON HIDE', color: '#a9b6bf', power: .15,
     desc: (w, n) => `Take ${Math.round((1 - Math.pow(.82, n)) * 100)}% less damage`,
     apply: (st) => { st.armorN += 1; } },
-  { id: 'bane', name: "GIANT'S BANE", rune: 'ᛉ', color: '#ff9d5c', power: .14,
+  { id: 'bane', name: "GIANT'S BANE", color: '#ff9d5c', power: .14,
     desc: (w, n) => `+${35 * n}% damage to a boss below half health`,
     apply: (st) => { st.bane += .35; } }
 ];
@@ -339,10 +337,16 @@ function boonDesc(u, w, n) {
   const wp = w || WEAPONS.sword;
   return typeof u.desc === 'function' ? u.desc(wp, Math.max(1, n || 1)) : u.desc;
 }
-function boonIconHtml(u, w) {
-  const wp = w || WEAPONS.sword;
-  if (u.weaponArt) return weaponIconSvg(wp.icon);
-  return `<span class="boon-rune">${u.rune}</span>`;
+// 32x32 pixel-art boon icon from assets/icons/boons/<id>.png.
+function boonIconHtml(u) {
+  if (!u) return '';
+  return `<img class="boon-img" src="assets/icons/boons/${u.id}.png" alt="" width="32" height="32" draggable="false">`;
+}
+// Wrap every number in a boon effect (with its + or × and its trailing unit)
+// so it can be shown big and bright gold: +15 is large, % is smaller.
+function boonNumHtml(text) {
+  return escapeHtml(String(text == null ? '' : text)).replace(/([+×-]?)(\d+(?:\.\d+)?)(%?)/g, (m, sign, num, unit) =>
+    `<span class="bn"><span class="bn-num">${sign}${num}</span>${unit ? `<span class="bn-unit">${unit}</span>` : ''}</span>`);
 }
 
 function emptyStats() {
@@ -1806,14 +1810,14 @@ function renderUpgradeScreen() {
     const total = boonDesc(u, weapon, owned + 1);
     const now = owned ? boonDesc(u, weapon, owned) : '';
     const foot = mine
-      ? `<span class="upgrade-picked">CHOSEN · NOW ×${owned + 1}</span>`
-      : `<span class="upgrade-own">${owned ? `STACK ×${owned} → ×${owned + 1}` : 'NEW BOON'}</span>`;
+      ? `<span class="upgrade-picked">${boonNumHtml(`CHOSEN · NOW ×${owned + 1}`)}</span>`
+      : `<span class="upgrade-own">${owned ? boonNumHtml(`STACK ×${owned} → ×${owned + 1}`) : 'NEW BOON'}</span>`;
     return `<button class="upgrade-card${lpPicked ? ' locked' : ''}${mine ? ' chosen' : ''}" data-i="${i}" type="button"${lpPicked && !mine ? ' disabled' : ''} style="--u-col:${u.color}">` +
       `<span class="upgrade-key">${i + 1}</span>` +
-      `<span class="upgrade-rune">${boonIconHtml(u, weapon)}</span>` +
+      `<span class="upgrade-rune">${boonIconHtml(u)}</span>` +
       `<span class="upgrade-name">${escapeHtml(nm)}${owned ? ` <i class="upgrade-count">×${owned + 1}</i>` : ''}</span>` +
-      `<span class="upgrade-desc">${escapeHtml(total)}</span>` +
-      (owned ? `<span class="upgrade-now">NOW: ${escapeHtml(now)}</span>` : '') +
+      `<span class="upgrade-desc">${boonNumHtml(total)}</span>` +
+      (owned ? `<span class="upgrade-now">NOW: ${boonNumHtml(now)}</span>` : '') +
       foot + '</button>';
   }).join('');
   if (players.length > 1) {
@@ -3771,9 +3775,9 @@ function renderBoons(lp) {
     const nm = boonName(u, weapon);
     const eff = boonDesc(u, weapon, n);
     return `<span class="boon" style="--u-col:${u.color}" title="${escapeHtml(nm)} ×${n}: ${escapeHtml(eff)}">` +
-      `<b class="boon-ico" style="color:${u.color}">${boonIconHtml(u, weapon)}</b>` +
+      `<b class="boon-ico">${boonIconHtml(u)}</b>` +
       `<span class="boon-txt"><span class="boon-name">${escapeHtml(nm)} <i>×${n}</i></span>` +
-      `<span class="boon-eff">${escapeHtml(eff)}</span></span></span>`;
+      `<span class="boon-eff">${boonNumHtml(eff)}</span></span></span>`;
   }).join('');
 }
 
