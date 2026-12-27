@@ -8,7 +8,7 @@ A grim Viking boss-rush arena game for 1–4 players, built with plain HTML5 can
 
 ## How to play
 
-- **Move:** W A S D
+- **Move:** W A S D. The player model turns to face the way it walks (8 directions), keeps that facing when it stops and during attacks.
 - **Strike:** J or left mouse button
 - **Dash (passes through danger):** Shift or Space
 - On a phone, turn the screen sideways and use the on-screen stick, DASH and weapon (STRIKE / SWORD / SPEAR) buttons.

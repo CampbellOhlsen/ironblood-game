@@ -811,7 +811,7 @@ function createPlayer(netId, slot, isLocal, classId) {
     upgrades: [], stats: statsFor([], cls.id), upgradePick: null,
     x: SPAWN_POINTS[slot][0], y: SPAWN_POINTS[slot][1], knockX: 0, knockY: 0,
     hp: 100 + (statsFor([], cls.id).hp || 0), maxHp: 100 + (statsFor([], cls.id).hp || 0), r: 20,
-    aimAngle: -Math.PI / 2, aimX: 0, aimY: -1, faceX: 1,
+    aimAngle: -Math.PI / 2, aimX: 0, aimY: -1, faceX: 1, faceAng: 0,
     walkT: 0, moving: false, slideX: 0, slideY: 0,
     attack: null, comboIndex: 0, lastAttackEnd: -10, queued: false,
     dashT: 0, dashCd: 0, dashDir: { x: 0, y: -1 }, ghostT: 0,
@@ -1197,6 +1197,19 @@ function aimAtTargetFrom(p) {
 }
 function hasAttackTargets() { return !!isBossAlive() || enemies.length > 0; }
 
+/* Facing: the player model turns to the 8-way direction of its last walk, dash
+   or attack, and keeps it when standing still. faceX mirrors the side-view
+   sheet only when the facing points left or right; straight up or down keeps
+   the current mirror, so the weapon stays on the same side. */
+function setPlayerFacing(p, ang) {
+  if (!p || !isFinite(ang)) return;
+  const quarter = Math.PI / 4;
+  const snapped = Math.round(ang / quarter) * quarter;
+  p.faceAng = snapped;
+  const dx = Math.cos(snapped);
+  if (Math.abs(dx) > .14) p.faceX = dx < 0 ? -1 : 1;
+}
+
 function updateAimFor(p) {
   if (!p || p.dead) return;
   let ang = null;
@@ -1208,7 +1221,6 @@ function updateAimFor(p) {
   if (ang === null) ang = aimAtTargetFrom(p);
   if (ang === null) ang = p.aimAngle;
   p.aimAngle = ang; p.aimX = Math.cos(ang); p.aimY = Math.sin(ang);
-  if (Math.abs(Math.cos(ang)) > .14) p.faceX = Math.cos(ang) < 0 ? -1 : 1;
 }
 
 function resetInput() {
@@ -1488,7 +1500,7 @@ function tryDashFor(p, mv) {
   p.dashDir = { x: dx / l, y: dy / l };
   p.dashT = .2; p.dashCd = 1.05 * (p.stats ? p.stats.dashCd : 1); p.ghostT = 0;
   p.attack = null; p.queued = false;
-  if (Math.abs(p.dashDir.x) > .12) p.faceX = p.dashDir.x < 0 ? -1 : 1;
+  setPlayerFacing(p, Math.atan2(p.dashDir.y, p.dashDir.x));
   if (!p.netIsRemote) {
     spawnDust(p.x, p.y, 5);
     smokePuff(p.x, p.y - 30, '#a69b8b', 2, 24);
@@ -1515,6 +1527,7 @@ function startAttackFor(p) {
     shape: ast.shape, heavy: ast.heavy, slow: ast.slow, lunge: ast.lunge,
     angle: p.aimAngle, hitDone: false, lunged: false
   };
+  setPlayerFacing(p, p.attack.angle);
   p.queued = false;
   if (p.isLocal) {
     const wid = (p.weapon && p.weapon.id) || 'sword';
@@ -2062,7 +2075,7 @@ function resetPlayerAtSpawn(p) {
   const sp = SPAWN_POINTS[p.slot % SPAWN_POINTS.length];
   p.x = sp[0]; p.y = sp[1]; p.knockX = 0; p.knockY = 0;
   p.attack = null; p.queued = false; p.dashT = 0; p.dashCd = 0; p.comboIndex = 0;
-  p.lastAttackEnd = -10; p.hurtInvuln = 1.0; p.dead = false; p.deathT = 0; p.faceX = 1;
+  p.lastAttackEnd = -10; p.hurtInvuln = 1.0; p.dead = false; p.deathT = 0; p.faceX = 1; p.faceAng = 0;
   p.aimAngle = -Math.PI / 2; p.aimX = 0; p.aimY = -1; p.moving = false; p.flashT = 0;
   p.slideX = 0; p.slideY = 0;
   p.netMove = { x: 0, y: 0 }; p.netAtk = false; p.netPrevAtk = false; p.netDash = false; p.netAim = -Math.PI / 2;
@@ -3433,7 +3446,6 @@ function updatePlayer(p, dt) {
 
   if (p.netIsRemote) {
     p.aimAngle = p.netAim; p.aimX = Math.cos(p.aimAngle); p.aimY = Math.sin(p.aimAngle);
-    if (Math.abs(p.aimX) > .14) p.faceX = p.aimX < 0 ? -1 : 1;
     if (p.netDash) { p.netDash = false; tryDashFor(p, p.netMove); }
   } else {
     updateAimFor(p);
@@ -3490,8 +3502,12 @@ function updatePlayer(p, dt) {
       }
       p.x += mv.x * sp * dt; p.y += mv.y * sp * dt;
     }
-    p.moving = Math.hypot(mv.x, mv.y) > .12 || Math.hypot(p.slideX, p.slideY) > 70;
-    if (Math.hypot(mv.x, mv.y) > .12) p.walkT += dt;
+    const mvLen = Math.hypot(mv.x, mv.y);
+    p.moving = mvLen > .12 || Math.hypot(p.slideX, p.slideY) > 70;
+    if (mvLen > .12) {
+      p.walkT += dt;
+      if (!p.attack) setPlayerFacing(p, Math.atan2(mv.y, mv.x));
+    }
   }
   if (p.dashT > 0) p.moving = false;
 
@@ -4413,7 +4429,7 @@ function buildSnapshot() {
     pk: pickups.map(k => ({ i: k.id, x: r1(k.x), y: r1(k.y), t: r2(k.t), life: r2(k.life), sd: r2(k.seed || 0) })),
     ps: players.map(p => ({
       i: p.netId, sl: p.slot, nm: p.name, cl: p.classId || 'bjorn', x: r1(p.x), y: r1(p.y), kx: r1(p.knockX), ky: r1(p.knockY),
-      hp: r1(p.hp), mhp: p.maxHp, aa: r2(p.aimAngle), ax: r2(p.aimX), ay: r2(p.aimY), fx: p.faceX,
+      hp: r1(p.hp), mhp: p.maxHp, aa: r2(p.aimAngle), ax: r2(p.aimX), ay: r2(p.aimY), fx: p.faceX, fa: r2(p.faceAng == null ? 0 : p.faceAng),
       wt: r2(p.walkT), mv: p.moving ? 1 : 0,
       atk: p.attack ? { ty: p.attack.type, t: r2(p.attack.t), dur: r2(p.attack.dur), hitAt: r2(p.attack.hitAt), angle: r2(p.attack.angle), h: p.attack.hitDone ? 1 : 0 } : null,
       ci: p.comboIndex, la: r2(p.lastAttackEnd), dt: r2(p.dashT), dc: r2(p.dashCd),
@@ -4654,7 +4670,7 @@ function applySnapshot(s) {
     p.upgrades = Array.isArray(o.up) ? o.up.slice() : []; p.stats = statsFor(p.upgrades, p.classId);
     p.isLocal = (o.i === myId); p.netIsRemote = false;
     p.x = o.x; p.y = o.y; p.knockX = o.kx; p.knockY = o.ky; p.hp = o.hp; p.maxHp = o.mhp;
-    p.aimAngle = o.aa; p.aimX = o.ax; p.aimY = o.ay; p.faceX = o.fx; p.walkT = o.wt; p.moving = !!o.mv;
+    p.aimAngle = o.aa; p.aimX = o.ax; p.aimY = o.ay; p.faceX = o.fx; if (o.fa != null) p.faceAng = o.fa; p.walkT = o.wt; p.moving = !!o.mv;
     p.comboIndex = o.ci; p.lastAttackEnd = o.la; p.dashT = o.dt; p.dashCd = o.dc;
     p.dashDir = { x: o.dd[0], y: o.dd[1] }; p.hurtInvuln = o.hi; p.dead = !!o.de; p.deathT = o.det; p.flashT = o.fl;
     p.queued = false;
@@ -4801,7 +4817,6 @@ function guestSendInput(force) {
       if (auto != null) ang = auto;
     }
     lp.aimAngle = ang; lp.aimX = Math.cos(ang); lp.aimY = Math.sin(ang);
-    if (Math.abs(Math.cos(ang)) > .14) lp.faceX = Math.cos(ang) < 0 ? -1 : 1;
   }
   const dash = net.dashRequest;
   net.dashRequest = false;
@@ -4836,7 +4851,10 @@ function guestLocalUpdate(dt) {
     lp.x = clamp(lp.x + mv.x * sp * dt, ARENA.cx - ARENA.rx + 22, ARENA.cx + ARENA.rx - 22);
     lp.y = clamp(lp.y + mv.y * sp * dt, ARENA.cy - ARENA.ry + 22, ARENA.cy + ARENA.ry - 22);
     lp.moving = Math.hypot(mv.x, mv.y) > .12;
-    if (lp.moving) lp.walkT += dt;
+    if (lp.moving) {
+      lp.walkT += dt;
+      if (!lp.attack) setPlayerFacing(lp, Math.atan2(mv.y, mv.x));
+    }
   }
   updateParticles(dt);
   updateBlood(dt);

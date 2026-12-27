@@ -70,7 +70,18 @@
       idx = Math.floor(t * (a.fps || 8) + (p.slot | 0) * 2.3) % a.n;
     }
     c.save();
+    // 8-way facing on the side-view sheet: mirror left/right only. Facing the
+    // camera or turning away widens the shoulders a little and changes height;
+    // diagonals lean into the walk. The model is never flipped upside down.
+    var fa = p.faceAng == null ? (p.faceX < 0 ? Math.PI : 0) : p.faceAng;
+    var fdx = Math.cos(fa), fdy = Math.sin(fa), turn = 1 - Math.abs(fdx);
+    var down = Math.max(0, fdy), up = Math.max(0, -fdy);
+    // toward the camera: wider and taller (front view); away: slimmer and shorter (back view)
+    var wid = 1 + 0.30 * turn * down - 0.10 * turn * up;
+    var hgt = 1 + 0.10 * turn * down - 0.14 * turn * up;
+    var lean = -0.10 * Math.abs(fdx) * Math.abs(fdy);
     c.scale(p.faceX || 1, 1);
+    c.transform(wid, 0, lean, hgt, 0, 0);
     blit(c, id, a, idx);
     if (p.flashT > 0.03) flash(c, id, a, idx, Math.min(1, p.flashT / 0.12) * 0.3);
     c.restore();

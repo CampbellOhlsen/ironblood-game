@@ -1957,6 +1957,16 @@
     const pose = weaponPose(p, t);
     const pal = p.palette || DEFAULT_PAL;
     const face = p.faceX || 1;
+    {
+      // same 8-way facing rule as the sprite path (see js/sprites.js)
+      const fa = p.faceAng == null ? (face < 0 ? Math.PI : 0) : p.faceAng;
+      const fdx = Math.cos(fa), fdy = Math.sin(fa), turn = 1 - Math.abs(fdx);
+      const down = Math.max(0, fdy), up = Math.max(0, -fdy);
+      const wid = 1 + .26 * turn * down - .09 * turn * up;
+      const hgt = 1 + .09 * turn * down - .12 * turn * up;
+      const lean = -0.09 * Math.abs(fdx) * Math.abs(fdy);
+      c.transform(wid, 0, lean, hgt, 0, 0);
+    }
     // a swinging axe or sword passes behind the body on the far side
     if (!p.dead && pose.behind) drawHeldWeapon(c, pose, p);
     c.save(); c.scale(face, 1); drawVikingBody(c, p); c.restore();
