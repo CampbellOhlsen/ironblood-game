@@ -35,6 +35,8 @@
   };
 
   const images = {}, loaded = {}, tints = {};
+  let planKeys = null;
+  const offPlan = Object.create(null);
   Object.keys(SHEETS).forEach((id) => {
     const img = new Image();
     img.onload = () => { loaded[id] = img.naturalWidth > 0; };
@@ -105,13 +107,23 @@
     if (!loaded[id]) return null;
     if (!color) return images[id];
     const key = id + '|' + color;
-    if (!tints[key]) tints[key] = buildTint(id, color);
+    if (!tints[key]) {
+      if (planKeys && !planKeys[key]) offPlan[key] = 1;
+      tints[key] = buildTint(id, color);
+    }
     return tints[key];
   }
-  /* ---- prewarm: build tinted strips while the title / loading phase runs ----
+  function releaseTint(cv) {
+    if (cv && cv.tagName === 'CANVAS') {
+      try { cv.width = 0; cv.height = 0; } catch (e) { /* ignore */ }
+    }
+  }
+  /* ---- prewarm: build the tinted strips for the active round ----
      Strips load in the background, so the queue waits for each image and then
-     builds one tint per task. The tints are kept in the usual cache and reused
-     by the first attack, which avoids a one-time 10-24 ms frame hitch. */
+     builds one tint per task. Only the current round's plan is kept: strips
+     from the previous round are released as soon as the plan switches (at the
+     upgrade screen or the start of a round), so canvas memory stays low. A
+     tiny strip needed outside the plan can still be built on demand. */
   const prewarmState = { total: 0, done: 0, active: false, ready: true };
   let prewarmSeq = 0;
   function warm(id, color) {
@@ -119,18 +131,33 @@
     return !!sheetFor(id, color);
   }
   function prewarmStatus() {
-    return { total: prewarmState.total, done: prewarmState.done, active: prewarmState.active, ready: prewarmState.ready };
+    return {
+      total: prewarmState.total, done: prewarmState.done, active: prewarmState.active,
+      ready: prewarmState.ready, cached: Object.keys(tints).length, offPlan: Object.keys(offPlan).length
+    };
   }
   function prewarm(plan) {
     const items = [];
+    const wanted = Object.create(null);
     const seen = Object.create(null);
+    const hasPlan = !!plan && typeof plan.length === 'number';
     for (let i = 0; i < (plan ? plan.length : 0); i++) {
       const it = plan[i];
       if (!it || !SHEETS[it[0]] || !it[1]) continue;
       const key = it[0] + '|' + it[1];
-      if (seen[key] || tints[key]) continue;
+      if (seen[key]) continue;
       seen[key] = 1;
-      items.push([it[0], it[1]]);
+      wanted[key] = 1;
+      if (!tints[key]) items.push([it[0], it[1]]);
+    }
+    if (hasPlan) {
+      planKeys = wanted;
+      const cached = Object.keys(tints);
+      for (let i = 0; i < cached.length; i++) {
+        if (wanted[cached[i]]) continue;
+        releaseTint(tints[cached[i]]);
+        delete tints[cached[i]];
+      }
     }
     const seq = ++prewarmSeq;
     prewarmState.total = items.length; prewarmState.done = 0;

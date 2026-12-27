@@ -670,16 +670,16 @@ test('fxPrewarmPlan lists unique tint keys for every boss marker and projectile'
   for (const style of Object.keys(styles)) {
     for (const id of ['portal', 'explosion', 'wind']) assert.ok(seen.has(id + '|' + styles[style]), style + ' ' + id);
   }
-  for (const [id, style] of [['rocks', 'skarn'], ['fireball', 'syldr'], ['earth_spike', 'vargr'], ['earth_spike', 'fafnir'], ['earth_spike', 'mordred'], ['geyser', 'ran'], ['tornado', 'ran'], ['spear', 'eirvig'], ['rocks', 'ironblood'], ['fireball', 'ironblood'], ['earth_spike', 'foe'], ['geyser', 'foe']]) {
+  for (const [id, style] of [['rocks', 'skarn'], ['fireball', 'syldr'], ['earth_spike', 'vargr'], ['earth_spike', 'fafnir'], ['earth_spike', 'mordred'], ['geyser', 'mordred'], ['geyser', 'ran'], ['tornado', 'ran'], ['spear', 'eirvig'], ['rocks', 'ironblood'], ['fireball', 'ironblood'], ['earth_spike', 'foe'], ['geyser', 'foe']]) {
     assert.ok(seen.has(id + '|' + styles[style]), id + ' for ' + style);
   }
   for (const [id, color] of [['fireball', '#d62828'], ['fireball', '#ff5a2e'], ['water', '#5fe0c8'], ['water', '#4fd0ff'], ['spear', '#ff6a4a'], ['tornado', '#4fd0ff'], ['portal', '#8b3dff'], ['explosion', '#f1ddff']]) {
     assert.ok(seen.has(id + '|' + color), id + ' ' + color);
   }
-  for (const [id, color] of [['explosion', '#ff8a3d'], ['explosion', '#8b7862'], ['explosion', '#ff5a2e'], ['explosion', '#ffb04d'], ['explosion', '#ff7a33'], ['explosion', '#38d8c0'], ['explosion', '#bfeaff'], ['rocks', '#ff8a3d'], ['rocks', '#ff7a33'], ['earth_spike', '#9fe6ff'], ['earth_spike', '#ff7a33'], ['geyser', '#a8fff0'], ['wind', '#ff5a2e']]) {
+  for (const [id, color] of [['explosion', '#ff8a3d'], ['explosion', '#8b7862'], ['explosion', '#ff5a2e'], ['explosion', '#ffb04d'], ['explosion', '#ff7a33'], ['explosion', '#38d8c0'], ['explosion', '#bfeaff'], ['rocks', '#ff8a3d'], ['rocks', '#ff7a33'], ['earth_spike', '#9fe6ff'], ['earth_spike', '#ff7a33'], ['geyser', '#a8fff0'], ['wind', '#ff5a2e'], ['explosion', '#c8d8e8'], ['explosion', '#c88a7a'], ['explosion', '#b08a7a']]) {
     assert.ok(seen.has(id + '|' + color), id + ' ' + color);
   }
-  assert.equal(plan.length, 76);
+  assert.equal(plan.length, 80);
   const sparse = C.fxPrewarmPlan({ skarn: '#eadcae' }, null);
   assert.ok(sparse.some(p => p[0] === 'rocks' && p[1] === '#eadcae'));
   assert.equal(sparse.some(p => p[0] === 'portal' && p[1] === '#b45cff'), false);
@@ -690,4 +690,65 @@ test('fxPrewarmPlan lists unique tint keys for every boss marker and projectile'
   assert.equal(empty.some(p => p[0] === 'portal'), false);
   assert.equal(empty.some(p => p[0] === 'wind' && p[1] === '#bfe9ff'), false);
   assert.deepEqual(C.fxPrewarmPlan('bad', 'bad'), empty);
+});
+
+test('fxFightPlan warms only the current round tints, including dash bursts, hazards and stage foes', () => {
+  const styles = { foe: '#ff5a32', skarn: '#eadcae', syldr: '#b45cff', vargr: '#bfe9ff', fafnir: '#d62828', mordred: '#a8c060', ran: '#7fe8ff', eirvig: '#ff5a48', ironblood: '#cfd3da' };
+  const pal = { syldr: { mid: '#8b3dff', hot: '#f1ddff' }, fafnir: { color: '#d62828' } };
+  const rounds = [
+    { key: 'skarn', aura: '#ff7a33', arena: 0, stageColor: '#ffb066' },
+    { key: 'syldr', aura: '#a24cff', arena: 0, stageColor: '#ff8a3d' },
+    { key: 'vargr', aura: '#8fd8ff', arena: 1, stageColor: '#bfeaff' },
+    { key: 'fafnir', aura: '#d62828', arena: 1, stageColor: '#ff8a3d' },
+    { key: 'mordred', aura: '#38d8c0', arena: 2, stageColor: '#ff9a7a' },
+    { key: 'ran', aura: '#4fd0ff', arena: 2, stageColor: '#8fd8ff' },
+    { key: 'eirvig', aura: '#ff3b2e', arena: 3, stageColor: '#ff7a6a' },
+    { key: 'ironblood', aura: '#ff3b2e', arena: 3, stageColor: '#ffb066' }
+  ];
+  const plans = rounds.map(info => C.fxFightPlan(styles, pal, info));
+  const keys = (plan) => new Set(plan.map(p => p[0] + '|' + p[1]));
+  for (let i = 0; i < plans.length; i++) {
+    const plan = plans[i], seen = keys(plan), info = rounds[i], sc = styles[info.key];
+    assert.equal(seen.size, plan.length, 'round ' + i + ' has no duplicates');
+    for (const k of [['portal', sc], ['explosion', sc], ['wind', sc], ['portal', styles.foe], ['explosion', styles.foe], ['explosion', info.aura], ['explosion', info.stageColor]]) {
+      assert.ok(seen.has(k[0] + '|' + k[1]), 'round ' + i + ' needs ' + k[0] + ' ' + k[1]);
+    }
+    assert.ok(plan.length <= 20, 'round ' + i + ' plan stays small (' + plan.length + ' keys)');
+    for (let j = 0; j < rounds.length; j++) {
+      if (rounds[j].key === info.key) continue;
+      assert.equal(seen.has('portal|' + styles[rounds[j].key]), false, 'round ' + i + ' excludes boss ' + rounds[j].key + ' portal');
+    }
+  }
+  const k0 = keys(plans[0]);
+  for (const pair of [['explosion', '#ff5a32'], ['explosion', '#ff8a3d'], ['explosion', '#ff6a32'], ['explosion', '#8b7862'], ['rocks', '#eadcae'], ['rocks', '#ff8a3d'], ['explosion', '#ffb066']]) assert.ok(k0.has(pair[0] + '|' + pair[1]), 'skarn ' + pair.join(' '));
+  assert.equal(k0.has('portal|#8b3dff') || k0.has('geyser|#5fe0c8') || k0.has('water|#5fe0c8'), false);
+  const k1 = keys(plans[1]);
+  for (const pair of [['portal', '#8b3dff'], ['fireball', '#b45cff'], ['explosion', '#f1ddff'], ['explosion', '#a24cff'], ['explosion', '#ff8a3d']]) assert.ok(k1.has(pair[0] + '|' + pair[1]), 'syldr ' + pair.join(' '));
+  assert.equal(k1.has('portal|#8b7862'), false);
+  const k2 = keys(plans[2]);
+  for (const pair of [['earth_spike', '#bfe9ff'], ['earth_spike', '#8fd8ff'], ['earth_spike', '#9fe6ff'], ['explosion', '#c8d8e8'], ['explosion', '#bfeaff']]) assert.ok(k2.has(pair[0] + '|' + pair[1]), 'vargr ' + pair.join(' '));
+  assert.equal(k2.has('geyser|#5fe0c8'), false);
+  const k3 = keys(plans[3]);
+  for (const pair of [['earth_spike', '#d62828'], ['fireball', '#d62828'], ['explosion', '#d62828'], ['explosion', '#ff8a3d']]) assert.ok(k3.has(pair[0] + '|' + pair[1]), 'fafnir ' + pair.join(' '));
+  const k4 = keys(plans[4]);
+  for (const pair of [['geyser', '#a8c060'], ['geyser', '#ff5a32'], ['geyser', '#5fe0c8'], ['geyser', '#a8fff0'], ['geyser', '#ff5a32'], ['water', '#5fe0c8'], ['wind', '#5fe0c8'], ['earth_spike', '#5fe0c8'], ['explosion', '#38d8c0'], ['explosion', '#ff9a7a']]) assert.ok(k4.has(pair[0] + '|' + pair[1]), 'mordred ' + pair.join(' '));
+  assert.equal(k4.has('tornado|#7fe8ff') || k4.has('earth_spike|#ff7a33'), false);
+  const k5 = keys(plans[5]);
+  for (const pair of [['geyser', '#7fe8ff'], ['geyser', '#4fd0ff'], ['geyser', '#a8ecff'], ['geyser', '#5fe0c8'], ['tornado', '#7fe8ff'], ['tornado', '#4fd0ff'], ['water', '#4fd0ff'], ['explosion', '#4fd0ff'], ['explosion', '#8fd8ff']]) assert.ok(k5.has(pair[0] + '|' + pair[1]), 'ran ' + pair.join(' '));
+  assert.equal(k5.has('earth_spike|#ff7a33'), false);
+  const k6 = keys(plans[6]);
+  for (const pair of [['spear', '#ff5a48'], ['spear', '#ff6a4a'], ['earth_spike', '#ff5a32'], ['earth_spike', '#ff7a33'], ['explosion', '#ff6a4a'], ['explosion', '#ffb04d'], ['explosion', '#c88a7a'], ['explosion', '#ff3b2e'], ['wind', '#ff6a4a']]) assert.ok(k6.has(pair[0] + '|' + pair[1]), 'eirvig ' + pair.join(' '));
+  assert.equal(k6.has('water|#4fd0ff'), false);
+  const k7 = keys(plans[7]);
+  for (const pair of [['rocks', '#cfd3da'], ['rocks', '#ff7a33'], ['fireball', '#cfd3da'], ['fireball', '#ff5a2e'], ['explosion', '#ff5a2e'], ['explosion', '#ffb04d'], ['explosion', '#ff8a3d'], ['explosion', '#b08a7a'], ['explosion', '#ff3b2e'], ['explosion', '#ffb066'], ['earth_spike', '#ff5a32'], ['earth_spike', '#ff7a33'], ['wind', '#ff5a2e']]) assert.ok(k7.has(pair[0] + '|' + pair[1]), 'ironblood ' + pair.join(' '));
+  // Every per-round key is covered by the complete diagnostic plan.
+  const full = keys(C.fxPrewarmPlan(styles, pal));
+  for (const plan of plans) for (const key of keys(plan)) assert.ok(full.has(key), 'full plan covers ' + key);
+  // Sparse and invalid inputs stay safe.
+  const sparse = keys(C.fxFightPlan(styles, null, { key: 'syldr' }));
+  assert.ok(sparse.has('portal|#b45cff'));
+  assert.equal(sparse.has('portal|#8b3dff') || sparse.has('fireball|#d62828'), false);
+  assert.deepEqual(C.fxFightPlan(null, null, { key: 'skarn' }), []);
+  assert.deepEqual(C.fxFightPlan(styles, pal, null), []);
+  assert.deepEqual(C.fxFightPlan(styles, pal, 'skarn'), []);
 });

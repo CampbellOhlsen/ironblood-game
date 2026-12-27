@@ -212,24 +212,100 @@ test('ground markers use cached Path2D layers with a plain-context fallback', ()
   assert.match(art, /g\.path\.addPath\(oa\.path\)/);
 });
 
-test('loading prewarm builds arena backdrops and tinted FX strips before play', () => {
+test('loading prewarm builds arena backdrops and only the first round FX plan before play', () => {
   const game = read('js/game.js'), fx = read('js/fxart.js'), art = read('js/art.js');
   assert.match(fx, /function warm\(id, color\)/);
   assert.match(fx, /function prewarm\(plan\)/);
   assert.match(fx, /function prewarmStatus\(\)/);
-  assert.match(fx, /if \(seen\[key\] \|\| tints\[key\]\) continue;/);
+  assert.match(fx, /if \(seen\[key\]\) continue;/);
+  assert.match(fx, /if \(wanted\[cached\[i\]\]\) continue;/);
+  assert.match(fx, /releaseTint\(tints\[cached\[i\]\]\);/);
+  assert.match(fx, /delete tints\[cached\[i\]\];/);
+  assert.match(fx, /cv\.width = 0; cv\.height = 0;/);
+  assert.match(fx, /if \(planKeys && !planKeys\[key\]\) offPlan\[key\] = 1;/);
   assert.match(fx, /setTimeout\(step, 0\);/);
+  assert.match(fx, /cached: Object\.keys\(tints\)\.length, offPlan: Object\.keys\(offPlan\)\.length/);
   assert.match(fx, /warm,\n    prewarm,\n    prewarmStatus,/);
-  assert.match(game, /function fxPrewarmPlan\(\)/);
-  assert.match(game, /Core\.fxPrewarmPlan\(styles, IB\.BOSS_PAL\)/);
+  assert.match(game, /function fxStyleColors\(\)/);
+  assert.match(game, /function fxFightPlan\(index\)/);
+  assert.match(game, /Core\.fxFightPlan\(fxStyleColors\(\), IB\.BOSS_PAL, \{/);
+  assert.match(game, /function applyFxPlan\(index\)/);
+  assert.match(game, /function syncFxWarmPlan\(\)/);
+  assert.match(game, /if \(IB\.BossFx && IB\.BossFx\.prewarm\) IB\.BossFx\.prewarm\(fxFightPlan\(i\)\);/);
+  assert.match(game, /const want = game\.state === 'upgrade' \? Math\.min\(BOSSES\.length - 1, r \+ 1\) : r;/);
   assert.match(game, /function prewarmCaches\(\)/);
-  assert.match(game, /if \(IB\.BossFx && IB\.BossFx\.prewarm\) IB\.BossFx\.prewarm\(fxPrewarmPlan\(\)\);/);
+  assert.match(game, /applyFxPlan\(0\);/);
+  assert.equal(game.includes('IB.BossFx.prewarm(fxPrewarmPlan())'), false, 'boot no longer warms all 79 tints');
   assert.match(game, /if \(IB\.ArenaArt && IB\.ArenaArt\.buildAll\) IB\.ArenaArt\.buildAll\(\);/);
+  const frame = game.match(/function frame\(now\) \{([\s\S]*?)\n\}/);
+  assert.ok(frame, 'frame found');
+  assert.ok(frame[1].indexOf('syncFxWarmPlan();') !== -1 && frame[1].indexOf('render();') !== -1);
+  assert.ok(frame[1].indexOf('syncFxWarmPlan();') < frame[1].indexOf('render();'), 'plan sync runs before the frame draws');
+  const snap = game.match(/function applySnapshot\(s\) \{([\s\S]*?)\n\}/);
+  assert.ok(snap && snap[1].includes('syncFxWarmPlan();'), 'guest plan sync runs on every snapshot');
   const boot = game.match(/function boot\(\) \{([\s\S]*?)\n\}/);
   assert.ok(boot, 'boot found');
   assert.ok(boot[1].indexOf('render();') !== -1 && boot[1].indexOf('prewarmCaches();') !== -1);
   assert.ok(boot[1].indexOf('render();') < boot[1].indexOf('prewarmCaches();'), 'title draws before the prewarm queue starts');
   assert.match(art, /build\(\) \{ buildBackground\(\); buildGrunge\(\); if \(IB\.ArenaArt && IB\.ArenaArt\.buildAll\) IB\.ArenaArt\.buildAll\(\); buildGrungeOverlays\(\); \}/);
+});
+
+test('BossFx prewarm releases tints outside the new plan and leaves on-demand fallback working', async () => {
+  const vm = require('node:vm');
+  const code = read('js/fxart.js');
+  const made = [];
+  function makeCanvas() {
+    const cv = {
+      tagName: 'CANVAS', width: 0, height: 0,
+      getContext() {
+        return {
+          imageSmoothingEnabled: true, drawImage() {}, putImageData() {},
+          getImageData() { return { data: new Uint8ClampedArray(0) }; }
+        };
+      }
+    };
+    made.push(cv);
+    return cv;
+  }
+  function FakeImage() {
+    const img = { naturalWidth: 64, naturalHeight: 64, onload: null, onerror: null };
+    Object.defineProperty(img, 'src', { set() { setTimeout(() => { if (img.onload) img.onload(); }, 0); } });
+    return img;
+  }
+  const IB = { TAU: Math.PI * 2, GYS: 0.56, Draw: { rgba: () => 'rgba(0,0,0,0)' } };
+  const sandbox = {
+    window: { IB }, IB, document: { createElement: () => makeCanvas() }, Image: FakeImage,
+    setTimeout, clearTimeout, Uint8ClampedArray, Math, Object, String, parseInt, isFinite, Promise, console
+  };
+  vm.runInNewContext(code, sandbox);
+  const boss = IB.BossFx;
+  await boss.prewarm([['portal', '#101010'], ['wind', '#202020']]);
+  let st = boss.prewarmStatus();
+  assert.equal(st.ready, true);
+  assert.equal(st.cached, 2);
+  assert.equal(st.offPlan, 0);
+  const portalCv = made.find(c => c.width === 6400 && c.height === 100);
+  assert.ok(portalCv, 'portal tint canvas was built');
+  await boss.prewarm([['wind', '#202020'], ['explosion', '#303030']]);
+  st = boss.prewarmStatus();
+  assert.equal(st.cached, 2, 'old portal tint was dropped, new explosion tint added');
+  assert.equal(st.offPlan, 0);
+  assert.equal(portalCv.width, 0, 'evicted canvas backing store is released');
+  assert.equal(portalCv.height, 0);
+  await new Promise(resolve => setTimeout(resolve, 20));
+  assert.equal(boss.warm('portal', '#101010'), true, 'on-demand build still works');
+  st = boss.prewarmStatus();
+  assert.equal(st.cached, 3);
+  assert.equal(st.offPlan, 1, 'an unplanned tint built on demand is counted');
+  await boss.prewarm([['wind', '#202020'], ['explosion', '#303030']]);
+  st = boss.prewarmStatus();
+  assert.equal(st.cached, 2, 're-applying the same plan evicts the unplanned tint');
+  await boss.prewarm(null);
+  assert.equal(boss.prewarmStatus().cached, 2, 'a null plan leaves the current cache alone');
+  await boss.prewarm([]);
+  st = boss.prewarmStatus();
+  assert.equal(st.cached, 0, 'an empty plan clears the cache');
+  assert.equal(st.offPlan, 1);
 });
 
 test('arena grade and grunge overlay is baked once and drawn as one image', () => {

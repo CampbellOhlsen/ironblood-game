@@ -602,8 +602,76 @@
   }
 
   /**
-   * Tint keys to prebuild during the loading / title phase so a boss's first
-   * ground marker or projectile does not build its tinted strip mid-fight.
+   * Tint keys needed by one round: the current boss, its stage foes and its
+   * arena hazards. Warming only this small set (and evicting strips from the
+   * previous round) keeps canvas memory low without cold-strip hitches.
+   * @param {Object<string, string>} styleColors marker style id -> colour
+   * @param {{syldr?: {mid?: string, hot?: string}, fafnir?: {color?: string}}} [pal] boss palette
+   * @param {{key: string, aura?: string, arena?: number, stageColor?: string}} info round info
+   * @returns {Array<[string, string]>} unique [sheetId, colour] pairs
+   */
+  function fxFightPlan(styleColors, pal, info) {
+    const out = [];
+    const seen = Object.create(null);
+    function add(id, color) {
+      if (!id || !color) return;
+      const key = id + '|' + color;
+      if (seen[key]) return;
+      seen[key] = 1;
+      out.push([id, color]);
+    }
+    const sc = styleColors && typeof styleColors === 'object' ? styleColors : {};
+    const inf = info && typeof info === 'object' ? info : {};
+    const key = inf.key;
+    const color = key ? sc[key] : null;
+    if (!key || !color) return out;
+    const foe = sc.foe;
+    // Ground-marker strips for this boss and for stage foes / arena hazards.
+    const EXTRA = {
+      skarn: ['rocks'], syldr: ['fireball'], vargr: ['earth_spike'],
+      fafnir: ['earth_spike'], mordred: ['earth_spike'],
+      ran: ['geyser', 'tornado'], eirvig: ['spear'], ironblood: ['rocks', 'fireball']
+    };
+    add('portal', color); add('explosion', color); add('wind', color);
+    add('portal', foe); add('explosion', foe); add('wind', foe);
+    const extra = EXTRA[key] || [];
+    for (let i = 0; i < extra.length; i++) add(extra[i], color);
+    const syl = pal && pal.syldr ? pal.syldr : {};
+    const faf = pal && pal.fafnir ? pal.fafnir : {};
+    if (inf.aura) add('explosion', inf.aura);
+    switch (key) {
+      case 'skarn':
+        add('explosion', '#ff5a32'); add('explosion', '#ff8a3d'); add('explosion', '#ff6a32');
+        add('explosion', '#8b7862'); add('rocks', '#ff8a3d'); break;
+      case 'syldr':
+        add('portal', syl.mid); add('explosion', syl.hot); break;
+      case 'vargr':
+        add('earth_spike', '#8fd8ff'); add('earth_spike', '#9fe6ff'); add('explosion', '#c8d8e8'); break;
+      case 'fafnir':
+        add('fireball', faf.color); break;
+      case 'mordred':
+        add('geyser', color); add('wind', '#5fe0c8'); add('water', '#5fe0c8');
+        add('geyser', '#5fe0c8'); add('geyser', '#a8fff0'); add('earth_spike', '#5fe0c8'); break;
+      case 'ran':
+        add('geyser', '#4fd0ff'); add('geyser', '#a8ecff'); add('water', '#4fd0ff');
+        add('tornado', '#4fd0ff'); break;
+      case 'eirvig':
+        add('explosion', '#ff6a4a'); add('explosion', '#ffb04d'); add('explosion', '#c88a7a');
+        add('wind', '#ff6a4a'); add('spear', '#ff6a4a'); break;
+      case 'ironblood':
+        add('wind', '#ff5a2e'); add('explosion', '#ff5a2e'); add('explosion', '#ffb04d');
+        add('explosion', '#ff8a3d'); add('explosion', '#b08a7a'); add('rocks', '#ff7a33');
+        add('fireball', '#ff5a2e'); break;
+    }
+    add('explosion', inf.stageColor);
+    if (inf.arena === 2) { add('geyser', foe); add('geyser', '#5fe0c8'); }
+    else if (inf.arena === 3) { add('earth_spike', foe); add('earth_spike', '#ff7a33'); }
+    return out;
+  }
+
+  /**
+   * Full tint plan for every boss. The boot path uses fxFightPlan(0); this
+   * complete list stays available for diagnostics and tests.
    * @param {Object<string, string>} styleColors marker style id -> colour
    * @param {{syldr?: {mid?: string, hot?: string}, fafnir?: {color?: string}}} [pal] boss palette
    * @returns {Array<[string, string]>} unique [sheetId, colour] pairs
@@ -625,7 +693,7 @@
       syldr: ['fireball'],
       vargr: ['earth_spike'],
       fafnir: ['earth_spike'],
-      mordred: ['earth_spike'],
+      mordred: ['earth_spike', 'geyser'],
       ran: ['geyser', 'tornado'],
       eirvig: ['spear'],
       ironblood: ['rocks', 'fireball']
@@ -654,7 +722,8 @@
     // colours. Warm them too so the first hit of a fight reuses the cache.
     const BURST_EXPLOSIONS = [
       '#ff8a3d', '#8b7862', '#ff6a32', '#ffb04d', '#ff5a2e', '#ff6a4a', '#ff7a33', '#a24cff',
-      '#8fd8ff', '#38d8c0', '#4fd0ff', '#ff3b2e', '#ffb066', '#bfeaff', '#ff9a7a', '#ff7a6a'
+      '#8fd8ff', '#38d8c0', '#4fd0ff', '#ff3b2e', '#ffb066', '#bfeaff', '#ff9a7a', '#ff7a6a',
+      '#c8d8e8', '#c88a7a', '#b08a7a'
     ];
     for (let i = 0; i < BURST_EXPLOSIONS.length; i++) add('explosion', BURST_EXPLOSIONS[i]);
     const BURST_SMALL = [
@@ -673,7 +742,7 @@
     resolvePlayerName, cleanParty, partyFromRun, freshSaga, canChangeClass, volumePanelKey,
     partyKey, leaderboardRunNote, inputSignature, needsFullSnapshot,
     cycleHpMul, cycleDmgMul, cycleSpeedMul, cycleUpText, coopVictoryCopy,
-    fxPrewarmPlan,
+    fxFightPlan, fxPrewarmPlan,
     boonPowerOf, boonScaleFor, boonScalePct, hasBoonScale,
     weightedPick, rollPool, rollUpgradesFor,
     inCircle, inLine, inCone, inRing,

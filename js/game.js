@@ -5728,6 +5728,9 @@ function applySnapshot(s) {
   applySnapshotEvents(s);
   game.state = s.st;
   applySnapshotScreen(s, prevState);
+  // A guest warms the active or next round's FX plan straight from the
+  // snapshot, even when the tab is throttled and frames run slowly.
+  syncFxWarmPlan();
 }
 
 /** True when the guest has an open host connection. */
@@ -6307,6 +6310,7 @@ function frame(now) {
   }
 
   Sound.syncState(game.state);
+  syncFxWarmPlan();
   render();
 }
 
@@ -6345,22 +6349,43 @@ function bindVolumeSave() {
   };
   Sound.setVolumes(save.musicVol, save.sfxVol);
 }
-/* Tinted FX strips used by boss ground markers and projectiles. Art strips
-   load in the background, so the boot prewarm builds them one by one during
-   the title / loading phase; the first attack then reuses the cached tints. */
-function fxPrewarmPlan() {
+/* Tinted FX strips used by boss ground markers and projectiles. Only the
+   current round's plan is warmed (one tint per task); when the round or arena
+   changes the old strips are released and the next round's strips are built
+   while the upgrade screen or boss intro is on screen. */
+function fxStyleColors() {
   const styles = {};
   const keys = ['foe'].concat(BOSSES.map(b => b.key));
   for (let i = 0; i < keys.length; i++) {
     const key = keys[i];
     if (IB.Draw && IB.Draw.markerStyle) styles[key] = IB.Draw.markerStyle(key).color;
   }
-  return Core.fxPrewarmPlan(styles, IB.BOSS_PAL);
+  return styles;
+}
+function fxFightPlan(index) {
+  const i = Math.max(0, Math.min(BOSSES.length - 1, index | 0));
+  const b = BOSSES[i];
+  const set = ENEMY_SETS[i] || {};
+  return Core.fxFightPlan(fxStyleColors(), IB.BOSS_PAL, {
+    key: b.key, aura: b.aura, arena: b.arena || 0,
+    stageColor: (set.melee && set.melee.color) || '#ffb066'
+  });
+}
+let fxPlanRound = -1;
+function applyFxPlan(index) {
+  const i = Math.max(0, Math.min(BOSSES.length - 1, index | 0));
+  fxPlanRound = i;
+  if (IB.BossFx && IB.BossFx.prewarm) IB.BossFx.prewarm(fxFightPlan(i));
+}
+function syncFxWarmPlan() {
+  const r = Math.max(0, Math.min(BOSSES.length - 1, (game.roundIndex || 0) | 0));
+  const want = game.state === 'upgrade' ? Math.min(BOSSES.length - 1, r + 1) : r;
+  if (fxPlanRound !== want) applyFxPlan(want);
 }
 function prewarmCaches() {
   // Arena backdrops are built here (and by Art.build) before any arena appears.
   if (IB.ArenaArt && IB.ArenaArt.buildAll) IB.ArenaArt.buildAll();
-  if (IB.BossFx && IB.BossFx.prewarm) IB.BossFx.prewarm(fxPrewarmPlan());
+  applyFxPlan(0);
 }
 function boot() {
   sizeCanvas();
