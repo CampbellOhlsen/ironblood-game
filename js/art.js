@@ -25,6 +25,9 @@
   const lerp = (a, b, t) => a + (b - a) * t;
   const easeOut = (t) => 1 - Math.pow(1 - clamp(t, 0, 1), 3);
   const easeInOut = (t) => { t = clamp(t, 0, 1); return t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2; };
+  // OS/browser reduced-motion setting: spawn-ins then use a plain fade with
+  // no ground rise, no embers and no screen shake.
+  const reducedMotion = () => !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
 
   function mulberry32(a) {
     return function () {
@@ -3071,10 +3074,15 @@
 
     let alpha = 1, yOff = 0, xOff = 0;
     let introK = 1;
+    // Spawn-in: the lord claws up out of a hot rift in the ground. The body is
+    // clipped at the feet line and rises from below, so it never pops in.
+    // With reduced motion it is a plain fade instead (no rise, no rift glow).
+    const introReduced = b.state === 'intro' && reducedMotion();
     if (b.state === 'intro') {
-      introK = clamp((b.introT || 0) / 1.1, 0, 1);
-      alpha = introK;
-      yOff = (1 - easeOut(introK)) * 42;
+      const it = b.introT || 0;
+      introK = clamp(it / 1.1, 0, 1);
+      alpha = introReduced ? clamp(it / .35, 0, 1) : (it <= 0 ? 0 : 1);
+      yOff = 0;
     }
     if (b.state === 'dying') {
       const k = clamp((b.dieT || 0) / 1.5, 0, 1);
@@ -3084,7 +3092,27 @@
     }
     c.globalAlpha = alpha;
     c.translate(xOff, yOff);
-    if (b.state === 'intro') { c.translate(0, 20); c.scale(1, .82 + .18 * introK); c.translate(0, -20); }
+    if (b.state === 'intro' && !introReduced) {
+      // Churned earth and a hot seam at the feet where the lord breaks through.
+      c.save();
+      c.scale(1, .32);
+      const rw = Math.max(70, (b.radius || 60) * 1.15) + 26 * (1 - introK);
+      c.fillStyle = rgba('#120c08', .8 * (1 - introK * .2));
+      c.beginPath(); c.arc(0, 12, rw, 0, TAU); c.fill();
+      if (introK < 1) {
+        c.strokeStyle = rgba(b.aura || b.color || '#ff8a3d', .85 * (1 - introK));
+        c.lineWidth = 16; c.beginPath(); c.arc(0, 12, rw + 4, 0, TAU); c.stroke();
+      }
+      c.restore();
+    }
+    let introClip = false;
+    if (b.state === 'intro' && !introReduced && alpha > 0) {
+      const topH = Math.max(150, (b.top || 166) + 40);
+      c.save();
+      c.beginPath(); c.rect(-280, -topH - 140, 560, topH + 140); c.clip();
+      c.translate(0, (1 - easeOut(introK)) * (topH + 20));
+      introClip = true;
+    }
     // sprite art when its sheet is loaded; the vector bosses below are the fallback
     if (!(IB.Sprites && IB.Sprites.drawBoss(c, b, t))) {
       if (b.key === 'skarn') drawSkarn(c, b, t);
@@ -3092,6 +3120,7 @@
       else if (b.key === 'fafnir') drawFafnir(c, b, t);
       else if (IB.BossArt && IB.BossArt[b.key]) IB.BossArt[b.key](c, b, t);
     }
+    if (introClip) c.restore();
     if (b.state === 'intro') drawSpawnShield(c, b, t);
     // hit flash: a cheap additive glow instead of a canvas filter,
     // which can stall some GPUs for seconds on every hit
@@ -3317,7 +3346,7 @@
      PUBLIC API
      ============================================================ */
   IB.Draw = {
-    W, H, TAU, GYS, ARENA, OUT, clamp, lerp, easeOut, easeInOut, mulberry32,
+    W, H, TAU, GYS, ARENA, OUT, clamp, lerp, easeOut, easeInOut, mulberry32, reducedMotion,
     rgba, ell, line, tone, lgrad, rgrad, steel, rivet, stitch
   };
   IB.Art = {

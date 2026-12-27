@@ -71,13 +71,55 @@
     return { a: a, idx: ((ph % a.n) + a.n) % a.n, name: 'idle' };
   }
 
+  function reducedMotion() {
+    if (IB.Draw && IB.Draw.reducedMotion) return IB.Draw.reducedMotion();
+    return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  }
+
   function drawEnemy(c, e, t) {
     if (!e) return;
     const d = DATA[e.art];
     const top = -(d ? d.targetH + (d.hover || 0) : 108) - 16;
+    // Spawn-in: the foe claws up out of the ground (clipped at the feet line)
+    // with fresh earth and a hot seam. With reduced motion it is a plain fade.
+    const SPAWN_T = IB.ENEMY_SPAWN_T || .55;
+    const spt = e.spawnT == null ? SPAWN_T : e.spawnT;
+    const spawning = spt < SPAWN_T;
+    const sk = spawning ? clamp(spt / SPAWN_T, 0, 1) : 1;
+    const reduced = spawning && reducedMotion();
     c.save();
     c.translate(e.x, e.y);
-    if (d) D.ell(c, 0, 4, d.shadowR || 26, (d.shadowR || 26) * .34, 'rgba(0,0,0,.44)');
+    if (d) D.ell(c, 0, 4, (d.shadowR || 26) * (spawning ? .5 + .5 * sk : 1), (d.shadowR || 26) * .34, 'rgba(0,0,0,.44)');
+    if (spawning) {
+      if (!reduced) {
+        c.save();
+        c.scale(1, .34);
+        c.fillStyle = 'rgba(18,12,8,' + (.74 * (1 - sk * .3)).toFixed(3) + ')';
+        c.beginPath(); c.arc(0, 12, 18 + 20 * sk, 0, TAU); c.fill();
+        c.strokeStyle = 'rgba(255,150,60,' + (.85 * (1 - sk)).toFixed(3) + ')';
+        c.lineWidth = 8; c.beginPath(); c.arc(0, 12, 20 + 18 * sk, 0, TAU); c.stroke();
+        c.restore();
+      }
+      if (d && ok(e.art)) {
+        const st = liveAnim(d, e, t);
+        c.save();
+        c.translate(0, -(d.hover || 0));
+        if (reduced) {
+          c.globalAlpha = .2 + .8 * sk;
+          c.scale(e.faceX || 1, 1);
+          blit(c, e.art, st.a, st.idx);
+        } else {
+          const h = d.targetH || 108;
+          c.beginPath(); c.rect(-110, -h - 140, 220, h + 140); c.clip();
+          c.translate(0, (1 - D.easeOut(sk)) * (h + 16));
+          c.scale(e.faceX || 1, 1);
+          blit(c, e.art, st.a, st.idx);
+        }
+        c.restore();
+      }
+      c.restore();
+      return;
+    }
     healthBar(c, e, top);
     if (d && ok(e.art)) {
       const st = liveAnim(d, e, t);

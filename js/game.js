@@ -926,6 +926,7 @@ function createEnemyVisual(kind, x, y, seed, setIndex) {
     id: nextEnemyId++, kind: ranged ? 'ranged' : 'melee', name: typeDef.name, art: typeDef.art,
     setIndex: idx, color: typeDef.color || set.accent || '#ff8a3d', dark: typeDef.dark || '#5a3a24', shotY: typeDef.shotY || 46,
     x, y, r: stats.r, hp: stats.hp, maxHp: stats.hp, faceX: 1, state: 'idle', stateT: 0, windup: stats.windup, recover: stats.recover,
+    spawnT: 0, staggerT: 0,
     walkT: 0, moving: false, flashT: 0, seed: s, meleeR: stats.meleeR, speed: stats.speed, dmg: stats.dmg,
     rangeMin: stats.rangeMin, rangeMax: stats.rangeMax, projSpeed: stats.projSpeed, shotRange: stats.shotRange, cd: 0,
     orbit: (Math.floor(s * 3.7) % 2) ? -1 : 1
@@ -955,6 +956,7 @@ function spawnStageEnemies(index) {
     const kind = i < rangedCount ? 'ranged' : 'melee';
     const e = createEnemy(kind, x, y, index);
     e.cd = rand(.35, .9) + i * .18;
+    e.spawnT = -0.05 * i; // quick one-after-another entrance
     enemies.push(e);
   }
   game.stageTotal = enemies.length;
@@ -990,9 +992,18 @@ function enemyFireShot(e) {
 function updateEnemies(dt) {
   for (const e of enemies) {
     e.flashT = Math.max(0, e.flashT - dt);
+    if (e.cd > 0) e.cd -= dt;
+    if (e.spawnT < ENEMY_SPAWN_T) {
+      // Clawing out of the ground: harmless and does not act yet. Its first-attack
+      // timer still ticks, so the first strike lands at about the old time.
+      const was = e.spawnT;
+      e.spawnT += dt;
+      e.moving = false;
+      if (was < 0 && e.spawnT >= 0) enemyErupt(e);
+      continue;
+    }
     if (e.staggerT > 0) { e.staggerT -= dt; e.moving = false; continue; }
     e.stateT += dt;
-    if (e.cd > 0) e.cd -= dt;
     const tgt = nearestAlive(e.x, e.y);
     if (!tgt) { e.moving = false; continue; }
     const dx = tgt.x - e.x, dy = tgt.y - e.y, d = Math.hypot(dx, dy) || 1;
@@ -1391,6 +1402,41 @@ function spawnDust(x, y, count) {
   }
 }
 
+/* Spawn-in entrances: a stage foe claws out of the ground and a boss bursts
+   up from a hot rift. Both stay harmless for the whole entrance. */
+const ENEMY_SPAWN_T = .55, BOSS_SPAWN_T = 1.35;
+IB.ENEMY_SPAWN_T = ENEMY_SPAWN_T;
+function reducedMotion() { return !!(IB.Draw && IB.Draw.reducedMotion && IB.Draw.reducedMotion()); }
+// Dirt, shards and embers for an entrance. Skipped with reduced motion.
+function eruptLocal(big, x, y, color) {
+  if (reducedMotion()) return;
+  if (big) {
+    smokePuff(x, y, '#6f5c4c', 10, 64);
+    shardBurst(x, y - 4, '#5a4533', 26, 560);
+    emberBurst(x, y - 8, color || '#ffb04d', 24, 420);
+    emberBurst(x, y - 20, '#ffe4a3', 12, 520);
+    spawnDust(x, y, 8);
+  } else {
+    smokePuff(x, y, '#6f5c4c', 3, 30);
+    shardBurst(x, y - 2, '#5a4533', 9, 300);
+    emberBurst(x, y - 4, color || '#ffb04d', 5, 210);
+    spawnDust(x, y, 3);
+  }
+}
+// Host plays the burst and sends the same burst to guests.
+function eruptFx(big, x, y, color) {
+  fx('erupt', { x, y, c: color || null, b: big ? 1 : 0 });
+  eruptLocal(big, x, y, color);
+}
+function enemyErupt(e) { eruptFx(false, e.x, e.y, e.color); }
+function bossErupt(b) {
+  eruptFx(true, b.x, b.y, b.color);
+  if (reducedMotion()) return;
+  // Brief screen shake and an expanding ground ring (no damage) as it breaks through.
+  game.shake = Math.max(game.shake, 16);
+  addRing(b.x, b.y, 620, 18, 0, b.aura || b.color || '#ffb04d', 430);
+}
+
 function hitSparks(x, y, angle, heavy) {
   const n = heavy ? 16 : 9;
   for (let i = 0; i < n; i++) {
@@ -1423,7 +1469,9 @@ function applyGuestFx(list) {
     else if (f.t === 'tele') {
       smokePuff(f.o[0], f.o[1], '#3a2b35', 7, 42); emberBurst(f.o[0], f.o[1] - 10, '#ff9a45', 10, 250);
       smokePuff(f.n[0], f.n[1], '#ff7a33', 5, 38); emberBurst(f.n[0], f.n[1] - 10, '#ffd27a', 12, 260);
-    } else if (f.t === 'rage') {
+    }
+    else if (f.t === 'erupt') eruptLocal(!!f.b, f.x, f.y, f.c);
+    else if (f.t === 'rage') {
       sparkBurst(f.x, f.y, f.c, 20, 520); emberBurst(f.x, f.y, f.c, 22, 400); smokePuff(f.x, f.y + 10, '#6e4030', 7, 48);
     }
   }
@@ -1743,6 +1791,14 @@ function doMeleeHit(p, a) {
   // Stage foes use the same weapon hit area.
   for (const e of enemies.slice()) {
     if (!e) continue;
+    if (e.spawnT < ENEMY_SPAWN_T) {
+      // Still clawing out of the ground: cannot be hit and takes no damage.
+      if (game.time - (e.blockT == null ? -9 : e.blockT) > .4) {
+        e.blockT = game.time;
+        addFloating(e.x, e.y - 120, 'SPAWNING · IMMUNE', '#9fd8ff', 20, 800, .55);
+      }
+      continue;
+    }
     if (meleeShapeHits(a, p.x, p.y, e.x, e.y, e.r || 20)) hitEnemyWithMelee(p, e, a, st, heavy);
   }
 }
@@ -3437,8 +3493,11 @@ function updateBoss(b, dt) {
   if (b.teleportCd > 0) b.teleportCd = Math.max(0, b.teleportCd - dt);
 
   if (b.state === 'intro') {
+    const wasIntro = b.introT;
     b.introT += dt;
-    if (b.introT >= 1.35) { b.state = 'idle'; b.cd = .25; }
+    // The moment the lord breaks through the ground: dirt, embers, shake and a ground ring.
+    if (wasIntro < 0 && b.introT >= 0) bossErupt(b);
+    if (b.introT >= BOSS_SPAWN_T) { b.state = 'idle'; b.cd = .25; }
     setBossFace(b);
     return;
   }
@@ -4507,7 +4566,7 @@ function buildSnapshot() {
     sg: { a: game.stageActive ? 1 : 0, tot: game.stageTotal, kil: game.stageKilled, cl: r2(game.stageClearT) },
     fo: enemies.map(e => ({
       i: e.id, k: e.kind, x: r1(e.x), y: r1(e.y), hp: r1(e.hp), mhp: e.maxHp, fx: e.faceX, st: e.state,
-      stt: r2(e.stateT), mv: e.moving ? 1 : 0, wt: r2(e.walkT), fl: r2(e.flashT), sd: r2(e.seed || 0)
+      stt: r2(e.stateT), mv: e.moving ? 1 : 0, wt: r2(e.walkT), fl: r2(e.flashT), sd: r2(e.seed || 0), sp: r2(e.spawnT || 0)
     })),
     pk: pickups.map(k => ({ i: k.id, x: r1(k.x), y: r1(k.y), t: r2(k.t), life: r2(k.life), sd: r2(k.seed || 0) })),
     ps: players.map(p => ({
@@ -4794,6 +4853,7 @@ function applySnapshot(s) {
     const e = createEnemyVisual(o.k === 'ranged' ? 'ranged' : 'melee', o.x, o.y, o.sd || 0, game.roundIndex);
     e.id = o.i; e.hp = o.hp; e.maxHp = o.mhp; e.faceX = o.fx || 1; e.state = o.st || 'idle'; e.stateT = o.stt || 0;
     e.moving = !!o.mv; e.walkT = o.wt || 0; e.flashT = o.fl || 0;
+    e.spawnT = typeof o.sp === 'number' ? o.sp : ENEMY_SPAWN_T;
     return e;
   });
   pickups = (s.pk || []).map(o => ({ id: o.i, x: o.x, y: o.y, heal: PICKUP_HEAL, t: o.t || 0, life: o.life, maxLife: PICKUP_LIFE, seed: o.sd || 0 }));
