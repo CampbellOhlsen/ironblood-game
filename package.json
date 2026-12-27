@@ -1,0 +1,11 @@
+{
+  "name": "ironblood",
+  "version": "1.0.0",
+  "private": true,
+  "description": "IRONBLOOD - a Norse arena brawler in plain HTML5 canvas and JavaScript (no build step).",
+  "scripts": {
+    "test": "node --test tests/*.test.cjs",
+    "test:coverage": "node --test --experimental-test-coverage tests/core.test.cjs",
+    "serve": "python3 -m http.server 3000"
+  }
+}

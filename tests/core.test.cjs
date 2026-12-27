@@ -1,0 +1,363 @@
+/* Unit, edge-case and integration tests for js/core.js (pure game rules).
+   Run: node --test tests/
+   Coverage: node --test --experimental-test-coverage tests/core.test.cjs */
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const C = require('../js/core.js');
+
+/** Deterministic pseudo-random source (LCG) returning 0..1. */
+function lcg(seed) {
+  let s = seed >>> 0;
+  return () => {
+    s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
+    return s / 4294967296;
+  };
+}
+
+const UPGRADE_BY_ID = {
+  vigor: { power: 0.30 }, sweep: { power: 0.14 }, whetstone: { power: 0.25 },
+  hide: { power: 0.15 }, nospec: {}
+};
+const CLASS_IDS = ['bjorn', 'astrid', 'halvar', 'sigrun'];
+const DIFF_IDS = ['easy', 'normal', 'hard'];
+const SAVE_OPTS = { upgradeIds: Object.keys(UPGRADE_BY_ID), classIds: CLASS_IDS, difficultyIds: DIFF_IDS, bossCount: 8 };
+
+/* ---------------- math and formatting ---------------- */
+
+test('clamp keeps values inside the range and passes through inside values', () => {
+  assert.equal(C.clamp(5, 0, 10), 5);
+  assert.equal(C.clamp(-1, 0, 10), 0);
+  assert.equal(C.clamp(11, 0, 10), 10);
+  assert.equal(C.clamp(0, 0, 10), 0);
+  assert.equal(C.clamp(10, 0, 10), 10);
+});
+
+test('lerp interpolates at 0, half and 1', () => {
+  assert.equal(C.lerp(10, 20, 0), 10);
+  assert.equal(C.lerp(10, 20, 0.5), 15);
+  assert.equal(C.lerp(10, 20, 1), 20);
+  assert.equal(C.lerp(-4, 4, 0.25), -2);
+});
+
+test('angDiff returns the shortest signed angle', () => {
+  assert.ok(Math.abs(C.angDiff(0, 0)) < 1e-12);
+  assert.ok(Math.abs(C.angDiff(0.5, 0) - 0.5) < 1e-12);
+  assert.ok(Math.abs(C.angDiff(0, Math.PI / 2) + Math.PI / 2) < 1e-12);
+  // wrap across the -PI / PI seam
+  assert.ok(Math.abs(C.angDiff(3.0, -3.0) - (6.0 - 2 * Math.PI)) < 1e-12);
+  assert.ok(Math.abs(C.angDiff(2 * Math.PI, 0)) < 1e-12);
+  assert.ok(Math.abs(Math.abs(C.angDiff(Math.PI, 0)) - Math.PI) < 1e-12);
+});
+
+test('formatScore uses thousands separators', () => {
+  assert.equal(C.formatScore(0), '0');
+  assert.equal(C.formatScore(999), '999');
+  assert.equal(C.formatScore(1000), '1,000');
+  assert.equal(C.formatScore(1234567), '1,234,567');
+  assert.equal(C.formatScore(-1500), '-1,500');
+  assert.equal(C.formatScore(12.4), '12');
+});
+
+test('formatTime formats minutes and padded seconds', () => {
+  assert.equal(C.formatTime(0), '0:00');
+  assert.equal(C.formatTime(9), '0:09');
+  assert.equal(C.formatTime(59.9), '0:59');
+  assert.equal(C.formatTime(60), '1:00');
+  assert.equal(C.formatTime(3599), '59:59');
+  assert.equal(C.formatTime(3600), '60:00');
+});
+
+test('escapeHtml escapes every special character and handles null/undefined', () => {
+  assert.equal(C.escapeHtml(null), '');
+  assert.equal(C.escapeHtml(undefined), '');
+  assert.equal(C.escapeHtml(0), '0');
+  assert.equal(C.escapeHtml('<img src=x onerror="alert(1)">'), '&lt;img src=x onerror=&quot;alert(1)&quot;&gt;');
+  assert.equal(C.escapeHtml("Tom & 'Jerry'"), 'Tom &amp; &#39;Jerry&#39;');
+  assert.equal(C.escapeHtml('plain text'), 'plain text');
+});
+
+test('cleanPlayerName strips control chars and angle brackets, trims and caps length', () => {
+  assert.equal(C.cleanPlayerName(null), '');
+  assert.equal(C.cleanPlayerName(undefined), '');
+  assert.equal(C.cleanPlayerName(''), '');
+  assert.equal(C.cleanPlayerName('  BJORN  '), 'BJORN');
+  assert.equal(C.cleanPlayerName('A   B'), 'A B');
+  assert.equal(C.cleanPlayerName('<b>RAGNAR</b>'), 'bRAGNAR/b');
+  assert.equal(C.cleanPlayerName('AB\u0000CD\u001fEF'), 'ABCDEF');
+  assert.equal(C.cleanPlayerName('ABCDEFGHIJKLMNOP'), 'ABCDEFGHIJKLMN');
+  assert.equal(C.cleanPlayerName('ABCDEF', 3), 'ABC');
+  assert.equal(C.cleanPlayerName('SIGRÚN'), 'SIGRÚN');
+});
+
+test('normalizeRoomCode keeps 6 upper-case letters and digits', () => {
+  assert.equal(C.normalizeRoomCode(null), '');
+  assert.equal(C.normalizeRoomCode(''), '');
+  assert.equal(C.normalizeRoomCode(' ab-cd 12 '), 'ABCD12');
+  assert.equal(C.normalizeRoomCode('abcdefghij'), 'ABCDEF');
+  assert.equal(C.normalizeRoomCode('a!b@c#d$'), 'ABCD');
+});
+
+/* ---------------- cycle scaling ---------------- */
+
+test('cycle multipliers grow with the cycle and speed is capped', () => {
+  assert.equal(C.cycleHpMul(1), 1);
+  assert.equal(C.cycleDmgMul(1), 1);
+  assert.equal(C.cycleSpeedMul(1), 1);
+  assert.equal(C.cycleHpMul(2), 1.5);
+  assert.ok(Math.abs(C.cycleDmgMul(2) - 1.3) < 1e-12);
+  assert.ok(Math.abs(C.cycleSpeedMul(2) - 1.08) < 1e-12);
+  assert.equal(C.cycleSpeedMul(20), 1.45);
+  assert.ok(C.cycleHpMul(5) > C.cycleHpMul(3));
+});
+
+test('cycleUpText names the next cycle and its gains', () => {
+  const t1 = C.cycleUpText(1);
+  assert.match(t1, /^Cycle 2 is harder: bosses gain \+50% health, \+30% damage/);
+  assert.match(t1, /Your boons carry over\.$/);
+  const t2 = C.cycleUpText(2);
+  assert.match(t2, /^Cycle 3 is harder: bosses gain \+33% health, \+23% damage/);
+});
+
+/* ---------------- boon scaling ---------------- */
+
+test('boonPowerOf sums power and uses the 0.15 default', () => {
+  assert.equal(C.boonPowerOf(null, UPGRADE_BY_ID), 0);
+  assert.equal(C.boonPowerOf([], UPGRADE_BY_ID), 0);
+  assert.equal(C.boonPowerOf(['vigor'], UPGRADE_BY_ID), 0.30);
+  assert.equal(C.boonPowerOf(['vigor', 'sweep', 'nospec', 'ghost'], UPGRADE_BY_ID), 0.59);
+});
+
+test('boonScaleFor averages party boons and handles empty or null parties', () => {
+  const none = C.boonScaleFor([], UPGRADE_BY_ID);
+  assert.equal(none.power, 0);
+  assert.equal(none.hpMul, 1);
+  assert.equal(C.boonScaleFor(null, UPGRADE_BY_ID).dmgMul, 1);
+  const one = C.boonScaleFor([{ upgrades: ['vigor', 'vigor'] }], UPGRADE_BY_ID);
+  assert.ok(Math.abs(one.power - 0.60) < 1e-12);
+  assert.ok(Math.abs(one.stacks - 2) < 1e-12);
+  assert.ok(Math.abs(one.hpMul - 1.24) < 1e-12);
+  assert.ok(Math.abs(one.dmgMul - (1 + 0.28 * 0.6)) < 1e-12);
+  const two = C.boonScaleFor([{ upgrades: ['vigor'] }, { upgrades: [] }, null], UPGRADE_BY_ID);
+  assert.ok(Math.abs(two.power - 0.15) < 1e-12); // (0.30 + 0) / 2
+  assert.ok(Math.abs(two.stacks - 0.5) < 1e-12);
+});
+
+test('boonScalePct rounds percentages and hasBoonScale uses the 0.02 threshold', () => {
+  assert.deepEqual(C.boonScalePct({ hpMul: 1, dmgMul: 1, speedMul: 1 }), { hp: 0, dmg: 0, speed: 0 });
+  assert.deepEqual(C.boonScalePct({ hpMul: 1.4, dmgMul: 1.284, speedMul: 1.07 }), { hp: 40, dmg: 28, speed: 7 });
+  assert.equal(C.hasBoonScale({ power: 0.02 }), true);
+  assert.equal(C.hasBoonScale({ power: 0.0199 }), false);
+  assert.equal(C.hasBoonScale(null), false);
+  assert.equal(C.hasBoonScale(undefined), false);
+});
+
+/* ---------------- boon rolls ---------------- */
+
+test('weightedPick handles empty lists, zero weights and boundaries', () => {
+  assert.equal(C.weightedPick([], lcg(1)), null);
+  assert.equal(C.weightedPick([['a', 0], ['b', 0]], lcg(1)), null);
+  assert.equal(C.weightedPick([['only', 3]], lcg(1)), 'only');
+  assert.equal(C.weightedPick([['a', 1], ['b', 1]], () => 0), 'a');
+  assert.equal(C.weightedPick([['a', 1], ['b', 1]], () => 0.4999), 'a');
+  assert.equal(C.weightedPick([['a', 1], ['b', 1]], () => 0.5), 'b');
+  assert.equal(C.weightedPick([['a', 1], ['b', 1]], () => 0.999999), 'b');
+  // heavy weight wins most of the time
+  let aWins = 0; const r = lcg(42);
+  for (let i = 0; i < 2000; i++) if (C.weightedPick([['a', 5], ['b', 1]], r) === 'a') aWins++;
+  assert.ok(aWins > 1500 && aWins < 1800, 'weighted share a=' + aWins);
+});
+
+test('rollPool draws distinct ids and handles edge counts', () => {
+  assert.deepEqual(C.rollPool(['a', 'b', 'c'], 0, lcg(3)), []);
+  assert.deepEqual(C.rollPool(['a', 'b', 'c'], 2, () => 0), ['a', 'b']);
+  const all = C.rollPool(['a', 'b', 'c'], 5, lcg(9));
+  assert.equal(all.length, 3);
+  assert.equal(new Set(all).size, 3);
+  assert.deepEqual(C.rollPool([], 3, lcg(1)), []);
+  assert.deepEqual(C.rollPool(['a', 'b', 'c'], -2, lcg(1)), []);
+});
+
+test('rollUpgradesFor gives every class n unique cards from its own pool', () => {
+  for (const cls of CLASS_IDS) {
+    const pool = C.BOON_POOLS[cls];
+    const valid = new Set(pool.own.map(e => e[0]).concat(pool.common));
+    const own = new Set(pool.own.map(e => e[0]));
+    for (let seed = 1; seed <= 150; seed++) {
+      const r = lcg(seed * 7919 + cls.length);
+      const cards = C.rollUpgradesFor(cls, 3, r);
+      assert.equal(cards.length, 3, cls + ' seed ' + seed);
+      assert.equal(new Set(cards).size, 3);
+      for (const id of cards) assert.ok(valid.has(id), cls + ' bad id ' + id);
+      assert.ok(own.has(cards[0]), cls + ' first card must be a class boon');
+      assert.ok(own.has(cards[1]), cls + ' second card must be a class boon');
+    }
+  }
+});
+
+test('rollUpgradesFor follows the documented rules at boundaries', () => {
+  // rng 0 always takes the first weighted entry; rng near 1 takes the last.
+  assert.deepEqual(C.rollUpgradesFor('halvar', 0, () => 0), []);
+  const one = C.rollUpgradesFor('halvar', 1, () => 0);
+  assert.equal(one.length, 1);
+  assert.ok(C.BOON_POOLS.halvar.own.some(e => e[0] === one[0]));
+  const zero = C.rollUpgradesFor('halvar', 3, () => 0);
+  assert.equal(zero.length, 3);
+  assert.equal(new Set(zero).size, 3);
+  // unknown class falls back to the halvar pool
+  const fallback = C.rollUpgradesFor('unknown-class', 3, lcg(5));
+  assert.equal(fallback.length, 3);
+  for (const id of fallback) assert.ok(C.BOON_POOLS.halvar.own.concat(C.BOON_POOLS.halvar.common.map(x => [x])).some(e => e[0] === id));
+  // negative n gives an empty list
+  assert.deepEqual(C.rollUpgradesFor('bjorn', -1, lcg(1)), []);
+  // rng omitted still works
+  assert.equal(C.rollUpgradesFor('sigrun', 3).length, 3);
+});
+
+/* ---------------- ground hit shapes ---------------- */
+
+test('inCircle covers the squashed ellipse exactly', () => {
+  assert.equal(C.inCircle(100, 100, 100, 100, 40), true);
+  assert.equal(C.inCircle(140, 100, 100, 100, 40), true);       // x edge
+  assert.equal(C.inCircle(140.01, 100, 100, 100, 40), false);   // just outside
+  assert.equal(C.inCircle(100, 100 + 40 * C.GYS - 0.01, 100, 100, 40), true);  // just inside the y edge (squashed)
+  assert.equal(C.inCircle(100, 100 + 40 * C.GYS + 0.01, 100, 100, 40), false); // just outside on y
+  assert.equal(C.inCircle(100, 140, 100, 100, 40), false);      // y = r is outside (GYS < 1)
+  assert.equal(C.inCircle(100, 100, 100, 100, 0), false);
+  assert.equal(C.inCircle(100, 100, 100, 100, -5), false);
+});
+
+test('inLine covers a rectangle along its unit direction', () => {
+  const dir = { x: 1, y: 0 };
+  assert.equal(C.inLine(0, 0, 0, 0, dir, 100, 40), true);
+  assert.equal(C.inLine(100, 20, 0, 0, dir, 100, 40), true);
+  assert.equal(C.inLine(100, -20, 0, 0, dir, 100, 40), true);
+  assert.equal(C.inLine(100.01, 0, 0, 0, dir, 100, 40), false);
+  assert.equal(C.inLine(-0.01, 0, 0, 0, dir, 100, 40), false);
+  assert.equal(C.inLine(50, 20.01, 0, 0, dir, 100, 40), false);
+  // rotated 90 degrees (downwards)
+  const down = { x: 0, y: 1 };
+  assert.equal(C.inLine(10, 50, 0, 0, down, 100, 40), true);
+  assert.equal(C.inLine(21, 50, 0, 0, down, 100, 40), false);
+  assert.equal(C.inLine(-19, 50, 0, 0, down, 100, 40), true);
+  assert.equal(C.inLine(-21, 50, 0, 0, down, 100, 40), false);
+});
+
+test('inCone covers the wedge and its reach', () => {
+  assert.equal(C.inCone(0, 0, 0, 0, 0, 0.5, 100), true); // at apex
+  assert.equal(C.inCone(50, 0, 0, 0, 0, 0.5, 100), true);
+  assert.equal(C.inCone(100, 0, 0, 0, 0, 0.5, 100), true); // at reach boundary
+  assert.equal(C.inCone(100.01, 0, 0, 0, 0, 0.5, 100), false);
+  assert.equal(C.inCone(50, 50, 0, 0, 0, 0.5, 100), false); // 45 deg, half is 0.5 rad (~28.6 deg)
+  assert.equal(C.inCone(50, 20, 0, 0, 0, 0.5, 100), true);  // ~21.8 deg inside
+  assert.equal(C.inCone(-50, 0, 0, 0, 0, 0.5, 100), false); // behind the cone
+  assert.equal(C.inCone(50, 0, 0, 0, Math.PI, 0.2, 100), false);
+});
+
+test('inRing covers the ring band of the squashed ellipse', () => {
+  assert.equal(C.inRing(140, 100, 100, 100, 40, 10), true);      // on the radius
+  assert.equal(C.inRing(100, 100, 100, 100, 40, 10), false);     // centre hole
+  assert.equal(C.inRing(100 + 40 + 5, 100, 100, 100, 40, 10), true);
+  assert.equal(C.inRing(100 + 40 + 5.01, 100, 100, 100, 40, 10), false);
+  assert.equal(C.inRing(100 + 40 - 5, 100, 100, 100, 40, 10), true);
+  assert.equal(C.inRing(100 + 40 - 5.01, 100, 100, 100, 40, 10), false);
+  assert.equal(C.inRing(100, 100 + 40 * C.GYS, 100, 100, 40, 10), true);
+  assert.equal(C.inRing(100, 100, 100, 100, 0, 10), false);
+  assert.equal(C.inRing(100, 100, 100, 100, -1, 10), false);
+});
+
+/* ---------------- run records ---------------- */
+
+test('sortRuns orders by score, then newest, then id, without changing input', () => {
+  assert.deepEqual(C.sortRuns([]), []);
+  const input = [
+    { id: 'a', score: 100, at: 10 },
+    { id: 'b', score: 300, at: 5 },
+    { id: 'c', score: 100, at: 20 },
+    { id: 'd', score: 100, at: 20 }
+  ];
+  const copy = input.slice();
+  const out = C.sortRuns(input);
+  assert.notEqual(out, input);
+  assert.deepEqual(input, copy);
+  assert.deepEqual(out.map(r => r.id), ['b', 'd', 'c', 'a']);
+  assert.deepEqual(C.sortRuns([{ id: 'only', score: 5, at: 1 }]).length, 1);
+});
+
+/* ---------------- save parsing ---------------- */
+
+test('parseSave returns null for missing or unreadable saves', () => {
+  assert.equal(C.parseSave(null, SAVE_OPTS), null);
+  assert.equal(C.parseSave(undefined, SAVE_OPTS), null);
+  assert.equal(C.parseSave('', SAVE_OPTS), null);
+  assert.equal(C.parseSave('{broken', SAVE_OPTS), null);
+  assert.equal(C.parseSave('null', SAVE_OPTS), null);
+  assert.equal(C.parseSave('"text"', SAVE_OPTS), null);
+  assert.equal(C.parseSave('42', SAVE_OPTS), null);
+});
+
+test('parseSave fills defaults for an empty object or array', () => {
+  const out = C.parseSave('{}', SAVE_OPTS);
+  assert.deepEqual(out, {
+    cycle: 1, highestBoss: 0, upgrades: [], name: '', nameRejected: false,
+    class: 'bjorn', difficulty: 'normal', blood: true, bestScore: 0
+  });
+  const arr = C.parseSave('[]', SAVE_OPTS);
+  assert.equal(arr.cycle, 1);
+  assert.equal(arr.class, 'bjorn');
+  // no options at all must not throw
+  assert.equal(C.parseSave('{"cycle":3}', undefined).cycle, 3);
+  assert.equal(C.parseSave('{"class":"sigrun"}', undefined).class, 'bjorn');
+});
+
+test('parseSave clamps numbers and validates ids', () => {
+  const big = C.parseSave(JSON.stringify({ cycle: 5000, highestBoss: 99, bestScore: '4200', upgrades: ['sweep', 'bogus', 7, null, 'vigor'], class: 'astrid', difficulty: 'hard', blood: false, name: '  RAGNAR  ' }), SAVE_OPTS);
+  assert.equal(big.cycle, 999);
+  assert.equal(big.highestBoss, 8);
+  assert.equal(big.bestScore, 4200);
+  assert.deepEqual(big.upgrades, ['sweep', 'vigor']);
+  assert.equal(big.class, 'astrid');
+  assert.equal(big.difficulty, 'hard');
+  assert.equal(big.blood, false);
+  assert.equal(big.name, 'RAGNAR');
+  const low = C.parseSave(JSON.stringify({ cycle: -3, highestBoss: -2, bestScore: -50, class: 'nope', difficulty: 'insane', upgrades: 'not-an-array', name: 123 }), SAVE_OPTS);
+  assert.equal(low.cycle, 1);
+  assert.equal(low.highestBoss, 0);
+  assert.equal(low.bestScore, 0);
+  assert.equal(low.class, 'bjorn');
+  assert.equal(low.difficulty, 'normal');
+  assert.deepEqual(low.upgrades, []);
+  assert.equal(low.name, '');
+  assert.equal(low.blood, true);
+});
+
+test('parseSave caps upgrades at 500 and cleans names', () => {
+  const many = new Array(700).fill('sweep');
+  const out = C.parseSave(JSON.stringify({ upgrades: many }), SAVE_OPTS);
+  assert.equal(out.upgrades.length, 500);
+  const clean = C.parseSave(JSON.stringify({ name: '<script>alert(1)</script>' }), SAVE_OPTS);
+  assert.equal(clean.name, 'scriptalert(1)'); // angle brackets stripped, then capped at 14 chars
+  assert.ok(!clean.name.includes('<'));
+});
+
+test('parseSave flags a rejected saved name and drops it', () => {
+  const opts = Object.assign({}, SAVE_OPTS, { nameAllowed: (n) => n !== 'BLOCKED' });
+  const out = C.parseSave(JSON.stringify({ name: 'BLOCKED' }), opts);
+  assert.equal(out.nameRejected, true);
+  assert.equal(out.name, '');
+  const ok = C.parseSave(JSON.stringify({ name: 'FINE' }), opts);
+  assert.equal(ok.nameRejected, false);
+  assert.equal(ok.name, 'FINE');
+});
+
+test('integration: saved boons drive the boss scale and the cycle text', () => {
+  const saved = C.parseSave(JSON.stringify({ cycle: 2, highestBoss: 3, upgrades: ['vigor', 'vigor'] }), SAVE_OPTS);
+  const scale = C.boonScaleFor([{ upgrades: saved.upgrades }], UPGRADE_BY_ID);
+  assert.ok(Math.abs(scale.power - 0.6) < 1e-12);
+  const pct = C.boonScalePct(scale);
+  assert.deepEqual(pct, { hp: 24, dmg: 17, speed: 4 });
+  assert.equal(C.hasBoonScale(scale), true);
+  assert.equal(saved.highestBoss, 3);
+  assert.equal(saved.cycle, 2);
+  assert.match(C.cycleUpText(saved.cycle), /^Cycle 3/);
+});
