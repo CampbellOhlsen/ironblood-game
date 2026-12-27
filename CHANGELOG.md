@@ -49,6 +49,20 @@ All notable changes to IRONBLOOD are listed here. The format follows
 
 ### Changed
 
+- Round 2 repeat pass (performance): all 76 tinted FX strips (boss and foe
+  ground markers, projectiles, impact bursts, auras and hazards) are warmed
+  during loading by a boot queue (`IB.Core.fxPrewarmPlan()` →
+  `IB.BossFx.prewarm()`), one tint per task, and reused from `BossFx`. The
+  arena backdrops were already built at boot by `Art.build()`; fixed 16-marker
+  Ironblood first-frame cost fell from 37.7 ms to 5.3–7.5 ms (portal tint
+  20.3 → 0.1 ms, `drawTelegraph` 32 → 2.2 ms), and mid-fight tint build
+  spikes (4.5–6.3 ms) are gone. Static arena weather grades and the grunge
+  layer are now baked into one overlay per arena at boot (`Art.build()` →
+  `buildGrungeOverlays()`) and drawn as one image per frame; the arena weather
+  pass fell from 1.37 → 0.22 ms (arena 1), 1.96 → 0.83 ms (arena 2) and
+  1.59 → 0.19 ms (arena 3) on a software-raster flush, with a mean pixel
+  difference of 0.44–0.61/255 from 8-bit layer rounding and no change to
+  particles, colours or arena art.
 - Round 1 repeat pass (bug, co-op and performance): ground markers now draw
   from cached `Path2D` layers keyed by style, shape, radius or length/width,
   with the plain-context path kept as a fallback. `drawTelegraph` calls fell
@@ -92,6 +106,11 @@ All notable changes to IRONBLOOD are listed here. The format follows
 
 ### Fixed
 
+- Co-op host handlers now accept only string names: a malformed guest name
+  (object, number or array) uses the class fallback on join, is ignored on
+  name updates, and cannot overwrite the name during a lobby class change.
+  Before, such a message renamed the player to "[object Object]" truncated to
+  14 characters.
 - Co-op guests now keep held keys, charge, block and their local pause panel
   while play snapshots arrive: `applySnapshotPlaying` takes the snapshot and
   the previous state, so a 20 Hz snapshot no longer resets input every tick.
@@ -108,8 +127,8 @@ All notable changes to IRONBLOOD are listed here. The format follows
   not "YOUR RUN IS MARKED BELOW". `IB.Core.leaderboardRunNote` decides it.
 - The party HUD now refreshes when a co-op name, health, death state or other
   partner field changes; `IB.Core.partyKey` builds the cache key.
-- Added tests for all fixes above (72 tests total); `js/core.js` is at 100 %
-  lines, 93.12 % branches and 100 % functions.
+- Added tests for all fixes above and the round 2 changes (76 tests total);
+  `js/core.js` is at 100 % lines, 93.68 % branches and 100 % functions.
 - A player can no longer change class from the pause screen. The pause class
   picker and its `setRunClass` path are removed on desktop and phone, solo
   and co-op; the co-op host also ignores guest class messages outside the
