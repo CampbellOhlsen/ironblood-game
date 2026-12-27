@@ -132,23 +132,6 @@ const CLASSES = [
 const CLASS_BY_ID = {};
 for (const c of CLASSES) CLASS_BY_ID[c.id] = c;
 function classFor(id) { return CLASS_BY_ID[id] || CLASSES[0]; }
-function applyClassToPlayer(p, cls, renameDefault) {
-  if (!p || !cls) return;
-  const oldDefault = classFor(p.classId).name;
-  const pal = PALETTES[cls.palette] || PALETTES[0];
-  p.classId = cls.id; p.title = cls.role; p.weapon = WEAPONS[cls.weapon] || WEAPONS.unarmed;
-  p.color = pal.accent; p.palette = pal.art;
-  p.upgrades = p.upgrades || [];
-  p.stats = statsFor(p.upgrades, cls.id);
-  const newMax = 100 + p.stats.hp;
-  const oldMax = p.maxHp == null ? newMax : p.maxHp;
-  p.maxHp = newMax;
-  if (p.dead) p.hp = 0;
-  else if (newMax >= oldMax) p.hp = Math.min(newMax, (p.hp == null ? oldMax : p.hp) + (newMax - oldMax));
-  else p.hp = Math.min(p.hp == null ? newMax : p.hp, newMax);
-  const renaming = renameDefault && p.name === oldDefault && !(p.isLocal && save.name);
-  if (!p.name || renaming) p.name = cls.name;
-}
 
 /* Weapon attack chains: three hits in a row (light, second hit, heavy finisher).
    Each entry sets the hit area shape, the timing and the damage:
@@ -654,8 +637,6 @@ const joinPickText = document.getElementById('joinPickText');
 const lobbyKicker = document.getElementById('lobbyKicker');
 const lobbyTitle = document.getElementById('lobbyTitle');
 const lobbyDifficultyEl = document.getElementById('lobbyDifficulty');
-const lobbyClassCardsEl = document.getElementById('lobbyClassCards');
-const pauseClassCardsEl = document.getElementById('pauseClassCards');
 const quitBtn = document.getElementById('quitBtn');
 const quitConfirmEl = document.getElementById('quitConfirm');
 const quitYesBtn = document.getElementById('quitYesBtn');
@@ -2746,9 +2727,9 @@ function endGame(victory) {
     kicker = 'THE RUN IS OVER';
     const where = boss ? `to ${stageFoe}` : `in the stage before ${stageFoe}`;
     text = party
-      ? `The warband fell ${where} (Boss ${game.roundIndex + 1} of ${total}). The run is over: progress is reset to Cycle 1 and all boons are cleared. Your name and class stay.`
-      : `You fell ${where} (Boss ${game.roundIndex + 1} of ${total}). The run is over: progress is reset to Cycle 1 and all boons are cleared. Your name and class stay.`;
-    next = 'CYCLE 1 · NO BOONS CARRIED · YOUR NAME AND CLASS STAY';
+      ? `The warband fell ${where} (Boss ${game.roundIndex + 1} of ${total}). The run is over: progress is reset to Cycle 1 and all boons are cleared. Your name stays. Pick your class again before the next run.`
+      : `You fell ${where} (Boss ${game.roundIndex + 1} of ${total}). The run is over: progress is reset to Cycle 1 and all boons are cleared. Your name stays. Pick your class again before the next run.`;
+    next = 'CYCLE 1 · NO BOONS CARRIED · PICK YOUR VIKING FOR THE NEXT RUN';
   }
   const info = {
     victory, practice, cycle: save.cycle, roundIndex: game.roundIndex,
@@ -4306,7 +4287,7 @@ function setSavedName(raw, el) {
   return true;
 }
 
-/* ---- class pickers: title screen, pause menu, lobby and join picker ---- */
+/* ---- class pickers: title screen and co-op join picker only ---- */
 let pendingJoinCode = null, pendingJoinClass = null;
 function classCardsHtml(onId) {
   return CLASSES.map(c => {
@@ -4335,16 +4316,12 @@ function syncClassCardsIn(el, onId) {
 }
 function renderClassCards() {
   fillClassCards(classCardsEl, save.class || 'bjorn');
-  fillClassCards(lobbyClassCardsEl, save.class || 'bjorn');
-  fillClassCards(pauseClassCardsEl, save.class || 'bjorn');
   fillClassCards(joinClassCardsEl, pendingJoinClass);
 }
 function syncClassPicker() { syncClassCardsIn(classCardsEl, save.class || 'bjorn'); }
 function syncSecondaryClassPickers() {
   const lp = getLocalPlayer();
   syncClassCardsIn(classCardsEl, save.class || 'bjorn');
-  syncClassCardsIn(lobbyClassCardsEl, (game.state === 'lobby' && lp && lp.isLocal) ? lp.classId : (save.class || 'bjorn'));
-  syncClassCardsIn(pauseClassCardsEl, (lp && lp.isLocal) ? lp.classId : (save.class || 'bjorn'));
   syncClassCardsIn(joinClassCardsEl, pendingJoinClass);
 }
 function setSavedClass(id) {
@@ -4373,44 +4350,7 @@ function setSavedDifficulty(id) {
   if (net.mode === 'solo') game.difficulty = diff.id;
   syncDifficultyPicker();
 }
-// Change class from the pause menu: updates sprite, weapon, weapon boons and stats at once.
-function setRunClass(id) {
-  const cls = CLASS_BY_ID[id];
-  if (!cls || isGuest()) return;
-  const lp = getLocalPlayer();
-  if (!lp) return;
-  save.class = cls.id;
-  writeSave();
-  applyClassToPlayer(lp, cls, true);
-  hudCache.hp = -1; hudCache.name = ''; hudCache.party = ''; hudCache.boons = ''; hudCache.trial = '';
-  hudCache.cycle = ''; hudCache.boonHint = ''; hudCache.bossName = ''; hudCache.bossPhase = -1; hudCache.diff = '';
-  syncSecondaryClassPickers();
-  syncNameInputs();
-  if (game.state === 'paused') {
-    if (net.mode === 'host') hostSendSnapshot();
-    syncHud();
-  }
-}
-// Class picker in the co-op lobby: host updates the roster, guest tells the host.
-function pickLobbyClass(id) {
-  const cls = CLASS_BY_ID[id];
-  if (!cls || game.state !== 'lobby') return;
-  save.class = cls.id;
-  writeSave();
-  const lp = getLocalPlayer();
-  if (lp && lp.isLocal) applyClassToPlayer(lp, cls, true);
-  if (net.mode === 'guest') {
-    if (net.conn && net.conn.open) { try { net.conn.send({ t: 'class', cl: cls.id, name: lp ? lp.name : '' }); } catch (err) { /* ignore */ } }
-    if (lp) game.lobbyRoster = (game.lobbyRoster || []).map(r => r.id === net.myId ? Object.assign({}, r, { cl: cls.id, color: lp.color, name: lp.name }) : r);
-    renderLobby(game.lobbyRoster, false);
-  } else {
-    game.lobbyRoster = rosterOf();
-    renderLobby(game.lobbyRoster, true);
-    if (net.mode === 'host') hostSendSnapshot();
-  }
-  hudCache.name = ''; hudCache.party = ''; hudCache.boons = '';
-  syncNameInputs();
-}
+
 
 function restoreMenuButtons() {
   startBtn.disabled = false; hostBtn.disabled = false; joinBtn.disabled = false; joinCodeEl.disabled = false;
@@ -4770,12 +4710,12 @@ function showEndScreen(info, guest) {
   }
   const prac = !!info.practice;
   againBtn.disabled = !!guest;
-  againBtn.textContent = guest ? 'WAITING FOR HOST' : (prac ? 'RETURN TO TITLE' : (info.victory ? 'NEW CYCLE' : 'TRY AGAIN'));
+      againBtn.textContent = guest ? 'WAITING FOR HOST' : (prac ? 'RETURN TO TITLE' : (info.victory ? 'NEW CYCLE' : 'PICK A NEW VIKING'));
   // Defeat: a clear way back to the main menu next to TRY AGAIN. Guests use LEAVE THE RAID.
   if (endMenuBtn) endMenuBtn.classList.toggle('hidden', !!guest || !!info.victory);
   endHint.textContent = guest
     ? (info.victory ? 'THE HOST STARTS THE NEXT CYCLE' : 'THE HOST STARTS THE NEXT RAID')
-    : (prac ? 'PRESS ENTER TO RETURN' : (info.victory ? 'PRESS ENTER TO BEGIN THE NEXT CYCLE' : 'PRESS ENTER TO FIGHT AGAIN'));
+    : (prac ? 'PRESS ENTER TO RETURN' : (info.victory ? 'PRESS ENTER TO BEGIN THE NEXT CYCLE' : 'PRESS ENTER TO PICK YOUR VIKING'));
   leaveEndBtn.classList.toggle('hidden', !isOnline());
   leaveEndBtn.textContent = net.mode === 'host' ? 'CLOSE THE LONGHOUSE' : 'LEAVE THE RAID';
   refreshBestLabels();
@@ -5019,24 +4959,6 @@ function onHostData(conn, data) {
       hudCache.party = ''; hudCache.name = '';
       hostSendSnapshot();
     }
-  } else if (data.t === 'class') {
-    const cls = CLASS_BY_ID[data.cl];
-    if (!cls) return;
-    applyClassToPlayer(p, cls, false);
-    const rawName = String(data.name == null ? '' : data.name);
-    const nm = cleanPlayerName(rawName);
-    if (rawName.trim() !== '' && (!nameAllowed(rawName) || !nameAllowed(nm))) {
-      try { conn.send({ t: 'namebad' }); } catch (err) { /* ignore */ }
-    } else if (nm) p.name = nm;
-    if (game.state === 'lobby') {
-      game.lobbyRoster = rosterOf();
-      renderLobby(game.lobbyRoster, true);
-      setLobbyStatus(players.length > 1 ? `Vikings gathered: ${players.length} / ${MAX_PLAYERS}` : 'Waiting for Vikings...', players.length > 1 ? 'ok' : '');
-    } else if (game.state === 'playing' || game.state === 'paused') {
-      hudCache.party = ''; hudCache.name = ''; hudCache.boons = '';
-      syncHud();
-    }
-    hostSendSnapshot();
   } else if (data.t === 'bye') {
     onHostConnClosed(conn);
   }
@@ -5686,9 +5608,10 @@ function onAgain() {
   const info = game.endInfo || {};
   if (info.practice) { goToMenu('', ''); return; }
   if (info.victory) { onNewCycle(); return; }
-  // Defeat: retry the current boss with every boon kept.
-  if (net.mode === 'host' && players.length === 0) players = [createPlayer(0, 0, true)];
-  startGame();
+  // Defeat: the run is over. A fresh run starts from the title screen, where
+  // the class picker shows again. This is the only point a class can change.
+  goToMenu('THE RUN IS OVER. PICK YOUR VIKING, THEN START A NEW RUN.', '');
+  try { classCardsEl.scrollIntoView({ block: 'nearest' }); } catch (err) { /* ignore */ }
 }
 
 /* ============================================================
@@ -5874,16 +5797,6 @@ function bindEvents() {
     if (!btn || game.state !== 'menu') return;
     setSavedDifficulty(btn.getAttribute('data-diff'));
   });
-  if (lobbyClassCardsEl) lobbyClassCardsEl.addEventListener('click', (e) => {
-    const card = e.target && e.target.closest ? e.target.closest('.class-card') : null;
-    if (!card || game.state !== 'lobby') return;
-    pickLobbyClass(card.getAttribute('data-class'));
-  });
-  if (pauseClassCardsEl) pauseClassCardsEl.addEventListener('click', (e) => {
-    const card = e.target && e.target.closest ? e.target.closest('.class-card') : null;
-    if (!card || game.state !== 'paused') return;
-    setRunClass(card.getAttribute('data-class'));
-  });
   if (joinClassCardsEl) joinClassCardsEl.addEventListener('click', (e) => {
     const card = e.target && e.target.closest ? e.target.closest('.class-card') : null;
     if (!card || game.state !== 'joining') return;
@@ -5920,7 +5833,8 @@ function bindEvents() {
   if (quitNoBtn) quitNoBtn.addEventListener('click', () => showQuitConfirm(false));
   if (classCardsEl) classCardsEl.addEventListener('click', (e) => {
     const card = e.target && e.target.closest ? e.target.closest('.class-card') : null;
-    if (!card || game.state === 'playing' || game.state === 'paused' || game.state === 'upgrade') return;
+    // The class can only be picked on the title screen, before a run starts.
+    if (!card || game.state !== 'menu') return;
     setSavedClass(card.getAttribute('data-class'));
   });
   againBtn.addEventListener('click', () => { if (game.state === 'ended' && !isGuest()) onAgain(); });
