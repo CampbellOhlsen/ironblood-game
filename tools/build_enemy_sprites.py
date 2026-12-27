@@ -18,6 +18,7 @@ import os
 from PIL import Image
 
 SRC = os.environ.get("IRONBLOOD_SOURCES", "/tmp/lm")
+SOVA = os.environ.get("IRONBLOOD_SOVA", "/tmp/sova")
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 OUT = os.path.join(ROOT, "assets", "sprites", "enemies")
 JS_OUT = os.path.join(ROOT, "js", "enemysprites.js")
@@ -154,6 +155,90 @@ def pack(spec):
     return meta
 
 
+# ---- 8-direction sheets from Sova Digital's free top-down pack ----
+# One PNG sheet per animation: rows S, SE, E, NE, N, NW, W, SW; columns are
+# frames. Repacked into columns by game direction (E, SE, S, SW, W, NW, N, NE)
+# with a 'dirs' map per animation row so the renderer picks the nearest of 8.
+DIR_KEYS = ["E", "SE", "S", "SW", "W", "NW", "N", "NE"]
+SOVA_ROW = {"S": 0, "SE": 1, "E": 2, "NE": 3, "N": 4, "NW": 5, "W": 6, "SW": 7}
+
+
+def sova_frames(sheets_dir, name, meta_anim, out_h=None):
+    cols = meta_anim["frames_per_direction"]
+    im = Image.open(os.path.join(sheets_dir, name + ".png")).convert("RGBA")
+    fw, fh = im.width // cols, im.height // 8
+    if out_h and fh != out_h:
+        s = out_h / fh
+        nw, nh = int(round(fw * s)), out_h
+        rows = {}
+        for key in DIR_KEYS:
+            row = SOVA_ROW[key]
+            frames = []
+            for i in range(cols):
+                cell = im.crop((i * fw, row * fh, (i + 1) * fw, (row + 1) * fh))
+                frames.append(cell.resize((nw, nh), Image.LANCZOS))
+            rows[key] = frames
+        return rows, nw, nh
+    rows = {}
+    for key in DIR_KEYS:
+        row = SOVA_ROW[key]
+        rows[key] = [im.crop((i * fw, row * fh, (i + 1) * fw, (row + 1) * fh)) for i in range(cols)]
+    return rows, fw, fh
+
+
+def pack_sova(spec):
+    s = spec["sova"]
+    src_dir = os.path.join(SOVA, s["dir"])
+    meta_path = os.path.join(SOVA, s["meta"]) if s.get("meta") else os.path.join(src_dir, "char.json")
+    meta = json.load(open(meta_path))
+    sheets_dir = os.path.join(src_dir, s.get("sheets", "sheets"))
+    base_fw, base_fh = meta["frame_size"]
+    anim_rows, cw, ch = {}, None, None
+    for name, (src_anim, fps, loop) in spec["anims"].items():
+        rows, fw, fh = sova_frames(sheets_dir, src_anim, meta["animations"][src_anim], base_fh)
+        anim_rows[name] = rows
+        cw, ch = fw, fh
+    if (cw, ch) != (base_fw, base_fh):
+        raise RuntimeError("%s.%s: cell %dx%d does not match meta %dx%d" % (spec["id"], name, cw, ch, base_fw, base_fh))
+    ax, ay = meta["pivot"]
+    idle_h = 1
+    for key in DIR_KEYS:
+        for f in anim_rows["idle"][key]:
+            bb = f.getbbox()
+            if bb:
+                idle_h = max(idle_h, ay - bb[1])
+    total = sum(len(anim_rows[n]["E"]) for n in anim_rows)
+    sheet = Image.new("RGBA", (cw * len(DIR_KEYS), ch * total), (0, 0, 0, 0))
+    anims = {}
+    start = 0
+    for name, (src_anim, fps, loop) in spec["anims"].items():
+        dirs = {}
+        for ci, key in enumerate(DIR_KEYS):
+            for i, f in enumerate(anim_rows[name][key]):
+                sheet.alpha_composite(f, (ci * cw, (start + i) * ch))
+            dirs[key] = {"x": ci * cw}
+        n = len(anim_rows[name]["E"])
+        anims[name] = {"start": start, "n": n, "fps": fps, "loop": loop, "dirs": dirs}
+        start += n
+    sheet = grade(sheet, spec.get("grade"))
+    os.makedirs(OUT, exist_ok=True)
+    # 8-direction sheets are large; a 128-colour palette is visually identical
+    # for this art and cuts the PNG to about a fifth of the size.
+    sheet.convert("RGBA").quantize(colors=128, method=Image.FASTOCTREE, dither=Image.NONE).save(
+        os.path.join(OUT, spec["id"] + ".png"), optimize=True)
+    meta_out = {"anims": anims, "hover": spec.get("hover", 0), "targetH": spec["targetH"],
+                "shadowR": spec.get("shadowR", 26), "dirs": DIR_KEYS}
+    meta_out.update({
+        "id": spec["id"],
+        "sheet": "assets/sprites/enemies/%s.png" % spec["id"],
+        "cw": cw, "ch": ch,
+        "ax": round(ax, 2), "ay": round(ay, 2),
+        "s": round(spec["targetH"] / max(1.0, idle_h), 3),
+        "frames": total, "idleH": round(idle_h, 1),
+    })
+    return meta_out
+
+
 def A(path, cw, ch, fps, loop, cols=None, kind=None):
     return {"path": path, "cw": cw, "ch": ch, "fps": fps, "loop": loop, "cols": cols,
             "kind": kind or ("grid" if cols else "strip")}
@@ -163,26 +248,18 @@ def specs():
     out = []
 
     # ---------------- LuizMelo: Monsters Creatures Fantasy (CC0) ----------------
+    # ---------------- Sova Digital: 8-direction characters (free pack) ----------------
     out.append({
         "id": "skel", "targetH": 98, "hover": 0, "shadowR": 28,
-        "grade": (1.03, 4, 0.99, 2, 0.92, 0),
-        "anims": {
-            "idle": A(MCF1 + "/Skeleton/Idle.png", 150, 150, 7, True),
-            "move": A(MCF1 + "/Skeleton/Walk.png", 150, 150, 9, True),
-            "attack": A(MCF1 + "/Skeleton/Attack.png", 150, 150, 14, False),
-            "death": A(MCF1 + "/Skeleton/Death.png", 150, 150, 9, False),
-        },
+        "sova": {"dir": "skeleton"},
+        "grade": (0.90, 2, 0.88, 2, 0.84, 2),
+        "anims": {"idle": ("idle", 7, True), "move": ("run", 9, True), "attack": ("attack", 14, False), "death": ("death", 9, False)},
     })
     out.append({
         "id": "goblin", "targetH": 88, "hover": 0, "shadowR": 25,
-        "grade": (1.15, 8, 0.85, 0, 0.70, 0),
-        "anims": {
-            "idle": A(MCF1 + "/Goblin/Idle.png", 150, 150, 7, True),
-            "move": A(MCF1 + "/Goblin/Run.png", 150, 150, 10, True),
-            # Attack3 (version 1.3) is the bomb-throwing ranged attack.
-            "attack": A(MCF13 + "/Goblin/Attack3.png", 150, 150, 14, False),
-            "death": A(MCF1 + "/Goblin/Death.png", 150, 150, 9, False),
-        },
+        "sova": {"dir": "goblinscout"},
+        "grade": (0.92, 2, 0.86, 0, 0.80, 0),
+        "anims": {"idle": ("idle", 7, True), "move": ("run", 10, True), "attack": ("attack", 14, False), "death": ("death", 9, False)},
     })
     out.append({
         "id": "mushroom", "targetH": 88, "hover": 0, "shadowR": 24,
@@ -272,23 +349,15 @@ def specs():
     # ---------------- Admurin: Enemy Galore I (CC-BY 4.0) ----------------
     out.append({
         "id": "wolfwhite", "targetH": 68, "hover": 0, "shadowR": 30,
-        "grade": (0.93, 4, 0.98, 8, 1.05, 14),
-        "anims": {
-            "idle": A(EG + "/Canines/Canine_White_Idle.png", 48, 32, 8, True, cols=4),
-            "move": A(EG + "/Canines/Canine_White_Run.png", 48, 32, 12, True, cols=4),
-            "attack": A(EG + "/Canines/Canine_White_Attack.png", 48, 32, 14, False, cols=4),
-            "death": A(EG + "/Canines/Canine_White_Death.png", 48, 32, 10, False, cols=4),
-        },
+        "sova": {"dir": "wolf-arctic", "meta": "wolf/char.json", "sheets": "."},
+        "grade": (0.92, 4, 0.96, 8, 1.02, 14),
+        "anims": {"idle": ("idle", 8, True), "move": ("run", 12, True), "attack": ("attack", 14, False), "death": ("death", 10, False)},
     })
     out.append({
         "id": "wolfgray", "targetH": 68, "hover": 0, "shadowR": 30,
-        "grade": (0.70, 0, 0.94, 12, 1.12, 20),
-        "anims": {
-            "idle": A(EG + "/Canines/Canine_Gray_Idle.png", 48, 32, 8, True, cols=4),
-            "move": A(EG + "/Canines/Canine_Gray_Run.png", 48, 32, 12, True, cols=4),
-            "attack": A(EG + "/Canines/Canine_Gray_Attack.png", 48, 32, 14, False, cols=4),
-            "death": A(EG + "/Canines/Canine_Gray_Death.png", 48, 32, 10, False, cols=4),
-        },
+        "sova": {"dir": "wolf-black", "meta": "wolf/char.json", "sheets": "."},
+        "grade": (0.80, 0, 0.90, 8, 1.02, 16),
+        "anims": {"idle": ("idle", 8, True), "move": ("run", 12, True), "attack": ("attack", 14, False), "death": ("death", 10, False)},
     })
     out.append({
         "id": "crab", "targetH": 58, "hover": 0, "shadowR": 29,
@@ -339,7 +408,7 @@ def specs():
 def main():
     manifest = {}
     for spec in specs():
-        m = pack(spec)
+        m = pack_sova(spec) if spec.get("sova") else pack(spec)
         manifest[spec["id"]] = m
         print("%-10s cell %3dx%-3d idleH %5.1f scale %.2f frames %3d (%s)" % (
             spec["id"], m["cw"], m["ch"], m["idleH"], m["s"], m["frames"],

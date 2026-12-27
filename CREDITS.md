@@ -16,16 +16,62 @@ sound effects section below. License texts are in `assets/audio/licenses/`.
 |---|---|---|---|---|
 | Bjorn (player look) | Medieval Warrior Pack 2 (`Idle`, `Run`, `Attack1-3` edited to remove the weapons so the attacks are bare-fisted, `Take Hit`, `Death`) | LuizMelo | https://luizmelo.itch.io/medieval-warrior-pack-2 | CC0 1.0 |
 | Astrið (player look) | Huntress (`Idle`, `Run`, `Attack1-3`, `Take hit`, `Death`) | LuizMelo | https://luizmelo.itch.io/huntress | CC0 1.0 |
-| Halvar (player look) | Medieval Warrior Pack 3 (`Idle`, `Run`, `Attack1-3`, `Get Hit`, `Death`) | LuizMelo | https://luizmelo.itch.io/medieval-warrior-pack-3 | CC0 1.0 |
-| Sigrún (player look) | Hero Knight 2 (`Idle`, `Run`, `Attack`, `Take Hit`, `Death`) | LuizMelo | https://luizmelo.itch.io/hero-knight-2 | CC0 1.0 |
-| Skarn the Bonecrusher | Hell Beast (`hell-beast-idle`, `hell-beast-breath`, `hell-beast-burn`) from *Gothicvania Patreon's Collection* | ansimuz | https://opengameart.org/content/gothicvania-patreons-collection | CC0 1.0 |
+| Halvar (player look) | Free Knight, all 8 directions (`idle`, `run`, `attack`, `attack2`, `hurt`, `death`) | Sova Digital | https://sovdigital.itch.io/free-top-down-asset-pack (free item: https://sovdigital.itch.io/free-knight) | Free pack licence (see below) |
+| Sigrún (player look) | Free Knight, red/gold colour variation, all 8 directions (same rows) | Sova Digital | https://sovdigital.itch.io/free-top-down-asset-pack | Free pack licence (see below) |
+| Skarn the Bonecrusher | Free Hellhound, all 8 directions (`idle`, `run`, `attack`, `death`) | Sova Digital | https://sovdigital.itch.io/free-top-down-asset-pack (free item: https://sovdigital.itch.io/free-hellhound) | Free pack licence (see below) |
 | Syldr the Ash-Priestess | Evil Wizard 3 (`Idle`, `Run`, `Attack`, `Get hit`, `Death`) | LuizMelo | https://luizmelo.itch.io/evil-wizard-3 | CC0 1.0 |
-| Vargr the Winter-Fang | Canine White (`Idle`, `Run`, `Attack`, `Hit`, `Death`) from *Enemy Galore I* | Admurin | https://opengameart.org/content/enemy-galore-i | CC BY 4.0 |
+| Vargr the Winter-Fang | Free Spectral Wolf, all 8 directions (`idle`, `run`, `attack`, `death`) | Sova Digital | https://sovdigital.itch.io/free-top-down-asset-pack | Free pack licence (see below) |
 | Fáfnir the Gravewyrm | Grotto-escape-2 boss dragon (`idle`, `breath`, `tail`) from *Sideview Fantasy Patreon Collection* | ansimuz | https://opengameart.org/content/sideview-fantasy-patreon-collection | CC0 1.0 |
 | Mordred the Drowned King | Medieval King Pack 2 (`Idle`, `Run`, `Attack1-3`, `Take Hit`, `Death`) | LuizMelo | https://luizmelo.itch.io/medieval-king-pack-2 | CC0 1.0 |
 | Rán the Tide-Weaver | Elementals: Water Priestess, free set (`01_idle`, `02_walk`, `07_1_atk`, `13_take_hit`, `14_death`) | chierit | https://chierit.itch.io/elementals-water-priestess | CC BY 4.0 |
-| Eirvíg the Crimson Valkyrie | Angel (`idle`, `angel-attack`) from *GothicVania Church Pack* | ansimuz | https://opengameart.org/content/gothicvania-church-pack | CC0 1.0 |
+| Eirvíg the Crimson Valkyrie | Free Blade Assassin (base form), all 8 directions (`idle`, `run`, `attack`, `attack2`, `attack3`, `death`) | Sova Digital | https://sovdigital.itch.io/free-top-down-asset-pack (free item: https://sovdigital.itch.io/free-blade-assassin) | Free pack licence (see below) |
 | The Ironblood | Demon (`demon-idle`, `demon-attack-no-breath`) from *Gothicvania Patreon's Collection* | ansimuz | https://opengameart.org/content/gothicvania-patreons-collection | CC0 1.0 |
+
+## Sova Digital free top-down pack (8-direction art)
+
+Eight-direction sprites for Halvar, Sigrún, Skarn, Vargr, Eirvíg and four
+stage foes (Draugr Thrall, Rime Wolf, Frost Howler, Wyrmfire Kobold) come from
+the free **Free Top-Down Asset Pack** by **Sova Digital**:
+https://sovdigital.itch.io/free-top-down-asset-pack
+
+- Licence (pack page and LICENSE.txt in each ZIP): free for unlimited personal
+  and commercial games; modify freely; credit appreciated but not required.
+  No reselling or sharing the sprites as assets, original or modified, and no
+  use in datasets or NFTs. Copies of the licence texts: `assets/sprites/licenses/sova-free-*-LICENSE.txt`.
+- **itch.io AI disclosure line on the pack page:** the pack page shows the
+  **AI Disclosure** badges **AI Assisted** and **AI Graphics** (tags "AI Assisted",
+  "AI Graphics"). Earlier tasks asked for no AI art; this pack is used now on the
+  owner's explicit request. The disclosure is recorded here as asked.
+- Used sheets: Free Knight (base + red/gold colour variation), Free Hellhound,
+  Free Spectral Wolf, Free Blade Assassin (base form), Free Skeleton, Free
+  Goblin Scout, Free Wolf (arctic and black colour variations). Each source
+  sheet has 8 rows in the order S, SE, E, NE, N, NW, W, SW, with frame size,
+  feet pivot and FPS in its JSON. `tools/build_sprites.py` and
+  `tools/build_enemy_sprites.py` cut the frames and repack them into 8 columns
+  (E, SE, S, SW, W, NW, N, NE) with a `dirs` map per animation row, keeping the
+  pack's feet pivot and a small darkening tint for the muted arena palette.
+- Full pack record: `assets/sprites/licenses/SOURCES.md`.
+
+### 8-direction coverage
+
+Facing snaps to the nearest of 8 directions (E, SE, S, SW, W, NW, N, NE). A
+sheet with a `dirs` row map is drawn as it is; when a direction row is missing
+the current side-view sprite is used (mirrored / widened / leaned).
+
+| Fighter | True 8-direction art from Sova Digital | Missing directions (current sprite kept) |
+|---|---|---|
+| Halvar, Sigrún | yes (Free Knight, base and red/gold) | none |
+| Björn, Astrið | none | all 8: E, SE, S, SW, W, NW, N, NE |
+| Skarn, Vargr, Eirvíg | yes (Hellhound, Spectral Wolf, Blade Assassin) | none |
+| Syldr, Fáfnir, Mordred, Rán, The Ironblood | none | all 8 |
+| Draugr Thrall (skel), Wyrmfire Kobold (goblin), Rime Wolf (wolfwhite), Frost Howler (wolfgray) | yes | none |
+| Other 12 stage foes | none | all 8 |
+
+The pack's Footsoldier is a modern rifleman (helmet, rifle, modern kit), so it
+is not used for the Viking classes. The pack's Villager has no attack or
+death clips. Both Björn (unarmed brawler) and Astrið (spear huntress) keep
+their current sprites. The pack's spell and blood effects were not swapped
+in; the existing CC0 boss shot effects stay.
 
 ## Small stage foes
 
@@ -37,14 +83,14 @@ packs are in `assets/sprites/enemies/licenses/`.
 
 | Stage / boss theme | Foe set, role and in-game name | Art used (pack and animations) | Author | Source | Licence |
 |---|---|---|---|---|---|
-| 1 · Skarn the Bonecrusher (Ashen Pit) | Ashen Draugr — Draugr Thrall (melee) | *Monsters Creatures Fantasy* — Skeleton (`Idle`, `Walk`, `Attack`, `Death`) | LuizMelo | https://luizmelo.itch.io/monsters-creatures-fantasy | CC0 1.0 |
+| 1 · Skarn the Bonecrusher (Ashen Pit) | Ashen Draugr — Draugr Thrall (melee) | Free Skeleton, all 8 directions (`idle`, `run`, `attack`, `death`) | Sova Digital | https://sovdigital.itch.io/free-top-down-asset-pack (free item: https://sovdigital.itch.io/free-skeleton) | Free pack licence (see below) |
 | 1 · Skarn the Bonecrusher (Ashen Pit) | Ashen Draugr — Ash Wraith (ranged) | *Gothicvania Patreon's Collection* — Ghost (`ghost-idle`, `ghost-appears`, `ghost-shriek`, `ghost-vanish`) | ansimuz | https://opengameart.org/content/gothicvania-patreons-collection | CC0 1.0 |
 | 2 · Syldr the Ash-Priestess (Ashen Pit) | Cinder Brood — Cinder Worm (melee) | *Fire Worm* — Worm (`Idle`, `Walk`, `Attack`, `Death`) | LuizMelo | https://luizmelo.itch.io/fire-worm | CC0 1.0 |
 | 2 · Syldr the Ash-Priestess (Ashen Pit) | Cinder Brood — Ember Spore (ranged) | *Monsters Creatures Fantasy* — Mushroom (`Idle`, `Run`, `Attack`, `Death`) | LuizMelo | https://luizmelo.itch.io/monsters-creatures-fantasy | CC0 1.0 |
-| 3 · Vargr the Winter-Fang (Frozen Pass) | Winter Pack — Rime Wolf (melee) | *Enemy Galore I* — Canine White (`Idle`, `Run`, `Attack`, `Death`) | Admurin | https://opengameart.org/content/enemy-galore-i | CC BY 4.0 |
-| 3 · Vargr the Winter-Fang (Frozen Pass) | Winter Pack — Frost Howler (ranged) | *Enemy Galore I* — Canine Gray (`Idle`, `Run`, `Attack`, `Death`) | Admurin | https://opengameart.org/content/enemy-galore-i | CC BY 4.0 |
+| 3 · Vargr the Winter-Fang (Frozen Pass) | Winter Pack — Rime Wolf (melee) | Free Wolf, arctic colour variation, all 8 directions (`idle`, `run`, `attack`, `death`) | Sova Digital | https://sovdigital.itch.io/free-top-down-asset-pack (free item: https://sovdigital.itch.io/free-wolf) | Free pack licence (see below) |
+| 3 · Vargr the Winter-Fang (Frozen Pass) | Winter Pack — Frost Howler (ranged) | Free Wolf, black colour variation, all 8 directions (`idle`, `run`, `attack`, `death`) | Sova Digital | https://sovdigital.itch.io/free-top-down-asset-pack (free item: https://sovdigital.itch.io/free-wolf) | Free pack licence (see below) |
 | 4 · Fáfnir the Gravewyrm (Frozen Pass) | Wyrmfire Brood — Magma Maw (melee) | *Monsters Creatures Fantasy 2* — Mimic (`idle_transformed`, `walk`, `attack_1`, `death`) | LuizMelo | https://luizmelo.itch.io/monsters-creatures-fantasy-2 | CC0 1.0 |
-| 4 · Fáfnir the Gravewyrm (Frozen Pass) | Wyrmfire Brood — Wyrmfire Kobold (ranged) | *Monsters Creatures Fantasy* (version 1.3 update) — Goblin (`Idle`, `Run`, `Attack3` bomb throw, `Death`) | LuizMelo | https://luizmelo.itch.io/monsters-creatures-fantasy | CC0 1.0 |
+| 4 · Fáfnir the Gravewyrm (Frozen Pass) | Wyrmfire Brood — Wyrmfire Kobold (ranged) | Free Goblin Scout, all 8 directions (`idle`, `run`, `attack`, `death`) | Sova Digital | https://sovdigital.itch.io/free-top-down-asset-pack | Free pack licence (see below) |
 | 5 · Mordred the Drowned King (Drowned Hall) | Drowned Court — Drowned Claw (melee) | *Enemy Galore I* — Crab (`Idle`, `Run`, `Attack A`, `Death`) | Admurin | https://opengameart.org/content/enemy-galore-i | CC BY 4.0 |
 | 5 · Mordred the Drowned King (Drowned Hall) | Drowned Court — Deep Gazer (ranged) | *Monsters Creatures Fantasy* — Flying Eye (`Flight`, `Attack`, `Death`) | LuizMelo | https://luizmelo.itch.io/monsters-creatures-fantasy | CC0 1.0 |
 | 6 · Rán the Tide-Weaver (Drowned Hall) | Tide and Mist — Brine Slime (melee) | *Monsters Creatures Fantasy 2* — Slime (`idle`, `walk`, `attack`, `death`) | LuizMelo | https://luizmelo.itch.io/monsters-creatures-fantasy-2 | CC0 1.0 |
@@ -135,8 +181,8 @@ browser playback; `bossDeath.mp3` mixes two Kenney impact sounds.
 
 `assets/classes/<id>.png` are single idle frames cropped from the player
 sprite sheets above (Bjorn: LuizMelo Medieval Warrior Pack 2, Astrið:
-LuizMelo Huntress, Halvar: LuizMelo Medieval Warrior Pack 3, Sigrún:
-LuizMelo Hero Knight 2, all CC0 1.0).
+LuizMelo Huntress, both CC0 1.0; Halvar and Sigrún: Sova Digital Free Knight,
+base and red/gold colour variation, front idle frame).
 
 ## Attribution required (CC BY 4.0)
 
@@ -155,9 +201,17 @@ CC0 packs need no credit; the authors are listed above as thanks.
 - Runtime scale is chosen so each sprite matches the size of the fighter it
   replaces. Hitboxes, reach, speeds and attack timings are unchanged.
 - Some sheets were colour-graded in the build script to fit the character and
-  arena palette: Skarn (warmer molten red), Mordred (cold blue-green "drowned"
-  grade), Eirvíg (crimson grade) and The Ironblood (lifted out of pure black so
-  the armour reads on the dark Doomspire).
+  arena palette: Mordred (cold blue-green "drowned" grade) and The Ironblood
+  (lifted out of pure black so the armour reads on the dark Doomspire). Sova
+  Digital sheets (Halvar, Sigrún, Skarn, Vargr, Eirvíg and the four Sova stage
+  foes) get a small darkening tint only; the pack art is kept.
+- Sova Digital 8-direction sheets are repacked by `tools/build_sprites.py` and
+  `tools/build_enemy_sprites.py`: 8 columns in the order E, SE, S, SW, W, NW,
+  N, NE (from the pack rows S, SE, E, NE, N, NW, W, SW), one stack of
+  animation rows per column, the pack's feet pivot (ax, ay), and a `dirs` map
+  per animation for the renderer. Halvar and Sigrún use the `_sizes/128` Free
+  Knight sheets; the red/gold Knight and arctic/black Wolf colour variations
+  ship at full resolution and are scaled to the same 128 px cell height.
 - Skarn uses the `without-stroke` files of the Hell Beast set (the fuller body).
 - Mordred's attack uses frames 1, 2 and 4 of `Attack1-3` (the baked oversized
   slash frame is skipped; the game draws its own slash and tell).
@@ -189,6 +243,8 @@ CC0 packs need no credit; the authors are listed above as thanks.
 
 - CC0 1.0 Universal: https://creativecommons.org/publicdomain/zero/1.0/
 - CC BY 4.0: https://creativecommons.org/licenses/by/4.0/
+- Player/boss art licence texts and pack record: `assets/sprites/licenses/`
+  (Sova Digital `LICENSE.txt` copies and `SOURCES.md`).
 - Enemy art licence texts and pack records: `assets/sprites/enemies/licenses/`
   (`CC0-1.0.txt`, `CC-BY-4.0.txt`, LuizMelo pack licences, the Admurin
   CC BY 4.0 record, the ansimuz public licence and `SOURCES.md`).

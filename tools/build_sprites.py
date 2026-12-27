@@ -14,6 +14,7 @@ import sys
 from PIL import Image
 
 SRC = os.environ.get("IRONBLOOD_SOURCES", "/tmp/lm")
+SOVA = os.environ.get("IRONBLOOD_SOVA", "/tmp/sova")
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "assets", "sprites")
 PAD = 2
 
@@ -190,6 +191,88 @@ def pack(spec):
     return meta
 
 
+# ---- 8-direction sheets from Sova Digital's free top-down pack ----
+# Each Sova character ships one PNG sheet per animation: 8 rows in the order
+# S, SE, E, NE, N, NW, W, SW and N columns of frames, plus a JSON with the
+# cell size, feet pivot and FPS. We repack it into columns by game direction
+# (E, SE, S, SW, W, NW, N, NE) so the renderer picks the nearest of 8.
+DIR_KEYS = ["E", "SE", "S", "SW", "W", "NW", "N", "NE"]
+SOVA_ROW = {"S": 0, "SE": 1, "E": 2, "NE": 3, "N": 4, "NW": 5, "W": 6, "SW": 7}
+
+
+def sova_frames(sheets_dir, name, meta_anim, out_h=None):
+    """Return the 8 direction rows (in DIR_KEYS order) of frames for one animation.
+    out_h: scale full-res colour-variation sheets down to this frame height."""
+    cols = meta_anim["frames_per_direction"]
+    im = Image.open(os.path.join(sheets_dir, name + ".png")).convert("RGBA")
+    fw, fh = im.width // cols, im.height // 8
+    if out_h and fh != out_h:
+        s = out_h / fh
+        nw, nh = int(round(fw * s)), out_h
+        rows = {}
+        for key in DIR_KEYS:
+            row = SOVA_ROW[key]
+            frames = []
+            for i in range(cols):
+                cell = im.crop((i * fw, row * fh, (i + 1) * fw, (row + 1) * fh))
+                frames.append(cell.resize((nw, nh), Image.LANCZOS))
+            rows[key] = frames
+        return rows, nw, nh
+    rows = {}
+    for key in DIR_KEYS:
+        row = SOVA_ROW[key]
+        rows[key] = [im.crop((i * fw, row * fh, (i + 1) * fw, (row + 1) * fh)) for i in range(cols)]
+    return rows, fw, fh
+
+
+def pack_sova(spec):
+    s = spec["sova"]
+    src_dir = os.path.join(SOVA, s["dir"])
+    meta_path = os.path.join(SOVA, s["meta"]) if s.get("meta") else os.path.join(src_dir, "char.json")
+    meta = json.load(open(meta_path))
+    sheets_dir = os.path.join(src_dir, s.get("sheets", "sheets"))
+    base_fw, base_fh = meta["frame_size"]
+    # build all animation rows first to get the shared cell size
+    anim_rows, cw, ch = {}, None, None
+    for name, (src_anim, fps, loop) in spec["anims"].items():
+        rows, fw, fh = sova_frames(sheets_dir, src_anim, meta["animations"][src_anim], base_fh)
+        anim_rows[name] = rows
+        cw, ch = fw, fh
+    if (cw, ch) != (base_fw, base_fh):
+        raise RuntimeError("%s.%s: cell %dx%d does not match meta %dx%d" % (spec["id"], name, cw, ch, base_fw, base_fh))
+    ax, ay = meta["pivot"]
+    idle_h = 1
+    for key in DIR_KEYS:
+        for f in anim_rows["idle"][key]:
+            bb = f.getbbox()
+            if bb:
+                idle_h = max(idle_h, ay - bb[1])
+    total = sum(len(anim_rows[n]["E"]) for n in anim_rows)
+    sheet = Image.new("RGBA", (cw * len(DIR_KEYS), ch * total), (0, 0, 0, 0))
+    anims = {}
+    start = 0
+    for name, (src_anim, fps, loop) in spec["anims"].items():
+        dirs = {}
+        for ci, key in enumerate(DIR_KEYS):
+            for i, f in enumerate(anim_rows[name][key]):
+                sheet.alpha_composite(f, (ci * cw, (start + i) * ch))
+            dirs[key] = {"x": ci * cw}
+        n = len(anim_rows[name]["E"])
+        anims[name] = {"start": start, "n": n, "fps": fps, "loop": loop, "dirs": dirs}
+        start += n
+    sheet = grade(sheet, spec.get("grade"))
+    os.makedirs(OUT, exist_ok=True)
+    # 8-direction sheets are large; a 128-colour palette is visually identical
+    # for this art and cuts the PNG to about a fifth of the size.
+    sheet.convert("RGBA").quantize(colors=128, method=Image.FASTOCTREE, dither=Image.NONE).save(
+        os.path.join(OUT, spec["id"] + ".png"), optimize=True)
+    scale = round(spec["targetH"] / idle_h, 3) if idle_h else 1
+    return {"sheet": "assets/sprites/%s.png" % spec["id"], "cw": cw, "ch": ch,
+            "ax": round(ax, 2), "ay": round(ay, 2), "s": scale, "frames": start,
+            "idleH": round(idle_h, 1), "targetH": spec["targetH"],
+            "dirs": DIR_KEYS, "anims": anims}
+
+
 def P(base, *parts):
     return os.path.join(base, *parts)
 
@@ -228,37 +311,34 @@ def main():
             },
         },
         {
-            "id": "halvar", "targetH": 132,
+            # 8-direction sheet: Sova Digital Free Knight (CC0-style free licence, see CREDITS.md)
+            "id": "halvar", "targetH": 132, "sova": {"dir": "knight", "sheets": "."},
+            "grade": (0.88, 0, 0.88, 0, 0.86, 0),
             "anims": {
-                "idle": dt(P(LM, "medieval-warrior-pack-3/x/Medieval Warrior Pack 3/Sprites"), "Idle.png", 135, 135, 8, True),
-                "run": dt(P(LM, "medieval-warrior-pack-3/x/Medieval Warrior Pack 3/Sprites"), "Run.png", 135, 135, 12, True),
-                "attack1": dt(P(LM, "medieval-warrior-pack-3/x/Medieval Warrior Pack 3/Sprites"), "Attack1.png", 135, 135, 12, False),
-                "attack2": dt(P(LM, "medieval-warrior-pack-3/x/Medieval Warrior Pack 3/Sprites"), "Attack2.png", 135, 135, 12, False),
-                "attack3": dt(P(LM, "medieval-warrior-pack-3/x/Medieval Warrior Pack 3/Sprites"), "Attack3.png", 135, 135, 12, False),
-                "hit": dt(P(LM, "medieval-warrior-pack-3/x/Medieval Warrior Pack 3/Sprites"), "Get Hit.png", 135, 135, 14, False),
-                "death": dt(P(LM, "medieval-warrior-pack-3/x/Medieval Warrior Pack 3/Sprites"), "Death.png", 135, 135, 12, False),
+                "idle": ("idle", 8, True), "run": ("run", 12, True),
+                "attack1": ("attack", 12, False), "attack2": ("attack2", 12, False), "attack3": ("attack", 12, False),
+                "hit": ("hurt", 14, False), "death": ("death", 12, False),
             },
         },
         {
+            # 8-direction sheet: Sova Digital Free Knight, red/gold colour variation
             "id": "sigrun", "targetH": 132,
+            "sova": {"dir": "knight-red", "meta": "knight/char.json", "sheets": "."},
+            "grade": (0.86, 0, 0.84, 0, 0.82, 0),
             "anims": {
-                "idle": dt(P(LM, "hero-knight-2/x/Hero Knight 2/Sprites"), "Idle.png", 140, 140, 8, True),
-                "run": dt(P(LM, "hero-knight-2/x/Hero Knight 2/Sprites"), "Run.png", 140, 140, 12, True),
-                "attack1": dt(P(LM, "hero-knight-2/x/Hero Knight 2/Sprites"), "Attack.png", 140, 140, 12, False),
-                "attack2": dt(P(LM, "hero-knight-2/x/Hero Knight 2/Sprites"), "Attack.png", 140, 140, 12, False),
-                "attack3": dt(P(LM, "hero-knight-2/x/Hero Knight 2/Sprites"), "Attack.png", 140, 140, 12, False),
-                "hit": dt(P(LM, "hero-knight-2/x/Hero Knight 2/Sprites"), "Take Hit.png", 140, 140, 14, False),
-                "death": dt(P(LM, "hero-knight-2/x/Hero Knight 2/Sprites"), "Death.png", 140, 140, 12, False),
+                "idle": ("idle", 8, True), "run": ("run", 12, True),
+                "attack1": ("attack", 12, False), "attack2": ("attack2", 12, False), "attack3": ("attack", 12, False),
+                "hit": ("hurt", 14, False), "death": ("death", 12, False),
             },
         },
         # ---------------- bosses ----------------
         {
-            "id": "skarn", "targetH": 212, "grade": (1.04, 6, 0.82, 2, 0.55, 0),
+            # 8-direction sheet: Sova Digital Free Hellhound
+            "id": "skarn", "targetH": 212, "sova": {"dir": "hellhound"},
+            "grade": (0.94, 2, 0.90, 0, 0.86, 0),
             "anims": {
-                "idle": dt(P(GOTH, "Hell-Beast-Files/PNG/without-stroke"), "hell-beast-idle.png", 55, 67, 8, True),
-                "run": dt(P(GOTH, "Hell-Beast-Files/PNG/without-stroke"), "hell-beast-idle.png", 55, 67, 11, True),
-                "attack": dt(P(GOTH, "Hell-Beast-Files/PNG/without-stroke"), "hell-beast-breath.png", 64, 64, 8, False),
-                "death": dt(P(GOTH, "Hell-Beast-Files/PNG/without-stroke"), "hell-beast-burn.png", 74, 160, 6, False, 4),
+                "idle": ("idle", 8, True), "run": ("run", 11, True),
+                "attack": ("attack", 9, False), "death": ("death", 7, False),
             },
         },
         {
@@ -272,13 +352,12 @@ def main():
             },
         },
         {
-            "id": "vargr", "targetH": 140,
+            # 8-direction sheet: Sova Digital Free Spectral Wolf
+            "id": "vargr", "targetH": 140, "sova": {"dir": "spectralwolf"},
+            "grade": (0.88, 2, 0.92, 4, 0.94, 6),
             "anims": {
-                "idle": ("grid", (P(OGA, "enemy_galore_i/Canines/Canine_White_Idle.png"), 48, 32, 4, 4), 8, True),
-                "run": ("grid", (P(OGA, "enemy_galore_i/Canines/Canine_White_Run.png"), 48, 32, 4, 6), 13, True),
-                "attack": ("grid", (P(OGA, "enemy_galore_i/Canines/Canine_White_Attack.png"), 48, 32, 4, 7), 12, False),
-                "hit": ("grid", (P(OGA, "enemy_galore_i/Canines/Canine_White_Hit.png"), 48, 32, 4, 4), 14, False),
-                "death": ("grid", (P(OGA, "enemy_galore_i/Canines/Canine_White_Death.png"), 48, 32, 4, 8), 10, False),
+                "idle": ("idle", 8, True), "run": ("run", 13, True),
+                "attack": ("attack", 12, False), "death": ("death", 9, False),
             },
         },
         {
@@ -313,12 +392,14 @@ def main():
             },
         },
         {
-            "id": "eirvig", "targetH": 212, "grade": (1.0, 8, 0.55, 0, 0.60, 0),
+            # 8-direction sheet: Sova Digital Free Blade Assassin (base form)
+            "id": "eirvig", "targetH": 212,
+            "sova": {"dir": "blade-base", "meta": "blade-base/blade-assassin.json"},
+            "grade": (0.96, 4, 0.90, 0, 0.88, 0),
             "anims": {
-                "idle": ("numbered", (P(CHURCH, "angel/sprites/idle"), "angel", 122, 117), 7, True),
-                "run": ("numbered", (P(CHURCH, "angel/sprites/idle"), "angel", 122, 117), 11, True),
-                "attack": ("numbered", (P(CHURCH, "angel/sprites/angel-attack"), "angel-attack-", 122, 117), 8, False),
-                "death": ("numbered", (P(CHURCH, "angel/sprites/idle"), "angel", 122, 117), 5, True),
+                "idle": ("idle", 8, True), "run": ("run", 11, True),
+                "attack1": ("attack", 10, False), "attack2": ("attack2", 10, False), "attack3": ("attack3", 10, False),
+                "death": ("death", 10, False),
             },
         },
         {
@@ -333,7 +414,7 @@ def main():
     ]
     manifest = {}
     for spec in specs:
-        m = pack(spec)
+        m = pack_sova(spec) if spec.get("sova") else pack(spec)
         manifest[spec["id"]] = m
         print("%-10s cell %4dx%-4d idleH %5.1f scale %.2f rows %d" % (
             spec["id"], m["cw"], m["ch"], m["idleH"], m["s"], len(m["anims"])))

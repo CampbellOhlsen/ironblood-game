@@ -1061,7 +1061,7 @@ function createEnemyVisual(kind, x, y, seed, setIndex) {
   return {
     id: nextEnemyId++, kind: ranged ? 'ranged' : 'melee', name: typeDef.name, art: typeDef.art,
     setIndex: idx, color: typeDef.color || set.accent || '#ff8a3d', dark: typeDef.dark || '#5a3a24', shotY: typeDef.shotY || 46,
-    x, y, r: stats.r, hp: stats.hp, maxHp: stats.hp, faceX: 1, state: 'idle', stateT: 0, windup: stats.windup, recover: stats.recover,
+    x, y, r: stats.r, hp: stats.hp, maxHp: stats.hp, faceX: 1, faceAng: 0, state: 'idle', stateT: 0, windup: stats.windup, recover: stats.recover,
     spawnT: 0, staggerT: 0,
     walkT: 0, moving: false, flashT: 0, seed: s, meleeR: stats.meleeR, speed: stats.speed, dmg: stats.dmg,
     rangeMin: stats.rangeMin, rangeMax: stats.rangeMax, projSpeed: stats.projSpeed, shotRange: stats.shotRange, cd: 0,
@@ -1102,7 +1102,7 @@ function enemyStartMelee(e, tgt) {
   e.state = 'wind'; e.stateT = 0; e.moving = false;
   e.cd = e.windup + e.recover + rand(.16, .4);
   const dx = tgt.x - e.x, dy = tgt.y - e.y, d = Math.hypot(dx, dy) || 1;
-  e.faceX = dx < 0 ? -1 : 1;
+  e.faceX = dx < 0 ? -1 : 1; e.faceAng = Math.atan2(dy, dx);
   const reach = Math.min(d, 54);
   const pt = clampPointToArena(e.x + dx / d * reach, e.y + dy / d * reach, 28);
   addGroundHit(pt.x, pt.y, e.meleeR, e.windup, e.dmg, e.color || '#ff8a3d', { force: .65, fx: 'explosion', src: STAGE_FOE_SRC });
@@ -1111,7 +1111,7 @@ function enemyStartShot(e, tgt) {
   e.state = 'wind'; e.stateT = 0; e.moving = false;
   e.cd = e.windup + e.recover + rand(.22, .5);
   const dx = tgt.x - e.x, dy = tgt.y - e.y;
-  e.faceX = dx < 0 ? -1 : 1;
+  e.faceX = dx < 0 ? -1 : 1; e.faceAng = Math.atan2(dy, dx);
 }
 function enemyFireShot(e) {
   const tgt = nearestAlive(e.x, e.y);
@@ -1153,7 +1153,7 @@ function updateEnemies(dt) {
       e.moving = false;
       if (e.stateT >= e.recover) { e.state = 'idle'; e.stateT = 0; }
     } else {
-      e.faceX = dx < 0 ? -1 : 1;
+      e.faceX = dx < 0 ? -1 : 1; e.faceAng = Math.atan2(dy, dx);
       const nx = dx / d, ny = dy / d;
       let mx = 0, my = 0;
       if (e.kind === 'melee') {
@@ -1327,7 +1327,7 @@ function makeBoss(index, partySize, cycle, partyPlayers, difficultyId) {
     dashLine: null, dashDist: 0, dashTg: null,
     flashT: 0, dieT: 0, deathFx: 0, finisher: false, pendingRage: false, followUp: null, forceAct: null,
     breathT: 0, breathDir: 0, breathLen: 440, breathHalf: .36, fireAcc: 0,
-    faceX: 1, moveT: 0, chargeDir: null, chargeHitIds: {}, dashT: 0, dashDur: 0, dashSpeed: 0, trailT: 0,
+    faceX: 1, faceAng: 0, moveT: 0, chargeDir: null, chargeHitIds: {}, dashT: 0, dashDur: 0, dashSpeed: 0, trailT: 0,
     dashHitR: 84, dashDmg: 26, dashCol: '#8b7862',
     slamTarget: null, blockT: -10, rageChain: 0
   });
@@ -1660,7 +1660,7 @@ function applyGuestFx(list) {
     else if (f.t === 'hurt') { sparkBurst(f.x, f.y, '#ff6a3a', 10, 380); shardBurst(f.x, f.y + 6, '#8c2a1c', 4, 260); spawnBlood(f.x, f.y + 2, f.a == null ? 0 : f.a, { dmg: f.d || 0, kind: 'player' }); }
     else if (f.t === 'kill') {
       smokePuff(f.x, f.y + 25, '#3a2c24', 5, 48); shardBurst(f.x, f.y, '#8c7a66', 8, 300);
-      if (f.ek && IB.EnemyArt && IB.EnemyArt.death) IB.EnemyArt.death({ art: f.ek, x: f.ex == null ? f.x : f.ex, y: f.ey == null ? f.y : f.ey, seed: f.sd || 0, faceX: f.f || 1, kind: f.k });
+      if (f.ek && IB.EnemyArt && IB.EnemyArt.death) IB.EnemyArt.death({ art: f.ek, x: f.ex == null ? f.x : f.ex, y: f.ey == null ? f.y : f.ey, seed: f.sd || 0, faceX: f.f || 1, faceAng: f.fa, kind: f.k });
     }
     else if (f.t === 'tele') {
       smokePuff(f.o[0], f.o[1], '#3a2b35', 7, 42); emberBurst(f.o[0], f.o[1] - 10, '#ff9a45', 10, 250);
@@ -1946,7 +1946,7 @@ function killEnemy(e) {
   spawnDust(e.x, e.y, 4);
   game.shake = Math.max(game.shake, 8);
   addFloating(e.x, e.y - 84, 'FOE SLAIN', '#ffd27a', 24, 800, .8);
-  fx('kill', { x: e.x, y: e.y - 50, k: e.kind, ek: e.art, ex: e.x, ey: e.y, sd: e.seed || 0, f: e.faceX || 1 });
+  fx('kill', { x: e.x, y: e.y - 50, k: e.kind, ek: e.art, ex: e.x, ey: e.y, sd: e.seed || 0, f: e.faceX || 1, fa: r2(e.faceAng == null ? 0 : e.faceAng) });
 }
 /* Weapon hit test: exact overlap between the attack's ground hit area (drawn
    by Art.drawPlayerAttack, from the player's feet along a.angle) and the
@@ -2683,15 +2683,24 @@ function startCast(b, act, dur, events, recover) {
   b.state = 'cast'; b.act = act; b.castT = 0; b.castDur = dur * cm; b.recover = Math.max(.12, recover * (b.pace || 1)); b.timer = 0;
   b.events = events.map(e => ({ t: e.t * cm, fn: e.fn, done: false }));
   const tgt = nearestAlive(b.x, b.y) || players[0];
-  if (tgt && Math.abs(tgt.x - b.x) > 8) b.faceX = tgt.x < b.x ? -1 : 1;
+  if (tgt && Math.hypot(tgt.x - b.x, tgt.y - b.y) > 8) setBossFacing(b, Math.atan2(tgt.y - b.y, tgt.x - b.x));
   b.fireAcc = 0;
 }
 
+/* Boss facing: snap to the nearest of 8 directions (faceAng) and mirror the
+   side-view sheet (faceX) when the aim points left or right. */
+function setBossFacing(b, ang) {
+  if (!b || !isFinite(ang)) return;
+  b.faceAng = Math.round(ang / (Math.PI / 4)) * (Math.PI / 4);
+  const dx = Math.cos(ang);
+  if (Math.abs(dx) > .14) b.faceX = dx < 0 ? -1 : 1;
+}
+
 function setBossFace(b) {
-  if (b.state === 'dash' && b.chargeDir) { b.faceX = b.chargeDir.x < 0 ? -1 : 1; return; }
+  if (b.state === 'dash' && b.chargeDir) { setBossFacing(b, Math.atan2(b.chargeDir.y, b.chargeDir.x)); return; }
   if (b.state === 'cast' || b.state === 'recover') return;
   const tgt = nearestAlive(b.x, b.y);
-  if (tgt && Math.abs(tgt.x - b.x) > 8) b.faceX = tgt.x < b.x ? -1 : 1;
+  if (tgt && Math.hypot(tgt.x - b.x, tgt.y - b.y) > 8) setBossFacing(b, Math.atan2(tgt.y - b.y, tgt.x - b.x));
 }
 
 const BOSS_ATTACKS = {
@@ -2765,7 +2774,7 @@ function skarnCharge(b) {
         const dx = tgt.x - b.x, dy = tgt.y - b.y, d = Math.hypot(dx, dy) || 1;
         const dir = { x: dx / d, y: dy / d };
         b.chargeDir = dir;
-        b.faceX = dir.x < 0 ? -1 : 1;
+        setBossFacing(b, Math.atan2(dir.y, dir.x));
         b.dashHitR = 84; b.dashDmg = 26; b.dashCol = '#8b7862';
         const len = 760, width = 84;
         b.dashLine = { x: b.x, y: b.y, dir: { x: dir.x, y: dir.y }, length: len, width };
@@ -3154,7 +3163,7 @@ function vargrPounce(b) {
       if (!tgt) return;
       const dx = tgt.x - b.x, dy = tgt.y - b.y, d = Math.hypot(dx, dy) || 1;
       const dir = { x: dx / d, y: dy / d };
-      b.chargeDir = dir; b.faceX = dir.x < 0 ? -1 : 1;
+      b.chargeDir = dir; setBossFacing(b, Math.atan2(dir.y, dir.x));
       b.dashSpeed = (b.phase === 2 ? 1120 : 1020) * Math.min(1.25, b.projMul || 1);
       const len = Math.min(760, d + 170), width = 78;
       b.dashDur = Math.min(.85, len / b.dashSpeed + .08);
@@ -3283,7 +3292,7 @@ function mordredCleave(b) {
       const tgt = randomAlive();
       if (!tgt) return;
       const dir = Math.atan2(tgt.y - (b.y - 34), tgt.x - b.x);
-      b.faceX = Math.cos(dir) < 0 ? -1 : 1;
+      setBossFacing(b, dir);
       const half = 1.15, len = 250;
       const tg = {
         shape: 'cone', x: b.x, y: b.y - 34, dir, half, length: len, delay: .82, color: '#5fe0c8', fx: 'wind',
@@ -3381,7 +3390,7 @@ function ranTrident(b) {
       if (!tgt) return;
       const x1 = b.x, y1 = b.y - 70;
       const dir = Math.atan2(tgt.y - y1, tgt.x - x1);
-      b.faceX = Math.cos(dir) < 0 ? -1 : 1;
+      setBossFacing(b, dir);
       const len = 420, width = 64, ux = Math.cos(dir), uy = Math.sin(dir);
       const tg = {
         shape: 'line', x: x1, y: y1, dir: { x: ux, y: uy }, length: len, width, delay: .76, color: '#7fe8ff', fx: 'wind',
@@ -3490,7 +3499,7 @@ function eirvigDive(b) {
       if (!tgt) return;
       const dx = tgt.x - b.x, dy = tgt.y - b.y, d = Math.hypot(dx, dy) || 1;
       const dir = { x: dx / d, y: dy / d };
-      b.chargeDir = dir; b.faceX = dir.x < 0 ? -1 : 1;
+      b.chargeDir = dir; setBossFacing(b, Math.atan2(dir.y, dir.x));
       b.dashSpeed = (b.phase === 2 ? 1120 : 1040) * Math.min(1.25, b.projMul || 1);
       const len = 780, width = 76;
       b.dashDur = .8; b.dashHitR = 74; b.dashDmg = 24; b.dashCol = '#c88a7a';
@@ -3534,7 +3543,7 @@ function eirvigSweep(b) {
       const tgt = randomAlive();
       if (!tgt) return;
       const dir = Math.atan2(tgt.y - (b.y - 34), tgt.x - b.x);
-      b.faceX = Math.cos(dir) < 0 ? -1 : 1;
+      setBossFacing(b, dir);
       const half = 1.2, len = 250;
       const tg = {
         shape: 'cone', x: b.x, y: b.y - 34, dir, half, length: len, delay: .78, color: '#ff6a4a', fx: 'wind',
@@ -3596,7 +3605,7 @@ function ironCleave(b) {
       const tgt = randomAlive();
       if (!tgt) return;
       const dir = Math.atan2(tgt.y - (b.y - 34), tgt.x - b.x);
-      b.faceX = Math.cos(dir) < 0 ? -1 : 1;
+      setBossFacing(b, dir);
       const half = 1.05, len = 300;
       const tg = {
         shape: 'cone', x: b.x, y: b.y - 34, dir, half, length: len, delay: .85, color: '#ff5a2e', fx: 'wind',
@@ -3658,7 +3667,7 @@ function ironCharge(b) {
       if (!tgt) return;
       const dx = tgt.x - b.x, dy = tgt.y - b.y, d = Math.hypot(dx, dy) || 1;
       const dir = { x: dx / d, y: dy / d };
-      b.chargeDir = dir; b.faceX = dir.x < 0 ? -1 : 1;
+      b.chargeDir = dir; setBossFacing(b, Math.atan2(dir.y, dir.x));
       b.dashSpeed = (b.phase === 2 ? 1060 : 980) * Math.min(1.25, b.projMul || 1);
       const len = 800, width = 100;
       b.dashDur = .82; b.dashHitR = 92; b.dashDmg = 30; b.dashCol = '#b08a7a';
@@ -3960,6 +3969,8 @@ function updatePlayer(p, dt) {
       if (!p.attack) setPlayerFacing(p, Math.atan2(mv.y, mv.x));
     }
   }
+  // Charging: turn to face the aim direction (nearest of 8).
+  if (!p.dead && !p.attack && p.charging) setPlayerFacing(p, p.aimAngle);
   if (p.dashT > 0) p.moving = false;
 
   p.x += p.knockX * dt; p.y += p.knockY * dt;
@@ -5006,7 +5017,7 @@ function buildSnapshot() {
     df: difficultyFor(game.difficulty).id,
     sg: { a: game.stageActive ? 1 : 0, tot: game.stageTotal, kil: game.stageKilled, cl: r2(game.stageClearT) },
     fo: enemies.map(e => ({
-      i: e.id, k: e.kind, x: r1(e.x), y: r1(e.y), hp: r1(e.hp), mhp: e.maxHp, fx: e.faceX, st: e.state,
+      i: e.id, k: e.kind, x: r1(e.x), y: r1(e.y), hp: r1(e.hp), mhp: e.maxHp, fx: e.faceX, fa: r2(e.faceAng == null ? 0 : e.faceAng), st: e.state,
       stt: r2(e.stateT), mv: e.moving ? 1 : 0, wt: r2(e.walkT), fl: r2(e.flashT), sd: r2(e.seed || 0), sp: r2(e.spawnT || 0)
     })),
     pk: pickups.map(k => ({ i: k.id, x: r1(k.x), y: r1(k.y), t: r2(k.t), life: r2(k.life), sd: r2(k.seed || 0) })),
@@ -5024,7 +5035,7 @@ function buildSnapshot() {
     b: boss ? {
       k: boss.key, x: r1(boss.x), y: r1(boss.y), hp: r1(boss.hp), mhp: boss.maxHp, ph: boss.phase, st: boss.state,
       it: r2(boss.introT), ct: r2(boss.castT), cd: r2(boss.castDur), ac: boss.act || null, rc: r2(boss.recover), tm: r2(boss.timer),
-      dsh: r2(boss.dashT), f: boss.faceX, fl: r2(boss.flashT), det: r2(boss.dieT), bt: r2(boss.breathT), bd: r2(boss.breathDir),
+      dsh: r2(boss.dashT), f: boss.faceX, fa: r2(boss.faceAng == null ? 0 : boss.faceAng), fl: r2(boss.flashT), det: r2(boss.dieT), bt: r2(boss.breathT), bd: r2(boss.breathDir),
       bl: Math.round(boss.breathLen), bh: r2(boss.breathHalf), mt: r2(boss.moveT),
       cdv: boss.chargeDir ? [r2(boss.chargeDir.x), r2(boss.chargeDir.y)] : null
     } : null,
@@ -5298,7 +5309,7 @@ function applySnapshot(s) {
     const b = makeBoss(idx, players.length, game.cycle, players, game.difficulty);
     b.x = s.b.x; b.y = s.b.y; b.maxHp = s.b.mhp; b.hp = s.b.hp; b.phase = s.b.ph; b.state = s.b.st;
     b.introT = s.b.it; b.castT = s.b.ct; b.castDur = s.b.cd; b.act = s.b.ac; b.recover = s.b.rc; b.timer = s.b.tm;
-    b.dashT = s.b.dsh; b.faceX = s.b.f; b.flashT = s.b.fl; b.dieT = s.b.det;
+    b.dashT = s.b.dsh; b.faceX = s.b.f; b.faceAng = s.b.fa != null ? s.b.fa : (s.b.f < 0 ? Math.PI : 0); b.flashT = s.b.fl; b.dieT = s.b.det;
     b.breathT = s.b.bt; b.breathDir = s.b.bd; b.breathLen = s.b.bl; b.breathHalf = s.b.bh; b.moveT = s.b.mt;
     b.chargeDir = s.b.cdv ? { x: s.b.cdv[0] || 0, y: s.b.cdv[1] || 0 } : null;
     b.pendingRage = false; b.events = [];
@@ -5307,7 +5318,7 @@ function applySnapshot(s) {
 
   enemies = (s.fo || []).map(o => {
     const e = createEnemyVisual(o.k === 'ranged' ? 'ranged' : 'melee', o.x, o.y, o.sd || 0, game.roundIndex);
-    e.id = o.i; e.hp = o.hp; e.maxHp = o.mhp; e.faceX = o.fx || 1; e.state = o.st || 'idle'; e.stateT = o.stt || 0;
+    e.id = o.i; e.hp = o.hp; e.maxHp = o.mhp; e.faceX = o.fx || 1; e.faceAng = o.fa != null ? o.fa : (o.fx < 0 ? Math.PI : 0); e.state = o.st || 'idle'; e.stateT = o.stt || 0;
     e.moving = !!o.mv; e.walkT = o.wt || 0; e.flashT = o.fl || 0;
     e.spawnT = typeof o.sp === 'number' ? o.sp : ENEMY_SPAWN_T;
     return e;
@@ -5469,6 +5480,7 @@ function guestLocalUpdate(dt) {
       lp.walkT += dt;
       if (!lp.attack) setPlayerFacing(lp, Math.atan2(mv.y, mv.x));
     }
+    if (!lp.attack && lp.charging) setPlayerFacing(lp, lp.aimAngle);
   }
   // the local guest shows the guard at once; the host stays the judge of hits
   if (lp && !lp.dead && game.state === 'playing') {

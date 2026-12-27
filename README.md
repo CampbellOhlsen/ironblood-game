@@ -73,10 +73,10 @@ assets/classes/*.png  class portraits for the title screen picker
 tools/build_fx.py     rebuilds the FX strips from the source packs
 js/arenaart.js        arena backgrounds
 js/vendor/peerjs.min.js  online co-op transport (MIT)
-assets/sprites/*.png  character sprite sheets
+assets/sprites/*.png  character sprite sheets (Halvar, Sigrún, Skarn, Vargr and Eirvíg have 8 direction columns)
 tools/build_sprites.py  rebuilds the sprite sheets from the source packs
 screenshots/          gameplay captures
-CREDITS.md            art sources, authors and licences
+CREDITS.md            art sources, authors, licences and 8-direction coverage per fighter
 render.yaml           Render Blueprint (static site named "ironblood")
 ```
 
