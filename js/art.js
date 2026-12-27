@@ -3292,40 +3292,15 @@
     c.restore();
   }
 
-  // While the boss spawns in it is immune: show a bright ward and a clear
-  // SPAWNING label so the player knows not to waste hits yet.
+  // While the boss spawns in it is immune. No sphere or ward is drawn around
+  // the body: only a clear SPAWNING label so the player knows not to waste hits.
   function drawSpawnShield(c, b, t) {
     const col = b.aura || b.color || '#7fd6ff';
-    const cy = -(b.top || 166) * .5;
-    const rx = Math.max(70, (b.radius || 60) * 1.75 + 8);
-    const ry = Math.max(84, (b.top || 166) * .64);
     const pulse = .5 + .5 * Math.sin(t * 6);
     c.save();
     c.globalAlpha = 1;
-    c.globalCompositeOperation = 'lighter';
-    const g = c.createRadialGradient(0, cy, ry * .18, 0, cy, Math.max(rx, ry));
-    g.addColorStop(0, rgba('#cfefff', .04));
-    g.addColorStop(.7, rgba(col, .13 + .07 * pulse));
-    g.addColorStop(1, rgba(col, .04));
-    c.fillStyle = g; c.beginPath(); c.ellipse(0, cy, rx, ry, 0, 0, TAU); c.fill();
-    c.strokeStyle = rgba('#e4f6ff', .55 + .22 * pulse); c.lineWidth = 4.5;
-    c.beginPath(); c.ellipse(0, cy, rx, ry, 0, 0, TAU); c.stroke();
-    c.strokeStyle = rgba(col, .42); c.lineWidth = 2.4;
-    c.beginPath(); c.ellipse(0, cy, rx * .86, ry * .86, 0, 0, TAU); c.stroke();
-    // rune motes climbing the ward
-    for (let i = 0; i < 10; i++) {
-      const a = i / 10 * TAU + t * .9;
-      const m = .55 + ((t * .55 + i * .17) % 1) * .4;
-      const px = Math.cos(a) * rx * m, py = cy + Math.sin(a) * ry * m;
-      c.fillStyle = rgba('#e4f6ff', .5 + .35 * pulse);
-      c.fillRect(px - 2.5, py - 2.5, 5, 5);
-    }
-    c.restore();
-    // label above the ward
-    c.save();
-    c.globalAlpha = 1;
     c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round';
-    const ly = Math.max(cy - ry + 26, -158);
+    const ly = -170;
     c.font = '800 28px "Barlow Condensed", "Arial Narrow", sans-serif';
     c.strokeStyle = 'rgba(4,6,8,.94)'; c.lineWidth = 7;
     c.strokeText('SPAWNING', 0, ly);
@@ -3334,6 +3309,389 @@
     c.font = '700 17px "Barlow Condensed", "Arial Narrow", sans-serif';
     c.strokeText('IMMUNE TO DAMAGE', 0, ly + 23);
     c.fillStyle = rgba(col, .95); c.fillText('IMMUNE TO DAMAGE', 0, ly + 23);
+    c.restore();
+  }
+
+  /* ============================================================
+     BOSS SPAWN THEMES — one entrance per boss, drawn from the
+     synced boss key and intro clock so every co-op client shows
+     the same animation. No sphere, no fire ring, no hot ground ring.
+     ============================================================ */
+  const SPAWN_T = 1.35;
+  function sph(i, k) { const x = Math.sin(i * 127.1 + (k || 0) * 311.7) * 43758.5453; return x - Math.floor(x); }
+  function softBlob(c, x, y, rx, ry, col, a) {
+    c.save(); c.translate(x, y); c.scale(1, ry / rx);
+    const g = c.createRadialGradient(0, 0, rx * .1, 0, 0, rx);
+    g.addColorStop(0, rgba(col, a)); g.addColorStop(.6, rgba(col, a * .55)); g.addColorStop(1, rgba(col, 0));
+    c.fillStyle = g; c.beginPath(); c.arc(0, 0, rx, 0, TAU); c.fill(); c.restore();
+  }
+  function dustPuff(c, x, y, r, col, a) {
+    const g = c.createRadialGradient(x, y, r * .15, x, y, r);
+    g.addColorStop(0, rgba(col, a)); g.addColorStop(1, rgba(col, 0));
+    c.fillStyle = g; c.beginPath(); c.arc(x, y, r, 0, TAU); c.fill();
+  }
+  function spArc(p, a, r0, r1) { const e = easeOut(clamp(p, 0, 1)); return r0 + (r1 - r0) * e; }
+  function spFlyY(p, h) { return -Math.sin(clamp(p, 0, 1) * Math.PI) * h; }
+
+  function spawnSkarn(c, it, p, fade, R) {
+    // Grave dirt mound, flying clods and bones thrust up from the grave.
+    c.save(); c.scale(1, GYS);
+    softBlob(c, 0, 6, R * 1.7, R * 1.05, '#3a2a1c', .85 * fade);
+    softBlob(c, 0, 4, R * 1.1, R * .62, '#5a422b', .7 * fade);
+    c.restore();
+    for (let i = 0; i < 7; i++) {
+      const a = i / 7 * TAU + .4, d = R * (1.05 + sph(i, 1) * .35) * easeOut(p);
+      const bx = Math.cos(a) * d, by = Math.sin(a) * d * GYS + 4;
+      const rise = easeOut(clamp(p * 1.4 - i * .05, 0, 1));
+      const len = 26 + sph(i, 2) * 20, ang = -Math.PI * .5 + Math.cos(a) * .55;
+      c.save(); c.translate(bx, by); c.rotate(ang); c.globalAlpha = fade;
+      c.translate(0, len * (1 - rise));
+      c.strokeStyle = '#3c2f21'; c.lineWidth = 11; c.lineCap = 'round'; c.beginPath(); c.moveTo(0, 0); c.lineTo(0, -len); c.stroke();
+      c.strokeStyle = '#eadcae'; c.lineWidth = 7; c.beginPath(); c.moveTo(0, 0); c.lineTo(0, -len); c.stroke();
+      c.fillStyle = '#f6efd2'; c.strokeStyle = '#4a3b2c'; c.lineWidth = 2;
+      for (const sx of [-5, 5]) { c.beginPath(); c.arc(sx, -len, 5, 0, TAU); c.fill(); c.stroke(); }
+      c.restore();
+    }
+    for (let i = 0; i < 16; i++) {
+      const a = sph(i, 3) * TAU, d = spArc(p, a, R * .4, R * (1.1 + sph(i, 4) * .9));
+      const x = Math.cos(a) * d, y = Math.sin(a) * d * GYS + spFlyY(p, 80 + sph(i, 5) * 70) - 6 * p;
+      const s = 3 + sph(i, 6) * 5;
+      c.save(); c.translate(x, y); c.rotate(a + p * 5); c.globalAlpha = fade;
+      c.fillStyle = i % 3 ? '#4a3826' : '#6d5338'; c.strokeStyle = '#241a11'; c.lineWidth = 1.5;
+      c.fillRect(-s, -s * .7, s * 2, s * 1.4); c.strokeRect(-s, -s * .7, s * 2, s * 1.4);
+      c.restore();
+    }
+    for (let i = 0; i < 5; i++) {
+      const a = i / 5 * TAU + .9;
+      dustPuff(c, Math.cos(a) * R * 1.3 * (0.4 + p), Math.sin(a) * R * .8 * (0.4 + p) - 6 - p * 16, 26 + p * 22, '#8b7862', .32 * fade);
+    }
+  }
+
+  function spawnSyldr(c, it, p, fade, R) {
+    // Hearth embers and ash: glowing coals, rising embers and flame tongues.
+    c.save(); c.scale(1, GYS);
+    softBlob(c, 0, 4, R * 1.8, R * 1.0, '#ff5a1e', .42 * fade);
+    softBlob(c, 0, 4, R * 1.0, R * .55, '#ffb04d', .5 * fade);
+    c.fillStyle = rgba('#1a0f0a', .8 * fade);
+    for (let i = 0; i < 9; i++) {
+      const a = i * 2.4, d = R * (.4 + sph(i, 1) * .8);
+      c.beginPath(); c.ellipse(Math.cos(a) * d, Math.sin(a) * d * .5, 7 + sph(i, 2) * 9, 4 + sph(i, 3) * 4, a, 0, TAU); c.fill();
+    }
+    c.restore();
+    for (let i = 0; i < 7; i++) {
+      const a = i / 7 * TAU + .3, d = R * (.9 + sph(i, 4) * .35);
+      const x = Math.cos(a) * d, y = Math.sin(a) * d * GYS + 2;
+      const fl = (.55 + .45 * Math.sin(it * 16 + i * 2.1)) * easeOut(clamp(p * 1.5, 0, 1)) * fade;
+      if (fl <= .02) continue;
+      const h = (34 + sph(i, 5) * 40) * fl, w = 12 + sph(i, 6) * 8;
+      c.save(); c.globalCompositeOperation = 'lighter';
+      const g = c.createLinearGradient(0, y, 0, y - h);
+      g.addColorStop(0, rgba('#ffd27a', .75 * fl)); g.addColorStop(.5, rgba('#ff8a3d', .6 * fl)); g.addColorStop(1, rgba('#ff4a1e', 0));
+      c.fillStyle = g; c.beginPath(); c.moveTo(x - w, y); c.quadraticCurveTo(x - w * .5, y - h * .6, x + Math.sin(it * 19 + i) * 5, y - h); c.quadraticCurveTo(x + w * .5, y - h * .55, x + w, y); c.closePath(); c.fill();
+      c.restore();
+    }
+    for (let i = 0; i < 40; i++) {
+      const ph = (it * (1.2 + sph(i, 7) * .7) + sph(i, 8)) % 1;
+      const a = i * 2.399 + it * 1.6 + sph(i, 9) * 2;
+      const r = R * (.25 + sph(i, 10) * 1.15) * (.7 + ph * .5);
+      const x = Math.cos(a) * r, y = Math.sin(a) * r * GYS - ph * (150 + sph(i, 11) * 70);
+      const s = (2.2 + sph(i, 12) * 3.8) * (1 - ph * .6);
+      c.save(); c.globalCompositeOperation = 'lighter'; c.globalAlpha = fade * Math.sin(ph * Math.PI) * .95;
+      c.fillStyle = i % 4 === 0 ? '#fff1c4' : (i % 3 === 0 ? '#ffd27a' : '#ff9a3d');
+      c.beginPath(); c.arc(x, y, Math.max(.8, s), 0, TAU); c.fill(); c.restore();
+    }
+    for (let i = 0; i < 6; i++) {
+      const a = i / 6 * TAU + .8, r = R * (0.5 + p * .9);
+      dustPuff(c, Math.cos(a) * r, Math.sin(a) * r * GYS - 30 - p * 46, 34 + p * 26, i % 2 ? '#4a3f3a' : '#6b5548', .42 * fade);
+    }
+  }
+
+  function spawnVargr(c, it, p, fade, R) {
+    // Winter frost: rime patch, splintered ice shards and a snow flurry.
+    c.save(); c.scale(1, GYS);
+    softBlob(c, 0, 4, R * 1.9, R * 1.05, '#8fd8ff', .34 * fade);
+    softBlob(c, 0, 2, R * 1.1, R * .55, '#e8fbff', .46 * fade);
+    for (let i = 0; i < 10; i++) {
+      const a = i * 2.3 + .5, d = R * (.35 + sph(i, 1) * .9);
+      c.strokeStyle = rgba('#dff6ff', .55 * fade); c.lineWidth = 2;
+      const x = Math.cos(a) * d, y = Math.sin(a) * d * .5;
+      c.beginPath(); c.moveTo(x - 10, y); c.lineTo(x, y - 4); c.lineTo(x + 12, y + 2); c.moveTo(x, y - 4); c.lineTo(x + 5, y - 11); c.stroke();
+    }
+    c.restore();
+    for (let i = 0; i < 9; i++) {
+      const a = i / 9 * TAU + .2, d = R * (.85 + sph(i, 2) * .55);
+      const rise = easeOut(clamp(p * 1.5 - i * .04, 0, 1));
+      const h = (34 + sph(i, 3) * 46) * rise, w = 9 + sph(i, 4) * 8;
+      const x = Math.cos(a) * d, y = Math.sin(a) * d * GYS + 4;
+      if (h < 2) continue;
+      c.save(); c.translate(x, y); c.rotate(Math.cos(a) * .35 + (sph(i, 5) - .5) * .3); c.globalAlpha = fade;
+      const g = c.createLinearGradient(0, 0, 0, -h);
+      g.addColorStop(0, '#6fc4ef'); g.addColorStop(.55, '#bfeaff'); g.addColorStop(1, '#ffffff');
+      c.fillStyle = g; c.strokeStyle = 'rgba(20,44,66,.8)'; c.lineWidth = 2.4;
+      c.beginPath(); c.moveTo(-w, 0); c.lineTo(w * .25, -h); c.lineTo(w, 0); c.closePath(); c.fill(); c.stroke();
+      c.strokeStyle = 'rgba(255,255,255,.85)'; c.lineWidth = 1.6; c.beginPath(); c.moveTo(0, -h * .15); c.lineTo(w * .2, -h * .8); c.stroke();
+      c.restore();
+    }
+    for (let i = 0; i < 26; i++) {
+      const ph = (it * (.9 + sph(i, 6) * .6) + sph(i, 7)) % 1;
+      const a = i * 2.399 + it * 1.2 + sph(i, 8) * 2;
+      const r = R * (.2 + sph(i, 9) * 1.05) * (.55 + ph * .8);
+      const x = Math.cos(a) * r, y = Math.sin(a) * r * GYS + 8 - ph * (130 + sph(i, 10) * 70);
+      const s = 2 + sph(i, 11) * 3.6;
+      c.save(); c.globalCompositeOperation = 'lighter'; c.globalAlpha = fade * Math.sin(ph * Math.PI) * .9;
+      c.fillStyle = i % 3 ? '#dff6ff' : '#9fe6ff';
+      if (i % 4 === 0) {
+        c.strokeStyle = '#eafaff'; c.lineWidth = 1.6; const q = s * 1.5;
+        c.beginPath(); c.moveTo(x - q, y); c.lineTo(x + q, y); c.moveTo(x, y - q); c.lineTo(x, y + q); c.moveTo(x - q * .6, y - q * .6); c.lineTo(x + q * .6, y + q * .6); c.moveTo(x + q * .6, y - q * .6); c.lineTo(x - q * .6, y + q * .6); c.stroke();
+      } else { c.beginPath(); c.arc(x, y, Math.max(.8, s), 0, TAU); c.fill(); }
+      c.restore();
+    }
+    for (let i = 0; i < 6; i++) {
+      const a = i / 6 * TAU + .5, r = R * (.5 + p * .9);
+      dustPuff(c, Math.cos(a) * r, Math.sin(a) * r * GYS - 14 - p * 30, 32 + p * 24, '#bfe9ff', .26 * fade);
+    }
+  }
+
+  function scalePlate(c, x, y, s, rot, col, hi, a) {
+    c.save(); c.translate(x, y); c.rotate(rot); c.globalAlpha = a;
+    c.fillStyle = col; c.strokeStyle = 'rgba(10,26,10,.85)'; c.lineWidth = 2.4;
+    c.beginPath(); c.moveTo(0, -s); c.quadraticCurveTo(s * .95, -s * .15, 0, s); c.quadraticCurveTo(-s * .95, -s * .15, 0, -s); c.closePath(); c.fill(); c.stroke();
+    c.strokeStyle = rgba(hi, .8); c.lineWidth = 1.8; c.beginPath(); c.moveTo(0, -s * .7); c.quadraticCurveTo(s * .42, -s * .1, 0, s * .55); c.stroke();
+    c.restore();
+  }
+  function spawnFafnir(c, it, p, fade, R) {
+    // Gravewyrm scales and acid: shed scale plates burst out over green mire.
+    c.save(); c.scale(1, GYS);
+    softBlob(c, 0, 4, R * 1.9, R * 1.0, '#5e7a1e', .4 * fade);
+    softBlob(c, 0, 3, R * 1.1, R * .58, '#b7ff5a', .28 * fade);
+    for (let i = 0; i < 8; i++) {
+      const a = i * 2.2 + .7, d = R * (.35 + sph(i, 1) * .9);
+      const b = .5 + .5 * Math.sin(it * 9 + i * 1.7);
+      c.fillStyle = rgba('#d6ff8a', .5 * b * fade); c.strokeStyle = rgba('#2c3a10', .7 * fade); c.lineWidth = 1.6;
+      c.beginPath(); c.arc(Math.cos(a) * d, Math.sin(a) * d * .5, 3 + sph(i, 2) * 5 * b, 0, TAU); c.fill(); c.stroke();
+    }
+    c.restore();
+    for (let i = 0; i < 12; i++) {
+      const a = i * 2.399 + .3, d = spArc(p, a, R * .35, R * (1.05 + sph(i, 3) * .85));
+      const x = Math.cos(a) * d, y = Math.sin(a) * d * GYS + spFlyY(p, 70 + sph(i, 4) * 80) - 4;
+      const s = 13 + sph(i, 5) * 13;
+      scalePlate(c, x, y, s, a + p * (2.5 + sph(i, 6) * 2), i % 3 === 0 ? '#2f7a62' : '#3e8e6a', i % 2 ? '#d6ffb0' : '#ffe27a', fade * (1 - p * .15));
+    }
+    for (let i = 0; i < 10; i++) {
+      const a = sph(i, 7) * TAU, d = R * (.25 + sph(i, 8) * .95);
+      const ph = (it * (.7 + sph(i, 9) * .5) + sph(i, 10)) % 1;
+      dustPuff(c, Math.cos(a) * d, Math.sin(a) * d * GYS - ph * (70 + sph(i, 11) * 50), 16 + ph * 20, i % 2 ? '#b7ff5a' : '#4d6a2a', .34 * (1 - ph) * fade);
+    }
+  }
+
+  function chainLink(c, x, y, ang, s, col, hi, a) {
+    c.save(); c.translate(x, y); c.rotate(ang); c.globalAlpha = a;
+    c.strokeStyle = 'rgba(8,14,12,.9)'; c.lineWidth = 5.5; c.beginPath(); c.ellipse(0, 0, s, s * .56, 0, 0, TAU); c.stroke();
+    c.strokeStyle = col; c.lineWidth = 2.8; c.beginPath(); c.ellipse(0, 0, s, s * .56, 0, 0, TAU); c.stroke();
+    c.strokeStyle = rgba(hi, .75); c.lineWidth = 1.2; c.beginPath(); c.ellipse(-s * .12, -s * .1, s * .7, s * .36, 0, Math.PI * 1.05, Math.PI * 1.75); c.stroke();
+    c.restore();
+  }
+  function spawnMordred(c, it, p, fade, R) {
+    // Drowned king: black water, kelp fronds and heavy rusted chains rising.
+    c.save(); c.scale(1, GYS);
+    softBlob(c, 0, 4, R * 1.9, R * 1.0, '#1e5a52', .55 * fade);
+    softBlob(c, 0, 3, R * 1.1, R * .58, '#5fe0c8', .3 * fade);
+    c.strokeStyle = rgba('#5fe0c8', .5 * fade); c.lineWidth = 2.4;
+    for (let i = 0; i < 3; i++) {
+      const rr = R * (.45 + i * .36) * easeOut(p);
+      c.beginPath(); c.ellipse(0, 4, rr, rr * .46, 0, .2, Math.PI - .2); c.stroke();
+    }
+    c.restore();
+    for (let s = 0; s < 5; s++) {
+      const side = s % 2 ? 1 : -1, a = (s / 5) * TAU + side * .25 + .3;
+      const d = R * (1.0 + sph(s, 1) * .45);
+      const bx = Math.cos(a) * d, by = Math.sin(a) * d * GYS + 4;
+      const rise = easeOut(clamp(p * 1.5 - s * .07, 0, 1));
+      const len = (40 + sph(s, 2) * 34) * rise;
+      if (len < 3) continue;
+      c.save(); c.translate(bx, by); c.globalAlpha = fade;
+      c.strokeStyle = '#16382f'; c.lineWidth = 9; c.lineCap = 'round';
+      c.beginPath(); c.moveTo(0, 0); c.quadraticCurveTo(side * 12, -len * .55, side * -8 + Math.sin(it * 4 + s) * 6, -len); c.stroke();
+      c.strokeStyle = '#3f8a58'; c.lineWidth = 5; c.beginPath(); c.moveTo(0, 0); c.quadraticCurveTo(side * 12, -len * .55, side * -8 + Math.sin(it * 4 + s) * 6, -len); c.stroke();
+      c.strokeStyle = '#a8c060'; c.lineWidth = 2; c.beginPath(); c.moveTo(0, 0); c.quadraticCurveTo(side * 12, -len * .55, side * -8 + Math.sin(it * 4 + s) * 6, -len); c.stroke();
+      c.restore();
+    }
+    for (let s = 0; s < 4; s++) {
+      const dir = s < 2 ? -1 : 1, up = s % 2 ? 1 : -1;
+      const a = dir * (0.55 + sph(s, 3) * .55) + (up > 0 ? 0 : Math.PI);
+      const reach = R * (1.15 + sph(s, 4) * .55);
+      const n = 7;
+      for (let j = 0; j < n; j++) {
+        const k = j / (n - 1);
+        const grow = clamp((p * 1.5 - k * .55) / .45, 0, 1);
+        if (grow <= 0) continue;
+        const d = reach * easeOut(k) * grow;
+        const x = Math.cos(a) * d * 1.05 + dir * Math.sin(k * 3.1 + s) * 16;
+        const y = Math.sin(a) * d * GYS - Math.sin(k * Math.PI) * (60 + sph(s, 5) * 40) * grow + 6;
+        const ang = a + Math.sin(k * 3.1 + s) * .6;
+        chainLink(c, x, y, ang + (j % 2 ? Math.PI * .5 : 0), 12, j % 2 ? '#8f9a86' : '#a8a394', j % 2 ? '#ffe6a8' : '#d7f2e2', fade);
+      }
+    }
+    for (let i = 0; i < 14; i++) {
+      const a = sph(i, 6) * TAU, d = spArc(p, a, R * .3, R * (1.0 + sph(i, 7) * .8));
+      const x = Math.cos(a) * d, y = Math.sin(a) * d * GYS + spFlyY(p, 60 + sph(i, 8) * 60);
+      c.save(); c.globalAlpha = fade * .8; c.fillStyle = i % 3 ? '#a8f0e0' : '#5fe0c8';
+      c.beginPath(); c.ellipse(x, y, 3 + sph(i, 9) * 3, 4.5 + sph(i, 9) * 4, a, 0, TAU); c.fill(); c.restore();
+    }
+  }
+
+  function spawnRan(c, it, p, fade, R) {
+    // Tide-weaver: twin water spouts, spray and frozen spray flecks.
+    c.save(); c.scale(1, GYS);
+    softBlob(c, 0, 4, R * 1.9, R * 1.05, '#2f8fbf', .5 * fade);
+    softBlob(c, 0, 3, R * 1.1, R * .56, '#bff0ff', .38 * fade);
+    c.restore();
+    for (let i = 0; i < 8; i++) {
+      const a = i / 8 * TAU + .35, d = R * (.95 + sph(i, 1) * .45);
+      const rise = easeOut(clamp(p * 1.5 - i * .05, 0, 1));
+      const h = (28 + sph(i, 2) * 36) * rise, w = 8 + sph(i, 3) * 8;
+      const x = Math.cos(a) * d, y = Math.sin(a) * d * GYS + 2;
+      if (h < 2) continue;
+      c.save(); c.translate(x, y); c.rotate(Math.cos(a) * .3); c.globalAlpha = fade;
+      const g = c.createLinearGradient(0, 0, 0, -h);
+      g.addColorStop(0, '#3fa9d8'); g.addColorStop(.6, '#a8ecff'); g.addColorStop(1, '#f4ffff');
+      c.fillStyle = g; c.strokeStyle = 'rgba(8,32,52,.8)'; c.lineWidth = 2.2;
+      c.beginPath(); c.moveTo(-w, 0); c.lineTo(w * .18, -h); c.lineTo(w, 0); c.closePath(); c.fill(); c.stroke();
+      c.restore();
+    }
+    for (let s = 0; s < 3; s++) {
+      const a = (s / 3) * TAU + .8, reach = R * (1.1 + s * .22);
+      c.save(); c.globalCompositeOperation = 'lighter';
+      for (let j = 0; j < 16; j++) {
+        const k = j / 15, grow = clamp(p * 1.5 - k * .35, 0, 1);
+        if (grow <= 0) continue;
+        const d = reach * easeOut(k) * grow;
+        const x = Math.cos(a) * d, y = Math.sin(a) * d * GYS * .55 - Math.sin(k * Math.PI) * (120 + s * 26) * easeOut(grow);
+        c.globalAlpha = fade * (1 - k * .55);
+        c.fillStyle = j % 3 === 0 ? '#f4ffff' : (j % 2 ? '#9fe6ff' : '#4fd0ff');
+        c.beginPath(); c.ellipse(x, y, 4.4 - k * 2, 8 - k * 3.6, 0, 0, TAU); c.fill();
+      }
+      c.restore();
+    }
+    for (let i = 0; i < 18; i++) {
+      const a = sph(i, 4) * TAU, d = spArc(p, a, R * .3, R * (1.0 + sph(i, 5) * .8));
+      const x = Math.cos(a) * d, y = Math.sin(a) * d * GYS + spFlyY(p, 80 + sph(i, 6) * 70);
+      c.save(); c.globalAlpha = fade * .85;
+      if (i % 4 === 0) {
+        c.translate(x, y); c.rotate(a); c.fillStyle = '#e8fbff'; c.strokeStyle = 'rgba(16,52,76,.8)'; c.lineWidth = 1.5;
+        c.beginPath(); c.moveTo(-6, 0); c.lineTo(0, -4); c.lineTo(6, 0); c.lineTo(0, 4); c.closePath(); c.fill(); c.stroke();
+      } else { c.fillStyle = i % 2 ? '#bff0ff' : '#4fd0ff'; c.beginPath(); c.ellipse(x, y, 3, 4.6, a, 0, TAU); c.fill(); }
+      c.restore();
+    }
+    for (let i = 0; i < 5; i++) {
+      const a = i / 5 * TAU + .6, r = R * (.5 + p * .8);
+      dustPuff(c, Math.cos(a) * r, Math.sin(a) * r * GYS - 18 - p * 34, 34 + p * 22, '#bfeaff', .24 * fade);
+    }
+  }
+
+  function spawnEirvig(c, it, p, fade, R) {
+    // Doomspire herald: crimson glow and columns of rising rune glyphs.
+    c.save(); c.scale(1, GYS);
+    softBlob(c, 0, 4, R * 1.8, R * 1.0, '#ff3b2e', .36 * fade);
+    softBlob(c, 0, 3, R * 1.0, R * .55, '#ffd27a', .26 * fade);
+    c.restore();
+    for (let i = 0; i < 5; i++) {
+      const a = i / 5 * TAU + .7 + it * .4, d = R * (.55 + sph(i, 1) * .55);
+      const x = Math.cos(a) * d, y = Math.sin(a) * d * GYS;
+      const h = (130 + sph(i, 2) * 70) * easeOut(clamp(p * 1.5, 0, 1));
+      c.save(); c.globalCompositeOperation = 'lighter';
+      const g = c.createLinearGradient(0, y, 0, y - h);
+      g.addColorStop(0, rgba('#ff6a4a', .5 * fade)); g.addColorStop(1, rgba('#ffd27a', 0));
+      c.strokeStyle = g; c.lineWidth = 5 + sph(i, 3) * 4; c.beginPath(); c.moveTo(x, y); c.lineTo(x + Math.sin(it * 5 + i) * 6, y - h); c.stroke();
+      c.restore();
+    }
+    for (let i = 0; i < 20; i++) {
+      const ph = (it * (1.0 + sph(i, 4) * .5) + sph(i, 5)) % 1;
+      const a = i * 2.399 + it * 1.1 + sph(i, 6) * 1.6;
+      const r = R * (1.0 + sph(i, 7) * 1.5) * (.85 + ph * .25);
+      const x = Math.cos(a) * r, y = Math.sin(a) * r * GYS + 8 - ph * (170 + sph(i, 8) * 60);
+      const s = 9 + sph(i, 9) * 8;
+      const al = fade * Math.sin(ph * Math.PI);
+      c.save(); c.globalAlpha = al; c.lineCap = 'round'; c.lineJoin = 'round';
+      c.strokeStyle = 'rgba(20,4,3,.85)'; c.lineWidth = 5.4; runeGlyph(c, x, y, s, i);
+      c.strokeStyle = i % 3 === 0 ? '#ffe9b8' : '#ffd27a'; c.lineWidth = 2.6; runeGlyph(c, x, y, s, i);
+      c.restore();
+    }
+    for (let i = 0; i < 14; i++) {
+      const ph = (it * (1.3 + sph(i, 10) * .6) + sph(i, 11)) % 1;
+      const a = i * 2.399 + it * 2.0, r = R * (.3 + sph(i, 12) * .85);
+      const x = Math.cos(a) * r, y = Math.sin(a) * r * GYS - ph * 120;
+      c.save(); c.globalCompositeOperation = 'lighter'; c.globalAlpha = fade * Math.sin(ph * Math.PI) * .9;
+      c.fillStyle = i % 2 ? '#ffd27a' : '#ff7a5a'; c.beginPath(); c.arc(x, y, 2 + sph(i, 13) * 2.4, 0, TAU); c.fill(); c.restore();
+    }
+  }
+
+  function spawnIronblood(c, it, p, fade, R) {
+    // Sovereign of the saga: cracked ground, torn iron plates and popped rivets.
+    c.save(); c.scale(1, GYS);
+    softBlob(c, 0, 4, R * 1.9, R * 1.05, '#241c1a', .7 * fade);
+    softBlob(c, 0, 3, R * 1.0, R * .55, '#ff5a2e', .26 * fade);
+    const grow = easeOut(clamp(p * 1.5, 0, 1));
+    for (let i = 0; i < 11; i++) {
+      const a = i / 11 * TAU + .25 + sph(i, 1) * .2;
+      let r = R * .62, x = Math.cos(a) * r, y = Math.sin(a) * r * .52;
+      const reach = R * (1.55 + sph(i, 2) * .9) * grow;
+      c.lineCap = 'round'; c.lineJoin = 'round';
+      for (const pass of [0, 1]) {
+        c.beginPath(); c.moveTo(x, y);
+        let cx = x, cy = y;
+        for (let j = 1; j <= 4; j++) {
+          const rr = r + (reach - r) * (j / 4);
+          const aa = a + (sph(i * 7 + j, 3) - .5) * .28;
+          cx = Math.cos(aa) * rr; cy = Math.sin(aa) * rr * .52;
+          c.lineTo(cx, cy);
+        }
+        c.strokeStyle = pass ? rgba('#ff9a45', (.75 - p * .45) * fade) : rgba('#0b0c0e', .9 * fade);
+        c.lineWidth = pass ? 2.6 : 8; c.stroke();
+      }
+    }
+    c.restore();
+    for (let i = 0; i < 9; i++) {
+      const a = i * 2.399 + .5, d = spArc(p, a, R * .4, R * (1.15 + sph(i, 4) * .7));
+      const x = Math.cos(a) * d, y = Math.sin(a) * d * GYS + spFlyY(p, 65 + sph(i, 5) * 70) - 4;
+      const w = 11 + sph(i, 6) * 10, h = 7 + sph(i, 6) * 6;
+      c.save(); c.translate(x, y); c.rotate(a + p * (2.2 + sph(i, 7) * 2)); c.globalAlpha = fade;
+      c.fillStyle = i % 3 === 0 ? '#7c828a' : '#a9adb4'; c.strokeStyle = '#16181b'; c.lineWidth = 2.4;
+      c.beginPath(); c.moveTo(-w, -h); c.lineTo(w, -h * .7); c.lineTo(w * .82, h); c.lineTo(-w * .9, h * .7); c.closePath(); c.fill(); c.stroke();
+      c.strokeStyle = 'rgba(255,154,69,.8)'; c.lineWidth = 1.6; c.beginPath(); c.moveTo(-w * .6, -h * .35); c.lineTo(w * .5, -h * .2); c.lineTo(w * .4, h * .4); c.stroke();
+      c.fillStyle = '#e6e9ed'; c.strokeStyle = '#1a1c1f'; c.lineWidth = 1.4;
+      for (const s of [-.45, .45]) { c.beginPath(); c.arc(w * s, 0, 2.2, 0, TAU); c.fill(); c.stroke(); }
+      c.restore();
+    }
+    for (let i = 0; i < 18; i++) {
+      const a = sph(i, 8) * TAU, d = spArc(p, a, R * .45, R * (1.2 + sph(i, 9) * .9));
+      const x = Math.cos(a) * d, y = Math.sin(a) * d * GYS + spFlyY(p, 90 + sph(i, 10) * 80) - 4;
+      const s = 3.2 + sph(i, 11) * 2.8;
+      c.save(); c.translate(x, y); c.globalAlpha = fade;
+      c.fillStyle = i % 4 === 0 ? '#ff9a45' : '#c9ced6'; c.strokeStyle = '#14161a'; c.lineWidth = 1.8;
+      c.beginPath(); c.arc(0, 0, s, 0, TAU); c.fill(); c.stroke();
+      c.fillStyle = 'rgba(255,255,255,.75)'; c.beginPath(); c.arc(-s * .3, -s * .3, s * .3, 0, TAU); c.fill();
+      c.restore();
+    }
+    for (let i = 0; i < 6; i++) {
+      const a = i / 6 * TAU + .4, r = R * (.5 + p * .9);
+      dustPuff(c, Math.cos(a) * r, Math.sin(a) * r * GYS - 20 - p * 40, 36 + p * 26, i % 2 ? '#3a3330' : '#ff7a33', .26 * fade);
+    }
+  }
+
+  const SPAWN_FX = { skarn: spawnSkarn, syldr: spawnSyldr, vargr: spawnVargr, fafnir: spawnFafnir, mordred: spawnMordred, ran: spawnRan, eirvig: spawnEirvig, ironblood: spawnIronblood };
+  function drawBossSpawnFx(c, b, t) {
+    if (!b || b.state !== 'intro') return;
+    if (reducedMotion()) return;
+    const it = b.introT || 0;
+    if (it <= 0 || it >= SPAWN_T) return;
+    const fn = SPAWN_FX[b.key];
+    if (!fn) return;
+    const p = clamp(it / 1.1, 0, 1);
+    const fade = it > 1.0 ? clamp((SPAWN_T - it) / .35, 0, 1) : 1;
+    const R = Math.max(56, b.radius || 60);
+    c.save();
+    fn(c, it, p, fade, R);
     c.restore();
   }
 
@@ -3371,19 +3729,8 @@
     }
     c.globalAlpha = alpha;
     c.translate(xOff, yOff);
-    if (b.state === 'intro' && !introReduced) {
-      // Churned earth and a hot seam at the feet where the lord breaks through.
-      c.save();
-      c.scale(1, .32);
-      const rw = Math.max(70, (b.radius || 60) * 1.15) + 26 * (1 - introK);
-      c.fillStyle = rgba('#120c08', .8 * (1 - introK * .2));
-      c.beginPath(); c.arc(0, 12, rw, 0, TAU); c.fill();
-      if (introK < 1) {
-        c.strokeStyle = rgba(b.aura || b.color || '#ff8a3d', .85 * (1 - introK));
-        c.lineWidth = 16; c.beginPath(); c.arc(0, 12, rw + 4, 0, TAU); c.stroke();
-      }
-      c.restore();
-    }
+    // Per-boss spawn animation (no ward, no fire ring, no hot ground ring).
+    if (b.state === 'intro' && !introReduced) drawBossSpawnFx(c, b, t);
     let introClip = false;
     if (b.state === 'intro' && !introReduced && alpha > 0) {
       const topH = Math.max(150, (b.top || 166) + 40);
@@ -3632,7 +3979,7 @@
     TORCHES,
     build() { buildBackground(); buildGrunge(); if (IB.ArenaArt && IB.ArenaArt.buildAll) IB.ArenaArt.buildAll(); },
     drawBackdrop, drawWeather, drawGroundFx, drawTelegraph, drawRing, drawGhost,
-    drawMarkerRim, drawMarkerRingRim,
+    drawMarkerRim, drawMarkerRingRim, drawBossSpawnFx,
     drawPlayer, drawBoss, drawBreath, drawProjectile, drawParticle, drawParticles, drawBlood, drawFloatingTexts, drawBanner,
     drawPlayerAttack
   };

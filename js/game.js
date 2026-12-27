@@ -1417,10 +1417,10 @@ function eruptLocal(big, x, y, color) {
     emberBurst(x, y - 20, '#ffe4a3', 12, 520);
     spawnDust(x, y, 8);
   } else {
+    // Stage foes claw out of the ground with dirt and dust only (no fire ring).
     smokePuff(x, y, '#6f5c4c', 3, 30);
     shardBurst(x, y - 2, '#5a4533', 9, 300);
-    emberBurst(x, y - 4, color || '#ffb04d', 5, 210);
-    spawnDust(x, y, 3);
+    spawnDust(x, y, 4);
   }
 }
 // Host plays the burst and sends the same burst to guests.
@@ -1430,11 +1430,12 @@ function eruptFx(big, x, y, color) {
 }
 function enemyErupt(e) { eruptFx(false, e.x, e.y, e.color); }
 function bossErupt(b) {
-  eruptFx(true, b.x, b.y, b.color);
+  // No fire ring, no hot ground ring and no ward. The boss's own spawn
+  // animation (js/art.js drawBossSpawnFx) is drawn from the synced boss key
+  // and intro clock, so the host's snapshot drives it and every player sees
+  // the same entrance. Only the brief screen shake is left here.
   if (reducedMotion()) return;
-  // Brief screen shake and an expanding ground ring (no damage) as it breaks through.
-  game.shake = Math.max(game.shake, 16);
-  addRing(b.x, b.y, 620, 18, 0, b.aura || b.color || '#ffb04d', 430);
+  game.shake = Math.max(game.shake, 13);
 }
 
 function hitSparks(x, y, angle, heavy) {
@@ -1463,7 +1464,7 @@ function applyGuestFx(list) {
     else if (f.t === 'impact') impactBurst(f.x, f.y, f.c, f.n);
     else if (f.t === 'hurt') { sparkBurst(f.x, f.y, '#ff6a3a', 10, 380); shardBurst(f.x, f.y + 6, '#8c2a1c', 4, 260); spawnBlood(f.x, f.y + 2, f.a == null ? 0 : f.a, { dmg: f.d || 0, kind: 'player' }); }
     else if (f.t === 'kill') {
-      sparkBurst(f.x, f.y, '#ffd27a', 36, 680); emberBurst(f.x, f.y, '#ff8a3d', 22, 460); smokePuff(f.x, f.y + 25, '#3a2c24', 7, 52);
+      smokePuff(f.x, f.y + 25, '#3a2c24', 5, 48); shardBurst(f.x, f.y, '#8c7a66', 8, 300);
       if (f.ek && IB.EnemyArt && IB.EnemyArt.death) IB.EnemyArt.death({ art: f.ek, x: f.ex == null ? f.x : f.ex, y: f.ey == null ? f.y : f.ey, seed: f.sd || 0, faceX: f.f || 1, kind: f.k });
     }
     else if (f.t === 'tele') {
@@ -1730,11 +1731,10 @@ function killEnemy(e) {
   const idx = enemies.indexOf(e);
   if (idx >= 0) enemies.splice(idx, 1);
   game.stageKilled = Math.min(game.stageTotal, game.stageKilled + 1);
-  const accent = e.color || '#ffd27a';
-  sparkBurst(e.x, e.y - 50, '#ffd27a', 16, 460);
-  emberBurst(e.x, e.y - 50, accent, 10, 300);
+  // No ring of fire on death: only a little dust and falling debris.
   smokePuff(e.x, e.y - 30, '#3a2c24', 4, 34);
   shardBurst(e.x, e.y - 40, '#8c7a66', 6, 280);
+  spawnDust(e.x, e.y, 4);
   game.shake = Math.max(game.shake, 8);
   addFloating(e.x, e.y - 84, 'FOE SLAIN', '#ffd27a', 24, 800, .8);
   fx('kill', { x: e.x, y: e.y - 50, k: e.kind, ek: e.art, ex: e.x, ey: e.y, sd: e.seed || 0, f: e.faceX || 1 });
@@ -2035,9 +2035,10 @@ function killBoss() {
   fx('kill', { x: b.x, y: b.y - 80, k: b.key });
   for (const pr of projectiles) emberBurst(pr.x, pr.y, pr.color || '#ff8a3a', 3, 160);
   projectiles = []; telegraphs = []; rings = [];
-  sparkBurst(b.x, b.y - 80, '#ffd27a', 40, 700);
-  emberBurst(b.x, b.y - 80, '#ff8a3d', 26, 480);
+  // No ring of fire on death: smoke, falling debris and the death frames only.
   smokePuff(b.x, b.y - 50, '#3a2c24', 9, 58);
+  shardBurst(b.x, b.y - 60, '#8c7a66', 12, 340);
+  spawnDust(b.x, b.y, 8);
 }
 
 function finishBossDeath(b) {
@@ -2300,9 +2301,6 @@ function beginBossFight(index) {
   boss.introT = -(bannerTotal - .45);
   game.combo = 0; game.comboTimer = 0; game.allDownT = 0;
   game.pickupT = rand(10, 16);
-  smokePuff(boss.x, boss.y - 40, ar.accent, 12, 48);
-  shardBurst(boss.x, boss.y - 30, '#4b3a2c', 14, 380);
-  game.shake = Math.max(game.shake, 9);
   hudCache.hp = -1; hudCache.boss = -1; hudCache.name = ''; hudCache.party = ''; hudCache.trial = ''; hudCache.cycle = ''; hudCache.boonHint = ''; hudCache.bossName = ''; hudCache.bossPhase = -1; hudCache.stagePct = -1;
   syncHud();
   if (net.mode === 'host') hostSendSnapshot();
@@ -3510,14 +3508,12 @@ function updateBoss(b, dt) {
     b.dieT += dt; b.deathFx -= dt;
     if (b.deathFx <= 0 && b.dieT < 1.3) { b.deathFx = .075; spawnDeathBurst(b); }
     if (!b.finisher && b.dieT >= 1.12) {
-      // boss defeat moment: the body bursts in a last ring of sparks
+      // Boss defeat moment: a heavy collapse of smoke and debris (no fire ring).
       b.finisher = true;
-      game.shake = Math.max(game.shake, 28);
-      const col = b.color || '#ffd27a';
-      addRing(b.x, b.y, 540, 16, 0, col, 300);
-      sparkBurst(b.x, b.y - 90, '#fff1cf', 46, 760);
-      emberBurst(b.x, b.y - 90, col, 30, 520);
-      smokePuff(b.x, b.y - 60, '#3a2c24', 8, 60);
+      game.shake = Math.max(game.shake, 26);
+      smokePuff(b.x, b.y - 60, '#3a2c24', 9, 62);
+      shardBurst(b.x, b.y - 70, '#8c7a66', 14, 380);
+      spawnDust(b.x, b.y, 10);
     }
     if (b.dieT >= 1.55) finishBossDeath(b);
     return;

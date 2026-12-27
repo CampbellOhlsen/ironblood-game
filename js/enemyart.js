@@ -96,8 +96,6 @@
         c.scale(1, .34);
         c.fillStyle = 'rgba(18,12,8,' + (.74 * (1 - sk * .3)).toFixed(3) + ')';
         c.beginPath(); c.arc(0, 12, 18 + 20 * sk, 0, TAU); c.fill();
-        c.strokeStyle = 'rgba(255,150,60,' + (.85 * (1 - sk)).toFixed(3) + ')';
-        c.lineWidth = 8; c.beginPath(); c.arc(0, 12, 20 + 18 * sk, 0, TAU); c.stroke();
         c.restore();
       }
       if (d && ok(e.art)) {
