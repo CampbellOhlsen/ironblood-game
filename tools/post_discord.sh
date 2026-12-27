@@ -13,12 +13,14 @@
 #   --game     Game name. Required.
 #   --image    Screenshot to attach (.png, .jpg, .webp or .gif). Required.
 #   --live     Live game URL. Optional. If left out, the script reads the first
-#              http(s) link on the "Play now" / "Live" line of README.md in the
-#              current folder (run the script from the game repo folder).
+#              http(s) link on a line of the game repo's README.md that says
+#              "Play now", "Play:", "Live link", "Live game", "Live at" or
+#              "Live:" (for example "**Play now:** https://...").
 #   --changed  What changed. Repeat it, or separate items with a semicolon.
 #              Optional only when --text is given.
 #   --text     Extra line added after the standard lines (for example a phone
 #              link). Optional.
+#   --dry-run  Print the message and attachment. Send nothing.
 #   -h, --help Show this help.
 #
 # The webhook URL comes from the DISCORD_WEBHOOK_URL secret (environment).
@@ -33,7 +35,7 @@ set -u
 say() { printf '%s\n' "$*"; }
 err() { printf 'post_discord: %s\n' "$*" >&2; }
 
-usage() { sed -n '2,27p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,31p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
 
 GAME=""
 IMAGE=""
@@ -86,25 +88,39 @@ ATTACH="$(basename -- "$IMAGE" | tr -cd 'A-Za-z0-9._-' | sed -e 's/^\.\{1,2\}$//
 
 
 # ---- live link ------------------------------------------------------------
-# If --live is not given, read the first link under a "Play now" or "Live" line in README.md.
+# If --live is not given, read the first link on the README line that names the live link.
+# The README is read from the game repo root: the folder that holds this script's tools/
+# folder when there is one (so the script also works when run from tools/), else the
+# current folder. The link may be plain (Play now: https://...) or a markdown link to it.
 if [ -z "$LIVE" ]; then
-  if [ -f README.md ]; then
-    # First http(s) link on a line that names the live link ("Play now", "Live link",
-    # "Live game", "Live at", or a line that starts with "Live:" / "**Live:**").
-    # tolower() is used instead of IGNORECASE, which mawk (Debian/Ubuntu awk) lacks.
+  SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" 2>/dev/null && pwd)"
+  ROOT_DIR="$(pwd)"
+  if [ -n "$SCRIPT_DIR" ] && [ -f "$SCRIPT_DIR/../README.md" ]; then ROOT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"; fi
+  README="$ROOT_DIR/README.md"
+  if [ -f "$README" ]; then
+    # mawk (Debian/Ubuntu awk) has no gensub and no IGNORECASE: use tolower and match/substr.
     LIVE="$(awk '
+             function url(s,   m, i) {
+               match(s, /https?:[\/][\/][^ )>]+/)
+               if (RSTART == 0) return ""
+               m = substr(s, RSTART, RLENGTH)
+               i = index(m, ">](")
+               if (i > 0) m = substr(m, i + 3)
+               return m
+             }
              { l = tolower($0) }
              l ~ /(play[[:space:]]+now|play[[:space:]]+at|live[[:space:]]+link|live[[:space:]]+game|live[[:space:]]+at)/ { live = 1; hit = 1 }
-             l ~ /^[[:space:]]*[-*]*[[:space:]]*\*\*live\*\*[[:space:]]*:/ { live = 1; hit = 1 }
-             l ~ /^[[:space:]]*(live|play[[:space:]]+now)[[:space:]]*:/ { live = 1; hit = 1 }
-             live { if (match($0, /https?:\/\/[^ )>]+/)) { print substr($0, RSTART, RLENGTH); found = 1; exit } live = 0 }
+             l ~ /^[[:space:]]*[-*]*[[:space:]]*[*][*]live[*][*][[:space:]]*:/ { live = 1; hit = 1 }
+             l ~ /^[[:space:]]*(live|play[[:space:]]+now|play)[[:space:]]*:/ { live = 1; hit = 1 }
+             l ~ /^[[:space:]]*[*][*](live|play[[:space:]]+now|play)[[:space:]]*:[*][*]/ { live = 1; hit = 1 }
+             live { u = url($0); if (u != "") { print u; exit } live = 0 }
              hit { started = 1 }
              started && l !~ /^[[:space:]]*$/ { exit }
-             ' README.md | sed -e 's/[.,;:]*$//')"
+             ' "$README" | sed -e 's/[.,;:]*$//')"
   fi
 fi
 if [ -z "$LIVE" ]; then
-  err "no live link: pass --live URL, or add a 'Play now: https://...' line to the README.md in the game repo folder"
+  err "no live link: pass --live URL, or add a 'Play now: https://...' line to README.md in the game repo root"
   exit 5
 fi
 case "$LIVE" in
@@ -124,11 +140,6 @@ case "$DISCORD_WEBHOOK_URL" in
 esac
 
 # ---- build the message ----------------------------------------------------
-# Each line goes into its own --form-string "content=..." part; curl joins
-# repeated form fields with line breaks, so Discord gets one message with
-# real newlines. Nothing in the text is read as a file name.
-
-
 # Message lines: game name, what changed, live link, optional extra line.
 LINES=""
 add_line() { LINES="${LINES}$1"$'\n'; }
@@ -208,7 +219,8 @@ if [ "$CODE" = "200" ] || [ "$CODE" = "204" ]; then
   STATUS=0
 else
   MSG="$(json_field "$BODY" message)"
-  [ -n "$MSG" ] || MSG="$(sed -e 's/[{}"]//g' "$BODY" | tr -s ' ' | cut -c1-160)"
+  [ -n "$MSG" ] || MSG="$(tr '\r\n' '  ' < "$BODY" | sed -e 's/<[^>]*>//g' -e 's/[{}"]//g' | tr -s ' ' | cut -c1-140)"
+  case "$MSG" in *[A-Za-z0-9]*) ;; *) MSG="$(tr '\r\n' '  ' < "$BODY" | sed -e 's/<[^>]*>//g' -e 's/[{}"]//g' | tr -s ' ' | cut -c1-140)" ;; esac
   say "FAILED: Discord HTTP $CODE: ${MSG:-no detail}"
   STATUS=6
 fi

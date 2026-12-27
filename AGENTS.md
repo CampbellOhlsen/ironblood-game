@@ -60,7 +60,7 @@ tools/post_discord.sh --game "GAME NAME" \
 # Optional: --live https://... (if the README has no 'Play now' line), --text "extra line", --dry-run (prints the message, sends nothing)
 ```
 
-- Where the script gets each part: `--game` is the game name; `--changed` items (or one string with `;` between items) are what changed; the live link is `--live`, or the first link on the README's "Play now" line; `--image` is the screenshot to attach (.png, .jpg or .webp, up to 10 MB).
+- Where the script gets each part: `--game` is the game name; `--changed` items (or one string with `;` between items) are what changed; the live link is `--live`, or the first link on the README line that says "Play now", "Play:", "Live link", "Live game", "Live at" or "Live:" (plain link or markdown link). The script reads the README from the game repo root, also when it is run from `tools/`. If that line is missing, pass `--live`; `--image` is the screenshot to attach (.png, .jpg, .webp or .gif, up to 10 MB).
 - The script sends the webhook URL from the `DISCORD_WEBHOOK_URL` secret with `curl` and multipart form data (`--form-string` parts for the message content and `-F file1=@...` for the screenshot).
 - Keep the post short: game name, what changed, the link, one screenshot. No mentions or pings unless the user asks.
 - If the secret is missing, the live link is not found, the image is missing, or the post fails, say so in the reply and show the script's result line (for example, the Discord HTTP status). Never print the webhook URL or its value in chat, logs or commits. Never run the script with `bash -x`.
