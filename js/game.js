@@ -583,6 +583,12 @@ const endNextEl = document.getElementById('endNext');
 const boonHintEl = document.getElementById('boonHint');
 const endBoardRowsEl = document.getElementById('endBoardRows');
 const endBoardTotalEl = document.getElementById('endBoardTotal');
+const lbEl = document.getElementById('leaderboard');
+const lbVictoryEl = document.getElementById('lbVictory');
+const lbRowsEl = document.getElementById('lbRows');
+const lbBackBtn = document.getElementById('lbBackBtn');
+const lbSummaryBtn = document.getElementById('lbSummaryBtn');
+const leaderboardBtn = document.getElementById('leaderboardBtn');
 const upgradeBoardEl = document.getElementById('upgradeBoard');
 const menuNameEl = document.getElementById('menuName');
 const pauseNameEl = document.getElementById('pauseName');
@@ -664,6 +670,68 @@ function resetSagaProgress() {
   hudCache.boss = -1; hudCache.trial = ''; hudCache.boons = ''; hudCache.cycle = ''; hudCache.boonHint = ''; hudCache.stagePct = -1; hudCache.bossName = '';
 }
 
+/* ---- run history: the leaderboard of past runs, kept on this device ----
+   The site has no server, so finished runs live in this browser's localStorage,
+   next to the save and the best score. No other device sees them. */
+const RUNS_KEY = 'ironblood.runs.v1';
+const RUNS_MAX = 50;
+function cleanRun(r) {
+  if (!r || typeof r !== 'object') return null;
+  const at = Number(r.at);
+  if (!isFinite(at) || at <= 0) return null;
+  return {
+    id: String(r.id || '').replace(/[^a-z0-9-]/gi, '').slice(0, 32),
+    name: cleanPlayerName(r.name) || 'VIKING',
+    cls: CLASS_BY_ID[r.cls] ? r.cls : 'bjorn',
+    cycle: Math.max(1, Math.min(999, parseInt(r.cycle, 10) || 1)),
+    diff: DIFFICULTY_BY_ID[r.diff] ? r.diff : 'normal',
+    score: Math.max(0, Math.round(Number(r.score) || 0)),
+    bosses: Math.max(0, Math.min(BOSS_COUNT, parseInt(r.bosses, 10) || 0)),
+    at: Math.round(at)
+  };
+}
+function sortRuns(list) {
+  // Highest score first; equal scores keep the newest run above the older one.
+  return list.slice().sort((a, b) => (b.score - a.score) || (b.at - a.at) || (a.id < b.id ? 1 : -1));
+}
+function loadRuns() {
+  let out = [];
+  try {
+    const raw = localStorage.getItem(RUNS_KEY);
+    if (raw) {
+      const arr = JSON.parse(raw);
+      if (Array.isArray(arr)) out = arr.map(cleanRun).filter(Boolean);
+    }
+  } catch (e) { out = []; }
+  return sortRuns(out).slice(0, RUNS_MAX);
+}
+function saveRuns(list) {
+  try { localStorage.setItem(RUNS_KEY, JSON.stringify(sortRuns(list).slice(0, RUNS_MAX))); } catch (e) { /* private mode */ }
+}
+function recordRun(entry) {
+  const run = cleanRun(entry);
+  if (!run) return null;
+  if (!run.id) run.id = Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8);
+  const list = loadRuns();
+  list.push(run);
+  saveRuns(list);
+  return run;
+}
+// Save the local player's finished run. Practice runs are not recorded.
+function recordEndRun(info, cycle) {
+  if (!info || info.practice) return null;
+  const lp = getLocalPlayer();
+  return recordRun({
+    name: (lp && lp.name) || save.name || classFor(save.class).name,
+    cls: (lp && lp.classId) || save.class,
+    cycle: cycle || game.cycle || 1,
+    diff: difficultyFor(game.difficulty).id,
+    score: info.score,
+    bosses: info.kills,
+    at: Date.now()
+  });
+}
+
 const game = {
   state: 'menu',
   time: 0, realT: 0, runTime: 0,
@@ -674,7 +742,7 @@ const game = {
   score: 0, best: Math.max(loadBest(), save.bestScore),
   kills: 0, combo: 0, comboTimer: 0, maxCombo: 0,
   hitstop: 0, shake: 0, redFlash: 0,
-  banner: null, bannerQueue: [], endInfo: null, lobbyRoster: [],
+  banner: null, bannerQueue: [], endInfo: null, boardOpen: null, boardHighlight: null, lobbyRoster: [],
   allDownT: 0,
   difficulty: save.difficulty,
   stageActive: false, stageTotal: 0, stageKilled: 0, stageClearT: 0, pickupT: 0,
@@ -2352,6 +2420,8 @@ function startGame(practiceIndex) {
 
 function endGame(victory) {
   if (game.state === 'ended') return;
+  // Save the run cycle before a defeat resets the saga to cycle 1.
+  const runCycle = game.cycle;
   setTouchVisible(false);
   const practice = game.practice != null;
   // A real defeat ends the run and resets the saga (practice leaves it unchanged).
@@ -2415,10 +2485,17 @@ function endGame(victory) {
     score: game.score, best: game.best, newBest: game.newBest,
     kills: game.kills, maxCombo: game.maxCombo, runTime: game.runTime,
     boons: save.upgrades.length,
-    board: leaderboardRows(game.damage)
+    board: leaderboardRows(game.damage),
+    runId: null
   };
+  // Record the finished run for the leaderboard. A guest's device does not write
+  // the board: the host's device records the raid.
+  const run = (practice || net.mode === 'guest') ? null : recordEndRun(info, runCycle);
+  if (run) info.runId = run.id;
   game.endInfo = info;
-  showEndScreen(info, net.mode === 'guest');
+  // After the final boss, the leaderboard opens by itself with this run marked.
+  if (victory && run) openLeaderboard(run.id, 'victory');
+  else showEndScreen(info, net.mode === 'guest');
   if (net.mode === 'host') hostSendSnapshot();
 }
 
@@ -3950,9 +4027,11 @@ function hideAllOverlays() {
   pauseEl.classList.add('hidden');
   lobbyEl.classList.add('hidden');
   upgradeEl.classList.add('hidden');
+  if (lbEl) lbEl.classList.add('hidden');
   if (joinPickEl) joinPickEl.classList.add('hidden');
 }
 function showMenu() {
+  game.boardOpen = null; game.boardHighlight = null;
   hideAllOverlays();
   menuEl.classList.remove('hidden');
   hud.classList.remove('show');
@@ -4215,8 +4294,64 @@ function renderEndBoard(board) {
   if (endBoardTotalEl) endBoardTotalEl.textContent = 'TOTAL ' + formatScore(board ? board.total : 0);
 }
 
+/* ---- leaderboard screen: past runs, kept on this device ---- */
+function leaderboardDate(at) {
+  try {
+    return new Date(at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+  } catch (e) { return ''; }
+}
+function renderRunBoard(highlightId) {
+  if (!lbRowsEl) return;
+  const rows = loadRuns();
+  if (!rows.length) {
+    lbRowsEl.innerHTML = '<div class="lb-empty">NO RUNS YET. FINISH A RUN TO WRITE YOUR NAME IN THE LEDGER.</div>';
+    return;
+  }
+  lbRowsEl.innerHTML = rows.map((r, i) => {
+    const mine = !!highlightId && r.id === highlightId;
+    const cls = classFor(r.cls);
+    const diff = difficultyFor(r.diff);
+    return `<div class="lb-row${mine ? ' mine' : ''}" role="listitem"${mine ? ' aria-current="true"' : ''}>` +
+      `<span class="lb-rank">${i + 1}</span>` +
+      `<span class="lb-name"><span class="lb-name-text">${escapeHtml(r.name)}</span>${mine ? '<em>YOUR RUN</em>' : ''}</span>` +
+      `<span class="lb-class">${escapeHtml(cls.name)}</span>` +
+      `<span class="lb-cycle">${r.cycle}</span>` +
+      `<span class="lb-diff" data-diff="${diff.id}">${escapeHtml(diff.label)}</span>` +
+      `<span class="lb-score">${formatScore(r.score)}</span>` +
+      `<span class="lb-bosses">${r.bosses} / ${BOSS_COUNT}</span>` +
+      `<span class="lb-date">${escapeHtml(leaderboardDate(r.at))}</span>` +
+      `</div>`;
+  }).join('');
+}
+function openLeaderboard(highlightId, mode) {
+  hideAllOverlays();
+  game.boardOpen = mode || 'menu';
+  game.boardHighlight = highlightId || null;
+  const victory = game.boardOpen === 'victory';
+  lbEl.classList.remove('hidden');
+  hud.classList.remove('show');
+  hud.setAttribute('aria-hidden', 'true');
+  touchUI.classList.add('hidden');
+  if (lbVictoryEl) {
+    lbVictoryEl.classList.toggle('hidden', !victory);
+    if (victory) {
+      const info = game.endInfo || {};
+      lbVictoryEl.innerHTML = `<b>SAGA COMPLETE</b><span>CYCLE ${info.cycle || save.cycle} CONQUERED · ALL ${BOSS_COUNT} LORDS BROKEN · FINAL SCORE ${formatScore(info.score || 0)} · YOUR RUN IS MARKED BELOW</span>`;
+    } else {
+      lbVictoryEl.innerHTML = '';
+    }
+  }
+  if (lbSummaryBtn) lbSummaryBtn.classList.toggle('hidden', !victory);
+  renderRunBoard(game.boardHighlight);
+  if (lbRowsEl) lbRowsEl.scrollTop = 0;
+}
+function closeLeaderboard() {
+  goToMenu('', '');
+}
+
 function showEndScreen(info, guest) {
   if (!info) return;
+  game.boardOpen = null; game.boardHighlight = null;
   hideAllOverlays();
   endEl.classList.remove('hidden');
   hud.classList.remove('show');
@@ -5187,6 +5322,13 @@ function onKeyDown(e) {
     if (tag !== 'button' && (e.code === 'Enter' || e.code === 'NumpadEnter') && pendingJoinClass) { e.preventDefault(); confirmJoinPick(); }
     return;
   }
+  // Leaderboard screen: Escape or Enter goes back to the main menu.
+  if (game.boardOpen) {
+    if (e.repeat) return;
+    if (e.code === 'Escape') { e.preventDefault(); closeLeaderboard(); }
+    else if ((e.code === 'Enter' || e.code === 'NumpadEnter') && tag !== 'button') { e.preventDefault(); closeLeaderboard(); }
+    return;
+  }
   if (tag === 'button') return;
   if (isGuest() && pauseEl && !pauseEl.classList.contains('hidden') && pauseEl.querySelector('.pause-card.local-pause')) {
     if (e.code === 'Escape' || e.code === 'KeyP') { e.preventDefault(); togglePause(); }
@@ -5248,6 +5390,14 @@ function bindEvents() {
 
   startBtn.addEventListener('click', () => { if (game.state === 'menu' || game.state === 'ended') startGame(); });
   hostBtn.addEventListener('click', hostOpen);
+  if (leaderboardBtn) leaderboardBtn.addEventListener('click', () => { if (game.state === 'menu' && !game.boardOpen) openLeaderboard(null, 'menu'); });
+  if (lbBackBtn) lbBackBtn.addEventListener('click', closeLeaderboard);
+  if (lbSummaryBtn) lbSummaryBtn.addEventListener('click', () => {
+    if (!game.boardOpen) return;
+    const info = game.endInfo;
+    if (info && info.victory) showEndScreen(info, false);
+    else goToMenu('', '');
+  });
   joinBtn.addEventListener('click', () => openJoinPick(joinCodeEl.value));
   if (diffButtonsEl) diffButtonsEl.addEventListener('click', (e) => {
     const btn = e.target && e.target.closest ? e.target.closest('.diff-btn') : null;
