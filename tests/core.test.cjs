@@ -300,7 +300,8 @@ test('parseSave fills defaults for an empty object or array', () => {
   const out = C.parseSave('{}', SAVE_OPTS);
   assert.deepEqual(out, {
     cycle: 1, highestBoss: 0, upgrades: [], name: '', nameRejected: false,
-    class: 'bjorn', difficulty: 'normal', blood: true, bestScore: 0
+    class: 'bjorn', difficulty: 'normal', blood: true, bestScore: 0,
+    musicVol: 100, sfxVol: 100
   });
   const arr = C.parseSave('[]', SAVE_OPTS);
   assert.equal(arr.cycle, 1);
@@ -338,6 +339,39 @@ test('parseSave caps upgrades at 500 and cleans names', () => {
   const clean = C.parseSave(JSON.stringify({ name: '<script>alert(1)</script>' }), SAVE_OPTS);
   assert.equal(clean.name, 'scriptalert(1)'); // angle brackets stripped, then capped at 14 chars
   assert.ok(!clean.name.includes('<'));
+});
+
+test('parseVolume keeps whole percents 0..100 and defaults to 100', () => {
+  assert.equal(C.VOLUME_DEFAULT, 100);
+  assert.equal(C.parseVolume(undefined), 100);
+  assert.equal(C.parseVolume(null), 100);
+  assert.equal(C.parseVolume(''), 100);
+  assert.equal(C.parseVolume('loud'), 100);
+  assert.equal(C.parseVolume(NaN), 100);
+  assert.equal(C.parseVolume(0), 0);
+  assert.equal(C.parseVolume('0'), 0);
+  assert.equal(C.parseVolume(55), 55);
+  assert.equal(C.parseVolume('70'), 70);
+  assert.equal(C.parseVolume(55.9), 55);
+  assert.equal(C.parseVolume(100), 100);
+  assert.equal(C.parseVolume(101), 100);
+  assert.equal(C.parseVolume(9999), 100);
+  assert.equal(C.parseVolume(-5), 0);
+});
+
+test('parseSave loads saved volumes, clamps them and defaults old saves to 100', () => {
+  const old = C.parseSave('{"cycle":2}', SAVE_OPTS);
+  assert.equal(old.musicVol, 100);
+  assert.equal(old.sfxVol, 100);
+  const set = C.parseSave(JSON.stringify({ musicVol: 35, sfxVol: 0 }), SAVE_OPTS);
+  assert.equal(set.musicVol, 35);
+  assert.equal(set.sfxVol, 0);
+  const high = C.parseSave(JSON.stringify({ musicVol: 250, sfxVol: '80' }), SAVE_OPTS);
+  assert.equal(high.musicVol, 100);
+  assert.equal(high.sfxVol, 80);
+  const bad = C.parseSave(JSON.stringify({ musicVol: 'oops', sfxVol: -20 }), SAVE_OPTS);
+  assert.equal(bad.musicVol, 100);
+  assert.equal(bad.sfxVol, 0);
 });
 
 test('parseSave flags a rejected saved name and drops it', () => {

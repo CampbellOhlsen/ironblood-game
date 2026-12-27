@@ -605,7 +605,7 @@ function defaultPlayerName(slot, classId) {
   return CLASSES[(((slot | 0) % CLASSES.length) + CLASSES.length) % CLASSES.length].name;
 }
 function defaultSave() {
-  return { cycle: 1, upgrades: [], highestBoss: 0, bestScore: 0, name: '', class: 'bjorn', difficulty: 'normal', blood: true };
+  return { cycle: 1, upgrades: [], highestBoss: 0, bestScore: 0, name: '', class: 'bjorn', difficulty: 'normal', blood: true, musicVol: 100, sfxVol: 100 };
 }
 function loadSave() {
   const out = defaultSave();
@@ -628,6 +628,8 @@ function loadSave() {
   out.class = s.class;
   out.difficulty = s.difficulty;
   out.blood = s.blood;
+  out.musicVol = s.musicVol;
+  out.sfxVol = s.sfxVol;
   out.bestScore = Math.max(out.bestScore, s.bestScore);
   return out;
 }
@@ -5969,11 +5971,23 @@ function initBloodToggle() {
     reflectBloodToggle();
   });
 }
+/* Volume levels live in the saga save (musicVol, sfxVol as percent 0..100).
+   The sliders apply to the audio buses at once and save on every change. */
+function initVolumeControls() {
+  if (!Sound || typeof Sound.setVolumes !== 'function') return;
+  Sound.onVolumeChange = (music, sfx) => {
+    save.musicVol = music;
+    save.sfxVol = sfx;
+    writeSave();
+  };
+  Sound.setVolumes(save.musicVol, save.sfxVol);
+}
 function boot() {
   sizeCanvas();
   if (Art.build) Art.build();
   bindEvents();
   initBloodToggle();
+  initVolumeControls();
   renderClassCards();
   syncDifficultyPicker();
   syncNameInputs();

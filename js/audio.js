@@ -45,6 +45,7 @@
   let actx = null;
   let master = null;
   let sfxBus = null;
+  let musicBus = null;
   let musicDuckGain = null;
   let musicNodes = null;
   let wantedMusic = 'menu';
@@ -53,9 +54,17 @@
   let unlocking = false;
   let ready = false;
   let muted = false;
+  let musicPct = 100;
+  let sfxPct = 100;
   let totalPlays = 0;
   let toggleBtn = null;
   let labelEl = null;
+  let volPanel = null;
+  let musicSlider = null;
+  let sfxSlider = null;
+  let musicValEl = null;
+  let sfxValEl = null;
+  let panelKey = null;
 
   function loadMuted() {
     try { return localStorage.getItem(MUTE_KEY) === '1'; } catch (e) { return false; }
@@ -122,12 +131,19 @@
     }
 
     sfxBus = actx.createGain();
-    sfxBus.gain.value = 1;
+    sfxBus.gain.value = sfxPct / 100;
     sfxBus.connect(master);
+
+    // Music chain: track gain -> pause duck gain -> music volume bus -> master.
+    // Track gains, sounds and the compressor are unchanged; the two buses add
+    // the player's volume levels at 1.0 (100%) by default.
+    musicBus = actx.createGain();
+    musicBus.gain.value = musicPct / 100;
+    musicBus.connect(master);
 
     musicDuckGain = actx.createGain();
     musicDuckGain.gain.value = currentDuck;
-    musicDuckGain.connect(master);
+    musicDuckGain.connect(musicBus);
   }
 
   async function decodeAll() {
@@ -215,6 +231,7 @@
 
   function syncState(state) {
     if (typeof state !== 'string') return;
+    syncPanel(state);
     const fight = state === 'playing' || state === 'paused';
     const want = fight ? 'fight' : 'menu';
     const duck = state === 'paused' ? 0.45 : 1;
@@ -281,9 +298,12 @@
       track: musicNodes ? musicNodes.key : null,
       wantedTrack: wantedMusic,
       muted,
+      musicVol: musicPct,
+      sfxVol: sfxPct,
       masterGain: master ? Math.round(master.gain.value * 100) / 100 : (muted ? 0 : 1),
-      sfxGain: sfxBus ? Math.round(sfxBus.gain.value * 100) / 100 : 1,
-      musicGain: musicDuckGain ? Math.round(musicDuckGain.gain.value * 100) / 100 : 1,
+      sfxGain: sfxBus ? Math.round(sfxBus.gain.value * 100) / 100 : sfxPct / 100,
+      musicGain: musicBus ? Math.round(musicBus.gain.value * 100) / 100 : musicPct / 100,
+      musicDuck: musicDuckGain ? Math.round(musicDuckGain.gain.value * 100) / 100 : currentDuck,
       trackGain: musicNodes ? Math.round(musicNodes.gain.gain.value * 1000) / 1000 : 0,
       loaded: buffers.size,
       totalFiles: ALL_PATHS.length,
@@ -294,11 +314,109 @@
     };
   }
 
+  /* ---- volume sliders: one for music, one for effects (0..100) ---- */
+
+  function toPct(v) {
+    const n = parseInt(v, 10);
+    return isFinite(n) ? Math.max(0, Math.min(100, n)) : 100;
+  }
+
+  function getVolumes() {
+    return { music: musicPct, sfx: sfxPct };
+  }
+
+  function applyVolumes() {
+    if (sfxBus) {
+      try { if (actx) sfxBus.gain.cancelScheduledValues(actx.currentTime); } catch (e) { /* ignore */ }
+      sfxBus.gain.value = sfxPct / 100;
+    }
+    if (musicBus) {
+      try { if (actx) musicBus.gain.cancelScheduledValues(actx.currentTime); } catch (e) { /* ignore */ }
+      musicBus.gain.value = musicPct / 100;
+    }
+  }
+
+  function reflectSlider(slider, valEl, pct) {
+    if (slider) {
+      const s = String(pct);
+      if (slider.value !== s) slider.value = s;
+      slider.style.setProperty('--fill', pct + '%');
+      slider.setAttribute('aria-valuetext', pct + '%');
+    }
+    if (valEl) {
+      const t = pct + '%';
+      if (valEl.textContent !== t) valEl.textContent = t;
+    }
+  }
+
+  function reflectVolumes() {
+    reflectSlider(musicSlider, musicValEl, musicPct);
+    reflectSlider(sfxSlider, sfxValEl, sfxPct);
+  }
+
+  /**
+   * Set both volume levels (whole percent 0..100). Applies to the audio graph
+   * at once when it exists, updates the sliders, and does not save.
+   * @param {number} music music level percent
+   * @param {number} sfx effects level percent
+   * @returns {{music: number, sfx: number}} the clamped levels
+   */
+  function setVolumes(music, sfx) {
+    musicPct = toPct(music);
+    sfxPct = toPct(sfx);
+    applyVolumes();
+    reflectVolumes();
+    return getVolumes();
+  }
+
+  function notifyVolumeChange() {
+    if (typeof api.onVolumeChange === 'function') api.onVolumeChange(musicPct, sfxPct);
+  }
+
+  function onSliderInput(which) {
+    if (which === 'music') {
+      musicPct = toPct(musicSlider.value);
+      reflectSlider(musicSlider, musicValEl, musicPct);
+    } else {
+      sfxPct = toPct(sfxSlider.value);
+      reflectSlider(sfxSlider, sfxValEl, sfxPct);
+    }
+    applyVolumes();
+    notifyVolumeChange();
+  }
+
+  function initVolumeControls() {
+    volPanel = document.getElementById('volPanel');
+    musicSlider = document.getElementById('musicVol');
+    sfxSlider = document.getElementById('sfxVol');
+    musicValEl = document.getElementById('musicVolVal');
+    sfxValEl = document.getElementById('sfxVolVal');
+    reflectVolumes();
+    if (musicSlider) musicSlider.addEventListener('input', () => onSliderInput('music'));
+    if (sfxSlider) sfxSlider.addEventListener('input', () => onSliderInput('sfx'));
+  }
+
+  /* Show the sliders only while the title screen or the pause screen is open. */
+  function syncPanel(state) {
+    if (!volPanel) return;
+    const menuEl = document.getElementById('menu');
+    const pauseEl = document.getElementById('pause');
+    const inMenu = state === 'menu' && !!menuEl && !menuEl.classList.contains('hidden');
+    const inPause = state === 'paused' && !!pauseEl && !pauseEl.classList.contains('hidden');
+    const key = inPause ? 'pause' : (inMenu ? 'menu' : '');
+    if (key === panelKey) return;
+    panelKey = key;
+    volPanel.classList.toggle('hidden', !key);
+    volPanel.classList.toggle('in-pause', key === 'pause');
+    volPanel.setAttribute('aria-hidden', key ? 'false' : 'true');
+  }
+
   function init() {
     muted = loadMuted();
     toggleBtn = document.getElementById('audioToggle');
     labelEl = toggleBtn ? toggleBtn.querySelector('.audio-toggle-label') : null;
     reflectMute();
+    initVolumeControls();
     if (toggleBtn) {
       toggleBtn.addEventListener('click', (e) => {
         e.preventDefault();
@@ -313,14 +431,18 @@
     preload();
   }
 
-  IB.Audio = {
+  const api = {
     unlock,
     syncState,
     sfx,
     toggleMute,
     isMuted: () => muted,
-    state
+    state,
+    setVolumes,
+    getVolumes,
+    onVolumeChange: null
   };
+  IB.Audio = api;
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();

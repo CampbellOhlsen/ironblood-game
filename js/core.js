@@ -22,6 +22,8 @@
   const NAME_MAX = 14;
   /** Maximum boons kept in one save. */
   const SAVE_UPGRADES_MAX = 500;
+  /** Default volume percent for music and sound effects. */
+  const VOLUME_DEFAULT = 100;
 
   /* ------------------------------------------------------------
      MATH AND FORMATTING
@@ -359,6 +361,16 @@
      ------------------------------------------------------------ */
 
   /**
+   * Parse a saved volume percent.
+   * @param {*} v raw stored value (number or string)
+   * @returns {number} whole percent 0..100; missing or invalid input gives 100
+   */
+  function parseVolume(v) {
+    const n = parseInt(v, 10);
+    return isFinite(n) ? clamp(n, 0, 100) : VOLUME_DEFAULT;
+  }
+
+  /**
    * Parse and validate a saved saga from its JSON string.
    * Never throws. Unknown or out-of-range fields fall back to the defaults.
    * @param {string|null|undefined} raw JSON from localStorage
@@ -369,7 +381,7 @@
    * @param {number} [opts.bossCount=8] highest boss index allowed
    * @param {number} [opts.nameMax=14] name length cap
    * @param {(name: string) => boolean} [opts.nameAllowed] blocked-name check
-   * @returns {{cycle: number, highestBoss: number, upgrades: string[], name: string, nameRejected: boolean, class: string, difficulty: string, blood: boolean, bestScore: number}|null}
+   * @returns {{cycle: number, highestBoss: number, upgrades: string[], name: string, nameRejected: boolean, class: string, difficulty: string, blood: boolean, bestScore: number, musicVol: number, sfxVol: number}|null}
    *   null when there is no usable save
    */
   function parseSave(raw, opts) {
@@ -400,17 +412,19 @@
       class: classIds.indexOf(s.class) !== -1 ? s.class : 'bjorn',
       difficulty: diffIds.indexOf(s.difficulty) !== -1 ? s.difficulty : 'normal',
       blood: s.blood !== false,
-      bestScore: Math.max(0, parseInt(s.bestScore, 10) || 0)
+      bestScore: Math.max(0, parseInt(s.bestScore, 10) || 0),
+      musicVol: parseVolume(s.musicVol),
+      sfxVol: parseVolume(s.sfxVol)
     };
   }
 
   return {
-    GYS, NAME_MAX, BOON_SCALE, BOON_POOLS,
+    GYS, NAME_MAX, BOON_SCALE, BOON_POOLS, VOLUME_DEFAULT,
     clamp, lerp, angDiff, formatScore, formatTime, escapeHtml, cleanPlayerName, normalizeRoomCode,
     cycleHpMul, cycleDmgMul, cycleSpeedMul, cycleUpText,
     boonPowerOf, boonScaleFor, boonScalePct, hasBoonScale,
     weightedPick, rollPool, rollUpgradesFor,
     inCircle, inLine, inCone, inRing,
-    sortRuns, parseSave
+    sortRuns, parseSave, parseVolume
   };
 });

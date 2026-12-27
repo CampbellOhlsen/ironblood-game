@@ -1971,6 +1971,129 @@ body.touch .touch-ui:not(.hidden) { display: block; }
 }
 
 /* ============================================================
+   VOLUME PANEL (music + effects sliders)
+   Same muted iron-and-bone look as the SOUND/BLOOD toggles, with a cut corner.
+   ============================================================ */
+.vol-panel {
+  position: absolute;
+  z-index: 30;
+  top: calc(var(--s) * 5.6);
+  right: calc(var(--s) * 2.6);
+  width: calc(var(--s) * 21);
+  padding: calc(var(--s) * .75) calc(var(--s) * .95) calc(var(--s) * .85);
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--s) * .55);
+  border: 1px solid rgba(182, 166, 136, .45);
+  background:
+    linear-gradient(180deg, rgba(22, 18, 15, .93) 0%, rgba(9, 10, 10, .93) 100%);
+  color: var(--bone-dim);
+  font-family: var(--cond);
+  font-weight: 800;
+  line-height: 1;
+  clip-path: polygon(0 0, 100% 0, 100% 84%, 93% 100%, 0 100%);
+  box-shadow: 0 calc(var(--s) * .7) calc(var(--s) * 1.8) rgba(0, 0, 0, .5);
+  touch-action: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.vol-panel.in-pause { top: calc(var(--s) * 16.5); }
+.vol-row { display: flex; flex-direction: column; gap: calc(var(--s) * .22); }
+.vol-head { display: flex; align-items: baseline; justify-content: space-between; gap: calc(var(--s) * .5); }
+.vol-label {
+  font-size: calc(var(--s) * .84);
+  letter-spacing: .18em;
+  color: var(--bone-dim);
+  padding-top: calc(var(--s) * .08);
+  cursor: pointer;
+}
+.vol-value {
+  font-size: calc(var(--s) * .78);
+  letter-spacing: .06em;
+  color: var(--ash);
+  font-variant-numeric: tabular-nums;
+}
+.vol-range {
+  -webkit-appearance: none;
+  appearance: none;
+  display: block;
+  width: 100%;
+  min-width: 0;
+  height: calc(var(--s) * 1.9);
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  cursor: pointer;
+  touch-action: none;
+  --fill: 100%;
+}
+.vol-range:focus { outline: none; }
+.vol-range::-webkit-slider-runnable-track {
+  height: calc(var(--s) * .5);
+  border: 1px solid rgba(182, 166, 136, .38);
+  background: linear-gradient(90deg, #a33a25 0 var(--fill, 100%), rgba(48, 42, 36, .95) var(--fill, 100%) 100%);
+  box-shadow: inset 0 1px 0 rgba(0, 0, 0, .65);
+}
+.vol-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: calc(var(--s) * 1.05);
+  height: calc(var(--s) * 2.05);
+  margin-top: calc(var(--s) * -.82);
+  border: 1px solid #2a1a12;
+  background: var(--bone-dim);
+  clip-path: polygon(24% 0, 100% 0, 100% 76%, 76% 100%, 0 100%, 0 24%);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, .55);
+}
+.vol-range:hover::-webkit-slider-thumb,
+.vol-range:active::-webkit-slider-thumb { background: var(--gold); }
+.vol-range:focus-visible::-webkit-slider-thumb { background: var(--ember); }
+.vol-range::-moz-range-track {
+  height: calc(var(--s) * .5);
+  border: 1px solid rgba(182, 166, 136, .38);
+  background: rgba(48, 42, 36, .95);
+  box-shadow: inset 0 1px 0 rgba(0, 0, 0, .65);
+}
+.vol-range::-moz-range-progress {
+  height: calc(var(--s) * .5);
+  background: #a33a25;
+  border: 1px solid rgba(182, 166, 136, .38);
+}
+.vol-range::-moz-range-thumb {
+  width: calc(var(--s) * 1.05);
+  height: calc(var(--s) * 2.05);
+  border-radius: 0;
+  border: 1px solid #2a1a12;
+  background: var(--bone-dim);
+  clip-path: polygon(24% 0, 100% 0, 100% 76%, 76% 100%, 0 100%, 0 24%);
+}
+.vol-range:hover::-moz-range-thumb,
+.vol-range:active::-moz-range-thumb { background: var(--gold); }
+.vol-range:focus-visible::-moz-range-thumb { background: var(--ember); }
+
+/* Phone (landscape 844x390 and other short or touch screens): big finger targets.
+   Each slider is a 44 px tall strip with a 26 x 34 px thumb; the panel sits
+   below the SOUND button and never scrolls the page. */
+@media (max-height: 470px), (pointer: coarse) {
+  .vol-panel {
+    top: calc(var(--s) * 5.7);
+    width: calc(var(--s) * 22);
+    padding: calc(var(--s) * .55) calc(var(--s) * .75) calc(var(--s) * .5);
+    gap: 0;
+  }
+  .vol-panel.in-pause { top: calc(var(--s) * 16.4); }
+  .vol-row { gap: 0; }
+  .vol-head { padding: calc(var(--s) * .18) calc(var(--s) * .15) 0; }
+  .vol-label { font-size: calc(var(--s) * .95); letter-spacing: .14em; padding-top: 0; }
+  .vol-value { font-size: calc(var(--s) * .9); }
+  .vol-range { height: 44px; }
+  .vol-range::-webkit-slider-runnable-track { height: 8px; }
+  .vol-range::-webkit-slider-thumb { width: 26px; height: 34px; margin-top: -13px; }
+  .vol-range::-moz-range-track { height: 8px; }
+  .vol-range::-moz-range-progress { height: 8px; }
+  .vol-range::-moz-range-thumb { width: 26px; height: 34px; }
+}
+
+/* ============================================================
    LEADERBOARD OF PAST RUNS (saved on this device)
    ============================================================ */
 #leaderboard { background: radial-gradient(ellipse at 50% 45%, rgba(8, 9, 9, .68) 0%, rgba(4, 5, 5, .94) 72%, #030404 100%); }

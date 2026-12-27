@@ -16,6 +16,7 @@ browser as `IB.Core` and in Node with `require('./js/core.js')`.
 | `GYS` | `0.62` | Ground-marker ellipse squash (y = x · GYS) |
 | `NAME_MAX` | `14` | Default player-name length cap |
 | `BOON_SCALE` | `{ hp: 0.40, dmg: 0.28, speed: 0.07 }` | Boss gain per point of party boon power |
+| `VOLUME_DEFAULT` | `100` | Default volume percent for music and sound effects |
 | `BOON_POOLS` | `{ bjorn, astrid, halvar, sigrun }` | `{ own: [[id, weight], ...], common: [id, ...] }` |
 
 ### Math and formatting
@@ -77,7 +78,8 @@ All coordinates are arena units. Shapes use the squashed ground ellipse
 | Function | Signature | Notes |
 |---|---|---|
 | `sortRuns(list)` | new array | Sort by `score` desc, then `at` desc, then `id` asc. Input is not mutated. |
-| `parseSave(raw, opts)` | object or `null` | Parse a save JSON string. `null` for missing/unreadable input. `opts`: `{ upgradeIds, classIds, difficultyIds, bossCount, nameAllowed }`. Output: `{ cycle, highestBoss, upgrades, name, nameRejected, class, difficulty, blood, bestScore }`. Clamps `cycle` 1–999, `highestBoss` 0–`bossCount`, caps `upgrades` at 500, drops unknown ids, sets `nameRejected` and clears `name` if `nameAllowed(name)` is false. |
+| `parseVolume(v)` | number | Saved volume percent: whole number 0–100; missing or invalid input gives `VOLUME_DEFAULT` (100). |
+| `parseSave(raw, opts)` | object or `null` | Parse a save JSON string. `null` for missing/unreadable input. `opts`: `{ upgradeIds, classIds, difficultyIds, bossCount, nameAllowed }`. Output: `{ cycle, highestBoss, upgrades, name, nameRejected, class, difficulty, blood, bestScore, musicVol, sfxVol }`. Clamps `cycle` 1–999, `highestBoss` 0–`bossCount`, caps `upgrades` at 500, drops unknown ids, sets `nameRejected` and clears `name` if `nameAllowed(name)` is false. Missing volume fields load as 100. |
 
 ### Example (Node)
 
@@ -105,7 +107,12 @@ skipped until a user gesture unlocks the context.
 | `sfx(name)` | Play a one-shot sound (`'hit'`, `'menuClick'`, ...). Unknown names are ignored. |
 | `toggleMute()` | Flip the global mute flag and persist it. |
 | `isMuted()` | boolean |
-| `state()` | Debug snapshot: `{ unlocked, ready, context, track, wantedTrack, muted, masterGain, sfxGain, musicGain, trackGain, loaded, totalFiles, loadErrors, decodeErrors, totalPlays, plays }`. Gains are rounded linear values. |
+| `setVolumes(music, sfx)` | Set the music and effects levels as whole percent 0–100 (clamped). Applies to the audio buses at once, updates the sliders, does not save. Returns `{ music, sfx }`. |
+| `getVolumes()` | Current levels as `{ music, sfx }` (percent 0–100). |
+| `onVolumeChange` | Optional callback `(music, sfx) => {}` called when the player moves a slider. `game.js` uses it to save the levels in the saga save. |
+| `state()` | Debug snapshot: `{ unlocked, ready, context, track, wantedTrack, muted, musicVol, sfxVol, masterGain, sfxGain, musicGain, musicDuck, trackGain, loaded, totalFiles, loadErrors, decodeErrors, totalPlays, plays }`. `musicGain` is the music volume bus (percent / 100), `sfxGain` the effects volume bus, `musicDuck` the pause duck gain (1 or 0.45), `masterGain` the mute bus. Gains are rounded linear values. |
+
+Audio graph: `track gain -> duck gain (musicDuck) -> music bus (musicGain) -> master (mute) -> compressor -> destination`; effects go `sound gain -> effects bus (sfxGain) -> master`. At 100 % both buses are 1.0, so the mix is the same as before the sliders existed. The sliders live in `#volPanel` (`#musicVol`, `#sfxVol`) and show only while the title screen or the pause screen is open. The save fields are `musicVol` and `sfxVol` (percent 0–100) inside `ironblood.save.v2`; old saves without them load as 100 / 100.
 
 ## 3. `IB.Art` and `IB.Draw` (`js/art.js`)
 

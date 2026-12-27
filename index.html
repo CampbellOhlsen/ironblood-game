@@ -286,6 +286,24 @@
       <span class="audio-toggle-label">BLOOD ON</span>
     </button>
 
+    <!-- Music and effects volume; shown on the title screen and the pause screen -->
+    <div class="vol-panel hidden" id="volPanel" role="group" aria-label="Volume">
+      <div class="vol-row">
+        <div class="vol-head">
+          <label class="vol-label" for="musicVol">MUSIC</label>
+          <span class="vol-value" id="musicVolVal" aria-hidden="true">100%</span>
+        </div>
+        <input class="vol-range" id="musicVol" type="range" min="0" max="100" step="1" value="100" aria-label="Music volume" aria-valuetext="100%">
+      </div>
+      <div class="vol-row">
+        <div class="vol-head">
+          <label class="vol-label" for="sfxVol">EFFECTS</label>
+          <span class="vol-value" id="sfxVolVal" aria-hidden="true">100%</span>
+        </div>
+        <input class="vol-range" id="sfxVol" type="range" min="0" max="100" step="1" value="100" aria-label="Sound effects volume" aria-valuetext="100%">
+      </div>
+    </div>
+
     <div class="rotate-hint" aria-hidden="true">
       <div class="rotate-inner">
         <div class="rotate-sigil">ᛉ</div>

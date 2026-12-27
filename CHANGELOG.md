@@ -6,6 +6,28 @@ All notable changes to IRONBLOOD are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Music and effects volume sliders, shown below the SOUND button on the title
+  screen and the pause screen. The SOUND button stays the mute. Each level is
+  0–100 % and applies at once, also while dragging; the music track moves
+  while the player drags. On phones each slider is a 44 px tall strip with a
+  large thumb and the page does not scroll.
+- `IB.Audio.setVolumes(music, sfx)`, `IB.Audio.getVolumes()` and the
+  `IB.Audio.onVolumeChange` callback; `IB.Audio.state()` now reports
+  `musicVol`, `sfxVol` and `musicDuck`, and `musicGain` / `sfxGain` report the
+  two volume buses.
+- `IB.Core.parseVolume(v)` and `IB.Core.VOLUME_DEFAULT` (100); `parseSave()`
+  reads and clamps `musicVol` and `sfxVol`.
+- Tests for volume parsing and save defaults (34 tests total).
+
+### Changed
+
+- The saga save (`ironblood.save.v2`) now stores `musicVol` and `sfxVol`.
+  Old saves without these fields load with both at 100 %; no migration step
+  is needed. The music track, sound effects, track gains and compressor are
+  unchanged, and at 100 % the mix is identical to the previous release.
+
 ## [1.0.0] - 2026-12-27
 
 Code quality pass on the 7f66d8b baseline. Gameplay, visuals, audio mix and
