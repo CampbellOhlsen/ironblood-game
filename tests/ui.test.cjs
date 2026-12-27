@@ -216,5 +216,23 @@ test('loading prewarm builds arena backdrops and tinted FX strips before play', 
   assert.ok(boot, 'boot found');
   assert.ok(boot[1].indexOf('render();') !== -1 && boot[1].indexOf('prewarmCaches();') !== -1);
   assert.ok(boot[1].indexOf('render();') < boot[1].indexOf('prewarmCaches();'), 'title draws before the prewarm queue starts');
-  assert.match(art, /build\(\) \{ buildBackground\(\); buildGrunge\(\); if \(IB\.ArenaArt && IB\.ArenaArt\.buildAll\) IB\.ArenaArt\.buildAll\(\); \}/);
+  assert.match(art, /build\(\) \{ buildBackground\(\); buildGrunge\(\); if \(IB\.ArenaArt && IB\.ArenaArt\.buildAll\) IB\.ArenaArt\.buildAll\(\); buildGrungeOverlays\(\); \}/);
+});
+
+test('arena grade and grunge overlay is baked once and drawn as one image', () => {
+  const art = read('js/art.js'), arenaArt = read('js/arenaart.js');
+  assert.match(arenaArt, /function drawWeatherGrade\(c, arena\)/);
+  assert.match(arenaArt, /drawWeather, drawWeatherGrade \};/);
+  assert.match(art, /const grungeOverlays = \[null, null, null, null\];/);
+  assert.match(art, /function buildGrungeOverlays\(\)/);
+  assert.match(art, /IB\.ArenaArt\.drawWeatherGrade\(c, arena\);/);
+  assert.match(art, /c\.globalAlpha = \.82; c\.drawImage\(grungeCanvas, 0, 0\);/);
+  assert.match(art, /const arenaOverlay = arena >= 1 && arena <= 3 \? grungeOverlays\[arena\] : null;/);
+  assert.match(art, /if \(arenaOverlay\) c\.drawImage\(arenaOverlay, 0, 0\);/);
+  const frozen = arenaArt.match(/function weatherFrozen\(c, t\) \{[\s\S]*?\n  \}/);
+  assert.ok(frozen && !frozen[0].includes('createRadialGradient'), 'frozen live weather has no static vignette');
+  const drowned = arenaArt.match(/function weatherDrowned\(c, t\) \{[\s\S]*?\n  \}/);
+  assert.ok(drowned && !drowned[0].includes('rgba(10,60,60,0)'), 'drowned live weather has no static vignette');
+  const doom = arenaArt.match(/function weatherDoom\(c, t\) \{[\s\S]*?\n  \}/);
+  assert.ok(doom && !doom[0].includes('createLinearGradient') && !doom[0].includes('rgba(60,8,4,.3)'), 'doom live weather has no static grade');
 });

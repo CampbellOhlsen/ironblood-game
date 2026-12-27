@@ -125,6 +125,9 @@
      ============================================================ */
   const bgCanvas = document.createElement('canvas'); bgCanvas.width = W; bgCanvas.height = H;
   const grungeCanvas = document.createElement('canvas'); grungeCanvas.width = W; grungeCanvas.height = H;
+  // One baked overlay per arena: static weather grade plus the grunge layer.
+  // All three are composited once at boot and drawn as one image per frame.
+  const grungeOverlays = [null, null, null, null];
   const TORCHES = [{ x: 122, y: 352 }, { x: 1158, y: 352 }];
 
   function ridge(c, pts, fill, bottom) {
@@ -435,6 +438,17 @@
     c.fillStyle = g; c.fillRect(0, H - 150, W, 150);
   }
 
+  function buildGrungeOverlays() {
+    if (!IB.ArenaArt || !IB.ArenaArt.drawWeatherGrade) return;
+    for (let arena = 1; arena <= 3; arena++) {
+      const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+      const c = cv.getContext('2d');
+      IB.ArenaArt.drawWeatherGrade(c, arena);
+      c.save(); c.globalAlpha = .82; c.drawImage(grungeCanvas, 0, 0); c.restore();
+      grungeOverlays[arena] = cv;
+    }
+  }
+
   function buildGrunge() {
     const c = grungeCanvas.getContext('2d');
     const r = mulberry32(9921);
@@ -597,8 +611,10 @@
       c.restore();
     }
 
-    // grunge + vignette
-    c.save(); c.globalAlpha = .82; c.drawImage(grungeCanvas, 0, 0); c.restore();
+    // Pre-baked arena grade + grunge, or grunge alone on the menu backdrop.
+    const arenaOverlay = arena >= 1 && arena <= 3 ? grungeOverlays[arena] : null;
+    if (arenaOverlay) c.drawImage(arenaOverlay, 0, 0);
+    else { c.save(); c.globalAlpha = .82; c.drawImage(grungeCanvas, 0, 0); c.restore(); }
   }
 
   // Ground hazard art drawn under the fighters. Arena A (0) is painted here;
@@ -4488,7 +4504,7 @@
   };
   IB.Art = {
     TORCHES,
-    build() { buildBackground(); buildGrunge(); if (IB.ArenaArt && IB.ArenaArt.buildAll) IB.ArenaArt.buildAll(); },
+    build() { buildBackground(); buildGrunge(); if (IB.ArenaArt && IB.ArenaArt.buildAll) IB.ArenaArt.buildAll(); buildGrungeOverlays(); },
     drawBackdrop, drawWeather, drawGroundFx, drawTelegraph, drawRing, drawGhost,
     drawMarkerRim, drawMarkerRingRim, drawBossSpawnFx,
     drawPlayer, drawBoss, drawBreath, drawProjectile, drawParticle, drawParticles, drawBlood, drawFloatingTexts, drawBanner,

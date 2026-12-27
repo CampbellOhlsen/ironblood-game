@@ -828,6 +828,12 @@
       c.beginPath(); c.moveTo(x, y); c.lineTo(x + 110, y + 16); c.stroke();
     }
     c.restore();
+  }
+
+  // Static colour grade for the frozen arena. Art.build bakes it into the
+  // per-arena grunge overlay so the frame does not repaint a full-screen
+  // radial gradient every tick.
+  function weatherFrozenGrade(c) {
     const g = c.createRadialGradient(W / 2, H / 2, H * .36, W / 2, H / 2, H * .86);
     g.addColorStop(0, 'rgba(30,80,150,0)'); g.addColorStop(1, 'rgba(30,80,150,.26)');
     c.fillStyle = g; c.fillRect(0, 0, W, H);
@@ -861,6 +867,9 @@
       c.fillStyle = g; c.beginPath(); c.ellipse(x, y, 310, 52, 0, 0, TAU); c.fill();
     }
     c.restore();
+  }
+
+  function weatherDrownedGrade(c) {
     const g = c.createRadialGradient(W / 2, H / 2, H * .36, W / 2, H / 2, H * .86);
     g.addColorStop(0, 'rgba(10,60,60,0)'); g.addColorStop(1, 'rgba(6,44,46,.3)');
     c.fillStyle = g; c.fillRect(0, 0, W, H);
@@ -885,6 +894,9 @@
       c.fillRect(xx, yy, 2.2, 2.2);
     }
     c.restore();
+  }
+
+  function weatherDoomGrade(c) {
     c.save(); c.globalCompositeOperation = 'lighter';
     const g = c.createLinearGradient(0, H - 150, 0, H);
     g.addColorStop(0, 'rgba(255,80,24,0)'); g.addColorStop(1, 'rgba(255,80,24,.14)');
@@ -893,6 +905,14 @@
     const vg = c.createRadialGradient(W / 2, H / 2, H * .36, W / 2, H / 2, H * .86);
     vg.addColorStop(0, 'rgba(60,8,4,0)'); vg.addColorStop(1, 'rgba(60,8,4,.3)');
     c.fillStyle = vg; c.fillRect(0, 0, W, H);
+  }
+
+  // Per-arena static colour grade (vignette/horizon glow). Baked once into
+  // Art's arena overlays; the per-frame weather pass draws only moving parts.
+  function drawWeatherGrade(c, arena) {
+    if (arena === 1) weatherFrozenGrade(c);
+    else if (arena === 2) weatherDrownedGrade(c);
+    else if (arena === 3) weatherDoomGrade(c);
   }
 
   function drawWeather(c, arena, t, opts) {
@@ -924,5 +944,5 @@
     else doomLive(c, t);
   }
 
-  IB.ArenaArt = { buildAll, drawBackdrop, drawGroundFx, drawWeather };
+  IB.ArenaArt = { buildAll, drawBackdrop, drawGroundFx, drawWeather, drawWeatherGrade };
 })();
