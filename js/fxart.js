@@ -73,7 +73,9 @@
       const marker = id === 'portal' || id === 'wind';
       // Syldr (violet) and Fafnir (deep red) keep a stronger hue in their
       // effect sprites so projectiles and bursts read clearly in their family.
-      const strong = color === '#b45cff' ? .42 : (color === '#d62828' ? .18 : 0);
+      // Keyed by IB.BOSS_PAL colour: the value is the high-tone white mix.
+      const STRONG_TINT = { '#b45cff': .42, '#d62828': .18 };
+      const strong = STRONG_TINT[color] || 0;
       const hiMix = strong || (marker ? .42 : .8);
       const lo = [c[0] * .16, c[1] * .16, c[2] * .16];
       const mid = [c[0], c[1], c[2]];

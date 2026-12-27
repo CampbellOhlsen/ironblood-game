@@ -4266,7 +4266,6 @@
   /* ============================================================
      PUBLIC API
      ============================================================ */
-  IB.BOSS_PAL = BOSS_PAL;
   IB.Draw = {
     W, H, TAU, GYS, ARENA, OUT, clamp, lerp, easeOut, easeInOut, mulberry32, reducedMotion, markerStyle,
     rgba, ell, line, tone, lgrad, rgrad, steel, rivet, stitch

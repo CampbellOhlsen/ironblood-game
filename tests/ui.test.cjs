@@ -22,7 +22,7 @@ test('pause screen has no class picker and the game has no pause class switch', 
 
 test('co-op host ignores guest class changes outside the lobby', () => {
   const game = read('js/game.js');
-  const m = game.match(/data\.t === 'class'\)\s*\{([\s\S]*?)\} else if/);
+  const m = game.match(/function hostHandleClass\(conn, p, data\)\s*\{([\s\S]*?)\n\}/);
   assert.ok(m, 'guest class handler found');
   assert.match(m[1], /game\.state !== 'lobby'/);
 });

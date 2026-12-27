@@ -562,6 +562,7 @@ const upgradeBoardEl = document.getElementById('upgradeBoard');
 const lobbyNameEl = document.getElementById('lobbyName');
 const menuNameEl = document.getElementById('menuName');
 const pauseNameEl = document.getElementById('pauseName');
+const NAME_FIELDS = [menuNameEl, pauseNameEl, lobbyNameEl].filter(Boolean);
 const classCardsEl = document.getElementById('classCards');
 const hudDiffEl = document.getElementById('hudDiff');
 const diffButtonsEl = document.getElementById('diffButtons');
@@ -646,15 +647,17 @@ nameMustPick = !!save.nameRejected;
 delete save.nameRejected;
 // Quitting a run or dying ends the saga: cycle, boons and boss progress reset.
 // The chosen name, class and all-time best score stay.
-function resetSagaProgress() {
+/** Reset the saved saga (cycle 1, no boons, no boss beaten) and its HUD cache. */
+function applyFreshSaga() {
   const fresh = freshSaga();
   save.cycle = fresh.cycle;
   save.upgrades = fresh.upgrades;
   save.highestBoss = fresh.highestBoss;
   writeSave();
-  game.cycle = 1;
+  game.cycle = fresh.cycle;
   hudCache.boss = -1; hudCache.trial = ''; hudCache.boons = ''; hudCache.cycle = ''; hudCache.boonHint = ''; hudCache.stagePct = -1; hudCache.bossName = '';
 }
+function resetSagaProgress() { applyFreshSaga(); }
 
 /* Clear one player's run state: boons, leftover picks, health, stamina and
    combat leftovers. Name, class and weapon stay. Used when a co-op party
@@ -675,6 +678,12 @@ function resetPlayerRunState(p) {
   p.netMove.x = 0; p.netMove.y = 0; p.netAtk = false; p.netPrevAtk = false; p.netBlk = false; p.netDash = false;
 }
 
+/** Hide and clear the boon strip and the party list HUD elements. */
+function hideBoonHud() {
+  if (boonsEl) { boonsEl.classList.add('hidden'); boonsEl.innerHTML = ''; }
+  if (partyList) { partyList.classList.add('hidden'); partyList.innerHTML = ''; }
+}
+
 /* Clear the whole party's run state on a co-op loss. Called on the host
    before the end snapshot goes out, so every screen clears together. */
 function clearPartyRunState() {
@@ -685,8 +694,7 @@ function clearPartyRunState() {
   game.damage = emptyBoard(); game.fightDamage = emptyBoard(); game.fightBoard = null;
   hudCache.hp = -1; hudCache.name = ''; hudCache.party = ''; hudCache.boons = '';
   hudCache.score = -1; hudCache.combo = -1; hudCache.mult = -1;
-  if (boonsEl) { boonsEl.classList.add('hidden'); boonsEl.innerHTML = ''; }
-  if (partyList) { partyList.classList.add('hidden'); partyList.innerHTML = ''; }
+  hideBoonHud();
 }
 
 /* ---- run history: the leaderboard of past runs, kept on this device ----
@@ -2359,7 +2367,7 @@ function pickUpgrade(i) {
     if (!net.conn || !net.conn.open) return;
     lp.upgradePick = choice; // show the pick at once; the host confirms it
     renderUpgradeScreen();
-    try { net.conn.send({ t: 'pick', i }); } catch (err) { /* ignore */ }
+    sendGuest({ t: 'pick', i });
     return;
   }
   hostSetPick(lp, i);
@@ -2524,11 +2532,7 @@ function startGame(practiceIndex) {
   const coopHost = net.mode === 'host';
   // A co-op run always starts clean: no carried boons, picks, boss progress,
   // score, kills or health, even if the host has a solo saga in progress.
-  if (coopHost) {
-    const fresh = freshSaga();
-    save.upgrades = fresh.upgrades; save.highestBoss = fresh.highestBoss;
-    writeSave();
-  }
+  if (coopHost) applyFreshSaga();
   const beaten = coopHost ? 0 : Math.min(save.highestBoss, BOSS_COUNT);
   const prac = (!coopHost && typeof practiceIndex === 'number' && practiceIndex >= 0 && practiceIndex < beaten) ? practiceIndex : null;
   // All eight bosses beaten: pressing play starts a fresh cycle from boss 1.
@@ -4132,26 +4136,61 @@ function syncNameInputs() {
   const lp = getLocalPlayer();
   const nm = save.name || '';
   const ph = lp && lp.isLocal ? defaultPlayerName(lp.slot, lp.classId) : defaultPlayerName(0, save.class);
-  for (const el of [menuNameEl, pauseNameEl, lobbyNameEl]) {
-    if (!el) continue;
+  for (const el of NAME_FIELDS) {
     // A refused draft stays in its field so the player can edit it.
     if (document.activeElement !== el && !el.classList.contains('invalid')) el.value = nm;
     el.placeholder = ph;
   }
   if (nameMustPick && menuNameEl) setNameError(menuNameEl, true);
 }
+/** True when a typed name and its cleaned form both pass the name filter. */
+function nameDraftAllowed(raw) {
+  return nameAllowed(raw) && nameAllowed(cleanPlayerName(raw));
+}
 // Check the name as it is typed. A valid draft clears the message; the name is
 // saved on blur or Enter (change), so a refused word never leaves a partial
 // version of itself in the save.
 function checkNameInput(el) {
   if (!el) return false;
-  const ok = nameAllowed(el.value) && nameAllowed(cleanPlayerName(el.value));
+  const ok = nameDraftAllowed(el.value);
   setNameError(el, !ok);
   return ok;
 }
+/** Clear the name error on every name field and sync the other fields. */
+function syncNameFields(nm, el) {
+  for (const field of NAME_FIELDS) {
+    setNameError(field, false);
+    if (field !== el && document.activeElement !== field) field.value = nm;
+  }
+}
+/** Update the guest's own lobby roster row (name, class, colour) and redraw it. */
+function updateGuestRoster(props, alwaysRender) {
+  const list = Array.isArray(game.lobbyRoster) ? game.lobbyRoster : [];
+  if (!list.length) {
+    if (alwaysRender) renderLobby(list, false);
+    return;
+  }
+  game.lobbyRoster = list.map(r => r.id === net.myId ? Object.assign({}, r, props) : r);
+  if (alwaysRender || game.state === 'lobby') renderLobby(game.lobbyRoster, false);
+}
+/** Apply a confirmed name to the local player and tell the room about it. */
+function applyLocalName(lp, nm) {
+  // An empty field uses the default name (the class name).
+  lp.name = nm || defaultPlayerName(lp.slot, lp.classId);
+  if (net.mode === 'guest') {
+    if (net.conn && net.conn.open) sendGuest({ t: 'name', name: nm });
+    updateGuestRoster({ name: lp.name }, false);
+  } else if (game.state === 'lobby') {
+    game.lobbyRoster = rosterOf();
+    renderLobby(game.lobbyRoster, true);
+  }
+  hudCache.name = ''; hudCache.party = '';
+  if (net.mode === 'host') hostSendSnapshot();
+  if (game.state === 'playing' || game.state === 'paused') syncHud();
+}
 function setSavedName(raw, el) {
   const nm = cleanPlayerName(raw);
-  if (!nameAllowed(raw) || !nameAllowed(nm)) {
+  if (!nameDraftAllowed(raw)) {
     // Refuse the name. Keep the typed text and the focus so it can be edited;
     // the saved name, class and other choices stay as they were.
     const field = el || menuNameEl;
@@ -4160,31 +4199,11 @@ function setSavedName(raw, el) {
     return false;
   }
   nameMustPick = false;
-  for (const field of [menuNameEl, pauseNameEl, lobbyNameEl]) {
-    if (!field) continue;
-    setNameError(field, false);
-    if (field !== el && document.activeElement !== field) field.value = nm;
-  }
+  syncNameFields(nm, el);
   save.name = nm;
   writeSave();
   const lp = getLocalPlayer();
-  if (lp && lp.isLocal) {
-    // An empty field uses the default name (the class name).
-    lp.name = nm || defaultPlayerName(lp.slot, lp.classId);
-    if (net.mode === 'guest') {
-      if (net.conn && net.conn.open) { try { net.conn.send({ t: 'name', name: nm }); } catch (err) { /* ignore */ } }
-      if (Array.isArray(game.lobbyRoster) && game.lobbyRoster.length) {
-        game.lobbyRoster = game.lobbyRoster.map(r => r.id === net.myId ? Object.assign({}, r, { name: lp.name }) : r);
-        if (game.state === 'lobby') renderLobby(game.lobbyRoster, false);
-      }
-    } else if (game.state === 'lobby') {
-      game.lobbyRoster = rosterOf();
-      renderLobby(game.lobbyRoster, true);
-    }
-    hudCache.name = ''; hudCache.party = '';
-    if (net.mode === 'host') hostSendSnapshot();
-    if (game.state === 'playing' || game.state === 'paused') syncHud();
-  }
+  if (lp && lp.isLocal) applyLocalName(lp, nm);
   syncNameInputs();
   return true;
 }
@@ -4253,6 +4272,17 @@ function setSavedDifficulty(id) {
   if (net.mode === 'solo') game.difficulty = diff.id;
   syncDifficultyPicker();
 }
+/** Send a lobby class pick and refresh the roster on the guest or the host. */
+function publishLobbyClass(cls, lp) {
+  if (net.mode === 'guest') {
+    if (net.conn && net.conn.open) sendGuest({ t: 'class', cl: cls.id, name: lp ? lp.name : '' });
+    updateGuestRoster(lp ? { cl: cls.id, color: lp.color, name: lp.name } : {}, true);
+  } else {
+    game.lobbyRoster = rosterOf();
+    renderLobby(game.lobbyRoster, true);
+    if (net.mode === 'host') hostSendSnapshot();
+  }
+}
 // Class picker in the co-op lobby: host updates the roster, guest tells the host.
 function pickLobbyClass(id) {
   const cls = CLASS_BY_ID[id];
@@ -4261,15 +4291,7 @@ function pickLobbyClass(id) {
   writeSave();
   const lp = getLocalPlayer();
   if (lp && lp.isLocal) applyClassToPlayer(lp, cls, true);
-  if (net.mode === 'guest') {
-    if (net.conn && net.conn.open) { try { net.conn.send({ t: 'class', cl: cls.id, name: lp ? lp.name : '' }); } catch (err) { /* ignore */ } }
-    if (lp) game.lobbyRoster = (game.lobbyRoster || []).map(r => r.id === net.myId ? Object.assign({}, r, { cl: cls.id, color: lp.color, name: lp.name }) : r);
-    renderLobby(game.lobbyRoster, false);
-  } else {
-    game.lobbyRoster = rosterOf();
-    renderLobby(game.lobbyRoster, true);
-    if (net.mode === 'host') hostSendSnapshot();
-  }
+  publishLobbyClass(cls, lp);
   hudCache.name = ''; hudCache.party = ''; hudCache.boons = '';
   syncNameInputs();
 }
@@ -4581,6 +4603,58 @@ function leaderboardDate(at) {
     return new Date(at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
   } catch (e) { return ''; }
 }
+/** Name cell of a leaderboard row: WARBAND + party badge for co-op runs. */
+function runNameCell(r, party, mine) {
+  const badge = mine ? '<em>YOUR RUN</em>' : '';
+  if (party.length > 1) {
+    return `<span class="lb-name"><span class="lb-name-text">WARBAND</span><em class="lb-party-badge">PARTY OF ${party.length}</em>${badge}</span>`;
+  }
+  return `<span class="lb-name"><span class="lb-name-text">${escapeHtml(r.name)}</span>${badge}</span>`;
+}
+/** Class names of a co-op party, in party order (plain text header). */
+function runPartyClasses(party) {
+  return party.map(m => classFor(m.cls).name).join(' · ');
+}
+/** Member rows below a co-op leaderboard entry: dot, name, class, own damage. */
+function runPartyHtml(party) {
+  return '<div class="lb-party">' +
+    '<span class="lb-party-tag">ONE PARTY · EACH VIKING\'S DAMAGE</span>' +
+    party.map(m => {
+      const mc = classFor(m.cls);
+      const acc = (PALETTES[mc.palette] || PALETTES[0]).accent;
+      return `<span class="lb-party-member">` +
+        `<span class="lb-party-name"><i style="background:${acc}"></i>${escapeHtml(m.name)}</span>` +
+        `<span class="lb-party-cls">${escapeHtml(mc.name)}</span>` +
+        `<span class="lb-party-dmg">${formatScore(m.dmg)} DMG</span>` +
+        `</span>`;
+    }).join('') +
+    '</div>';
+}
+// Solo rows keep the original single line. A co-op row shows the party on
+// its own line and lists each Viking with class and own damage below it.
+function runRowHtml(r, i, highlightId) {
+  const mine = !!highlightId && r.id === highlightId;
+  const cls = classFor(r.cls);
+  const diff = difficultyFor(r.diff);
+  const party = Array.isArray(r.party) ? r.party : [];
+  const isParty = party.length > 1;
+  const nameCell = runNameCell(r, party, mine);
+  const clsCell = isParty ? runPartyClasses(party) : cls.name;
+  const partyHtml = isParty ? runPartyHtml(party) : '';
+  const mineCls = mine ? ' mine' : '';
+  const mineAria = mine ? ' aria-current="true"' : '';
+  return `<div class="lb-entry${mineCls}" role="listitem"${mineAria}>` +
+    `<div class="lb-row">` +
+    `<span class="lb-rank">${i + 1}</span>` +
+    nameCell +
+    `<span class="lb-class">${escapeHtml(clsCell)}</span>` +
+    `<span class="lb-cycle">${r.cycle}</span>` +
+    `<span class="lb-diff" data-diff="${diff.id}">${escapeHtml(diff.label)}</span>` +
+    `<span class="lb-score">${formatScore(r.score)}</span>` +
+    `<span class="lb-bosses">${r.bosses} / ${BOSS_COUNT}</span>` +
+    `<span class="lb-date">${escapeHtml(leaderboardDate(r.at))}</span>` +
+    `</div>${partyHtml}</div>`;
+}
 function renderRunBoard(highlightId) {
   if (!lbRowsEl) return;
   const rows = loadRuns();
@@ -4588,45 +4662,7 @@ function renderRunBoard(highlightId) {
     lbRowsEl.innerHTML = '<div class="lb-empty">NO RUNS YET. FINISH A RUN TO WRITE YOUR NAME IN THE LEDGER.</div>';
     return;
   }
-  lbRowsEl.innerHTML = rows.map((r, i) => {
-    const mine = !!highlightId && r.id === highlightId;
-    const cls = classFor(r.cls);
-    const diff = difficultyFor(r.diff);
-    const party = Array.isArray(r.party) ? r.party : [];
-    const isParty = party.length > 1;
-    // Solo rows keep the original single line. A co-op row shows the party on
-    // its own line and lists each Viking with class and own damage below it.
-    const nameCell = isParty
-      ? `<span class="lb-name"><span class="lb-name-text">WARBAND</span><em class="lb-party-badge">PARTY OF ${party.length}</em>${mine ? '<em>YOUR RUN</em>' : ''}</span>`
-      : `<span class="lb-name"><span class="lb-name-text">${escapeHtml(r.name)}</span>${mine ? '<em>YOUR RUN</em>' : ''}</span>`;
-    const clsCell = isParty ? party.map(m => classFor(m.cls).name).join(' · ') : cls.name;
-    let partyHtml = '';
-    if (isParty) {
-      partyHtml = '<div class="lb-party">' +
-        '<span class="lb-party-tag">ONE PARTY · EACH VIKING\'S DAMAGE</span>' +
-        party.map(m => {
-          const mc = classFor(m.cls);
-          const acc = (PALETTES[mc.palette] || PALETTES[0]).accent;
-          return `<span class="lb-party-member">` +
-            `<span class="lb-party-name"><i style="background:${acc}"></i>${escapeHtml(m.name)}</span>` +
-            `<span class="lb-party-cls">${escapeHtml(mc.name)}</span>` +
-            `<span class="lb-party-dmg">${formatScore(m.dmg)} DMG</span>` +
-            `</span>`;
-        }).join('') +
-        '</div>';
-    }
-    return `<div class="lb-entry${mine ? ' mine' : ''}" role="listitem"${mine ? ' aria-current="true"' : ''}>` +
-      `<div class="lb-row">` +
-      `<span class="lb-rank">${i + 1}</span>` +
-      nameCell +
-      `<span class="lb-class">${escapeHtml(clsCell)}</span>` +
-      `<span class="lb-cycle">${r.cycle}</span>` +
-      `<span class="lb-diff" data-diff="${diff.id}">${escapeHtml(diff.label)}</span>` +
-      `<span class="lb-score">${formatScore(r.score)}</span>` +
-      `<span class="lb-bosses">${r.bosses} / ${BOSS_COUNT}</span>` +
-      `<span class="lb-date">${escapeHtml(leaderboardDate(r.at))}</span>` +
-      `</div>${partyHtml}</div>`;
-  }).join('');
+  lbRowsEl.innerHTML = rows.map((r, i) => runRowHtml(r, i, highlightId)).join('');
 }
 function openLeaderboard(highlightId, mode) {
   hideAllOverlays();
@@ -4659,8 +4695,7 @@ function showEndScreen(info, guest) {
   game.boardOpen = null; game.boardHighlight = null;
   // The run is over: clear leftover boon and party HUD elements on every screen.
   hudCache.boons = ''; hudCache.party = ''; hudCache.hp = -1; hudCache.name = '';
-  if (boonsEl) { boonsEl.classList.add('hidden'); boonsEl.innerHTML = ''; }
-  if (partyList) { partyList.classList.add('hidden'); partyList.innerHTML = ''; }
+  hideBoonHud();
   hideAllOverlays();
   endEl.classList.remove('hidden');
   hud.classList.remove('show');
@@ -4756,7 +4791,7 @@ function clearRaidVisuals() {
 function goToMenu(message, kind) {
   const wasHost = net.mode === 'host';
   const wasGuest = net.mode === 'guest';
-  if (wasGuest && net.conn) { try { net.conn.send({ t: 'bye' }); } catch (err) { /* ignore */ } }
+  if (wasGuest && net.conn) sendGuest({ t: 'bye' });
   if (wasHost) {
     for (const e of net.conns.values()) { try { e.conn.close(); } catch (err) { /* ignore */ } }
   }
@@ -4897,98 +4932,119 @@ function handleHostConnection(conn) {
   conn.on('error', () => { if (net.mode === 'host') onHostConnClosed(conn); });
 }
 
+/** Send a message on a PeerJS connection; null, closed or throwing sends are ignored. */
+function safeSend(conn, msg) {
+  if (!conn) return false;
+  try { conn.send(msg); return true; } catch (err) { return false; }
+}
+/** Send one message from the guest to the host connection. */
+function sendGuest(msg) { return safeSend(net.conn, msg); }
+
 function resendWelcome(conn, p) {
-  try { conn.send({ t: 'welcome', id: p.netId, slot: p.slot, code: net.code, name: p.name, cl: p.classId || 'bjorn', df: game.difficulty }); } catch (err) { /* ignore */ }
+  safeSend(conn, { t: 'welcome', id: p.netId, slot: p.slot, code: net.code, name: p.name, cl: p.classId || 'bjorn', df: game.difficulty });
 }
 
+/** Refresh the lobby roster list and its status line. */
+function refreshLobbyStatus() {
+  game.lobbyRoster = rosterOf();
+  renderLobby(game.lobbyRoster, true);
+  setLobbyStatus(players.length > 1 ? `Vikings gathered: ${players.length} / ${MAX_PLAYERS}` : 'Waiting for Vikings...', players.length > 1 ? 'ok' : '');
+}
+/** Refuse a join because the warband is full; close the socket shortly after. */
+function rejectFullConn(conn) {
+  safeSend(conn, { t: 'full' });
+  closeConnSoon(conn, 160);
+}
+/** Refuse a name: tell the guest and optionally close the socket shortly after. */
+function rejectGuestName(conn, close) {
+  safeSend(conn, { t: 'namebad' });
+  if (close) closeConnSoon(conn, 220);
+}
+/** Resolve a guest-supplied name with the class default as fallback. */
+function resolveRoomName(dataName, fallback) {
+  return resolvePlayerName(String(dataName == null ? '' : dataName), fallback, nameAllowed);
+}
+
+/** Drop a stale connection and its player when the same peer joins again. */
+function replaceStaleConn(conn, entry) {
+  if (entry.player) removePlayerFromRaid(entry.player);
+  try { entry.conn.close(); } catch (err) { /* ignore */ }
+  net.conns.delete(conn.peer);
+}
+
+function hostHandleJoin(conn, data, entry) {
+  if (entry && entry.conn === conn && entry.player) { resendWelcome(conn, entry.player); return; }
+  // a fresh connection replaces a stale one from the same peer
+  if (entry && entry.conn !== conn) replaceStaleConn(conn, entry);
+  if (players.length >= MAX_PLAYERS) { rejectFullConn(conn); return; }
+  const slot = nextFreeSlot();
+  // Empty field: use the default class name. Blocked names are refused.
+  const joinRes = resolveRoomName(data.name, defaultPlayerName(slot, data.cl));
+  if (joinRes.rejected) { rejectGuestName(conn, true); return; }
+  const p = createPlayer(nextNetId++, slot, false, data.cl);
+  p.name = joinRes.name;
+  players.push(p);
+  net.conns.set(conn.peer, { conn, player: p });
+  resendWelcome(conn, p);
+  onGuestJoined(p, slot);
+}
+
+function hostHandleInput(conn, p, data) {
+  let nx = clamp(Number(data.x) || 0, -1, 1), ny = clamp(Number(data.y) || 0, -1, 1);
+  const l = Math.hypot(nx, ny);
+  if (l > 1) { nx /= l; ny /= l; }
+  p.netMove.x = nx; p.netMove.y = ny;
+  if (typeof data.a === 'number' && isFinite(data.a)) p.netAim = data.a;
+  p.netAtk = !!data.atk;
+  p.netBlk = !!data.blk;
+  const taps = Math.min(3, Math.max(0, Number(data.tap) | 0));
+  if (taps > 0) p.tapQueued = Math.min(3, (p.tapQueued || 0) + taps);
+  if (data.d) p.netDash = true;
+}
+function hostHandlePick(conn, p, data) {
+  hostSetPick(p, Number(data.i) | 0);
+}
+function hostHandleName(conn, p, data) {
+  const res = resolveRoomName(data.name, defaultPlayerName(p.slot, p.classId));
+  if (res.rejected) {
+    // The host checks every guest name, so a modified client cannot slip one in.
+    rejectGuestName(conn, false);
+    return;
+  }
+  p.name = res.name;
+  if (game.state === 'lobby') { game.lobbyRoster = rosterOf(); renderLobby(game.lobbyRoster, true); }
+  hudCache.party = ''; hudCache.name = '';
+  hostSendSnapshot();
+}
+function hostHandleClass(conn, p, data) {
+  const cls = CLASS_BY_ID[data.cl];
+  if (!cls) return;
+  // A class switch is only valid in the lobby. Ignore it during a run or pause.
+  if (game.state !== 'lobby') return;
+  applyClassToPlayer(p, cls, false);
+  const res = resolveRoomName(data.name, defaultPlayerName(p.slot, cls.id));
+  if (res.rejected) rejectGuestName(conn, false);
+  else p.name = res.name;
+  refreshLobbyStatus();
+  hostSendSnapshot();
+}
+function hostHandleBye(conn, p, data) {
+  onHostConnClosed(conn);
+}
+
+/** Post-join guest message handlers, keyed by message type. */
+const HOST_HANDLERS = {
+  in: hostHandleInput, pick: hostHandlePick, name: hostHandleName, class: hostHandleClass, bye: hostHandleBye
+};
+
+/** Route one message from a guest connection (host side). */
 function onHostData(conn, data) {
   if (!data || typeof data !== 'object') return;
   const entry = net.conns.get(conn.peer);
-
-  if (data.t === 'join') {
-    if (entry && entry.conn === conn && entry.player) { resendWelcome(conn, entry.player); return; }
-    if (entry && entry.conn !== conn) {
-      // a fresh connection replaces a stale one from the same peer
-      if (entry.player) removePlayerFromRaid(entry.player);
-      try { entry.conn.close(); } catch (err) { /* ignore */ }
-      net.conns.delete(conn.peer);
-    }
-    if (players.length >= MAX_PLAYERS) {
-      try { conn.send({ t: 'full' }); } catch (err) { /* ignore */ }
-      closeConnSoon(conn, 160);
-      return;
-    }
-    const slot = nextFreeSlot();
-    const joinRaw = String(data.name == null ? '' : data.name);
-    // Empty field: use the default class name. Blocked names are refused.
-    const joinRes = resolvePlayerName(joinRaw, defaultPlayerName(slot, data.cl), nameAllowed);
-    if (joinRes.rejected) {
-      // A guest cannot bring a blocked name into the raid.
-      try { conn.send({ t: 'namebad' }); } catch (err) { /* ignore */ }
-      closeConnSoon(conn, 220);
-      return;
-    }
-    const p = createPlayer(nextNetId++, slot, false, data.cl);
-    p.name = joinRes.name;
-    players.push(p);
-    net.conns.set(conn.peer, { conn, player: p });
-    resendWelcome(conn, p);
-    onGuestJoined(p, slot);
-    return;
-  }
-
+  if (data.t === 'join') { hostHandleJoin(conn, data, entry); return; }
   if (!entry || entry.conn !== conn || !entry.player) return;
-  const p = entry.player;
-
-  if (data.t === 'in') {
-    let nx = Number(data.x) || 0, ny = Number(data.y) || 0;
-    nx = clamp(nx, -1, 1); ny = clamp(ny, -1, 1);
-    const l = Math.hypot(nx, ny);
-    if (l > 1) { nx /= l; ny /= l; }
-    p.netMove.x = nx; p.netMove.y = ny;
-    if (typeof data.a === 'number' && isFinite(data.a)) p.netAim = data.a;
-    p.netAtk = !!data.atk;
-    p.netBlk = !!data.blk;
-    const taps = Math.min(3, Math.max(0, Number(data.tap) | 0));
-    if (taps > 0) p.tapQueued = Math.min(3, (p.tapQueued || 0) + taps);
-    if (data.d) p.netDash = true;
-  } else if (data.t === 'pick') {
-    hostSetPick(p, Number(data.i) | 0);
-  } else if (data.t === 'name') {
-    const rawName = String(data.name == null ? '' : data.name);
-    const res = resolvePlayerName(rawName, defaultPlayerName(p.slot, p.classId), nameAllowed);
-    if (res.rejected) {
-      // The host checks every guest name, so a modified client cannot slip one in.
-      try { conn.send({ t: 'namebad' }); } catch (err) { /* ignore */ }
-      return;
-    }
-    p.name = res.name;
-    if (game.state === 'lobby') { game.lobbyRoster = rosterOf(); renderLobby(game.lobbyRoster, true); }
-    hudCache.party = ''; hudCache.name = '';
-    hostSendSnapshot();
-  } else if (data.t === 'class') {
-    const cls = CLASS_BY_ID[data.cl];
-    if (!cls) return;
-    // A class switch is only valid in the lobby. Ignore it during a run or pause.
-    if (game.state !== 'lobby') return;
-    applyClassToPlayer(p, cls, false);
-    const rawName = String(data.name == null ? '' : data.name);
-    const res = resolvePlayerName(rawName, defaultPlayerName(p.slot, cls.id), nameAllowed);
-    if (res.rejected) {
-      try { conn.send({ t: 'namebad' }); } catch (err) { /* ignore */ }
-    } else p.name = res.name;
-    if (game.state === 'lobby') {
-      game.lobbyRoster = rosterOf();
-      renderLobby(game.lobbyRoster, true);
-      setLobbyStatus(players.length > 1 ? `Vikings gathered: ${players.length} / ${MAX_PLAYERS}` : 'Waiting for Vikings...', players.length > 1 ? 'ok' : '');
-    } else if (game.state === 'playing' || game.state === 'paused') {
-      hudCache.party = ''; hudCache.name = ''; hudCache.boons = '';
-      syncHud();
-    }
-    hostSendSnapshot();
-  } else if (data.t === 'bye') {
-    onHostConnClosed(conn);
-  }
+  const handler = HOST_HANDLERS[data.t];
+  if (handler) handler(conn, entry.player, data);
 }
 
 function onHostConnClosed(conn) {
@@ -5034,9 +5090,7 @@ function removePlayerFromRaid(p) {
   const oldN = players.length;
   players.splice(idx, 1);
   if (game.state === 'lobby') {
-    game.lobbyRoster = rosterOf();
-    renderLobby(game.lobbyRoster, true);
-    setLobbyStatus(players.length > 1 ? `Vikings gathered: ${players.length} / ${MAX_PLAYERS}` : 'Waiting for Vikings...', players.length > 1 ? 'ok' : '');
+    refreshLobbyStatus();
   } else if (game.state === 'playing') {
     rescaleBossForParty(oldN, players.length);
     addFloating(p.x, Math.max(200, p.y - 140), `${p.name} LEFT`, '#d6c6aa', 28);
@@ -5207,7 +5261,7 @@ function hostSendSnapshot() {
   const payload = { t: 'snap', s: buildSnapshot(full) };
   for (const e of net.conns.values()) {
     if (!e.player || !e.conn || !e.conn.open) continue;
-    try { e.conn.send(payload); } catch (err) { /* ignore */ }
+    safeSend(e.conn, payload);
   }
   netFx = [];
   net.lastSnapAt = now;
@@ -5304,7 +5358,7 @@ function connectGuestToHost() {
   net.joinAttempts++;
   conn.on('open', () => {
     if (net.conn !== conn || net.mode !== 'guest') return;
-    try { conn.send({ t: 'join', name: save.name || '', cl: net.pickClass || 'bjorn' }); } catch (err) { /* ignore */ }
+    safeSend(conn, { t: 'join', name: save.name || '', cl: net.pickClass || 'bjorn' });
     setMenuStatus(`Reaching room ${net.code}...`, '');
   });
   conn.on('data', (data) => {
@@ -5393,10 +5447,11 @@ const snapEnemyBufs = [[], []];
 let snapPlayerBufIdx = 0, snapEnemyBufIdx = 0;
 const snapPickupsBuf = [], snapTelegraphsBuf = [], snapRingsBuf = [], snapProjectilesBuf = [], snapBurstsBuf = [], snapTextsBuf = [];
 
-function applySnapshot(s) {
-  if (net.mode !== 'guest' || !net.welcome || !s) return;
-  const myId = net.myId;
-  const prevState = game.state;
+/** Treat a missing or non-array snapshot list as empty. */
+function snapList(v) { return Array.isArray(v) ? v : []; }
+
+/** Apply the scalar game fields of a guest snapshot. */
+function applySnapshotMeta(s) {
   game.time = s.t; game.roundIndex = s.ri; game.score = s.sc; game.best = s.be; game.newBest = !!s.nb;
   game.kills = s.ki; game.combo = s.co; game.comboTimer = s.ct; game.maxCombo = s.mc; game.runTime = s.rt;
   game.shake = s.shake; game.redFlash = s.rf; game.blockFlash = s.bf || 0;
@@ -5407,11 +5462,14 @@ function applySnapshot(s) {
   game.stageActive = !!sg.a; game.stageTotal = sg.tot || 0; game.stageKilled = sg.kil || 0; game.stageClearT = sg.cl || 0;
   game.endInfo = s.en || null;
   game.fightBoard = s.fb || null;
+}
 
+/** Rebuild the guest player list, reusing player objects and the dashDir object. */
+function applySnapshotPlayers(s, myId) {
   const prevPlayers = Array.isArray(players) ? players : [];
   const nextPlayers = snapPlayerBufs[snapPlayerBufIdx ^= 1];
   nextPlayers.length = 0;
-  for (const o of (Array.isArray(s.ps) ? s.ps : [])) {
+  for (const o of snapList(s.ps)) {
     if (!o) continue;
     const old = prevPlayers.find(x => x.netId === o.i);
     const cls = classFor(o.cl || (old && old.classId));
@@ -5458,34 +5516,43 @@ function applySnapshot(s) {
     }
     nextPlayers.push(p);
   }
-  players = nextPlayers;
+  return nextPlayers;
+}
 
-  if (s.b) {
-    const idx = Math.max(0, BOSSES.findIndex(d => d.key === s.b.k));
-    const sameBoss = boss && boss.key === s.b.k && boss.cycle === game.cycle && boss.partySize === players.length && boss.difficulty === game.difficulty;
-    const b = sameBoss ? boss : makeBoss(idx, players.length, game.cycle, players, game.difficulty);
-    b.x = s.b.x; b.y = s.b.y; b.maxHp = s.b.mhp; b.hp = s.b.hp; b.phase = s.b.ph; b.state = s.b.st;
-    b.introT = s.b.it; b.castT = s.b.ct; b.castDur = s.b.cd; b.act = s.b.ac; b.recover = s.b.rc; b.timer = s.b.tm;
-    b.dashT = s.b.dsh; b.faceX = s.b.f; b.flashT = s.b.fl; b.dieT = s.b.det;
-    b.breathT = s.b.bt; b.breathDir = s.b.bd; b.breathLen = s.b.bl; b.breathHalf = s.b.bh; b.moveT = s.b.mt;
-    b.chargeDir = s.b.cdv ? { x: s.b.cdv[0] || 0, y: s.b.cdv[1] || 0 } : null;
-    b.pendingRage = false;
-    if (Array.isArray(b.events)) b.events.length = 0; else b.events = [];
-    boss = b;
-  } else boss = null;
+/** Sync the guest boss, reusing the boss object while key, cycle, party and difficulty match. */
+function applySnapshotBoss(sb) {
+  if (!sb) { boss = null; return; }
+  const idx = Math.max(0, BOSSES.findIndex(d => d.key === sb.k));
+  const sameBoss = boss && boss.key === sb.k && boss.cycle === game.cycle && boss.partySize === players.length && boss.difficulty === game.difficulty;
+  const b = sameBoss ? boss : makeBoss(idx, players.length, game.cycle, players, game.difficulty);
+  b.x = sb.x; b.y = sb.y; b.maxHp = sb.mhp; b.hp = sb.hp; b.phase = sb.ph; b.state = sb.st;
+  b.introT = sb.it; b.castT = sb.ct; b.castDur = sb.cd; b.act = sb.ac; b.recover = sb.rc; b.timer = sb.tm;
+  b.dashT = sb.dsh; b.faceX = sb.f; b.flashT = sb.fl; b.dieT = sb.det;
+  b.breathT = sb.bt; b.breathDir = sb.bd; b.breathLen = sb.bl; b.breathHalf = sb.bh; b.moveT = sb.mt;
+  b.chargeDir = sb.cdv ? { x: sb.cdv[0] || 0, y: sb.cdv[1] || 0 } : null;
+  b.pendingRage = false;
+  if (Array.isArray(b.events)) b.events.length = 0; else b.events = [];
+  boss = b;
+}
 
+/** Find an enemy from the previous snapshot with the same id and kind. */
+function findReusableSnapEnemy(list, id, kind) {
+  for (let i = 0; i < list.length; i++) {
+    const pe = list[i];
+    if (pe && pe.id === id && pe.kind === kind) return pe;
+  }
+  return null;
+}
+
+/** Sync stage foes, reusing enemy objects by id and kind. */
+function applySnapshotEnemies(fo) {
   const prevEnemies = Array.isArray(enemies) ? enemies : [];
   const nextEnemies = snapEnemyBufs[snapEnemyBufIdx ^= 1];
   nextEnemies.length = 0;
-  for (const o of (Array.isArray(s.fo) ? s.fo : [])) {
+  for (const o of fo) {
     if (!o) continue;
     const kind = o.k === 'ranged' ? 'ranged' : 'melee';
-    let e = null;
-    for (let i = 0; i < prevEnemies.length; i++) {
-      const pe = prevEnemies[i];
-      if (pe && pe.id === o.i && pe.kind === kind) { e = pe; break; }
-    }
-    if (!e) e = createEnemyVisual(kind, o.x, o.y, o.sd || 0, game.roundIndex);
+    const e = findReusableSnapEnemy(prevEnemies, o.i, kind) || createEnemyVisual(kind, o.x, o.y, o.sd || 0, game.roundIndex);
     e.id = o.i; e.kind = kind; e.seed = o.sd || 0; e.x = o.x; e.y = o.y;
     e.hp = o.hp; e.maxHp = o.mhp; e.faceX = o.fx || 1; e.state = o.st || 'idle'; e.stateT = o.stt || 0;
     e.moving = !!o.mv; e.walkT = o.wt || 0; e.flashT = o.fl || 0;
@@ -5493,15 +5560,19 @@ function applySnapshot(s) {
     nextEnemies.push(e);
   }
   enemies = nextEnemies;
+}
 
+function applySnapshotPickups(pk) {
   snapPickupsBuf.length = 0;
-  for (const o of (Array.isArray(s.pk) ? s.pk : [])) {
+  for (const o of snapList(pk)) {
     if (o) snapPickupsBuf.push({ id: o.i, x: o.x, y: o.y, heal: PICKUP_HEAL, t: o.t || 0, life: o.life, maxLife: PICKUP_LIFE, seed: o.sd || 0 });
   }
   pickups = snapPickupsBuf;
+}
 
+function applySnapshotTelegraphs(tg) {
   snapTelegraphsBuf.length = 0;
-  for (const g of (Array.isArray(s.tg) ? s.tg : [])) {
+  for (const g of snapList(tg)) {
     if (!g) continue;
     snapTelegraphsBuf.push({
       shape: g.sh, x: g.x, y: g.y, r: g.r || 0,
@@ -5511,16 +5582,20 @@ function applySnapshot(s) {
     });
   }
   telegraphs = snapTelegraphsBuf;
+}
 
+function applySnapshotRings(rg) {
   snapRingsBuf.length = 0;
-  for (const r of (Array.isArray(s.rg) ? s.rg : [])) {
+  for (const r of snapList(rg)) {
     if (!r) continue;
     snapRingsBuf.push({ x: r.x, y: r.y, r: r.r, thickness: r.th, color: r.c || '#ff8a3a', age: r.age, speed: r.sp || 0, damage: 0, maxR: r.mx || 1e9, hitIds: {}, style: r.sk || 'foe' });
   }
   rings = snapRingsBuf;
+}
 
+function applySnapshotProjectiles(pj) {
   snapProjectilesBuf.length = 0;
-  for (const p of (Array.isArray(s.pj) ? s.pj : [])) {
+  for (const p of snapList(pj)) {
     if (!p) continue;
     const trail = [];
     if (Array.isArray(p.tr)) for (const q of p.tr) if (Array.isArray(q)) trail.push({ x: q[0], y: q[1] });
@@ -5530,133 +5605,176 @@ function applySnapshot(s) {
     });
   }
   projectiles = snapProjectilesBuf;
+}
 
+function applySnapshotBursts(bs) {
   snapBurstsBuf.length = 0;
-  for (const b of (Array.isArray(s.bs) ? s.bs : [])) {
+  for (const b of snapList(bs)) {
     if (b) snapBurstsBuf.push({ id: b.i, x: b.x, y: b.y, age: b.a, dur: b.d, scale: b.s, rot: b.r || 0, color: b.c || null });
   }
   bursts = snapBurstsBuf;
+}
 
+function applySnapshotTexts(tx) {
   snapTextsBuf.length = 0;
-  for (const t of (Array.isArray(s.tx) ? s.tx : [])) {
+  for (const t of snapList(tx)) {
     if (t) snapTextsBuf.push({ x: t.x, y: t.y, vx: t.vx, vy: t.vy, text: t.tx, color: t.c, size: t.s, weight: t.w, life: t.l, maxLife: t.ml });
   }
   texts = snapTextsBuf;
-  game.banner = s.bn ? { type: s.bn.ty, kicker: s.bn.k, title: s.bn.ti, sub: s.bn.sb || '', age: s.bn.a, dur: s.bn.d } : null;
+}
 
+/** Lobby roster echo and one-shot guest effects from a snapshot. */
+function applySnapshotEvents(s) {
   if (s.fx && s.fx.length) applyGuestFx(s.fx);
   if (s.ro) {
     game.lobbyRoster = s.ro;
     if (s.st === 'lobby') renderLobby(s.ro, false);
   }
-
-  game.state = s.st;
-  if (s.st === 'lobby') {
-    showGuestPause(false);
-    setTouchVisible(false);
-    if (prevState !== 'lobby') {
-      showLobby(s.ro || game.lobbyRoster, false);
-    }
-    const n = s.ro ? s.ro.length : players.length;
-    setLobbyStatus(n >= MAX_PLAYERS ? 'The warband is full. Waiting for the host...' : (n > 1 ? `Vikings gathered: ${n} / ${MAX_PLAYERS}. Waiting for the host...` : 'Waiting for the host...'), 'ok');
-    return;
-  }
-
-  if (s.st === 'playing') {
-    if (prevState !== 'playing') {
-      showGuestPause(false);
-      hideAllOverlays();
-      hud.classList.add('show'); hud.setAttribute('aria-hidden', 'false'); hud.classList.add('guest');
-      setTouchVisible(true);
-      resetInput();
-      hudCache.hp = -1; hudCache.boss = -1; hudCache.name = ''; hudCache.bossName = ''; hudCache.bossPhase = -1; hudCache.party = ''; hudCache.trial = ''; hudCache.cycle = '';
-      hudCache.diff = ''; hudCache.stagePct = -1; hudCache.boons = ''; hudCache.boonHint = '';
-    }
-    return;
-  }
-
-  if (s.st === 'upgrade') {
-    showGuestPause(false);
-    setTouchVisible(false);
-    const glp = getLocalPlayer();
-    game.upgradeChoices = (glp && glp.upgradeChoices) || [];
-    if (prevState !== 'upgrade') {
-      resetInput();
-      upgradeRenderKey = '';
-      menuEl.classList.add('hidden'); endEl.classList.add('hidden'); pauseEl.classList.add('hidden'); lobbyEl.classList.add('hidden');
-      hud.classList.add('show'); hud.setAttribute('aria-hidden', 'false'); hud.classList.add('guest');
-      hudCache.hp = -1; hudCache.boss = -1; hudCache.party = '';
-    }
-    upgradeEl.classList.remove('hidden');
-    renderUpgradeScreen();
-    return;
-  }
-
-  if (s.st === 'paused') {
-    if (prevState !== 'playing' && prevState !== 'paused') {
-      hideAllOverlays();
-      hud.classList.add('show'); hud.setAttribute('aria-hidden', 'false'); hud.classList.add('guest');
-      hudCache.hp = -1; hudCache.boss = -1; hudCache.name = ''; hudCache.bossName = ''; hudCache.bossPhase = -1; hudCache.party = ''; hudCache.trial = '';
-    }
-    setTouchVisible(false);
-    resetInput();
-    showGuestPause(true);
-    if (prevState === 'paused') pauseEl.classList.remove('hidden');
-    return;
-  }
-
-  if (s.st === 'ended') {
-    showGuestPause(false);
-    setTouchVisible(false);
-    if (prevState !== 'ended' || endEl.classList.contains('hidden')) {
-      resetInput();
-      // The party lost: clear this device's saga progress too, so a later solo
-      // run or a rejoin cannot bring old boons back.
-      const info = s.en || game.endInfo;
-      if (info && !info.victory && !info.practice) resetSagaProgress();
-      showEndScreen(info, true);
-    }
-  }
 }
 
-function guestSendInput(force) {
-  if (net.mode !== 'guest' || !net.conn || !net.conn.open) return;
-  const lp = getLocalPlayer();
-  const now = performance.now();
-  const tap = input.tapQueued || 0;
-  // One-shot actions (tap, dash) go out at once and skip the held-input cap.
-  const urgent = !!force || tap > 0 || !!net.dashRequest;
-  if (!urgent && now - net.lastInputAt < INPUT_MS) return;
-  const mv = getMoveInput();
-  if (lp && !lp.dead) {
-    let ang = lp.aimAngle;
-    if (now - input.mouseMovedAt < 2600) {
-      const dx = input.mx - lp.x, dy = input.my - (lp.y - 46);
-      if (Math.hypot(dx, dy) > 5) ang = Math.atan2(dy, dx);
-    } else {
-      const auto = aimAtTargetFrom(lp);
-      if (auto != null) ang = auto;
-    }
-    lp.aimAngle = ang; lp.aimX = Math.cos(ang); lp.aimY = Math.sin(ang);
+function applySnapshotLobby(s, prevState) {
+  showGuestPause(false);
+  setTouchVisible(false);
+  if (prevState !== 'lobby') showLobby(s.ro || game.lobbyRoster, false);
+  const n = s.ro ? s.ro.length : players.length;
+  setLobbyStatus(n >= MAX_PLAYERS ? 'The warband is full. Waiting for the host...' : (n > 1 ? `Vikings gathered: ${n} / ${MAX_PLAYERS}. Waiting for the host...` : 'Waiting for the host...'), 'ok');
+}
+
+function applySnapshotPlaying(prevState) {
+  if (prevState === 'playing') return;
+  showGuestPause(false);
+  hideAllOverlays();
+  hud.classList.add('show'); hud.setAttribute('aria-hidden', 'false'); hud.classList.add('guest');
+  setTouchVisible(true);
+  resetInput();
+  hudCache.hp = -1; hudCache.boss = -1; hudCache.name = ''; hudCache.bossName = ''; hudCache.bossPhase = -1; hudCache.party = ''; hudCache.trial = ''; hudCache.cycle = '';
+  hudCache.diff = ''; hudCache.stagePct = -1; hudCache.boons = ''; hudCache.boonHint = '';
+}
+
+function applySnapshotUpgrade(s, prevState) {
+  showGuestPause(false);
+  setTouchVisible(false);
+  const glp = getLocalPlayer();
+  game.upgradeChoices = (glp && glp.upgradeChoices) || [];
+  if (prevState !== 'upgrade') {
+    resetInput();
+    upgradeRenderKey = '';
+    menuEl.classList.add('hidden'); endEl.classList.add('hidden'); pauseEl.classList.add('hidden'); lobbyEl.classList.add('hidden');
+    hud.classList.add('show'); hud.setAttribute('aria-hidden', 'false'); hud.classList.add('guest');
+    hudCache.hp = -1; hudCache.boss = -1; hudCache.party = '';
   }
-  const dash = net.dashRequest;
-  net.dashRequest = false;
-  const msg = {
+  upgradeEl.classList.remove('hidden');
+  renderUpgradeScreen();
+}
+
+function applySnapshotPaused(s, prevState) {
+  if (prevState !== 'playing' && prevState !== 'paused') {
+    hideAllOverlays();
+    hud.classList.add('show'); hud.setAttribute('aria-hidden', 'false'); hud.classList.add('guest');
+    hudCache.hp = -1; hudCache.boss = -1; hudCache.name = ''; hudCache.bossName = ''; hudCache.bossPhase = -1; hudCache.party = ''; hudCache.trial = '';
+  }
+  setTouchVisible(false);
+  resetInput();
+  showGuestPause(true);
+  if (prevState === 'paused') pauseEl.classList.remove('hidden');
+}
+
+function applySnapshotEnded(s, prevState) {
+  showGuestPause(false);
+  setTouchVisible(false);
+  if (prevState === 'ended' && !endEl.classList.contains('hidden')) return;
+  resetInput();
+  // The party lost: clear this device's saga progress too, so a later solo
+  // run or a rejoin cannot bring old boons back.
+  const info = s.en || game.endInfo;
+  if (info && !info.victory && !info.practice) resetSagaProgress();
+  showEndScreen(info, true);
+}
+
+/** Screen transitions for one guest snapshot, keyed by game.state. */
+const SNAPSHOT_SCREENS = {
+  lobby: applySnapshotLobby, playing: applySnapshotPlaying, upgrade: applySnapshotUpgrade,
+  paused: applySnapshotPaused, ended: applySnapshotEnded
+};
+function applySnapshotScreen(s, prevState) {
+  const fn = SNAPSHOT_SCREENS[s.st];
+  if (fn) fn(s, prevState);
+}
+
+/** Apply one host snapshot on a guest (see docs/API.md for the wire fields). */
+function applySnapshot(s) {
+  if (net.mode !== 'guest' || !net.welcome || !s) return;
+  const prevState = game.state;
+  applySnapshotMeta(s);
+  players = applySnapshotPlayers(s, net.myId);
+  applySnapshotBoss(s.b);
+  applySnapshotEnemies(snapList(s.fo));
+  applySnapshotPickups(s.pk);
+  applySnapshotTelegraphs(s.tg);
+  applySnapshotRings(s.rg);
+  applySnapshotProjectiles(s.pj);
+  applySnapshotBursts(s.bs);
+  applySnapshotTexts(s.tx);
+  game.banner = s.bn ? { type: s.bn.ty, kicker: s.bn.k, title: s.bn.ti, sub: s.bn.sb || '', age: s.bn.a, dur: s.bn.d } : null;
+  applySnapshotEvents(s);
+  game.state = s.st;
+  applySnapshotScreen(s, prevState);
+}
+
+/** True when the guest has an open host connection. */
+function guestCanSend() { return net.mode === 'guest' && !!net.conn && net.conn.open; }
+/** Update the local guest's aim: mouse direction while active, else auto-aim. */
+function guestUpdateAim(lp, now) {
+  let ang = lp.aimAngle;
+  if (now - input.mouseMovedAt < 2600) {
+    const dx = input.mx - lp.x, dy = input.my - (lp.y - 46);
+    if (Math.hypot(dx, dy) > 5) ang = Math.atan2(dy, dx);
+  } else {
+    const auto = aimAtTargetFrom(lp);
+    if (auto != null) ang = auto;
+  }
+  lp.aimAngle = ang; lp.aimX = Math.cos(ang); lp.aimY = Math.sin(ang);
+}
+/** Build the guest input packet; booleans are normalised by Core.inputSignature. */
+function buildGuestInput(lp, mv, tap, dash) {
+  const alive = game.state === 'playing' && !!lp && !lp.dead;
+  return {
     t: 'in', x: Math.round(mv.x * 100) / 100, y: Math.round(mv.y * 100) / 100,
     a: Math.round((lp ? lp.aimAngle : -Math.PI / 2) * 100) / 100,
-    atk: game.state === 'playing' && !!lp && !lp.dead && attackHeldLocal(),
-    blk: game.state === 'playing' && !!lp && !lp.dead && blockHeldLocal(),
+    atk: alive && attackHeldLocal(),
+    blk: alive && blockHeldLocal(),
     tap: tap,
     d: !!dash
   };
+}
+/** Urgent packets always go; held input goes on a 200 ms heartbeat or change. */
+function guestInputDue(urgent, now, sig) {
+  if (urgent) return true;
+  if (now - (net.lastInputSentAt || 0) >= 200) return true;
+  return sig !== net.lastInputSig;
+}
+/** One-shot actions (tap, dash) go out at once and skip the held-input cap. */
+function guestInputUrgent(force, tap) {
+  return !!force || tap > 0 || !!net.dashRequest;
+}
+function guestSendInput(force) {
+  if (!guestCanSend()) return;
+  const now = performance.now();
+  const tap = input.tapQueued || 0;
+  const urgent = guestInputUrgent(force, tap);
+  if (!urgent && now - net.lastInputAt < INPUT_MS) return;
+  const lp = getLocalPlayer();
+  if (lp && !lp.dead) guestUpdateAim(lp, now);
+  const dash = net.dashRequest;
+  net.dashRequest = false;
+  const msg = buildGuestInput(lp, getMoveInput(), tap, dash);
   input.tapQueued = 0;
   // Held input is sent only when it changes, with a 5 Hz heartbeat so a lost
   // packet cannot leave a key stuck. The rate cap is 20 Hz (INPUT_MS).
   const sig = inputSignature(msg);
-  const heartbeat = now - (net.lastInputSentAt || 0) >= 200;
-  if (!urgent && !heartbeat && sig === net.lastInputSig) return;
+  if (!guestInputDue(urgent, now, sig)) return;
   net.lastInputAt = now; net.lastInputSentAt = now; net.lastInputSig = sig;
-  try { net.conn.send(msg); } catch (err) { /* ignore */ }
+  sendGuest(msg);
 }
 
 function guestLocalUpdate(dt) {
@@ -5793,9 +5911,7 @@ function onNewCycle() {
   if (game.state !== 'ended' || isGuest()) return;
   if (net.mode === 'host') {
     // Co-op runs never carry boons into a new cycle.
-    const fresh = freshSaga();
-    save.cycle = fresh.cycle; save.highestBoss = fresh.highestBoss; save.upgrades = fresh.upgrades;
-    writeSave();
+    applyFreshSaga();
   } else if (net.mode !== 'guest') {
     save.cycle++; save.highestBoss = 0; writeSave();
   }
@@ -6082,7 +6198,7 @@ function bindEvents() {
   window.addEventListener('pagehide', () => {
     // Tell the host this guest is leaving, then run the full teardown so no
     // timers, listeners or peer handles stay alive while the page unloads.
-    try { if (net.mode === 'guest' && net.conn && net.conn.open) net.conn.send({ t: 'bye' }); } catch (e) { /* ignore */ }
+    if (net.mode === 'guest' && net.conn && net.conn.open) sendGuest({ t: 'bye' });
     if (copyLinkTimer) { clearTimeout(copyLinkTimer); copyLinkTimer = 0; }
     destroyPeer();
   });
@@ -6209,7 +6325,8 @@ function initBloodToggle() {
 }
 /* Volume levels live in the saga save (musicVol, sfxVol as percent 0..100).
    The sliders apply to the audio buses at once and save on every change. */
-function initVolumeControls() {
+/** Connect the audio sliders to the save and apply the saved levels at boot. */
+function bindVolumeSave() {
   if (!Sound || typeof Sound.setVolumes !== 'function') return;
   Sound.onVolumeChange = (music, sfx) => {
     save.musicVol = music;
@@ -6223,7 +6340,7 @@ function boot() {
   if (Art.build) Art.build();
   bindEvents();
   initBloodToggle();
-  initVolumeControls();
+  bindVolumeSave();
   renderClassCards();
   syncDifficultyPicker();
   syncNameInputs();
