@@ -629,6 +629,15 @@ const SAVE_KEY = 'ironblood.save.v2';
 function cleanPlayerName(raw) {
   return String(raw == null ? '' : raw).replace(/[\u0000-\u001f\u007f<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 14);
 }
+const NAME_REJECT_MSG = 'That name is not allowed. Please pick another.';
+// Every player name goes through the blocked-word file (js/namefilter.js).
+// The word list stays in that one file and is never shown in the game.
+function nameAllowed(raw) {
+  const f = window.IBNameFilter;
+  return !f || typeof f.isAllowed !== 'function' || f.isAllowed(raw);
+}
+// Set when an old saved name fails the filter: a new name is needed before play.
+let nameMustPick = false;
 function defaultPlayerName(slot, classId) {
   if (classId && CLASS_BY_ID[classId]) return CLASS_BY_ID[classId].name;
   return CLASSES[(((slot | 0) % CLASSES.length) + CLASSES.length) % CLASSES.length].name;
@@ -647,7 +656,11 @@ function loadSave() {
     out.cycle = Math.max(1, Math.min(999, parseInt(s.cycle, 10) || 1));
     out.highestBoss = Math.max(0, Math.min(BOSS_COUNT, parseInt(s.highestBoss, 10) || 0));
     out.upgrades = Array.isArray(s.upgrades) ? s.upgrades.filter(id => UPGRADE_BY_ID[id]).slice(0, 500) : [];
-    out.name = typeof s.name === 'string' ? cleanPlayerName(s.name) : '';
+    const oldName = typeof s.name === 'string' ? cleanPlayerName(s.name) : '';
+    // An old saved name that fails the blocked-name filter is dropped, and the
+    // player must pick a new name before they can start.
+    out.nameRejected = !!oldName && !nameAllowed(oldName);
+    out.name = out.nameRejected ? '' : oldName;
     out.class = CLASS_BY_ID[s.class] ? s.class : 'bjorn'; // old saves keep the default class
     out.difficulty = DIFFICULTY_BY_ID[s.difficulty] ? s.difficulty : 'normal'; // old saves start on Normal
     out.blood = s.blood !== false; // blood is on unless the player turned it off
@@ -659,6 +672,8 @@ function writeSave() {
   try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) { /* private mode */ }
 }
 const save = loadSave();
+nameMustPick = !!save.nameRejected;
+delete save.nameRejected;
 // Quitting a run or dying ends the saga: cycle, boons and boss progress reset.
 // The chosen name, class and all-time best score stay.
 function resetSagaProgress() {
@@ -2377,6 +2392,7 @@ function beginBossFight(index) {
 function startGame(practiceIndex) {
   if (game.state === 'playing' || game.state === 'paused') return;
   if (net.mode === 'guest') return;
+  if (namePickNeeded()) { promptForName(); return; }
   const beaten = Math.min(save.highestBoss, BOSS_COUNT);
   const prac = (typeof practiceIndex === 'number' && practiceIndex >= 0 && practiceIndex < beaten) ? practiceIndex : null;
   // All eight bosses beaten: pressing play starts a fresh cycle from boss 1.
@@ -3881,18 +3897,68 @@ function setLobbyStatus(msg, kind) {
   lobbyStatusEl.classList.toggle('ok', kind === 'ok');
   lobbyStatusEl.classList.toggle('err', kind === 'err');
 }
+function nameErrorEl(el) {
+  return el === pauseNameEl ? document.getElementById('pauseNameError') : document.getElementById('menuNameError');
+}
+function setNameError(el, on) {
+  if (!el) return;
+  el.classList.toggle('invalid', !!on);
+  el.setAttribute('aria-invalid', on ? 'true' : 'false');
+  const msg = nameErrorEl(el);
+  if (msg) {
+    msg.textContent = on ? NAME_REJECT_MSG : '';
+    msg.classList.toggle('show', !!on);
+  }
+}
+// True while a name must be fixed before play: an old saved name failed the
+// filter, or the name field on the main page holds a refused name.
+function namePickNeeded() {
+  return nameMustPick || !!(menuNameEl && menuNameEl.classList.contains('invalid'));
+}
+function promptForName() {
+  if (game.state !== 'menu') goToMenu(NAME_REJECT_MSG, 'err');
+  if (menuNameEl) {
+    setNameError(menuNameEl, true);
+    try { menuNameEl.focus(); } catch (err) { /* ignore */ }
+  }
+}
 function syncNameInputs() {
   const lp = getLocalPlayer();
   const nm = save.name || '';
   const ph = lp && lp.isLocal ? defaultPlayerName(lp.slot, lp.classId) : defaultPlayerName(0, save.class);
   for (const el of [menuNameEl, pauseNameEl]) {
     if (!el) continue;
-    if (document.activeElement !== el) el.value = nm;
+    // A refused draft stays in its field so the player can edit it.
+    if (document.activeElement !== el && !el.classList.contains('invalid')) el.value = nm;
     el.placeholder = ph;
   }
+  if (nameMustPick && menuNameEl) setNameError(menuNameEl, true);
 }
-function setSavedName(raw) {
+// Check the name as it is typed. A valid draft clears the message; the name is
+// saved on blur or Enter (change), so a refused word never leaves a partial
+// version of itself in the save.
+function checkNameInput(el) {
+  if (!el) return false;
+  const ok = nameAllowed(el.value) && nameAllowed(cleanPlayerName(el.value));
+  setNameError(el, !ok);
+  return ok;
+}
+function setSavedName(raw, el) {
   const nm = cleanPlayerName(raw);
+  if (!nameAllowed(raw) || !nameAllowed(nm)) {
+    // Refuse the name. Keep the typed text and the focus so it can be edited;
+    // the saved name, class and other choices stay as they were.
+    const field = el || menuNameEl;
+    setNameError(field, true);
+    if (field && document.activeElement !== field) { try { field.focus(); } catch (err) { /* ignore */ } }
+    return false;
+  }
+  nameMustPick = false;
+  for (const field of [menuNameEl, pauseNameEl]) {
+    if (!field) continue;
+    setNameError(field, false);
+    if (field !== el && document.activeElement !== field) field.value = nm;
+  }
   save.name = nm;
   writeSave();
   const lp = getLocalPlayer();
@@ -3909,6 +3975,7 @@ function setSavedName(raw) {
     if (game.state === 'playing' || game.state === 'paused') syncHud();
   }
   syncNameInputs();
+  return true;
 }
 
 /* ---- class pickers: title screen, pause menu, lobby and join picker ---- */
@@ -4461,6 +4528,7 @@ async function copyInvite() {
 /* ---- hosting ---- */
 function hostOpen() {
   if (game.state === 'playing' || game.state === 'paused' || game.state === 'connecting') return;
+  if (namePickNeeded()) { promptForName(); return; }
   if (typeof Peer === 'undefined') { setMenuStatus('Could not load the co-op library. Check your connection and reload.', 'err'); return; }
   goToMenu('', '');
   net.mode = 'host'; net.code = makeRoomCode(); net.myId = 0; net.hostId = hostPeerId(net.code);
@@ -4575,8 +4643,15 @@ function onHostData(conn, data) {
       return;
     }
     const slot = nextFreeSlot();
+    const joinRaw = String(data.name == null ? '' : data.name);
+    const joinName = cleanPlayerName(joinRaw);
+    if (joinRaw.trim() !== '' && (!nameAllowed(joinRaw) || !nameAllowed(joinName))) {
+      // A guest cannot bring a blocked name into the raid.
+      try { conn.send({ t: 'namebad' }); } catch (err) { /* ignore */ }
+      setTimeout(() => { try { conn.close(); } catch (err) { /* ignore */ } }, 220);
+      return;
+    }
     const p = createPlayer(nextNetId++, slot, false, data.cl);
-    const joinName = cleanPlayerName(data.name);
     if (joinName) p.name = joinName;
     players.push(p);
     net.conns.set(conn.peer, { conn, player: p });
@@ -4600,7 +4675,13 @@ function onHostData(conn, data) {
   } else if (data.t === 'pick') {
     hostSetPick(p, Number(data.i) | 0);
   } else if (data.t === 'name') {
-    const nm = cleanPlayerName(data.name);
+    const rawName = String(data.name == null ? '' : data.name);
+    const nm = cleanPlayerName(rawName);
+    if (rawName.trim() !== '' && (!nameAllowed(rawName) || !nameAllowed(nm))) {
+      // The host checks every guest name, so a modified client cannot slip one in.
+      try { conn.send({ t: 'namebad' }); } catch (err) { /* ignore */ }
+      return;
+    }
     if (nm) {
       p.name = nm;
       if (game.state === 'lobby') { game.lobbyRoster = rosterOf(); renderLobby(game.lobbyRoster, true); }
@@ -4611,8 +4692,11 @@ function onHostData(conn, data) {
     const cls = CLASS_BY_ID[data.cl];
     if (!cls) return;
     applyClassToPlayer(p, cls, false);
-    const nm = cleanPlayerName(data.name);
-    if (nm) p.name = nm;
+    const rawName = String(data.name == null ? '' : data.name);
+    const nm = cleanPlayerName(rawName);
+    if (rawName.trim() !== '' && (!nameAllowed(rawName) || !nameAllowed(nm))) {
+      try { conn.send({ t: 'namebad' }); } catch (err) { /* ignore */ }
+    } else if (nm) p.name = nm;
     if (game.state === 'lobby') {
       game.lobbyRoster = rosterOf();
       renderLobby(game.lobbyRoster, true);
@@ -4768,6 +4852,7 @@ function normalizeRoomCode(raw) {
 // chooses a class before joining, so they never get the host's class.
 function openJoinPick(rawCode) {
   if (game.state !== 'menu') return;
+  if (namePickNeeded()) { promptForName(); return; }
   if (typeof Peer === 'undefined') { setMenuStatus('Could not load the co-op library. Check your connection and reload.', 'err'); return; }
   const code = normalizeRoomCode(rawCode);
   if (code.length < 4) { setMenuStatus('Enter the room code from your friend.', 'err'); try { joinCodeEl.focus(); } catch (e) { /* ignore */ } return; }
@@ -4807,6 +4892,7 @@ function confirmJoinPick() {
   joinRoom(code, clsId);
 }
 function joinRoom(rawCode, classId) {
+  if (namePickNeeded()) { promptForName(); return; }
   if (typeof Peer === 'undefined') { setMenuStatus('Could not load the co-op library. Check your connection and reload.', 'err'); return; }
   if (game.state === 'connecting') return;
   const code = normalizeRoomCode(rawCode);
@@ -4883,6 +4969,13 @@ function onGuestConnClosed(conn) {
 function handleGuestData(data, conn) {
   if (!data || typeof data !== 'object') return;
   if (data.t === 'full') { goToMenu('That warband is full (4 Vikings max).', 'err'); return; }
+  if (data.t === 'namebad') {
+    // The host refused this name. Drop a refused saved name and ask for a new one.
+    if (!nameAllowed(save.name)) { save.name = ''; writeSave(); }
+    goToMenu(NAME_REJECT_MSG, 'err');
+    if (menuNameEl) { setNameError(menuNameEl, true); try { menuNameEl.focus(); } catch (err) { /* ignore */ } }
+    return;
+  }
   if (data.t === 'welcome') {
     if (net.welcome) return;
     net.welcome = true; net.myId = data.id; net.status = 'joined';
@@ -5432,8 +5525,8 @@ function bindEvents() {
   shareLinkEl.addEventListener('focus', () => { try { shareLinkEl.select(); } catch (e) { /* ignore */ } });
   const bindNameInput = (el) => {
     if (!el) return;
-    el.addEventListener('input', () => setSavedName(el.value));
-    el.addEventListener('change', () => { setSavedName(el.value); try { el.blur(); } catch (err) { /* ignore */ } });
+    el.addEventListener('input', () => checkNameInput(el));
+    el.addEventListener('change', () => { if (setSavedName(el.value, el)) { try { el.blur(); } catch (err) { /* ignore */ } } });
   };
   bindNameInput(menuNameEl);
   bindNameInput(pauseNameEl);
@@ -5591,6 +5684,10 @@ function boot() {
   renderClassCards();
   syncDifficultyPicker();
   syncNameInputs();
+  if (nameMustPick) {
+    setNameError(menuNameEl, true);
+    try { menuNameEl.focus(); } catch (err) { /* ignore */ }
+  }
   refreshBestLabels();
   render();
   requestAnimationFrame(frame);

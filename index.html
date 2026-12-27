@@ -70,6 +70,7 @@
           <label class="name-label" for="menuName">VIKING NAME</label>
           <input id="menuName" class="name-input" type="text" maxlength="14" placeholder="BJORN" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Your Viking name">
         </div>
+        <div class="name-error" id="menuNameError" role="alert" aria-live="assertive"></div>
 
         <div class="class-pick" id="classPick" aria-label="Choose your class">
           <div class="class-pick-label">CHOOSE YOUR VIKING</div>
@@ -253,6 +254,7 @@
           <label class="name-label" for="pauseName">VIKING NAME</label>
           <input id="pauseName" class="name-input" type="text" maxlength="14" placeholder="BJORN" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Your Viking name">
         </div>
+        <div class="name-error" id="pauseNameError" role="alert" aria-live="assertive"></div>
         <div class="pause-actions">
           <button class="btn btn-primary" id="resumeBtn" type="button">RETURN TO BATTLE</button>
           <button class="btn btn-secondary" id="quitBtn" type="button">QUIT RUN</button>
@@ -291,6 +293,7 @@
   </main>
 
   <script src="js/vendor/peerjs.min.js"></script>
+  <script src="js/namefilter.js"></script>
   <script src="js/art.js"></script>
   <script src="js/sprites.js"></script>
   <script src="js/fxart.js"></script>
