@@ -830,6 +830,10 @@ body.touch .touch-ui:not(.hidden) { display: block; }
 }
 .btn-ghost:hover, .btn-ghost:focus-visible { color: var(--bone); outline: none; }
 
+/* end screen: quit-to-menu button sits next to FIGHT AGAIN / TRY AGAIN */
+.end-menu-btn { margin-left: calc(var(--s) * 1.1); vertical-align: middle; }
+#againBtn { vertical-align: middle; }
+
 /* boss scaling line in the trial label */
 .boss-trial { font-size: calc(var(--s) * .86); letter-spacing: .2em; }
 

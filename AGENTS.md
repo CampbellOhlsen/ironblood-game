@@ -19,6 +19,8 @@ This project builds small browser games that the owner plays with friends. Most 
 - Keep existing saves working. If a save format changes, migrate old saves.
 - After changing controls, check keyboard and anything on screen matches, and test the opposite direction too.
 - Keep multiplayer server-authoritative for hits, health and scores.
+- Enemy damage stays exact to its shown area. Every enemy attack may only damage players inside the ground marker it draws, and the marker must show the full reach of the attack, for its whole active time.
+- Every enemy ground marker is synced to all players in multiplayer. The host sends each marker's shape, position, size and timing, and every client shows the same marker at the same place, size and time.
 
 ## Art and content
 - Use original art, names and moves. Do not copy Pokemon, Nintendo or other game sprites, fonts or data.
