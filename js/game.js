@@ -4359,53 +4359,26 @@ function renderBoons(lp) {
   }).join('');
 }
 
-function syncHud() {
-  const lp = getLocalPlayer();
-  if (!lp) return;
-
-  const boonsKey = ((lp.upgrades && lp.upgrades.join(',')) || '') + '|' + (lp.weapon ? lp.weapon.id : '');
-  if (hudCache.boons !== boonsKey) {
-    hudCache.boons = boonsKey; renderBoons(lp);
-    const atkBtn = document.getElementById('axeBtn');
-    if (atkBtn && lp.weapon) atkBtn.textContent = lp.weapon.id === 'unarmed' ? 'STRIKE' : lp.weapon.label;
-  }
-
-  const hpPct = Math.max(0, Math.round(lp.hp / lp.maxHp * 100));
-  if (hudCache.hp !== hpPct) {
-    hudCache.hp = hpPct;
-    hpFill.style.width = hpPct + '%';
-    hpText.textContent = `${Math.max(0, Math.ceil(lp.hp))} / ${lp.maxHp}`;
-    const low = hpPct <= 30;
-    if (hudCache.low !== low) { hudCache.low = low; hpBar.classList.toggle('low', low); }
-  }
-  const nameKey = `${lp.name}|${lp.title}|${lp.color}|${lp.classId}`;
-  if (hudCache.name !== nameKey) {
-    hudCache.name = nameKey;
-    hudPlayerName.textContent = lp.name;
-    hudPlayerName.style.color = lp.color;
-    hudSub.textContent = lp.title;
-  }
-
-  let partyKey = '';
+/**
+ * Key for the party health list. Changes only when a member, class, HP or
+ * down state changes, so the DOM list is rebuilt only then.
+ * @returns {string}
+ */
+function partyKeyOf() {
+  let key = '';
   for (const p of players) {
-    if (partyKey) partyKey += '|';
-    partyKey += p.netId + ':' + p.slot + ':' + p.classId + ':' + Math.max(0, Math.ceil(p.hp)) + ':' + (p.dead ? 1 : 0) + ':' + (p.isLocal ? 1 : 0);
+    if (key) key += '|';
+    key += p.netId + ':' + p.slot + ':' + p.classId + ':' + Math.max(0, Math.ceil(p.hp)) + ':' + (p.dead ? 1 : 0) + ':' + (p.isLocal ? 1 : 0);
   }
-  if (partyKey !== hudCache.party) {
-    hudCache.party = partyKey;
-    renderPartyList();
-  }
+  return key;
+}
 
-  const diff = difficultyFor(game.difficulty);
-  const diffKey = `${diff.id}|${game.practice != null ? 'p' : ''}|${game.stageActive ? 's' : 'b'}`;
-  if (hudCache.diff !== diffKey) {
-    hudCache.diff = diffKey;
-    if (hudDiffEl) {
-      hudDiffEl.textContent = diff.label + (game.practice != null ? ' · PRACTICE' : '');
-      hudDiffEl.dataset.diff = diff.id;
-    }
-  }
-
+/**
+ * Sync the stage progress bar and title, or the boss health bar and title,
+ * into the centre HUD. DOM writes happen only when a cached value changes.
+ * @param {object} diff current difficulty entry
+ */
+function syncHudCentre(diff) {
   if (game.stageActive) {
     const total = Math.max(1, game.stageTotal || 1), left = enemies.length;
     const pct = Math.max(0, Math.min(100, Math.round((total - left) / total * 100)));
@@ -4462,6 +4435,52 @@ function syncHud() {
       }
     }
   }
+}
+
+function syncHud() {
+  const lp = getLocalPlayer();
+  if (!lp) return;
+
+  const boonsKey = ((lp.upgrades && lp.upgrades.join(',')) || '') + '|' + (lp.weapon ? lp.weapon.id : '');
+  if (hudCache.boons !== boonsKey) {
+    hudCache.boons = boonsKey; renderBoons(lp);
+    const atkBtn = document.getElementById('axeBtn');
+    if (atkBtn && lp.weapon) atkBtn.textContent = lp.weapon.id === 'unarmed' ? 'STRIKE' : lp.weapon.label;
+  }
+
+  const hpPct = Math.max(0, Math.round(lp.hp / lp.maxHp * 100));
+  if (hudCache.hp !== hpPct) {
+    hudCache.hp = hpPct;
+    hpFill.style.width = hpPct + '%';
+    hpText.textContent = `${Math.max(0, Math.ceil(lp.hp))} / ${lp.maxHp}`;
+    const low = hpPct <= 30;
+    if (hudCache.low !== low) { hudCache.low = low; hpBar.classList.toggle('low', low); }
+  }
+  const nameKey = `${lp.name}|${lp.title}|${lp.color}|${lp.classId}`;
+  if (hudCache.name !== nameKey) {
+    hudCache.name = nameKey;
+    hudPlayerName.textContent = lp.name;
+    hudPlayerName.style.color = lp.color;
+    hudSub.textContent = lp.title;
+  }
+
+  const partyKey = partyKeyOf();
+  if (partyKey !== hudCache.party) {
+    hudCache.party = partyKey;
+    renderPartyList();
+  }
+
+  const diff = difficultyFor(game.difficulty);
+  const diffKey = `${diff.id}|${game.practice != null ? 'p' : ''}|${game.stageActive ? 's' : 'b'}`;
+  if (hudCache.diff !== diffKey) {
+    hudCache.diff = diffKey;
+    if (hudDiffEl) {
+      hudDiffEl.textContent = diff.label + (game.practice != null ? ' · PRACTICE' : '');
+      hudDiffEl.dataset.diff = diff.id;
+    }
+  }
+
+  syncHudCentre(diff);
 
   if (hudCache.score !== game.score) { hudCache.score = game.score; scoreNumEl.textContent = formatScore(game.score); }
   if (hudCache.best !== game.best) { hudCache.best = game.best; bestNumEl.textContent = formatScore(game.best); }
@@ -4925,61 +4944,111 @@ function removePlayerFromRaid(p) {
   }
 }
 
-/* ---- snapshots ---- */
+/* ---- snapshots ----
+   buildSnapshot() defines the host -> guest wire format. Each entity has a
+   small mapper below so the format stays easy to read and extend. */
+
+/** @param {object} e stage foe @returns {object} compact wire record */
+function snapEnemy(e) {
+  return {
+    i: e.id, k: e.kind, x: r1(e.x), y: r1(e.y), hp: r1(e.hp), mhp: e.maxHp, fx: e.faceX, st: e.state,
+    stt: r2(e.stateT), mv: e.moving ? 1 : 0, wt: r2(e.walkT), fl: r2(e.flashT), sd: r2(e.seed || 0), sp: r2(e.spawnT || 0)
+  };
+}
+
+/** @param {object} p player (host or guest) @returns {object} wire record */
+function snapPlayer(p) {
+  return {
+    i: p.netId, sl: p.slot, nm: p.name, cl: p.classId || 'bjorn', x: r1(p.x), y: r1(p.y), kx: r1(p.knockX), ky: r1(p.knockY),
+    hp: r1(p.hp), mhp: p.maxHp, aa: r2(p.aimAngle), ax: r2(p.aimX), ay: r2(p.aimY), fx: p.faceX, fa: r2(p.faceAng == null ? 0 : p.faceAng),
+    wt: r2(p.walkT), mv: p.moving ? 1 : 0,
+    atk: p.attack ? { ty: p.attack.type, t: r2(p.attack.t), dur: r2(p.attack.dur), hitAt: r2(p.attack.hitAt), angle: r2(p.attack.angle), h: p.attack.hitDone ? 1 : 0, cg: p.attack.charge || 0, ck: r2(p.attack.chargeK || 0) } : null,
+    cg: p.charging ? 1 : 0, cgt: r2(p.chargeT || 0), stm: r1(p.stam == null ? STAM_MAX : p.stam),
+    bl: p.blocking ? 1 : 0, bh: r2(p.blockHitT || 0), bb: p.blockBroken ? 1 : 0,
+    ci: p.comboIndex, la: r2(p.lastAttackEnd), dt: r2(p.dashT), dc: r2(p.dashCd),
+    dd: [r2(p.dashDir.x), r2(p.dashDir.y)], hi: r2(p.hurtInvuln), de: p.dead ? 1 : 0, det: r2(p.deathT), fl: r2(p.flashT),
+    up: p.upgrades || [], pk: p.upgradePick || null, uc: p.upgradeChoices || null
+  };
+}
+
+/** @param {object} b current boss @returns {object} wire record */
+function snapBoss(b) {
+  return {
+    k: b.key, x: r1(b.x), y: r1(b.y), hp: r1(b.hp), mhp: b.maxHp, ph: b.phase, st: b.state,
+    it: r2(b.introT), ct: r2(b.castT), cd: r2(b.castDur), ac: b.act || null, rc: r2(b.recover), tm: r2(b.timer),
+    dsh: r2(b.dashT), f: b.faceX, fl: r2(b.flashT), det: r2(b.dieT), bt: r2(b.breathT), bd: r2(b.breathDir),
+    bl: Math.round(b.breathLen), bh: r2(b.breathHalf), mt: r2(b.moveT),
+    cdv: b.chargeDir ? [r2(b.chargeDir.x), r2(b.chargeDir.y)] : null
+  };
+}
+
+/** @param {object} g ground marker. Line markers carry a unit vector, sent as an angle. */
+function snapTelegraph(g) {
+  return {
+    sh: g.shape, x: r1(g.x), y: r1(g.y), r: g.r || 0,
+    dr: g.dir == null ? 0 : (typeof g.dir === 'object' ? Math.atan2(g.dir.y, g.dir.x) : r2(g.dir)),
+    ha: g.half == null ? 0 : r2(g.half),
+    le: g.length == null ? 0 : Math.round(g.length), w: g.width || 0, dl: g.delay, t: r2(g.t), c: g.color || null, f: g.fx || null, sk: g.style || null
+  };
+}
+
+/** @param {object} r expanding ring @returns {object} */
+function snapRing(r) {
+  return { x: Math.round(r.x), y: Math.round(r.y), r: r1(r.r), sp: r1(r.speed || 0), mx: r1(r.maxR || 0), th: r.thickness, c: r.color || null, age: r2(r.age), sk: r.style || null };
+}
+
+/** @param {object} p projectile @returns {object} */
+function snapProjectile(p) {
+  return {
+    x: r1(p.x), y: r1(p.y), vx: r1(p.vx), vy: r1(p.vy), r: p.r, c: p.color, d: p.dark, f: p.fx || null,
+    l: r2(p.life), a: r2(p.age), tr: p.trail.map(q => [r1(q.x), r1(q.y)]), sd: r2(p.seed || 0)
+  };
+}
+
+/** @param {object} k health pickup @returns {object} */
+function snapPickup(k) {
+  return { i: k.id, x: r1(k.x), y: r1(k.y), t: r2(k.t), life: r2(k.life), sd: r2(k.seed || 0) };
+}
+
+/** @param {object} b pixel-art burst @returns {object} */
+function snapBurst(b) {
+  return { i: b.id, x: r1(b.x), y: r1(b.y), a: r2(b.age), d: r2(b.dur), s: r2(b.scale), r: r2(b.rot || 0), c: b.color || null };
+}
+
+/** @param {object} t floating combat text @returns {object} */
+function snapText(t) {
+  return { x: r1(t.x), y: r1(t.y), vx: r1(t.vx), vy: r1(t.vy), tx: t.text, c: t.color, s: t.size, w: t.weight, l: r2(t.life), ml: r2(t.maxLife) };
+}
+
+/**
+ * Build one full state snapshot for guests.
+ * @returns {object} snapshot payload (see docs/API.md for the field table)
+ */
 function buildSnapshot() {
-  const s = {
+  return {
     st: game.state, t: r2(game.time), ri: game.roundIndex, sc: game.score, be: game.best, nb: !!game.newBest,
     ki: game.kills, co: game.combo, ct: r2(game.comboTimer), mc: game.maxCombo, rt: r2(game.runTime),
     shake: r1(game.shake), rf: r2(game.redFlash), bf: r2(game.blockFlash || 0),
     cy: game.cycle, ar: game.arena, pr: game.practice == null ? -1 : game.practice,
     df: difficultyFor(game.difficulty).id,
     sg: { a: game.stageActive ? 1 : 0, tot: game.stageTotal, kil: game.stageKilled, cl: r2(game.stageClearT) },
-    fo: enemies.map(e => ({
-      i: e.id, k: e.kind, x: r1(e.x), y: r1(e.y), hp: r1(e.hp), mhp: e.maxHp, fx: e.faceX, st: e.state,
-      stt: r2(e.stateT), mv: e.moving ? 1 : 0, wt: r2(e.walkT), fl: r2(e.flashT), sd: r2(e.seed || 0), sp: r2(e.spawnT || 0)
-    })),
-    pk: pickups.map(k => ({ i: k.id, x: r1(k.x), y: r1(k.y), t: r2(k.t), life: r2(k.life), sd: r2(k.seed || 0) })),
-    ps: players.map(p => ({
-      i: p.netId, sl: p.slot, nm: p.name, cl: p.classId || 'bjorn', x: r1(p.x), y: r1(p.y), kx: r1(p.knockX), ky: r1(p.knockY),
-      hp: r1(p.hp), mhp: p.maxHp, aa: r2(p.aimAngle), ax: r2(p.aimX), ay: r2(p.aimY), fx: p.faceX, fa: r2(p.faceAng == null ? 0 : p.faceAng),
-      wt: r2(p.walkT), mv: p.moving ? 1 : 0,
-      atk: p.attack ? { ty: p.attack.type, t: r2(p.attack.t), dur: r2(p.attack.dur), hitAt: r2(p.attack.hitAt), angle: r2(p.attack.angle), h: p.attack.hitDone ? 1 : 0, cg: p.attack.charge || 0, ck: r2(p.attack.chargeK || 0) } : null,
-      cg: p.charging ? 1 : 0, cgt: r2(p.chargeT || 0), stm: r1(p.stam == null ? STAM_MAX : p.stam),
-      bl: p.blocking ? 1 : 0, bh: r2(p.blockHitT || 0), bb: p.blockBroken ? 1 : 0,
-      ci: p.comboIndex, la: r2(p.lastAttackEnd), dt: r2(p.dashT), dc: r2(p.dashCd),
-      dd: [r2(p.dashDir.x), r2(p.dashDir.y)], hi: r2(p.hurtInvuln), de: p.dead ? 1 : 0, det: r2(p.deathT), fl: r2(p.flashT),
-      up: p.upgrades || [], pk: p.upgradePick || null, uc: p.upgradeChoices || null
-    })),
-    b: boss ? {
-      k: boss.key, x: r1(boss.x), y: r1(boss.y), hp: r1(boss.hp), mhp: boss.maxHp, ph: boss.phase, st: boss.state,
-      it: r2(boss.introT), ct: r2(boss.castT), cd: r2(boss.castDur), ac: boss.act || null, rc: r2(boss.recover), tm: r2(boss.timer),
-      dsh: r2(boss.dashT), f: boss.faceX, fl: r2(boss.flashT), det: r2(boss.dieT), bt: r2(boss.breathT), bd: r2(boss.breathDir),
-      bl: Math.round(boss.breathLen), bh: r2(boss.breathHalf), mt: r2(boss.moveT),
-      cdv: boss.chargeDir ? [r2(boss.chargeDir.x), r2(boss.chargeDir.y)] : null
-    } : null,
+    fo: enemies.map(snapEnemy),
+    pk: pickups.map(snapPickup),
+    ps: players.map(snapPlayer),
+    b: boss ? snapBoss(boss) : null,
     // Every ground marker goes over the wire with its full shape, place, size
     // and timing (age + charge time) so each client draws the same tell.
-    // Line markers carry a unit vector, so send it as an angle.
-    tg: telegraphs.map(g => ({
-      sh: g.shape, x: r1(g.x), y: r1(g.y), r: g.r || 0,
-      dr: g.dir == null ? 0 : (typeof g.dir === 'object' ? Math.atan2(g.dir.y, g.dir.x) : r2(g.dir)),
-      ha: g.half == null ? 0 : r2(g.half),
-      le: g.length == null ? 0 : Math.round(g.length), w: g.width || 0, dl: g.delay, t: r2(g.t), c: g.color || null, f: g.fx || null, sk: g.style || null
-    })),
-    rg: rings.map(r => ({ x: Math.round(r.x), y: Math.round(r.y), r: r1(r.r), sp: r1(r.speed || 0), mx: r1(r.maxR || 0), th: r.thickness, c: r.color || null, age: r2(r.age), sk: r.style || null })),
-    pj: projectiles.map(p => ({
-      x: r1(p.x), y: r1(p.y), vx: r1(p.vx), vy: r1(p.vy), r: p.r, c: p.color, d: p.dark, f: p.fx || null,
-      l: r2(p.life), a: r2(p.age), tr: p.trail.map(q => [r1(q.x), r1(q.y)]), sd: r2(p.seed || 0)
-    })),
-    bs: bursts.map(b => ({ i: b.id, x: r1(b.x), y: r1(b.y), a: r2(b.age), d: r2(b.dur), s: r2(b.scale), r: r2(b.rot || 0), c: b.color || null })),
-    tx: texts.map(t => ({ x: r1(t.x), y: r1(t.y), vx: r1(t.vx), vy: r1(t.vy), tx: t.text, c: t.color, s: t.size, w: t.weight, l: r2(t.life), ml: r2(t.maxLife) })),
+    tg: telegraphs.map(snapTelegraph),
+    rg: rings.map(snapRing),
+    pj: projectiles.map(snapProjectile),
+    bs: bursts.map(snapBurst),
+    tx: texts.map(snapText),
     bn: game.banner ? { ty: game.banner.type, k: game.banner.kicker, ti: game.banner.title, sb: game.banner.sub || '', a: r2(game.banner.age), d: game.banner.dur } : null,
     fb: game.state === 'upgrade' ? leaderboardRows(game.fightDamage) : null,
     ro: game.state === 'lobby' ? rosterOf() : null,
     en: game.state === 'ended' && game.endInfo ? game.endInfo : null,
     fx: netFx
   };
-  return s;
 }
 
 function hostSendSnapshot() {
@@ -5524,6 +5593,26 @@ const drawList = [];
 const labelOptsOn = { showLabel: true };
 const labelOptsOff = { showLabel: false };
 
+/**
+ * Draw players, stage foes and the boss sorted by their feet (y), so whoever
+ * stands lower is drawn in front. Reuses the drawList array every frame.
+ * @param {CanvasRenderingContext2D} c
+ * @param {object|null} EA enemy art module (IB.EnemyArt)
+ */
+function drawFighters(c, EA) {
+  const labelOpts = players.length > 1 ? labelOptsOn : labelOptsOff;
+  drawList.length = 0;
+  for (const p of players) drawList.push(p);
+  for (const e of enemies) drawList.push(e);
+  if (boss) drawList.push(boss);
+  drawList.sort((a, b) => a.y - b.y);
+  for (const it of drawList) {
+    if (it === boss) Art.drawBoss(c, it, game.time);
+    else if (it.slot != null) Art.drawPlayer(c, it, game.time, labelOpts);
+    else if (EA) EA.drawEnemy(c, it, game.time);
+  }
+}
+
 function render() {
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   ctx.clearRect(0, 0, W, H);
@@ -5540,20 +5629,7 @@ function render() {
   if (EA) {
     for (let i = 0; i < pickups.length; i++) EA.drawPickup(ctx, pickups[i], game.time);
   }
-
-  // Depth-sort fighters (players, stage foes and the boss) by their feet
-  // so whoever stands lower is drawn in front.
-  const labelOpts = players.length > 1 ? labelOptsOn : labelOptsOff;
-  drawList.length = 0;
-  for (const p of players) drawList.push(p);
-  for (const e of enemies) drawList.push(e);
-  if (boss) drawList.push(boss);
-  drawList.sort((a, b) => a.y - b.y);
-  for (const it of drawList) {
-    if (it === boss) Art.drawBoss(ctx, it, game.time);
-    else if (it.slot != null) Art.drawPlayer(ctx, it, game.time, labelOpts);
-    else if (EA) EA.drawEnemy(ctx, it, game.time);
-  }
+  drawFighters(ctx, EA);
   if (EA && EA.drawDeaths) EA.drawDeaths(ctx);
   // Crisp marker outline above the fighters (below particles and text), so the
   // danger edge stays readable when a body or blood covers the marker fill.
