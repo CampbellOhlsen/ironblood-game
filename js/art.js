@@ -2108,27 +2108,9 @@
     c.save();
     c.translate(p.x, p.y);
     c.lineCap = 'round'; c.lineJoin = 'round';
-    // faint ground outline of the exact hit area (same size at every charge level)
-    const outlineA = clamp((struck ? .78 - .45 * rec : .24 + .44 * wind) * (1 + .18 * ck), 0, 1);
-    if (a.shape === 'line') {
-      c.save();
-      c.rotate(a.angle);
-      const g = c.createLinearGradient(0, 0, len, 0);
-      g.addColorStop(0, rgba(wi.glow, .04 + .08 * wind));
-      g.addColorStop(1, rgba(wi.glow, .06 + .10 * (struck ? 1 : wind)));
-      c.fillStyle = g; c.fillRect(0, -hw, len, hw * 2);
-      c.strokeStyle = rgba(wi.edge, outlineA * .8); c.lineWidth = 2.4;
-      c.strokeRect(0, -hw, len, hw * 2);
-      c.restore();
-    } else {
-      sectorPath(c, a.angle, half, len);
-      const gg = c.createRadialGradient(0, 0, 8, 0, 0, len);
-      gg.addColorStop(0, rgba(wi.glow, (.03 + .05 * wind) * (1 + .15 * ck)));
-      gg.addColorStop(.75, rgba(wi.glow, (.07 + .09 * wind) * (1 + .15 * ck)));
-      gg.addColorStop(1, rgba(wi.glow, (.05 + .04 * wind) * (1 + .15 * ck)));
-      c.fillStyle = gg; c.fill();
-      c.strokeStyle = rgba(wi.edge, outlineA * .85); c.lineWidth = 2.6; c.stroke();
-    }
+    // No ground marker under the player's swing: the swing effect itself (Sova
+    // trail, class-colour edge arc and thrust edge lines below) shows the hit
+    // area, at the same reach and arc as the hit test and at every charge level.
     const x0 = Math.cos(a.angle), y0 = Math.sin(a.angle);
     // Sova Digital Effects Sampler weapon trail (steel for sword, fire for axe,
     // spear and unarmed tinted to the class colour), 8 headings, scaled so its
@@ -2154,6 +2136,16 @@
       }
       c.restore();
       }
+      // thin gold thrust edges at the full hit width, so the line hit area reads
+      // on its own (replaces the old ground rectangle outline)
+      c.save();
+      c.globalCompositeOperation = 'lighter';
+      c.strokeStyle = rgba(wi.glow, (.34 + .3 * ck) * alpha); c.lineWidth = 1.6 + 1.2 * ck;
+      for (const s of [-1, 1]) {
+        const off = hw * s;
+        line(c, x0 * tail + px * off, y0 * tail + py * off, x0 * tip + px * off * .62, y0 * tip + py * off * .62);
+      }
+      c.restore();
       // thin gold line with a white-gold core
       c.strokeStyle = rgba(wi.smear, .95 * alpha); c.lineWidth = Math.max(2.4, hw * .26 * (1 + .35 * ck));
       line(c, x0 * tail, y0 * tail, x0 * tip, y0 * tip);
@@ -2191,12 +2183,12 @@
     } else if (wid === 'sword') {
       // Halvar: a pale steel crescent sweep. The blade trail rides the leading edge.
       const dir = a.type === 1 ? -1 : 1;
-      const sweepHalf = half * .96;
+      const sweepHalf = half * .98;
       const start = a.angle - dir * sweepHalf;
       const cur = start + dir * sweepHalf * 2 * (struck ? 1 : wind);
-      const alpha = clamp((struck ? 1 - rec * .82 : .42 + .58 * wind) * bright, 0, 1);
+      const alpha = clamp((struck ? 1 - rec * .82 : .46 + .54 * wind) * bright, 0, 1);
       const lo = Math.min(start, cur), hi = Math.max(start, cur);
-      const R = len * .94;
+      const R = len * .96;
       // pale steel smear following the blade arc, with thin streaks behind the edge
       // pale steel smear band drawn solid (not additive) so it keeps its steel-blue colour
       if (!sovaTrail) {
@@ -2292,10 +2284,10 @@
     } else {
       // Björn: a fast red-white jab with a short punch smear and a sharp impact cross.
       const dir = a.type === 1 ? -1 : 1;
-      const R = len * .92;
-      const start = a.angle - dir * half * .9;
-      const cur = start + dir * half * 1.8 * (struck ? 1 : wind);
-      const alpha = clamp((struck ? 1 - rec * .92 : .35 + .65 * wind) * bright, 0, 1);
+      const R = len * .96;
+      const start = a.angle - dir * half * .98;
+      const cur = start + dir * half * 1.96 * (struck ? 1 : wind);
+      const alpha = clamp((struck ? 1 - rec * .92 : .4 + .6 * wind) * bright, 0, 1);
       const lo = Math.min(start, cur), hi = Math.max(start, cur);
       const fx2 = Math.cos(cur) * R, fy2 = Math.sin(cur) * R;
       // red punch smear from the shoulder to the knuckles
@@ -2336,36 +2328,15 @@
         }
       }
     }
-    // charged release: a class-coloured shock outline at the exact edge of the hit area when the blow lands
+    // charged release: Sova Digital charge glow only (energy burst at the front of
+    // the hit area, and a fire nova for a full charge). No ground outline is drawn
+    // on the player's side; the edge arcs above already trace the full hit area.
     if (cg > 0 && struck && rec < .7) {
-      // Sova Digital charge release glow: energy burst at the front of the hit area,
-      // and a fire nova for a full charge. Pooled, spawned once per swing.
       if (IB.SovaFx && !a.__sovaEB) {
         a.__sovaEB = true;
         const ex0 = p.x + x0 * len * .62, ey0 = p.y + y0 * len * .42;
         IB.SovaFx.burst('energy_burst', ex0, ey0, { scale: .32 + .2 * ck, color: wi.glow, blend: 'lighter', dur: .5 });
         if (cg >= 2) IB.SovaFx.burst('fire_nova', ex0, ey0, { scale: .3, color: wi.glow, blend: 'lighter', dur: .6 });
-      }
-      const ra = (1 - rec / .7) * (cg >= 2 ? .95 : .55);
-      // a thrust keeps only a light hit-area edge so the gold line stays the star of the spear
-      const isLine = a.shape === 'line';
-      c.save();
-      c.globalCompositeOperation = 'lighter';
-      c.strokeStyle = rgba(wi.glow, ra * (cg >= 2 ? .55 : .45) * (isLine ? .4 : 1));
-      c.lineWidth = (cg >= 2 ? 8 : 5) * (isLine ? .55 : 1);
-      if (isLine) {
-        c.save(); c.rotate(a.angle); c.strokeRect(0, -hw, len, hw * 2); c.restore();
-      } else {
-        sectorPath(c, a.angle, half, len);
-        c.stroke();
-      }
-      c.restore();
-      c.strokeStyle = rgba(cg >= 2 ? '#ffffff' : wi.edge, ra * (cg >= 2 ? .85 : .8) * (isLine ? .4 : 1)); c.lineWidth = (cg >= 2 ? 3.2 : 2.2) * (isLine ? .6 : 1);
-      if (a.shape === 'line') {
-        c.save(); c.rotate(a.angle); c.strokeRect(0, -hw, len, hw * 2); c.restore();
-      } else {
-        sectorPath(c, a.angle, half, len);
-        c.stroke();
       }
     }
     c.restore();
