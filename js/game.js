@@ -4590,6 +4590,18 @@ function showEndScreen(info, guest) {
 }
 
 /* ---- peer cleanup / navigation ---- */
+/**
+ * Drop one PeerJS Peer handle: remove its listeners first so late events from
+ * a replaced or closed peer cannot reach the game, then destroy it.
+ * @param {object|null} peer
+ */
+function disposePeer(peer) {
+  if (!peer) return;
+  try { if (peer.removeAllListeners) peer.removeAllListeners(); } catch (err) { /* ignore */ }
+  try { peer.destroy(); } catch (err) { /* ignore */ }
+}
+
+/** Close the peer, every connection and both connect timers. Safe to repeat. */
 function destroyPeer() {
   if (net.retryTimer) { clearTimeout(net.retryTimer); net.retryTimer = null; }
   if (net.timeoutTimer) { clearTimeout(net.timeoutTimer); net.timeoutTimer = null; }
@@ -4600,8 +4612,7 @@ function destroyPeer() {
   net.conns = new Map(); net.conn = null;
   if (net.peer) {
     const p = net.peer; net.peer = null;
-    try { if (p.removeAllListeners) p.removeAllListeners(); } catch (err) { /* ignore */ }
-    try { p.destroy(); } catch (err) { /* ignore */ }
+    disposePeer(p);
   }
 }
 
@@ -4643,6 +4654,7 @@ function goToMenu(message, kind) {
 }
 
 /* ---- clipboard ---- */
+let copyLinkTimer = 0;
 async function copyInvite() {
   if (!net.code) return;
   const text = shareLinkFor(net.code);
@@ -4658,7 +4670,8 @@ async function copyInvite() {
   }
   if (!ok) { try { shareLinkEl.focus(); shareLinkEl.select(); } catch (err) { /* ignore */ } }
   copyLinkBtn.textContent = ok ? 'COPIED!' : 'SELECT & COPY';
-  setTimeout(() => { copyLinkBtn.textContent = 'COPY LINK'; }, 1700);
+  if (copyLinkTimer) clearTimeout(copyLinkTimer);
+  copyLinkTimer = setTimeout(() => { copyLinkTimer = 0; copyLinkBtn.textContent = 'COPY LINK'; }, 1700);
 }
 
 /* ---- hosting ---- */
@@ -4686,8 +4699,7 @@ function onHostPeerError(err) {
   if (game.state !== 'lobby') return;
   if (type === 'unavailable-id' && net.hostTries < 5) {
     net.hostTries++;
-    try { if (net.peer) net.peer.destroy(); } catch (e) { /* ignore */ }
-    net.peer = null;
+    disposePeer(net.peer); net.peer = null;
     net.code = makeRoomCode(); net.hostId = hostPeerId(net.code);
     connectAsHost();
     return;
@@ -4700,8 +4712,7 @@ function onHostPeerError(err) {
       net.retryTimer = setTimeout(() => {
         net.retryTimer = null;
         if (net.mode === 'host' && game.state === 'lobby') {
-          try { if (net.peer) net.peer.destroy(); } catch (e) { /* ignore */ }
-          net.peer = null;
+          disposePeer(net.peer); net.peer = null;
           connectAsHost();
         }
       }, 1800);
@@ -5065,6 +5076,8 @@ function joinRoom(rawCode, classId) {
 
 function connectGuestToHost() {
   if (net.mode !== 'guest' || !net.peer || net.welcome) return;
+  // Drop a half-open connection from an earlier attempt before retrying.
+  if (net.conn) { const old = net.conn; net.conn = null; try { old.close(); } catch (err) { /* ignore */ } }
   let conn;
   try { conn = net.peer.connect(net.hostId, { reliable: true }); } catch (err) { handleGuestConnectFail(); return; }
   net.conn = conn;
@@ -5753,8 +5766,11 @@ function bindEvents() {
   });
 
   window.addEventListener('pagehide', () => {
+    // Tell the host this guest is leaving, then run the full teardown so no
+    // timers, listeners or peer handles stay alive while the page unloads.
     try { if (net.mode === 'guest' && net.conn && net.conn.open) net.conn.send({ t: 'bye' }); } catch (e) { /* ignore */ }
-    try { if (net.peer) net.peer.destroy(); } catch (e) { /* ignore */ }
+    if (copyLinkTimer) { clearTimeout(copyLinkTimer); copyLinkTimer = 0; }
+    destroyPeer();
   });
 
   // touch controls
