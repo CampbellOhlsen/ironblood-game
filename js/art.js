@@ -3197,6 +3197,27 @@
     }
   }
 
+  /* Pooled blood drops (BLOOD_POOL in js/game.js). Drawn on the ground plane
+     before the attack markers and the fighters, so blood stays underneath. */
+  function drawBlood(c, pool) {
+    if (!pool) return;
+    c.save();
+    for (let i = 0; i < pool.length; i++) {
+      const d = pool[i];
+      if (!d.on) continue;
+      const k = d.life / d.maxLife;
+      const a = Math.min(1, k * 1.8);
+      const sp = Math.hypot(d.vx, d.vy);
+      const long = 1 + Math.min(1.1, sp / 420);
+      c.globalAlpha = a;
+      c.fillStyle = d.col;
+      c.beginPath();
+      c.ellipse(d.x, d.y, d.size * long, d.size * .72, Math.atan2(d.vy, d.vx), 0, TAU);
+      c.fill();
+    }
+    c.restore();
+  }
+
   function drawParticles(c, list) {
     for (let i = 0; i < list.length; i++) drawParticle(c, list[i]);
   }
@@ -3293,7 +3314,7 @@
     TORCHES,
     build() { buildBackground(); buildGrunge(); if (IB.ArenaArt && IB.ArenaArt.buildAll) IB.ArenaArt.buildAll(); },
     drawBackdrop, drawWeather, drawGroundFx, drawTelegraph, drawRing, drawGhost,
-    drawPlayer, drawBoss, drawBreath, drawProjectile, drawParticle, drawParticles, drawFloatingTexts, drawBanner,
+    drawPlayer, drawBoss, drawBreath, drawProjectile, drawParticle, drawParticles, drawBlood, drawFloatingTexts, drawBanner,
     drawPlayerAttack
   };
 })();

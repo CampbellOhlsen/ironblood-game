@@ -22,6 +22,7 @@ A grim Viking boss-rush arena game for 1–4 players, built with plain HTML5 can
 - Press Escape or P to pause. In the pause menu you can change your name or class, return to battle, or quit the run back to the main menu (with a confirmation step). Quitting a run or dying ends the saga: cycle, boons and boss progress reset to the start. Your name, class, difficulty and all-time best score stay.
 - Bosses grow stronger with the number and power of boons your party carries, and with each New Cycle. The HUD shows the boon bonus at the start of every fight. Boss attack rate is capped at one attack start every 1.5 seconds, even in phase 2, with boons or in later cycles; health, damage and projectiles still scale. Attack damage areas match the ground indicators exactly. Teleporting bosses wait at least 6 seconds between teleports (8.5 second cooldown).
 - Set your Viking name on the title screen or in the pause screen. It is saved and shown on the HUD and the end-of-run damage leaderboard.
+- **Blood and sound toggles:** the BLOOD and SOUND buttons (top right on the title screen, beside Pause in a fight) turn hit blood and sound on or off. The blood setting is saved with your saga. Blood drops are pooled and short-lived, and they draw under the fighters, attack markers and HUD.
 - Beat all 8 bosses to finish the cycle, then start a harder New Cycle.
 
 ## Bosses

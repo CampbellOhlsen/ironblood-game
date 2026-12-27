@@ -1853,6 +1853,25 @@ body.touch .touch-ui:not(.hidden) { display: block; }
   padding: 0;
 }
 .hud.show ~ .audio-toggle .audio-toggle-label { display: none; }
+
+/* Blood toggle sits next to the sound toggle. */
+.blood-toggle { right: calc(var(--s) * 11.7); }
+.blood-toggle .blood-off { display: none; }
+.blood-toggle.off .blood-on { display: none; }
+.blood-toggle.off .blood-off { display: block; }
+.blood-toggle.off {
+  color: #8fa0a8;
+  border-color: rgba(150, 170, 180, .4);
+}
+.hud.show ~ .blood-toggle {
+  top: calc(var(--s) * 13.65);
+  right: calc(var(--s) * 8.15);
+  min-width: 0;
+  width: calc(var(--s) * 2.3);
+  height: calc(var(--s) * 2.3);
+  padding: 0;
+}
+.hud.show ~ .blood-toggle.off { color: #8fa0a8; border-color: rgba(150, 170, 180, .4); }
 .hud.show ~ .audio-toggle svg {
   width: calc(var(--s) * 1.2);
   height: calc(var(--s) * 1.2);

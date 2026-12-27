@@ -565,7 +565,7 @@ function defaultPlayerName(slot, classId) {
   return CLASSES[(((slot | 0) % CLASSES.length) + CLASSES.length) % CLASSES.length].name;
 }
 function defaultSave() {
-  return { cycle: 1, upgrades: [], highestBoss: 0, bestScore: 0, name: '', class: 'bjorn', difficulty: 'normal' };
+  return { cycle: 1, upgrades: [], highestBoss: 0, bestScore: 0, name: '', class: 'bjorn', difficulty: 'normal', blood: true };
 }
 function loadSave() {
   const out = defaultSave();
@@ -581,6 +581,7 @@ function loadSave() {
     out.name = typeof s.name === 'string' ? cleanPlayerName(s.name) : '';
     out.class = CLASS_BY_ID[s.class] ? s.class : 'bjorn'; // old saves keep the default class
     out.difficulty = DIFFICULTY_BY_ID[s.difficulty] ? s.difficulty : 'normal'; // old saves start on Normal
+    out.blood = s.blood !== false; // blood is on unless the player turned it off
     out.bestScore = Math.max(out.bestScore, parseInt(s.bestScore, 10) || 0);
   } catch (e) { /* broken save: start fresh */ }
   return out;
@@ -1336,9 +1337,9 @@ function applyGuestFx(list) {
   if (!Array.isArray(list)) return;
   for (const f of list) {
     if (!f) continue;
-    if (f.t === 'hit') hitSparks(f.x, f.y, f.a || 0, !!f.h);
+    if (f.t === 'hit') { hitSparks(f.x, f.y, f.a || 0, !!f.h); spawnBlood(f.x, f.y, (f.a || 0) + Math.PI, { dmg: f.d || 0, crit: !!f.c, heavy: !!f.h, kind: f.k || 'foe' }); }
     else if (f.t === 'impact') impactBurst(f.x, f.y, f.c, f.n);
-    else if (f.t === 'hurt') { sparkBurst(f.x, f.y, '#ff6a3a', 10, 380); shardBurst(f.x, f.y + 6, '#8c2a1c', 4, 260); }
+    else if (f.t === 'hurt') { sparkBurst(f.x, f.y, '#ff6a3a', 10, 380); shardBurst(f.x, f.y + 6, '#8c2a1c', 4, 260); spawnBlood(f.x, f.y + 2, f.a == null ? 0 : f.a, { dmg: f.d || 0, kind: 'player' }); }
     else if (f.t === 'kill') {
       sparkBurst(f.x, f.y, '#ffd27a', 36, 680); emberBurst(f.x, f.y, '#ff8a3d', 22, 460); smokePuff(f.x, f.y + 25, '#3a2c24', 7, 52);
       if (f.ek && IB.EnemyArt && IB.EnemyArt.death) IB.EnemyArt.death({ art: f.ek, x: f.ex == null ? f.x : f.ex, y: f.ey == null ? f.y : f.ey, seed: f.sd || 0, faceX: f.f || 1, kind: f.k });
@@ -1386,6 +1387,66 @@ function spawnDeathBurst(b) {
     x: cx, y: cy, vx: rand(-150, 150), vy: rand(-300, -120), life: rand(.5, .9), size: rand(5, 10),
     color: '#3a2c23', shape: 'shard', grav: 700, drag: .6, rot: rand(0, TAU), vr: rand(-8, 8)
   });
+}
+
+/* ---- blood: a fixed pool of drops, reused on every hit (no new objects) ----
+   Drawn on the ground plane under the attack markers and the fighters, so it
+   never covers the HUD, boss bars or telegraphs. Life is short (about 0.3 s). */
+const BLOOD_MAX = 96;
+const BLOOD_POOL = [];
+for (let i = 0; i < BLOOD_MAX; i++) {
+  BLOOD_POOL.push({ on: false, x: 0, y: 0, vx: 0, vy: 0, life: 0, maxLife: 1, size: 2, col: '#b3170f', grav: 780 });
+}
+let bloodNext = 0, bloodAlive = 0;
+const BLOOD_COL = {
+  player: ['#ff5a3a', '#ff7a55', '#f03a24'],
+  foe: ['#ef3320', '#ff4a30', '#c21c12'],
+  boss: ['#9c1613', '#b4211a', '#7a0d0b']
+};
+function clearBlood() {
+  for (let i = 0; i < BLOOD_MAX; i++) BLOOD_POOL[i].on = false;
+  bloodAlive = 0; bloodNext = 0;
+}
+function spawnBlood(x, y, dir, opts) {
+  if (!save.blood) return 0;
+  opts = opts || {};
+  const dmg = Math.max(1, opts.dmg || 10), heavy = !!opts.heavy, crit = !!opts.crit;
+  const kind = opts.kind === 'player' ? 'player' : (opts.kind === 'boss' ? 'boss' : 'foe');
+  const pal = BLOOD_COL[kind];
+  // small taps get a few drops; heavy hits and crits add more; the count is capped
+  let n = kind === 'player' ? 6 + Math.round(Math.min(6, dmg / 14)) : 4 + Math.round(Math.min(10, dmg / 15));
+  if (heavy) n += 5;
+  if (crit) n += 6;
+  n = Math.min(22, n);
+  const boss = kind === 'boss';
+  const speedK = 1 + Math.min(.9, dmg / 110);
+  const big = heavy || crit;
+  for (let i = 0; i < n; i++) {
+    const d = BLOOD_POOL[bloodNext]; bloodNext = (bloodNext + 1) % BLOOD_MAX;
+    if (!d.on) bloodAlive++;
+    const a = dir + rand(-.62, .62);
+    const s = rand(90, 380) * speedK * (big ? 1.22 : 1);
+    d.on = true;
+    d.x = x + rand(-7, 7); d.y = y + rand(-7, 7);
+    d.vx = Math.cos(a) * s;
+    d.vy = Math.sin(a) * s * .6 - rand(80, 210) * (big ? 1.15 : 1);
+    d.life = rand(.3, .5); d.maxLife = d.life;
+    d.size = (boss ? rand(4.4, 8.2) : (kind === 'player' ? rand(3.2, 5.6) : rand(3.6, 6.6))) * (big ? 1.15 : 1);
+    d.col = pal[(Math.random() * pal.length) | 0];
+    d.grav = boss ? 860 : 780;
+  }
+  return n;
+}
+function updateBlood(dt) {
+  for (let i = 0; i < BLOOD_MAX; i++) {
+    const d = BLOOD_POOL[i];
+    if (!d.on) continue;
+    d.life -= dt;
+    if (d.life <= 0) { d.on = false; if (bloodAlive > 0) bloodAlive--; continue; }
+    const damp = Math.exp(-.7 * dt);
+    d.vx *= damp; d.vy = d.vy * damp + d.grav * dt;
+    d.x += d.vx * dt; d.y += d.vy * dt;
+  }
 }
 
 function updateParticles(dt) {
@@ -1495,7 +1556,8 @@ function hitBossWithMelee(p, b, a, st, heavy) {
   const hx = b.x - Math.cos(ang) * Math.min(d, b.radius * .7);
   const hy = b.y - 68 - Math.sin(ang) * 18;
   hitSparks(hx, hy, ang + Math.PI, heavy);
-  fx('hit', { x: hx, y: hy, a: ang + Math.PI, h: heavy ? 1 : 0 });
+  spawnBlood(hx, hy, ang, { dmg, crit, heavy, kind: 'boss' });
+  fx('hit', { x: hx, y: hy, a: ang + Math.PI, h: heavy ? 1 : 0, d: dmg, c: crit ? 1 : 0, k: 'boss' });
   Sound.sfx('enemyHit', { gain: heavy ? 1 : 0.8 });
   const textY = Math.max(195, b.y - (b.top || 166));
   addFloating(b.x + rand(-20, 20), textY + rand(-8, 8),
@@ -1524,7 +1586,8 @@ function hitEnemyWithMelee(p, e, a, st, heavy) {
   game.shake = Math.max(game.shake, heavy ? 7 : 3);
   const hx = e.x - Math.cos(ang) * 8, hy = e.y - 52 - Math.sin(ang) * 6;
   hitSparks(hx, hy, ang + Math.PI, heavy);
-  fx('hit', { x: hx, y: hy, a: ang + Math.PI, h: heavy ? 1 : 0 });
+  spawnBlood(hx, hy, ang, { dmg, crit, heavy, kind: 'foe' });
+  fx('hit', { x: hx, y: hy, a: ang + Math.PI, h: heavy ? 1 : 0, d: dmg, c: crit ? 1 : 0, k: 'foe' });
   Sound.sfx('enemyHit', { gain: heavy ? 1 : 0.8 });
   addFloating(e.x + rand(-12, 12), e.y - 108, `+${formatScore(pts)}`, heavy ? '#ffd27a' : '#f2e6cc', heavy ? 28 : 22);
   if (crit) addFloating(e.x + rand(-10, 10), e.y - 136, 'CRIT!', '#ffe27a', 24);
@@ -1762,7 +1825,9 @@ function hurtPlayer(p, amount, sx, sy, force, src) {
   addFloating(p.x + rand(-8, 8), p.y - 118, `-${amount}`, '#ff7a5a', 32);
   sparkBurst(p.x, p.y - 50, '#ff6a3a', 10, 380);
   shardBurst(p.x, p.y - 44, '#8c2a1c', 4, 260);
-  fx('hurt', { x: p.x, y: p.y - 50 });
+  const hAng = Math.atan2(dy, dx);
+  spawnBlood(p.x, p.y - 52, hAng, { dmg: amount, kind: 'player' });
+  fx('hurt', { x: p.x, y: p.y - 50, a: hAng, d: amount });
   if (p.isLocal) Sound.sfx('hurt');
   if (p.hp <= 0) {
     p.dead = true; p.deathT = 0; p.attack = null; p.queued = false; p.dashT = 0;
@@ -2103,7 +2168,7 @@ function startGame(practiceIndex) {
   if (net.mode === 'solo') game.difficulty = save.difficulty;
   game.stageActive = false; game.stageClearT = 0; game.stageTotal = 0; game.stageKilled = 0;
   game.banner = null; game.bannerQueue = [];
-  particles = []; projectiles = []; telegraphs = []; rings = []; texts = []; afterimages = []; netFx = []; bursts = []; enemies = []; pickups = [];
+  particles = []; projectiles = []; telegraphs = []; rings = []; texts = []; afterimages = []; netFx = []; bursts = []; enemies = []; pickups = []; clearBlood();
   game.damage = emptyBoard(); game.fightDamage = emptyBoard(); game.fightBoard = null;
   if (net.mode === 'solo' || !players.length) {
     players = [createPlayer(0, 0, true, save.class)];
@@ -3504,6 +3569,7 @@ function updateGame(dt) {
   updateAfterimages(dt);
   updateTexts(dt);
   updateParticles(dt);
+  updateBlood(dt);
 
   game.runTime += dt;
   if (game.combo > 0) {
@@ -4044,7 +4110,7 @@ function destroyPeer() {
 }
 
 function clearRaidVisuals() {
-  players = []; boss = null; enemies = []; pickups = []; particles = []; projectiles = []; telegraphs = []; rings = []; texts = []; afterimages = []; netFx = []; bursts = [];
+  players = []; boss = null; enemies = []; pickups = []; particles = []; projectiles = []; telegraphs = []; rings = []; texts = []; afterimages = []; netFx = []; bursts = []; clearBlood();
   game.banner = null; game.bannerQueue = []; game.endInfo = null; game.lobbyRoster = [];
   game.damage = emptyBoard(); game.fightDamage = emptyBoard(); game.fightBoard = null;
   game.hitstop = 0; game.shake = 0; game.redFlash = 0; game.allDownT = 0;
@@ -4773,6 +4839,7 @@ function guestLocalUpdate(dt) {
     if (lp.moving) lp.walkT += dt;
   }
   updateParticles(dt);
+  updateBlood(dt);
   updateTexts(dt);
   updateAfterimages(dt);
   game.shake *= Math.exp(-11 * dt); if (game.shake < .05) game.shake = 0;
@@ -4887,6 +4954,7 @@ function render() {
   if (game.shake > 0) ctx.translate(rand(-game.shake, game.shake), rand(-game.shake, game.shake) * .75);
   Art.drawBackdrop(ctx, game.time, game.arena);
   Art.drawGroundFx(ctx, game.arena, game.time);
+  Art.drawBlood(ctx, BLOOD_POOL);
   for (let i = 0; i < telegraphs.length; i++) Art.drawTelegraph(ctx, telegraphs[i]);
   for (let i = 0; i < rings.length; i++) Art.drawRing(ctx, rings[i], game.time);
   for (let i = 0; i < afterimages.length; i++) Art.drawGhost(ctx, afterimages[i]);
@@ -5174,10 +5242,34 @@ function frame(now) {
   render();
 }
 
+function reflectBloodToggle() {
+  const btn = document.getElementById('bloodToggle');
+  if (!btn) return;
+  const on = save.blood !== false;
+  btn.classList.toggle('off', !on);
+  btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+  btn.setAttribute('aria-label', on ? 'Turn blood off' : 'Turn blood on');
+  btn.title = on ? 'Blood on' : 'Blood off';
+  const lab = btn.querySelector('.audio-toggle-label');
+  if (lab) lab.textContent = on ? 'BLOOD ON' : 'BLOOD OFF';
+}
+function initBloodToggle() {
+  const btn = document.getElementById('bloodToggle');
+  reflectBloodToggle();
+  if (!btn) return;
+  btn.addEventListener('click', (e) => {
+    e.preventDefault();
+    save.blood = save.blood === false;
+    writeSave();
+    if (!save.blood) clearBlood();
+    reflectBloodToggle();
+  });
+}
 function boot() {
   sizeCanvas();
   if (Art.build) Art.build();
   bindEvents();
+  initBloodToggle();
   renderClassCards();
   syncDifficultyPicker();
   syncNameInputs();
