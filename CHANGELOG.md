@@ -49,6 +49,22 @@ All notable changes to IRONBLOOD are listed here. The format follows
 
 ### Changed
 
+- Round 3 repeat pass (memory): the boot FX prewarm no longer builds all 80
+  tinted strips. `IB.Core.fxFightPlan(styleColors, pal, info)` warms only the
+  current round's boss, stage-foe and arena-hazard tints (13 keys at boot,
+  9–19 keys per round). At the upgrade screen the next round's plan is warmed
+  one tint per task, and the previous round's strips have their canvas
+  backing store released (`width = height = 0`) before eviction. Co-op hosts
+  warm at the same points and guests sync the plan from snapshots. Canvas
+  memory fell from 106.5 MiB (85 canvases) at boot to 45.9 MiB (22 canvases);
+  peak across a full 8-boss cycle is 50.2 MiB (28 canvases) and 50.3 MiB
+  during long desktop, phone and two-context co-op Ironblood fights. JS heap
+  stayed at about 2.2–4.7 MB (CDP used) and 7.5–10.4 MB
+  (`performance.memory`); no growth or off-plan tint builds were seen. First-use
+  FX draw calls measured 0.2–0.8 ms (max 0.9 ms, no calls over 2 ms); a clean
+  desktop Ironblood bot fight ran at 59.7 fps with 2 frames over 25 ms and 0
+  over 50 ms. Arena backdrops, overlays, timings, colours and visuals are
+  unchanged.
 - Round 2 repeat pass (performance): all 76 tinted FX strips (boss and foe
   ground markers, projectiles, impact bursts, auras and hazards) are warmed
   during loading by a boot queue (`IB.Core.fxPrewarmPlan()` →
@@ -106,6 +122,11 @@ All notable changes to IRONBLOOD are listed here. The format follows
 
 ### Fixed
 
+- The cold first-use strip builds missed by the round 2 full plan are now
+  covered by the per-round plan: the dash-end burst colours for Vargr
+  (`#c8d8e8`), Eirvíg (`#c88a7a`) and the Ironblood (`#b08a7a`), plus Mordred's
+  geyser ground-marker preview (`#a8c060`). The diagnostic
+  `IB.Core.fxPrewarmPlan()` now has 80 complete keys.
 - Co-op host handlers now accept only string names: a malformed guest name
   (object, number or array) uses the class fallback on join, is ignored on
   name updates, and cannot overwrite the name during a lobby class change.
@@ -129,6 +150,10 @@ All notable changes to IRONBLOOD are listed here. The format follows
   partner field changes; `IB.Core.partyKey` builds the cache key.
 - Added tests for all fixes above and the round 2 changes (76 tests total);
   `js/core.js` is at 100 % lines, 93.68 % branches and 100 % functions.
+- Added round 3 tests for the per-round plan (all 8 boss/arena/stage plans,
+  exclusions, sparse and invalid inputs) and for prewarm eviction/release,
+  on-demand fallback and off-plan tracking (78 tests total); `js/core.js` is
+  at 100 % lines, 94.19 % branches and 100 % functions.
 - A player can no longer change class from the pause screen. The pause class
   picker and its `setRunClass` path are removed on desktop and phone, solo
   and co-op; the co-op host also ignores guest class messages outside the

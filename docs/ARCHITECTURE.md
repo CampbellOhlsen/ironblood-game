@@ -266,12 +266,13 @@ free of browser globals so Node can test them with no dependencies.
 Everything that needs a DOM, canvas, audio context or RTCPeerConnection is
 verified in the browser.
 
-Current suite: 76 tests pass; `js/core.js` coverage is 100 % lines, 93.68 %
+Current suite: 78 tests pass; `js/core.js` coverage is 100 % lines, 94.19 %
 branches and 100 % functions. `tests/ui.test.cjs` checks the pause class lock,
 volume panel rule, snapshot buffers, timer cleanup, guarded sends, escaped
-leaderboard rows, single `IB.BOSS_PAL` export, single-pass Fafnir flame, and
-static security checks (no inline handlers, external scripts, `eval`,
-`new Function`, `document.write` or webhook URLs). See `docs/CODE-REVIEW.md`
+leaderboard rows, single `IB.BOSS_PAL` export, single-pass Fafnir flame,
+per-round FX planning and prewarm eviction (including canvas release and
+on-demand fallback), and static security checks (no inline handlers, external
+scripts, `eval`, `new Function`, `document.write` or webhook URLs). See `docs/CODE-REVIEW.md`
 Part B for the 2026-12-27 stage log and results.
 
 ## 9. Where to make common changes

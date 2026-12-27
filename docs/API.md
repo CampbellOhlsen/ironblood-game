@@ -43,7 +43,8 @@ browser as `IB.Core` and in Node with `require('./js/core.js')`.
 | `coopVictoryCopy()` | object | Host co-op victory copy: `{ text, next, again }`. States that the next raid starts fresh at Cycle 1 with no boons carried. |
 | `partyKey(list)` | string | Co-op party HUD cache key; changes with member, name, class, HP, max HP, down state and local marker. |
 | `leaderboardRunNote(rows, highlightId, maxRuns)` | string | Victory banner note: run marked, missed the top 50, or could not be saved on this device. |
-| `fxPrewarmPlan(styleColors, pal)` | array | Unique `[sheetId, color]` pairs to warm at boot: 76 keys across boss/foe markers, projectiles, bursts, auras, hazards and arena colours. |
+| `fxPrewarmPlan(styleColors, pal)` | array | Complete diagnostic plan: 80 unique `[sheetId, color]` pairs across every boss/foe marker, projectile, burst, aura and hazard. |
+| `fxFightPlan(styleColors, pal, info)` | array | Per-round plan (9–19 unique pairs) for `info = { key, aura, arena, stageColor }`: active boss markers and attacks, stage-foe bursts and the current arena's hazard tints. Invalid or sparse inputs return an empty or reduced list safely. |
 
 ### Boon scaling
 
@@ -186,10 +187,15 @@ Stage foes and pickups, backed by `IB.EnemySpritesData` and
 Pixel-art boss FX strips and telegraph styles. `sheets`, `sheet(id)`,
 `ready(id)`, `draw(...)`, `drawProjectile(c, p)`, `drawRing(c, r, t)`,
 `drawTelegraphUnder(c, tg)`, `drawTelegraphOver(c, tg)`,
-`drawBursts(c, bursts)`, plus the boot warmer: `warm(id, color)` builds one
+`drawBursts(c, bursts)`, plus the round warmer: `warm(id, color)` builds one
 tinted strip on demand, `prewarm(plan)` runs the queue one tint per task
-after the images load and skips keys already cached, and `prewarmStatus()`
-returns `{ total, done, active, ready }`. Each draw returns a truthy value
+after the images load, skips keys already cached, and for an array plan
+releases and drops cached tints outside that plan (`width = height = 0`
+before eviction). `prewarmStatus()` returns
+`{ total, done, active, ready, cached, offPlan }`; `offPlan` counts tint keys
+built on demand that were not in the active plan. Game boot warms round 0,
+the upgrade screen warms the next round, and co-op guests sync the plan from
+each snapshot. Each draw returns a truthy value
 when it drew, so the caller can fall back to vector art. `buildTint()` uses the named `STRONG_TINT`
 table (`'#b45cff'`: 0.42 Syldr, `'#d62828'`: 0.18 Fáfnir) for the high-tone
 white mix, so both boss families keep their hue in projectiles and bursts.
