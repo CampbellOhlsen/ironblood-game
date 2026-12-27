@@ -8,21 +8,13 @@
 const W = IB.W, H = IB.H, TAU = IB.TAU, GYS = IB.GYS, ARENA = IB.ARENA;
 const Art = IB.Art;
 const Sound = IB.Audio;
+const Core = IB.Core;
 const STEP = 1 / 60;
 const SNAP_MS = 50, INPUT_MS = 33, MAX_PLAYERS = 4;
 
-const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const lerp = (a, b, t) => a + (b - a) * t;
+/* Pure rules and helpers live in js/core.js so they can be unit tested in Node. */
+const { clamp, lerp, angDiff, formatScore, formatTime, escapeHtml, normalizeRoomCode, sortRuns } = Core;
 const rand = (a, b) => a + Math.random() * (b - a);
-const easeOut = (t) => 1 - Math.pow(1 - clamp(t, 0, 1), 3);
-
-function angDiff(a, b) {
-  let d = (a - b + Math.PI) % TAU;
-  if (d < 0) d += TAU;
-  return d - Math.PI;
-}
-
-const ROMAN = ['I', 'II', 'III'];
 const PLAYER_SPEED = 258;
 const DASH_SPEED = 850;
 const COMBO_WINDOW = 2.8;
@@ -257,47 +249,16 @@ const BOSSES = [
 ];
 const KILL_BONUS = [1500, 2000, 2500, 3000, 4000, 5000, 6000, 8000];
 
-/* ---- cycle scaling: every new cycle is harder ---- */
-function cycleHpMul(c) { return 1 + 0.5 * (c - 1); }
-function cycleDmgMul(c) { return 1 + 0.3 * (c - 1); }
-function cycleSpeedMul(c) { return Math.min(1.45, 1 + 0.08 * (c - 1)); }
-function cycleUpText(c) {
-  const hp = Math.round((cycleHpMul(c + 1) / cycleHpMul(c) - 1) * 100);
-  const dm = Math.round((cycleDmgMul(c + 1) / cycleDmgMul(c) - 1) * 100);
-  return `Cycle ${c + 1} is harder: bosses gain +${hp}% health, +${dm}% damage, faster attacks and one more attack pattern. Your boons carry over.`;
-}
+/* ---- cycle scaling: every new cycle is harder (js/core.js) ---- */
+const cycleHpMul = Core.cycleHpMul, cycleDmgMul = Core.cycleDmgMul, cycleSpeedMul = Core.cycleSpeedMul, cycleUpText = Core.cycleUpText;
 
 /* ---- boon scaling: the boss grows with the party's boons. It is
    recalculated for every fight, so a boon picked in the upgrade
-   screen makes the next boss stronger. ---- */
-const BOON_SCALE = { hp: 0.40, dmg: 0.28, speed: 0.07 };
-function boonPowerOf(list) {
-  let p = 0;
-  if (list) for (const id of list) { const u = UPGRADE_BY_ID[id]; if (u) p += (u.power || 0.15); }
-  return p;
-}
-function boonScaleFor(playerList) {
-  let sum = 0, n = 0, stacks = 0;
-  for (const p of (playerList || [])) {
-    if (!p) continue;
-    sum += boonPowerOf(p.upgrades); stacks += (p.upgrades || []).length; n++;
-  }
-  const power = n ? sum / n : 0;
-  return {
-    power, stacks: n ? stacks / n : 0,
-    hpMul: 1 + BOON_SCALE.hp * power,
-    dmgMul: 1 + BOON_SCALE.dmg * power,
-    speedMul: 1 + BOON_SCALE.speed * power
-  };
-}
-function boonScalePct(scale) {
-  return {
-    hp: Math.round((scale.hpMul - 1) * 100),
-    dmg: Math.round((scale.dmgMul - 1) * 100),
-    speed: Math.round((scale.speedMul - 1) * 100)
-  };
-}
-function hasBoonScale(scale) { return !!scale && scale.power >= 0.02; }
+   screen makes the next boss stronger (js/core.js). ---- */
+const boonPowerOf = (list) => Core.boonPowerOf(list, UPGRADE_BY_ID);
+const boonScaleFor = (playerList) => Core.boonScaleFor(playerList, UPGRADE_BY_ID);
+const boonScalePct = Core.boonScalePct;
+const hasBoonScale = Core.hasBoonScale;
 
 /* ------------------------------------------------------------
    WEAPONS — every Viking fights with the weapon shown on their sprite.
@@ -371,6 +332,7 @@ const UPGRADES = [
 ];
 const UPGRADE_BY_ID = {};
 for (const u of UPGRADES) UPGRADE_BY_ID[u.id] = u;
+const UPGRADE_IDS = UPGRADES.map(u => u.id);
 
 function boonName(u, w) {
   if (!u) return '';
@@ -510,56 +472,8 @@ function applyUpgrade(p, id) {
   p.maxHp = newMax;
   if (!p.dead && gain > 0) p.hp = Math.min(p.maxHp, p.hp + gain);
 }
-function rollUpgrades(n) {
-  const pool = UPGRADES.map(u => u.id), out = [];
-  while (out.length < n && pool.length) out.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
-  return out;
-}
-
-/* Class boon pools: the first cards of a roll come from the class's own
-   fighting style, and the last card is a common boon 1 time in 4. Every
-   boon in every pool still works with every weapon. */
-const BOON_POOLS = {
-  halvar: { own: [['sweep', 5], ['parry', 4], ['whetstone', 2], ['reach', 2], ['ruin', 2]], common: ['vigor', 'hide', 'boots', 'wind', 'thirst', 'bane', 'fury'] },
-  astrid: { own: [['pierce', 5], ['reach', 4], ['ruin', 2], ['fury', 2], ['wind', 2]], common: ['vigor', 'hide', 'boots', 'thirst', 'whetstone', 'bane'] },
-  sigrun: { own: [['stagger', 5], ['whetstone', 4], ['bane', 3], ['ruin', 2], ['reach', 2]], common: ['vigor', 'hide', 'boots', 'wind', 'thirst', 'fury'] },
-  bjorn: { own: [['counter', 5], ['fury', 4], ['boots', 3], ['wind', 2], ['thirst', 2]], common: ['vigor', 'hide', 'whetstone', 'ruin', 'bane', 'reach'] }
-};
-function weightedPick(entries) {
-  let total = 0;
-  for (const e of entries) total += e[1];
-  if (total <= 0) return null;
-  let roll = Math.random() * total;
-  for (const e of entries) { roll -= e[1]; if (roll < 0) return e[0]; }
-  return entries[entries.length - 1][0];
-}
-function rollUpgradesFor(p, n) {
-  const cls = classFor(p && p.classId);
-  const pool = BOON_POOLS[cls.id] || BOON_POOLS.halvar;
-  const own = new Map(pool.own);
-  const common = pool.common.filter(id => !own.has(id)).map(id => [id, 1]);
-  const out = [];
-  const takeOwn = () => {
-    const left = [...own.entries()].filter(e => !out.includes(e[0]));
-    const id = weightedPick(left);
-    if (id) out.push(id);
-    return !!id;
-  };
-  const takeCommon = () => {
-    const left = common.filter(e => !out.includes(e[0]));
-    const id = weightedPick(left);
-    if (id) out.push(id);
-    return !!id;
-  };
-  while (out.length < n) {
-    const ownLeft = [...own.keys()].some(id => !out.includes(id));
-    if (out.length === 0) { if (!takeOwn() && !takeCommon()) break; }
-    else if (n - out.length >= 2) { if (!(ownLeft && takeOwn())) { if (!takeCommon()) break; } }
-    else if (ownLeft && Math.random() < .75) { if (takeOwn()) continue; if (!takeCommon() && !takeOwn()) break; }
-    else if (!takeCommon() && !takeOwn()) break;
-  }
-  return out;
-}
+/* Boon card rolls are pure rules and live in js/core.js (unit tested). */
+function rollUpgradesFor(p, n) { return Core.rollUpgradesFor(p && p.classId, n, Math.random); }
 
 /* ------------------------------------------------------------
    DOM
@@ -676,9 +590,7 @@ function saveBest(v) {
 
 /* ---- saga save: cycle, highest boss beaten, stacked boons ---- */
 const SAVE_KEY = 'ironblood.save.v2';
-function cleanPlayerName(raw) {
-  return String(raw == null ? '' : raw).replace(/[\u0000-\u001f\u007f<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 14);
-}
+const cleanPlayerName = Core.cleanPlayerName;
 const NAME_REJECT_MSG = 'That name is not allowed. Please pick another.';
 // Every player name goes through the blocked-word file (js/namefilter.js).
 // The word list stays in that one file and is never shown in the game.
@@ -698,24 +610,25 @@ function defaultSave() {
 function loadSave() {
   const out = defaultSave();
   out.bestScore = loadBest();
-  try {
-    const raw = localStorage.getItem(SAVE_KEY);
-    if (!raw) return out;
-    const s = JSON.parse(raw);
-    if (!s || typeof s !== 'object') return out;
-    out.cycle = Math.max(1, Math.min(999, parseInt(s.cycle, 10) || 1));
-    out.highestBoss = Math.max(0, Math.min(BOSS_COUNT, parseInt(s.highestBoss, 10) || 0));
-    out.upgrades = Array.isArray(s.upgrades) ? s.upgrades.filter(id => UPGRADE_BY_ID[id]).slice(0, 500) : [];
-    const oldName = typeof s.name === 'string' ? cleanPlayerName(s.name) : '';
-    // An old saved name that fails the blocked-name filter is dropped, and the
-    // player must pick a new name before they can start.
-    out.nameRejected = !!oldName && !nameAllowed(oldName);
-    out.name = out.nameRejected ? '' : oldName;
-    out.class = CLASS_BY_ID[s.class] ? s.class : 'bjorn'; // old saves keep the default class
-    out.difficulty = DIFFICULTY_BY_ID[s.difficulty] ? s.difficulty : 'normal'; // old saves start on Normal
-    out.blood = s.blood !== false; // blood is on unless the player turned it off
-    out.bestScore = Math.max(out.bestScore, parseInt(s.bestScore, 10) || 0);
-  } catch (e) { /* broken save: start fresh */ }
+  let raw = null;
+  try { raw = localStorage.getItem(SAVE_KEY); } catch (e) { return out; }
+  const s = Core.parseSave(raw, {
+    upgradeIds: UPGRADE_IDS,
+    classIds: CLASSES.map(c => c.id),
+    difficultyIds: DIFFICULTIES.map(d => d.id),
+    bossCount: BOSS_COUNT,
+    nameAllowed: nameAllowed
+  });
+  if (!s) return out;
+  out.cycle = s.cycle;
+  out.highestBoss = s.highestBoss;
+  out.upgrades = s.upgrades;
+  out.nameRejected = s.nameRejected;
+  out.name = s.name;
+  out.class = s.class;
+  out.difficulty = s.difficulty;
+  out.blood = s.blood;
+  out.bestScore = Math.max(out.bestScore, s.bestScore);
   return out;
 }
 function writeSave() {
@@ -754,10 +667,6 @@ function cleanRun(r) {
     bosses: Math.max(0, Math.min(BOSS_COUNT, parseInt(r.bosses, 10) || 0)),
     at: Math.round(at)
   };
-}
-function sortRuns(list) {
-  // Highest score first; equal scores keep the newest run above the older one.
-  return list.slice().sort((a, b) => (b.score - a.score) || (b.at - a.at) || (a.id < b.id ? 1 : -1));
 }
 function loadRuns() {
   let out = [];
@@ -849,8 +758,6 @@ const hudCache = { hp: -1, boss: -1, score: -1, best: -1, combo: -1, mult: -1, n
 /* ------------------------------------------------------------
    HELPERS
    ------------------------------------------------------------ */
-const formatScore = (n) => Math.round(n).toLocaleString('en-US');
-function formatTime(s) { const m = Math.floor(s / 60), r = Math.floor(s % 60); return `${m}:${String(r).padStart(2, '0')}`; }
 const isGuest = () => net.mode === 'guest';
 const isOnline = () => net.mode === 'host' || net.mode === 'guest';
 
@@ -860,6 +767,8 @@ function getLocalPlayer() {
   return players[0];
 }
 function alivePlayers() { return players.filter(p => !p.dead); }
+/** True when at least one player is alive. No array allocation. */
+function anyAlive() { for (const p of players) if (!p.dead) return true; return false; }
 function randomAlive() { const a = alivePlayers(); return a.length ? a[Math.floor(Math.random() * a.length)] : null; }
 function nearestAlive(x, y) {
   let best = null, bd = 1e9;
@@ -902,10 +811,13 @@ function spawnTelegraphBurst(fx, x, y, r, color) {
   spawnBurst(id, x, y, { scale, color });
 }
 function updateBursts(dt) {
-  for (let i = bursts.length - 1; i >= 0; i--) {
-    bursts[i].age += dt;
-    if (bursts[i].age >= bursts[i].dur) bursts.splice(i, 1);
+  let w = 0;
+  for (let i = 0; i < bursts.length; i++) {
+    const b = bursts[i];
+    b.age += dt;
+    if (b.age < b.dur) bursts[w++] = b;
   }
+  bursts.length = w;
 }
 
 /* ---- damage tracking for the end-of-run leaderboard ---- */
@@ -970,28 +882,14 @@ function clampObjToArena(obj, margin) {
    Each test uses the player's foot point (p.x, p.y) and the exact shape
    drawn by Art.drawTelegraph / Art.drawRing. No extra margin is added, so a
    player standing outside the indicator takes no damage. */
-function inGroundCircle(px, py, x, y, r) {
-  if (!(r > 0)) return false;
-  const ry = r * GYS;
-  return ((px - x) / r) ** 2 + ((py - y) / ry) ** 2 <= 1;
-}
-function inGroundLine(px, py, x, y, dir, length, width) {
-  const dx = px - x, dy = py - y;
-  const along = dx * dir.x + dy * dir.y;
-  const perp = Math.abs(-dx * dir.y + dy * dir.x);
-  return along >= 0 && along <= length && perp <= width * .5;
-}
-function inGroundCone(px, py, x, y, dir, half, length) {
-  const dx = px - x, dy = py - y, d = Math.hypot(dx, dy);
-  if (d > length) return false;
-  if (d < 1e-6) return true;
-  return Math.abs(angDiff(Math.atan2(dy, dx), dir)) <= half;
-}
-function inGroundRing(px, py, x, y, r, thickness) {
-  if (!(r > 0)) return false;
-  const er = Math.hypot((px - x) / r, (py - y) / (r * GYS));
-  return Math.abs(er - 1) * r <= thickness * .5;
-}
+/* Ground hit tests are pure geometry and live in js/core.js (unit tested).
+   Each test uses the player's foot point (p.x, p.y) and the exact shape
+   drawn by Art.drawTelegraph / Art.drawRing. No extra margin is added, so a
+   player standing outside the indicator takes no damage. */
+const inGroundCircle = Core.inCircle;
+const inGroundLine = Core.inLine;
+const inGroundCone = Core.inCone;
+const inGroundRing = Core.inRing;
 
 /* ------------------------------------------------------------
    FACTORIES
@@ -1419,7 +1317,6 @@ function aimAtTargetFrom(p) {
   }
   return tx == null ? null : Math.atan2(ty - p.y, tx - p.x);
 }
-function hasAttackTargets() { return !!isBossAlive() || enemies.length > 0; }
 
 /* Facing: the player model turns to the 8-way direction of its last walk, dash
    or attack, and keeps it when standing still. faceX mirrors the side-view
@@ -1483,7 +1380,6 @@ function queueLocalTap() {
 /* ------------------------------------------------------------
    EFFECTS (local particles; host forwards compact fx to guests)
    ------------------------------------------------------------ */
-let netFxSink = null; // unused placeholder to keep fx scope simple
 
 function fx(type, data) {
   if (net.mode === 'host' && net.conns.size > 0) {
@@ -1492,12 +1388,16 @@ function fx(type, data) {
   }
 }
 
+/** Defaults for one particle. Copied onto each new particle (no shared refs). */
+const PARTICLE_DEFAULTS = { x: 0, y: 0, vx: 0, vy: 0, life: .5, maxLife: .5, size: 3, color: '#ffb04d', shape: 'ember', grav: 0, drag: 1.5, rot: 0, vr: 0, alpha: 1, blend: 'lighter' };
+
+/** Spawn one particle. One object literal per particle instead of three. */
 function addParticle(opt) {
+  const p = {};
+  for (const k in PARTICLE_DEFAULTS) p[k] = PARTICLE_DEFAULTS[k];
+  for (const k in opt) p[k] = opt[k];
   const life = opt.life == null ? .5 : opt.life;
-  const p = Object.assign({
-    x: 0, y: 0, vx: 0, vy: 0, life, maxLife: life, size: 3, color: '#ffb04d',
-    shape: 'ember', grav: 0, drag: 1.5, rot: 0, vr: 0, alpha: 1, blend: 'lighter'
-  }, opt, { life, maxLife: life });
+  p.life = life; p.maxLife = life;
   particles.push(p);
   if (particles.length > 680) particles.splice(0, particles.length - 680);
   return p;
@@ -1774,30 +1674,40 @@ function updateBlood(dt) {
 }
 
 function updateParticles(dt) {
-  for (let i = particles.length - 1; i >= 0; i--) {
+  // In-place compaction: no splice per dead particle, no new array.
+  let w = 0;
+  for (let i = 0; i < particles.length; i++) {
     const p = particles[i];
     p.life -= dt;
-    if (p.life <= 0) { particles.splice(i, 1); continue; }
+    if (p.life <= 0) continue;
     const damp = Math.exp(-(p.drag || 0) * dt);
     p.vx *= damp; p.vy = p.vy * damp + (p.grav || 0) * dt;
     p.x += p.vx * dt; p.y += p.vy * dt; p.rot = (p.rot || 0) + (p.vr || 0) * dt;
+    particles[w++] = p;
   }
+  particles.length = w;
 }
 
 function updateTexts(dt) {
-  for (let i = texts.length - 1; i >= 0; i--) {
+  let w = 0;
+  for (let i = 0; i < texts.length; i++) {
     const t = texts[i];
     t.life -= dt;
-    if (t.life <= 0) { texts.splice(i, 1); continue; }
+    if (t.life <= 0) continue;
     t.y += t.vy * dt; t.x += t.vx * dt; t.vy *= Math.exp(-2.2 * dt);
+    texts[w++] = t;
   }
+  texts.length = w;
 }
 
 function updateAfterimages(dt) {
-  for (let i = afterimages.length - 1; i >= 0; i--) {
-    afterimages[i].life -= dt;
-    if (afterimages[i].life <= 0) afterimages.splice(i, 1);
+  let w = 0;
+  for (let i = 0; i < afterimages.length; i++) {
+    const a = afterimages[i];
+    a.life -= dt;
+    if (a.life > 0) afterimages[w++] = a;
   }
+  afterimages.length = w;
 }
 
 /* ------------------------------------------------------------
@@ -2067,35 +1977,39 @@ function addBoundedRing(x, y, speed, thickness, damage, color, markerR) {
 }
 
 function updateTelegraphs(dt) {
+  let w = 0;
   for (let i = 0; i < telegraphs.length; i++) {
     const t = telegraphs[i];
-    if (t.dead) continue;
-    t.t += dt;
-    // Maelstrom-style hazards drag players toward their centre while they charge.
-    if (t.pull) {
-      for (const p of players) {
-        if (p.dead || p.dashT > 0) continue;
-        const dx = t.pull.x - p.x, dy = t.pull.y - p.y, d = Math.hypot(dx, dy);
-        if (d < t.pull.r && d > 14) {
-          const k = t.pull.force * (1 - d / t.pull.r * .55);
-          p.x += dx / d * k * dt; p.y += dy / d * k * dt;
+    if (!t.dead) {
+      t.t += dt;
+      // Maelstrom-style hazards drag players toward their centre while they charge.
+      if (t.pull) {
+        for (const p of players) {
+          if (p.dead || p.dashT > 0) continue;
+          const dx = t.pull.x - p.x, dy = t.pull.y - p.y, d = Math.hypot(dx, dy);
+          if (d < t.pull.r && d > 14) {
+            const k = t.pull.force * (1 - d / t.pull.r * .55);
+            p.x += dx / d * k * dt; p.y += dy / d * k * dt;
+          }
         }
       }
+      if (t.t >= t.delay) {
+        t.dead = true;
+        if (t.onHit) t.onHit();
+      }
     }
-    if (t.t >= t.delay) {
-      t.dead = true;
-      if (t.onHit) t.onHit();
-    }
+    if (!t.dead) telegraphs[w++] = t;
   }
-  telegraphs = telegraphs.filter(t => !t.dead);
+  telegraphs.length = w;
 }
 
 function updateRings(dt) {
-  for (let i = rings.length - 1; i >= 0; i--) {
+  let w = 0;
+  for (let i = 0; i < rings.length; i++) {
     const r = rings[i];
     r.age += dt;
     r.r += r.speed * dt;
-    if (r.r > r.maxR) { rings.splice(i, 1); continue; }
+    if (r.r > r.maxR) continue;
     if (Math.random() < dt * 34) {
       const a = rand(0, TAU);
       addParticle({
@@ -2112,11 +2026,14 @@ function updateRings(dt) {
         }
       }
     }
+    rings[w++] = r;
   }
+  rings.length = w;
 }
 
 function updateProjectiles(dt) {
-  for (let i = projectiles.length - 1; i >= 0; i--) {
+  let w = 0;
+  for (let i = 0; i < projectiles.length; i++) {
     const p = projectiles[i];
     p.age += dt;
     p.x += p.vx * dt; p.y += p.vy * dt;
@@ -2150,9 +2067,11 @@ function updateProjectiles(dt) {
     if (gone) {
       const a = Math.atan2(p.vy, p.vx);
       emberBurst(p.x, p.y, p.color, 5, 200, 1.4, a);
-      projectiles.splice(i, 1);
+      continue;
     }
+    projectiles[w++] = p;
   }
+  projectiles.length = w;
 }
 
 /* ------------------------------------------------------------
@@ -4060,7 +3979,7 @@ function updateGame(dt) {
   updatePickups(dt);
   updateBursts(dt);
 
-  if (game.state === 'playing' && players.length > 0 && alivePlayers().length === 0) {
+  if (game.state === 'playing' && players.length > 0 && !anyAlive()) {
     game.allDownT += dt;
     if (game.allDownT >= 1.25) endGame(false);
   } else {
@@ -4101,10 +4020,6 @@ function clearRoomParam() {
     history.replaceState(null, '', u.pathname + u.search + u.hash);
   } catch (e) { /* ignore */ }
 }
-function escapeHtml(s) {
-  return String(s == null ? '' : s).replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
-}
-
 function setMenuStatus(msg, kind) {
   menuStatusEl.textContent = msg || '';
   menuStatusEl.style.color = kind === 'err' ? '#ff8f6a' : (kind === 'ok' ? '#b7e36b' : '');
@@ -4229,7 +4144,6 @@ function renderClassCards() {
   fillClassCards(pauseClassCardsEl, save.class || 'bjorn');
   fillClassCards(joinClassCardsEl, pendingJoinClass);
 }
-function syncClassPicker() { syncClassCardsIn(classCardsEl, save.class || 'bjorn'); }
 function syncSecondaryClassPickers() {
   const lp = getLocalPlayer();
   syncClassCardsIn(classCardsEl, save.class || 'bjorn');
@@ -4472,7 +4386,11 @@ function syncHud() {
     hudSub.textContent = lp.title;
   }
 
-  const partyKey = players.map(p => `${p.netId}:${p.slot}:${p.classId}:${Math.max(0, Math.ceil(p.hp))}:${p.dead ? 1 : 0}:${p.isLocal ? 1 : 0}`).join('|');
+  let partyKey = '';
+  for (const p of players) {
+    if (partyKey) partyKey += '|';
+    partyKey += p.netId + ':' + p.slot + ':' + p.classId + ':' + Math.max(0, Math.ceil(p.hp)) + ':' + (p.dead ? 1 : 0) + ':' + (p.isLocal ? 1 : 0);
+  }
   if (partyKey !== hudCache.party) {
     hudCache.party = partyKey;
     renderPartyList();
@@ -5068,9 +4986,6 @@ function hostSendSnapshot() {
 }
 
 /* ---- guest side ---- */
-function normalizeRoomCode(raw) {
-  return String(raw || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
-}
 // Invite links and the Join button open the class picker first: a guest always
 // chooses a class before joining, so they never get the host's class.
 function openJoinPick(rawCode) {
@@ -5590,6 +5505,12 @@ function sizeCanvas() {
   canvas.height = H;
 }
 
+/* Reused between frames: depth-sort refs (no per-frame wrapper objects) and
+   the two label option objects passed to Art.drawPlayer. */
+const drawList = [];
+const labelOptsOn = { showLabel: true };
+const labelOptsOff = { showLabel: false };
+
 function render() {
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   ctx.clearRect(0, 0, W, H);
@@ -5609,16 +5530,16 @@ function render() {
 
   // Depth-sort fighters (players, stage foes and the boss) by their feet
   // so whoever stands lower is drawn in front.
-  const showLabels = players.length > 1;
-  const list = [];
-  for (const p of players) list.push({ y: p.y, kind: 'player', ref: p });
-  for (const e of enemies) list.push({ y: e.y, kind: 'enemy', ref: e });
-  if (boss) list.push({ y: boss.y, kind: 'boss', ref: boss });
-  list.sort((a, b) => a.y - b.y);
-  for (const it of list) {
-    if (it.kind === 'boss') Art.drawBoss(ctx, it.ref, game.time);
-    else if (it.kind === 'enemy') { if (EA) EA.drawEnemy(ctx, it.ref, game.time); }
-    else Art.drawPlayer(ctx, it.ref, game.time, { showLabel: showLabels });
+  const labelOpts = players.length > 1 ? labelOptsOn : labelOptsOff;
+  drawList.length = 0;
+  for (const p of players) drawList.push(p);
+  for (const e of enemies) drawList.push(e);
+  if (boss) drawList.push(boss);
+  drawList.sort((a, b) => a.y - b.y);
+  for (const it of drawList) {
+    if (it === boss) Art.drawBoss(ctx, it, game.time);
+    else if (it.slot != null) Art.drawPlayer(ctx, it, game.time, labelOpts);
+    else if (EA) EA.drawEnemy(ctx, it, game.time);
   }
   if (EA && EA.drawDeaths) EA.drawDeaths(ctx);
   // Crisp marker outline above the fighters (below particles and text), so the

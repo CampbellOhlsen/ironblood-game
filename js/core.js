@@ -1,0 +1,416 @@
+/* ============================================================
+   IRONBLOOD — core.js
+   Pure rules and helpers. No DOM, no canvas, no timers, no audio.
+   Loaded as a plain script (published as IB.Core) and also usable
+   from Node for unit tests (module.exports). Keep this file free
+   of browser globals so tests can run with `node --test`.
+   ============================================================ */
+(function (root, factory) {
+  'use strict';
+  var Core = factory();
+  if (typeof module === 'object' && module.exports) module.exports = Core;
+  if (root) {
+    root.IB = root.IB || {};
+    root.IB.Core = Core;
+  }
+})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+  'use strict';
+
+  /** Ground ellipse squash factor shared with the renderer (IB.GYS). */
+  const GYS = 0.62;
+  /** Default maximum player-name length. */
+  const NAME_MAX = 14;
+  /** Maximum boons kept in one save. */
+  const SAVE_UPGRADES_MAX = 500;
+
+  /* ------------------------------------------------------------
+     MATH AND FORMATTING
+     ------------------------------------------------------------ */
+
+  /**
+   * Clamp a number to the range [a, b].
+   * @param {number} v value
+   * @param {number} a low bound
+   * @param {number} b high bound
+   * @returns {number}
+   */
+  function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+
+  /**
+   * Linear interpolation.
+   * @param {number} a start
+   * @param {number} b end
+   * @param {number} t 0..1
+   * @returns {number}
+   */
+  function lerp(a, b, t) { return a + (b - a) * t; }
+
+  /**
+   * Shortest signed angle from b to a, in (-PI, PI].
+   * @param {number} a angle in radians
+   * @param {number} b angle in radians
+   * @returns {number}
+   */
+  function angDiff(a, b) {
+    let d = (a - b + Math.PI) % (Math.PI * 2);
+    if (d < 0) d += Math.PI * 2;
+    return d - Math.PI;
+  }
+
+  /**
+   * Format a score with US thousands separators.
+   * @param {number} n
+   * @returns {string}
+   */
+  function formatScore(n) { return Math.round(n).toLocaleString('en-US'); }
+
+  /**
+   * Format seconds as m:ss.
+   * @param {number} s seconds
+   * @returns {string}
+   */
+  function formatTime(s) {
+    const m = Math.floor(s / 60), r = Math.floor(s % 60);
+    return `${m}:${String(r).padStart(2, '0')}`;
+  }
+
+  /**
+   * Escape a value for safe use inside HTML text or a quoted attribute.
+   * @param {*} s
+   * @returns {string}
+   */
+  function escapeHtml(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+  }
+
+  /**
+   * Clean a player name: drop control characters and angle brackets, trim,
+   * collapse spaces, cap at maxLen characters.
+   * @param {*} raw
+   * @param {number} [maxLen=14]
+   * @returns {string}
+   */
+  function cleanPlayerName(raw, maxLen) {
+    const cap = maxLen == null ? NAME_MAX : maxLen;
+    return String(raw == null ? '' : raw).replace(/[\u0000-\u001f\u007f<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, cap);
+  }
+
+  /**
+   * Normalise a room code: upper case, A-Z and 0-9 only, at most 6 characters.
+   * @param {*} raw
+   * @returns {string}
+   */
+  function normalizeRoomCode(raw) {
+    return String(raw || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
+  }
+
+  /* ------------------------------------------------------------
+     CYCLE SCALING
+     ------------------------------------------------------------ */
+
+  /** @param {number} c cycle number (1-based) @returns {number} boss health multiplier */
+  function cycleHpMul(c) { return 1 + 0.5 * (c - 1); }
+  /** @param {number} c cycle number (1-based) @returns {number} boss damage multiplier */
+  function cycleDmgMul(c) { return 1 + 0.3 * (c - 1); }
+  /** @param {number} c cycle number (1-based) @returns {number} boss speed multiplier (capped) */
+  function cycleSpeedMul(c) { return Math.min(1.45, 1 + 0.08 * (c - 1)); }
+
+  /**
+   * Text shown on the victory screen for the next cycle.
+   * @param {number} c current cycle number
+   * @returns {string}
+   */
+  function cycleUpText(c) {
+    const hp = Math.round((cycleHpMul(c + 1) / cycleHpMul(c) - 1) * 100);
+    const dm = Math.round((cycleDmgMul(c + 1) / cycleDmgMul(c) - 1) * 100);
+    return `Cycle ${c + 1} is harder: bosses gain +${hp}% health, +${dm}% damage, faster attacks and one more attack pattern. Your boons carry over.`;
+  }
+
+  /* ------------------------------------------------------------
+     BOON SCALING (the boss grows with the party's boons)
+     ------------------------------------------------------------ */
+
+  const BOON_SCALE = { hp: 0.40, dmg: 0.28, speed: 0.07 };
+
+  /**
+   * Sum of boon power for one upgrade list.
+   * @param {string[]|null|undefined} list boon ids
+   * @param {Object<string, {power?: number}>} upgradeById lookup table
+   * @returns {number}
+   */
+  function boonPowerOf(list, upgradeById) {
+    let p = 0;
+    if (list) for (const id of list) { const u = upgradeById && upgradeById[id]; if (u) p += (u.power || 0.15); }
+    return p;
+  }
+
+  /**
+   * Average boon power in the party and the boss multipliers it causes.
+   * @param {Array<{upgrades?: string[]}>|null|undefined} playerList
+   * @param {Object<string, {power?: number}>} upgradeById
+   * @returns {{power: number, stacks: number, hpMul: number, dmgMul: number, speedMul: number}}
+   */
+  function boonScaleFor(playerList, upgradeById) {
+    let sum = 0, n = 0, stacks = 0;
+    for (const p of (playerList || [])) {
+      if (!p) continue;
+      sum += boonPowerOf(p.upgrades, upgradeById); stacks += (p.upgrades || []).length; n++;
+    }
+    const power = n ? sum / n : 0;
+    return {
+      power, stacks: n ? stacks / n : 0,
+      hpMul: 1 + BOON_SCALE.hp * power,
+      dmgMul: 1 + BOON_SCALE.dmg * power,
+      speedMul: 1 + BOON_SCALE.speed * power
+    };
+  }
+
+  /**
+   * Percent numbers shown in the HUD hint.
+   * @param {{hpMul: number, dmgMul: number, speedMul: number}} scale
+   * @returns {{hp: number, dmg: number, speed: number}}
+   */
+  function boonScalePct(scale) {
+    return {
+      hp: Math.round((scale.hpMul - 1) * 100),
+      dmg: Math.round((scale.dmgMul - 1) * 100),
+      speed: Math.round((scale.speedMul - 1) * 100)
+    };
+  }
+
+  /**
+   * True when a boon scale is large enough to show the HUD hint.
+   * @param {{power: number}|null|undefined} scale
+   * @returns {boolean}
+   */
+  function hasBoonScale(scale) { return !!scale && scale.power >= 0.02; }
+
+  /* ------------------------------------------------------------
+     BOON CARD ROLLS
+     ------------------------------------------------------------ */
+
+  /* Class boon pools: the first cards of a roll come from the class's own
+     fighting style, and the last card is a common boon 1 time in 4. Every
+     boon in every pool still works with every weapon. */
+  const BOON_POOLS = {
+    halvar: { own: [['sweep', 5], ['parry', 4], ['whetstone', 2], ['reach', 2], ['ruin', 2]], common: ['vigor', 'hide', 'boots', 'wind', 'thirst', 'bane', 'fury'] },
+    astrid: { own: [['pierce', 5], ['reach', 4], ['ruin', 2], ['fury', 2], ['wind', 2]], common: ['vigor', 'hide', 'boots', 'thirst', 'whetstone', 'bane'] },
+    sigrun: { own: [['stagger', 5], ['whetstone', 4], ['bane', 3], ['ruin', 2], ['reach', 2]], common: ['vigor', 'hide', 'boots', 'wind', 'thirst', 'fury'] },
+    bjorn: { own: [['counter', 5], ['fury', 4], ['boots', 3], ['wind', 2], ['thirst', 2]], common: ['vigor', 'hide', 'whetstone', 'ruin', 'bane', 'reach'] }
+  };
+
+  /**
+   * Pick one id from weighted [id, weight] entries.
+   * @param {Array<[string, number]>} entries
+   * @param {() => number} [rng] random source returning 0..1
+   * @returns {string|null} null when no entry has positive weight
+   */
+  function weightedPick(entries, rng) {
+    const rand = rng || Math.random;
+    let total = 0;
+    for (const e of entries) total += e[1];
+    if (total <= 0) return null;
+    let roll = rand() * total;
+    for (const e of entries) { roll -= e[1]; if (roll < 0) return e[0]; }
+    return entries[entries.length - 1][0];
+  }
+
+  /**
+   * Draw n distinct ids from a plain id list (used for practice/test rolls).
+   * @param {string[]} ids
+   * @param {number} n
+   * @param {() => number} [rng]
+   * @returns {string[]}
+   */
+  function rollPool(ids, n, rng) {
+    const rand = rng || Math.random;
+    const pool = ids.slice(), out = [];
+    const want = Math.max(0, n | 0);
+    while (out.length < want && pool.length) out.push(pool.splice(Math.floor(rand() * pool.length), 1)[0]);
+    return out;
+  }
+
+  /**
+   * Roll the n boon cards shown to a player of the given class.
+   * The first card always comes from the class pool, the second too when two
+   * or more cards are drawn, and the last card is a common boon 1 time in 4.
+   * @param {string} classId class id ('bjorn' | 'astrid' | 'halvar' | 'sigrun')
+   * @param {number} n number of cards
+   * @param {() => number} [rng] random source returning 0..1
+   * @returns {string[]} distinct boon ids
+   */
+  function rollUpgradesFor(classId, n, rng) {
+    const rand = rng || Math.random;
+    const pool = BOON_POOLS[classId] || BOON_POOLS.halvar;
+    const own = pool.own;
+    const ownIds = {};
+    for (const e of own) ownIds[e[0]] = true;
+    const common = [];
+    for (const id of pool.common) if (!ownIds[id]) common.push([id, 1]);
+    const out = [];
+    const leftOf = (entries) => entries.filter(e => out.indexOf(e[0]) === -1);
+    const takeOwn = () => {
+      const id = weightedPick(leftOf(own), rand);
+      if (id) out.push(id);
+      return !!id;
+    };
+    const takeCommon = () => {
+      const id = weightedPick(leftOf(common), rand);
+      if (id) out.push(id);
+      return !!id;
+    };
+    const ownLeft = () => own.some(e => out.indexOf(e[0]) === -1);
+    while (out.length < n) {
+      if (out.length === 0) { if (!takeOwn() && !takeCommon()) break; }
+      else if (n - out.length >= 2) { if (!(ownLeft() && takeOwn())) { if (!takeCommon()) break; } }
+      else if (ownLeft() && rand() < .75) { if (takeOwn()) continue; if (!takeCommon() && !takeOwn()) break; }
+      else if (!takeCommon() && !takeOwn()) break;
+    }
+    return out;
+  }
+
+  /* ------------------------------------------------------------
+     GROUND HIT SHAPES — must match the drawn ground markers exactly
+     ------------------------------------------------------------ */
+
+  /**
+   * Point inside an elliptical ground circle (squashed by GYS).
+   * @param {number} px foot x
+   * @param {number} py foot y
+   * @param {number} x marker x
+   * @param {number} y marker y
+   * @param {number} r radius in x
+   * @returns {boolean}
+   */
+  function inCircle(px, py, x, y, r) {
+    if (!(r > 0)) return false;
+    const ry = r * GYS;
+    return ((px - x) / r) ** 2 + ((py - y) / ry) ** 2 <= 1;
+  }
+
+  /**
+   * Point inside a line (rectangle) marker from (x, y) along unit dir.
+   * @param {number} px
+   * @param {number} py
+   * @param {number} x start x
+   * @param {number} y start y
+   * @param {{x: number, y: number}} dir unit direction
+   * @param {number} length
+   * @param {number} width full width
+   * @returns {boolean}
+   */
+  function inLine(px, py, x, y, dir, length, width) {
+    const dx = px - x, dy = py - y;
+    const along = dx * dir.x + dy * dir.y;
+    const perp = Math.abs(-dx * dir.y + dy * dir.x);
+    return along >= 0 && along <= length && perp <= width * .5;
+  }
+
+  /**
+   * Point inside a cone marker (apex at x, y, facing dir, half-angle half).
+   * @param {number} px
+   * @param {number} py
+   * @param {number} x
+   * @param {number} y
+   * @param {number} dir centre angle in radians
+   * @param {number} half half angle in radians
+   * @param {number} length reach
+   * @returns {boolean}
+   */
+  function inCone(px, py, x, y, dir, half, length) {
+    const dx = px - x, dy = py - y, d = Math.hypot(dx, dy);
+    if (d > length) return false;
+    if (d < 1e-6) return true;
+    return Math.abs(angDiff(Math.atan2(dy, dx), dir)) <= half;
+  }
+
+  /**
+   * Point inside a ground ring band (ellipse radius r, thickness).
+   * @param {number} px
+   * @param {number} py
+   * @param {number} x
+   * @param {number} y
+   * @param {number} r
+   * @param {number} thickness
+   * @returns {boolean}
+   */
+  function inRing(px, py, x, y, r, thickness) {
+    if (!(r > 0)) return false;
+    const er = Math.hypot((px - x) / r, (py - y) / (r * GYS));
+    return Math.abs(er - 1) * r <= thickness * .5;
+  }
+
+  /* ------------------------------------------------------------
+     RUN RECORDS
+     ------------------------------------------------------------ */
+
+  /**
+   * Sort run records: highest score first, then newest, then id (stable).
+   * Returns a new array; the input list is not changed.
+   * @param {Array<{score?: number, at?: number, id?: string}>} list
+   * @returns {Array<object>}
+   */
+  function sortRuns(list) {
+    return list.slice().sort((a, b) => (b.score - a.score) || (b.at - a.at) || (a.id < b.id ? 1 : -1));
+  }
+
+  /* ------------------------------------------------------------
+     SAVE DATA
+     ------------------------------------------------------------ */
+
+  /**
+   * Parse and validate a saved saga from its JSON string.
+   * Never throws. Unknown or out-of-range fields fall back to the defaults.
+   * @param {string|null|undefined} raw JSON from localStorage
+   * @param {object} [opts]
+   * @param {string[]} [opts.upgradeIds] valid boon ids
+   * @param {string[]} [opts.classIds] valid class ids
+   * @param {string[]} [opts.difficultyIds] valid difficulty ids
+   * @param {number} [opts.bossCount=8] highest boss index allowed
+   * @param {number} [opts.nameMax=14] name length cap
+   * @param {(name: string) => boolean} [opts.nameAllowed] blocked-name check
+   * @returns {{cycle: number, highestBoss: number, upgrades: string[], name: string, nameRejected: boolean, class: string, difficulty: string, blood: boolean, bestScore: number}|null}
+   *   null when there is no usable save
+   */
+  function parseSave(raw, opts) {
+    opts = opts || {};
+    if (raw == null) return null;
+    let s;
+    try { s = JSON.parse(raw); } catch (e) { return null; }
+    if (!s || typeof s !== 'object') return null;
+    const validUpgrades = new Set(Array.isArray(opts.upgradeIds) ? opts.upgradeIds : []);
+    const classIds = Array.isArray(opts.classIds) ? opts.classIds : [];
+    const diffIds = Array.isArray(opts.difficultyIds) ? opts.difficultyIds : [];
+    const bossCount = opts.bossCount == null ? 8 : opts.bossCount;
+    const allowed = typeof opts.nameAllowed === 'function' ? opts.nameAllowed : null;
+    const oldName = typeof s.name === 'string' ? cleanPlayerName(s.name, opts.nameMax) : '';
+    const nameRejected = !!oldName && !!allowed && !allowed(oldName);
+    const upgrades = [];
+    if (Array.isArray(s.upgrades)) {
+      for (const id of s.upgrades) {
+        if (validUpgrades.has(id) && upgrades.length < SAVE_UPGRADES_MAX) upgrades.push(id);
+      }
+    }
+    return {
+      cycle: clamp(parseInt(s.cycle, 10) || 1, 1, 999),
+      highestBoss: clamp(parseInt(s.highestBoss, 10) || 0, 0, bossCount),
+      upgrades,
+      name: nameRejected ? '' : oldName,
+      nameRejected,
+      class: classIds.indexOf(s.class) !== -1 ? s.class : 'bjorn',
+      difficulty: diffIds.indexOf(s.difficulty) !== -1 ? s.difficulty : 'normal',
+      blood: s.blood !== false,
+      bestScore: Math.max(0, parseInt(s.bestScore, 10) || 0)
+    };
+  }
+
+  return {
+    GYS, NAME_MAX, BOON_SCALE, BOON_POOLS,
+    clamp, lerp, angDiff, formatScore, formatTime, escapeHtml, cleanPlayerName, normalizeRoomCode,
+    cycleHpMul, cycleDmgMul, cycleSpeedMul, cycleUpText,
+    boonPowerOf, boonScaleFor, boonScalePct, hasBoonScale,
+    weightedPick, rollPool, rollUpgradesFor,
+    inCircle, inLine, inCone, inRing,
+    sortRuns, parseSave
+  };
+});
