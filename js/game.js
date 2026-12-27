@@ -4966,7 +4966,9 @@ function rejectGuestName(conn, close) {
 }
 /** Resolve a guest-supplied name with the class default as fallback. */
 function resolveRoomName(dataName, fallback) {
-  return resolvePlayerName(String(dataName == null ? '' : dataName), fallback, nameAllowed);
+  // Only strings are names. Objects or numbers from a malformed message use
+  // the fallback instead of becoming text like "[object Object]".
+  return resolvePlayerName(typeof dataName === 'string' ? dataName : '', fallback, nameAllowed);
 }
 
 /** Drop a stale connection and its player when the same peer joins again. */
@@ -5009,6 +5011,7 @@ function hostHandlePick(conn, p, data) {
   hostSetPick(p, Number(data.i) | 0);
 }
 function hostHandleName(conn, p, data) {
+  if (typeof data.name !== 'string') return;
   const res = resolveRoomName(data.name, defaultPlayerName(p.slot, p.classId));
   if (res.rejected) {
     // The host checks every guest name, so a modified client cannot slip one in.
@@ -5026,9 +5029,11 @@ function hostHandleClass(conn, p, data) {
   // A class switch is only valid in the lobby. Ignore it during a run or pause.
   if (game.state !== 'lobby') return;
   applyClassToPlayer(p, cls, false);
-  const res = resolveRoomName(data.name, defaultPlayerName(p.slot, cls.id));
-  if (res.rejected) rejectGuestName(conn, false);
-  else p.name = res.name;
+  if (typeof data.name === 'string') {
+    const res = resolveRoomName(data.name, defaultPlayerName(p.slot, cls.id));
+    if (res.rejected) rejectGuestName(conn, false);
+    else p.name = res.name;
+  }
   refreshLobbyStatus();
   hostSendSnapshot();
 }

@@ -27,6 +27,19 @@ test('co-op host ignores guest class changes outside the lobby', () => {
   assert.match(m[1], /game\.state !== 'lobby'/);
 });
 
+test('malformed co-op names use the fallback and never become object text', () => {
+  const game = read('js/game.js');
+  const rr = game.match(/function resolveRoomName\(dataName, fallback\) \{([\s\S]*?)\n\}/);
+  assert.ok(rr, 'resolveRoomName found');
+  assert.match(rr[1], /typeof dataName === 'string' \? dataName : ''/);
+  const hn = game.match(/function hostHandleName\(conn, p, data\) \{([\s\S]*?)\n\}/);
+  assert.ok(hn, 'hostHandleName found');
+  assert.match(hn[1], /if \(typeof data\.name !== 'string'\) return;/);
+  const hc = game.match(/function hostHandleClass\(conn, p, data\) \{([\s\S]*?)\n\}/);
+  assert.ok(hc, 'hostHandleClass found');
+  assert.match(hc[1], /if \(typeof data\.name === 'string'\) \{/);
+});
+
 test('volume panel visibility uses the sound-gated rule', () => {
   const audio = read('js/audio.js');
   assert.match(audio, /IB\.Core\.volumePanelKey\(state, muted, menuOpen, pauseOpen\)/);
