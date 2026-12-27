@@ -60,6 +60,8 @@
   let toggleBtn = null;
   let labelEl = null;
   let volPanel = null;
+  let menuEl = null;
+  let pauseEl = null;
   let musicSlider = null;
   let sfxSlider = null;
   let musicValEl = null;
@@ -386,7 +388,10 @@
   }
 
   function initVolumeControls() {
+    // Cache every element once: syncPanel() runs every animation frame.
     volPanel = document.getElementById('volPanel');
+    menuEl = document.getElementById('menu');
+    pauseEl = document.getElementById('pause');
     musicSlider = document.getElementById('musicVol');
     sfxSlider = document.getElementById('sfxVol');
     musicValEl = document.getElementById('musicVolVal');
@@ -401,8 +406,6 @@
      stay in the save and come back when SOUND is on again. */
   function syncPanel(state) {
     if (!volPanel) return;
-    const menuEl = document.getElementById('menu');
-    const pauseEl = document.getElementById('pause');
     const menuOpen = !!menuEl && !menuEl.classList.contains('hidden');
     const pauseOpen = !!pauseEl && !pauseEl.classList.contains('hidden');
     const key = IB.Core.volumePanelKey(state, muted, menuOpen, pauseOpen);

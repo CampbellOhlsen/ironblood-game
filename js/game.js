@@ -771,7 +771,7 @@ const game = {
 const net = {
   mode: 'solo', code: null, peer: null, conns: new Map(), conn: null,
   myId: 0, hostId: null, status: 'offline', welcome: false,
-  joinAttempts: 0, hostTries: 0, retryTimer: null, timeoutTimer: null,
+  joinAttempts: 0, hostTries: 0, retryTimer: null, timeoutTimer: null, closeTimers: new Set(),
   lastSnapAt: 0, lastInputAt: 0, dashRequest: false,
   structSig: '', lastFullSnapAt: 0, lastInputSig: '', lastInputSentAt: 0
 };
@@ -4707,10 +4707,11 @@ function disposePeer(peer) {
   try { peer.destroy(); } catch (err) { /* ignore */ }
 }
 
-/** Close the peer, every connection and both connect timers. Safe to repeat. */
+/** Close the peer, every connection and all connect and close timers. Safe to repeat. */
 function destroyPeer() {
   if (net.retryTimer) { clearTimeout(net.retryTimer); net.retryTimer = null; }
   if (net.timeoutTimer) { clearTimeout(net.timeoutTimer); net.timeoutTimer = null; }
+  clearCloseTimers();
   if (net.conns && net.conns.size) {
     for (const e of net.conns.values()) { try { e.conn.close(); } catch (err) { /* ignore */ } }
   }
@@ -4720,6 +4721,21 @@ function destroyPeer() {
     const p = net.peer; net.peer = null;
     disposePeer(p);
   }
+}
+
+/** Close a connection after a short delay (hot-join full / bad name replies). */
+function closeConnSoon(conn, ms) {
+  const timer = setTimeout(() => {
+    net.closeTimers.delete(timer);
+    try { conn.close(); } catch (err) { /* ignore */ }
+  }, ms);
+  net.closeTimers.add(timer);
+}
+
+/** Cancel every pending delayed connection close (leaving or resetting a room). */
+function clearCloseTimers() {
+  for (const timer of net.closeTimers) clearTimeout(timer);
+  net.closeTimers.clear();
 }
 
 function clearRaidVisuals() {
@@ -4899,7 +4915,7 @@ function onHostData(conn, data) {
     }
     if (players.length >= MAX_PLAYERS) {
       try { conn.send({ t: 'full' }); } catch (err) { /* ignore */ }
-      setTimeout(() => { try { conn.close(); } catch (err) { /* ignore */ } }, 160);
+      closeConnSoon(conn, 160);
       return;
     }
     const slot = nextFreeSlot();
@@ -4909,7 +4925,7 @@ function onHostData(conn, data) {
     if (joinRes.rejected) {
       // A guest cannot bring a blocked name into the raid.
       try { conn.send({ t: 'namebad' }); } catch (err) { /* ignore */ }
-      setTimeout(() => { try { conn.close(); } catch (err) { /* ignore */ } }, 220);
+      closeConnSoon(conn, 220);
       return;
     }
     const p = createPlayer(nextNetId++, slot, false, data.cl);
