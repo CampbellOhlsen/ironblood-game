@@ -1,28 +1,31 @@
 #!/usr/bin/env bash
 # Shared Discord post for this project's games (see AGENTS.md, "Discord posts").
 #
-# Sends ONE Discord message: the text as message content and one screenshot as
-# a file attachment. Use it at the end of every deploy, after the live site is
-# checked, and after any visual change the user asks to post.
+# Sends ONE Discord message with four parts: the game name, what changed in
+# this update, the live link and one screenshot as a file attachment. Use it at
+# the end of every deploy, after the live site is checked, and after any visual
+# change the user asks to post. A post without --changed is refused, so the
+# script can never post a bare "is live" line.
 #
 # Usage:
 #   tools/post_discord.sh --game "IRONBLOOD" --image shots/live-desktop.png \
-#     [--live https://example.com/game/] [--changed "first change; second change"] \
-#     [--changed "first change" --changed "second change"] [--text "optional extra line"]
+#     --changed "first change; second change" \
+#     [--live https://example.com/game/] [--text "optional extra line"]
 #
 #   --game     Game name. Required.
 #   --image    Screenshot to attach (.png, .jpg, .webp or .gif). Required.
+#   --changed  What changed in this update. Required: give at least one short
+#              line. Repeat it, or separate items with a semicolon.
 #   --live     Live game URL. Optional. If left out, the script reads the first
 #              http(s) link on a line of the game repo's README.md that says
 #              "Play now", "Play:", "Live link", "Live game", "Live at" or
 #              "Live:" (for example "**Play now:** https://...").
-#   --changed  What changed. Repeat it, or separate items with a semicolon.
-#              Optional only when --text is given.
 #   --text     Extra line added after the standard lines (for example a phone
-#              link). Optional.
+#              link). Optional. It never replaces --changed.
 #   --dry-run  Print the message and attachment. Send nothing.
 #   -h, --help Show this help.
 #
+# The whole text is sent as ONE content field, so Discord keeps every line.
 # The webhook URL comes from the DISCORD_WEBHOOK_URL secret (environment).
 # This script never prints that URL or its value. It prints only the result
 # line, Discord's answer (status and message id) and the message it sent.
@@ -35,7 +38,7 @@ set -u
 say() { printf '%s\n' "$*"; }
 err() { printf 'post_discord: %s\n' "$*" >&2; }
 
-usage() { sed -n '2,31p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,35p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
 
 GAME=""
 IMAGE=""
@@ -66,7 +69,7 @@ done
 
 # Trim spaces, drop empty items, drop a trailing full stop, and put each item on its own line.
 CHANGES="$(printf '%s' "$CHANGED_RAW" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' -e 's/[.;]*$//' -e '/^$/d')"
-[ -n "$CHANGES" ] || [ -n "$EXTRA" ] || { err "give at least one --changed item or --text"; exit 2; }
+[ -n "$CHANGES" ] || { err "--changed is required: give at least one short line on what changed in this update (a bare 'is live' post is not allowed)"; exit 2; }
 
 # ---- image check ----------------------------------------------------------
 [ -f "$IMAGE" ] && [ -r "$IMAGE" ] || { err "image not found or not readable: $IMAGE"; exit 4; }
@@ -140,23 +143,25 @@ case "$DISCORD_WEBHOOK_URL" in
 esac
 
 # ---- build the message ----------------------------------------------------
-# Message lines: game name, what changed, live link, optional extra line.
+# Four parts, always in this order: game name, what changed, live link, and
+# (as the attachment) the screenshot. --text is only an optional extra line.
 LINES=""
 add_line() { LINES="${LINES}$1"$'\n'; }
 add_line "$GAME is live."
-if [ -n "$CHANGES" ]; then
-  add_line "What changed:"
-  while IFS= read -r c; do add_line "- $c"; done < <(printf '%s\n' "$CHANGES")
-fi
+add_line ""
+add_line "What changed:"
+while IFS= read -r c; do add_line "- $c"; done < <(printf '%s\n' "$CHANGES")
+add_line ""
 add_line "Play: $LIVE"
 [ -n "$EXTRA" ] && add_line "$EXTRA"
+MESSAGE="${LINES%$'\n'}"
 
-# One --form-string per line. curl joins repeated fields with line breaks, so
-# Discord gets one message with real newlines (max 2000 characters).
-CHARS="${#LINES}"
+# ONE content field with real newlines inside it. Do not send one content field
+# per line: Discord then keeps only one of them (the earlier posts showed only
+# the first 'is live' line). --form-string keeps the text exact (no @ or < file reads).
+CHARS="${#MESSAGE}"
 [ "$CHARS" -le 2000 ] || { err "the message is $CHARS characters; Discord allows 2000. Shorten --changed or --text."; exit 2; }
-CONTENT_ARGS=()
-while IFS= read -r line; do CONTENT_ARGS+=(--form-string "content=$line"); done <<< "${LINES%$'\n'}"
+CONTENT_ARGS=(--form-string "content=$MESSAGE")
 
 if [ "$DRY_RUN" = "1" ]; then
   say "DRY RUN: no post sent. This is what would be posted:"
@@ -174,7 +179,7 @@ BODY="$TMP/body.json"
 HEAD="$TMP/head.txt"
 ERRS="$TMP/curl.err"
 
-# --form-string keeps the text exact (no @ or < file reads); file1 attaches the screenshot.
+# file1 attaches the screenshot; the whole text goes in one content field.
 http_post() {
   curl -sS -o "$BODY" -D "$HEAD" -w '%{http_code}' \
     -X POST "$DISCORD_WEBHOOK_URL" \
@@ -205,8 +210,10 @@ if [ "$CODE" = "429" ]; then
 fi
 
 # Summarise Discord's answer with plain shell tools. No URL is ever printed.
-json_field() { # json_field FILE NAME -> value of "NAME":"..." or "NAME":123 in FILE (first match, any depth)
-  sed -n "s/.*\"$2\"[[:space:]]*:[[:space:]]*\(\"\([^\"]*\)\"\|[0-9][0-9]*\).*/\1/p" "$1" | tr -d '\"' | head -1
+json_field() { # json_field FILE NAME -> value of "NAME":"..." or "NAME":123 in FILE (first match)
+  # grep -o takes the shortest match, so nested fields (author.id, webhook id) never
+  # replace the top-level value; the old greedy sed printed the last nested id.
+  grep -o "\"$2\"[[:space:]]*:[[:space:]]*\(\"[^\"]*\"\|[0-9][0-9]*\)" "$1" 2>/dev/null | head -1 | sed -e "s/^\"$2\"[[:space:]]*:[[:space:]]*//" -e 's/^"//' -e 's/"$//'
 }
 if [ "$CODE" = "200" ] || [ "$CODE" = "204" ]; then
   MSG_ID="$(json_field "$BODY" id)"
@@ -215,7 +222,13 @@ if [ "$CODE" = "200" ] || [ "$CODE" = "204" ]; then
   AH="$(json_field "$BODY" height)"
   AS="$(json_field "$BODY" size)"
   if [ -n "$AN" ]; then EXTRA_INFO="$AN ${AW}x${AH} $AS bytes"; else EXTRA_INFO="no attachment"; fi
-  say "OK: posted. Discord HTTP $CODE. message id ${MSG_ID:-?}, attachment $EXTRA_INFO"
+  # Check that Discord stored the same text we sent (same four parts, all lines).
+  TEXT_OK=""
+  if [ -n "$MSG_ID" ] && command -v python3 >/dev/null 2>&1; then
+    GOT="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1], encoding="utf-8")).get("content", ""), end="")' "$BODY" 2>/dev/null)" || GOT=""
+    if [ "$GOT" = "$MESSAGE" ]; then TEXT_OK=", text OK (${CHARS} chars, all lines)"; else TEXT_OK=", WARNING: Discord text differs from what was sent"; fi
+  fi
+  say "OK: posted. Discord HTTP $CODE. message id ${MSG_ID:-?}, attachment $EXTRA_INFO$TEXT_OK"
   STATUS=0
 else
   MSG="$(json_field "$BODY" message)"

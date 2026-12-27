@@ -610,89 +610,368 @@
   /* ============================================================
      GROUND TELEGRAPHS + RINGS
      ============================================================ */
+  /* ---- per-boss marker styles: colour, rim detail and fill pattern ----
+     Only the look changes here. Every marker keeps the exact shape, size
+     and timing math of its attack, so the damage area never changes. */
+  const MARKER_STYLES = {
+    foe:       { color: '#ff5a32', hot: '#ffe6c4', fill: 'plain',    tick: 'bars' },
+    skarn:     { color: '#eadcae', hot: '#fff7dc', fill: 'fracture', tick: 'bone' },
+    syldr:     { color: '#ff8a3d', hot: '#ffe27a', fill: 'embers',   tick: 'flame' },
+    vargr:     { color: '#bfe9ff', hot: '#f4fbff', fill: 'claw',     tick: 'claw' },
+    fafnir:    { color: '#5fd6c8', hot: '#dcfff8', fill: 'scales',   tick: 'scale' },
+    mordred:   { color: '#a8c060', hot: '#ffe6a8', fill: 'chains',   tick: 'chain' },
+    ran:       { color: '#7fe8ff', hot: '#f0ffff', fill: 'frost',    tick: 'frost' },
+    eirvig:    { color: '#ff5a48', hot: '#ffd27a', fill: 'runes',    tick: 'rune' },
+    ironblood: { color: '#cfd3da', hot: '#ff9a45', fill: 'cracks',   tick: 'rivets' }
+  };
+  function markerStyle(key) { return MARKER_STYLES[key] || MARKER_STYLES.foe; }
+
+  function runeGlyph(c, x, y, s, k) {
+    c.beginPath();
+    switch (k % 6) {
+      case 0: c.moveTo(x, y - s); c.lineTo(x, y + s); c.moveTo(x, y - s * .4); c.lineTo(x + s * .7, y - s); break;
+      case 1: c.moveTo(x - s * .6, y - s); c.lineTo(x, y + s); c.lineTo(x + s * .6, y - s); break;
+      case 2: c.moveTo(x - s * .7, y - s); c.lineTo(x - s * .7, y + s); c.lineTo(x + s * .7, y); c.lineTo(x - s * .7, y); break;
+      case 3: c.moveTo(x - s * .6, y - s); c.lineTo(x + s * .6, y + s); c.moveTo(x + s * .6, y - s); c.lineTo(x - s * .6, y + s); break;
+      case 4: c.moveTo(x, y - s); c.lineTo(x, y + s); c.moveTo(x - s * .6, y - s * .2); c.lineTo(x, y - s * .7); c.lineTo(x + s * .6, y - s * .2); break;
+      default: c.moveTo(x - s * .6, y - s); c.lineTo(x - s * .6, y + s * .6); c.moveTo(x - s * .6, y); c.lineTo(x + s * .7, y - s * .5); c.moveTo(x - s * .6, y + s * .6); c.lineTo(x + s * .6, y + s); break;
+    }
+    c.stroke();
+  }
+
+  // One small texture stamp per boss fill style, centred at x,y and turned by ang.
+  function markerStamp(c, st, x, y, ang, s, idx, p) {
+    const col = st.color, hot = st.hot;
+    c.save(); c.translate(x, y); c.rotate(ang);
+    switch (st.fill) {
+      case 'fracture':
+        c.strokeStyle = rgba(col, .3 + .26 * p); c.lineWidth = Math.max(2, s * .16);
+        c.beginPath(); c.moveTo(-s, 0); c.lineTo(-s * .35, -s * .34); c.lineTo(s * .1, s * .2); c.lineTo(s, -s * .12); c.stroke();
+        break;
+      case 'embers':
+        c.strokeStyle = rgba(col, .24 + .22 * p); c.lineWidth = 2; c.beginPath(); c.moveTo(-s * .9, 0); c.lineTo(-s * .3, 0); c.stroke();
+        c.fillStyle = rgba(hot, .34 + .3 * p); c.beginPath(); c.arc(0, 0, Math.max(2, s * .2), 0, TAU); c.fill();
+        break;
+      case 'claw':
+        c.rotate(.6);
+        c.strokeStyle = rgba(idx % 3 === 1 ? hot : col, .32 + .26 * p); c.lineWidth = Math.max(2.4, s * .2);
+        c.beginPath(); c.moveTo(-s, 0); c.lineTo(s, 0); c.stroke();
+        break;
+      case 'scales':
+        c.strokeStyle = rgba(col, .32 + .24 * p); c.lineWidth = 2;
+        c.beginPath(); c.moveTo(0, -s * .62); c.lineTo(s * .8, 0); c.lineTo(0, s * .62); c.lineTo(-s * .8, 0); c.closePath(); c.stroke();
+        break;
+      case 'chains':
+        c.strokeStyle = rgba(col, .28 + .2 * p); c.lineWidth = 2.2;
+        c.beginPath(); c.moveTo(-s, 0); c.quadraticCurveTo(0, -s * .42, s, 0); c.stroke();
+        c.fillStyle = rgba(hot, .2 + .18 * p); c.beginPath(); c.ellipse(0, -s * .15, s * .32, s * .16, 0, 0, TAU); c.fill();
+        break;
+      case 'frost':
+        c.strokeStyle = rgba(idx % 2 ? hot : col, .32 + .26 * p); c.lineWidth = 2.2;
+        c.beginPath(); c.moveTo(-s, 0); c.lineTo(s, 0); c.moveTo(s * .2, 0); c.lineTo(s * .65, -s * .42); c.moveTo(s * .2, 0); c.lineTo(s * .65, s * .42); c.stroke();
+        break;
+      case 'runes':
+        c.strokeStyle = rgba(idx % 3 === 0 ? hot : col, .36 + .26 * p); c.lineWidth = Math.max(2.2, s * .14); c.lineCap = 'round';
+        runeGlyph(c, 0, 0, s * .62, idx);
+        break;
+      case 'cracks':
+        c.strokeStyle = rgba(idx % 2 ? hot : '#ff8a3d', .36 + .3 * p); c.lineWidth = Math.max(2.2, s * .16);
+        c.beginPath(); c.moveTo(-s, 0); c.lineTo(-s * .3, -s * .3); c.lineTo(s * .25, s * .22); c.lineTo(s, 0); c.stroke();
+        break;
+    }
+    c.restore();
+  }
+
+  // Interior fill texture. The caller has already clipped to the marker's own shape.
+  function markerTexture(c, st, tg, p, kind) {
+    if (st.fill === 'plain') return;
+    const t = tg.t || 0;
+    c.save(); c.lineCap = 'round'; c.lineJoin = 'round';
+    if (kind === 'circle') {
+      const r = tg.r;
+      const rings = st.fill === 'scales' ? 4 : 3;
+      const per = st.fill === 'scales' ? 12 : 8;
+      for (let ri = 1; ri <= rings; ri++) {
+        const rr = r * (ri / (rings + .25)) * .92;
+        for (let i = 0; i < per; i++) {
+          const ang = i / per * TAU + ri * .4 + (st.fill === 'runes' ? t * .3 : 0);
+          markerStamp(c, st, Math.cos(ang) * rr, Math.sin(ang) * rr, ang + Math.PI / 2, Math.max(5, r * .085), i + ri * 5, p);
+        }
+      }
+      if (st.fill === 'runes') {
+        c.strokeStyle = rgba(st.color, .32 + .24 * p); c.lineWidth = Math.max(2, r * .024);
+        c.beginPath(); c.arc(0, 0, r * .66, 0, TAU); c.stroke();
+        c.strokeStyle = rgba(st.hot, .22 + .18 * p); c.lineWidth = 2;
+        c.beginPath(); c.moveTo(0, -r * .66); c.lineTo(r * .66, 0); c.lineTo(0, r * .66); c.lineTo(-r * .66, 0); c.closePath(); c.stroke();
+      } else if (st.fill === 'frost') {
+        c.strokeStyle = rgba(st.color, .3 + .24 * p); c.lineWidth = Math.max(2, r * .022);
+        for (let i = 0; i < 6; i++) {
+          const ang = i / 6 * TAU + Math.PI / 12;
+          c.beginPath(); c.moveTo(0, 0); c.lineTo(Math.cos(ang) * r * .86, Math.sin(ang) * r * .86); c.stroke();
+        }
+        c.strokeStyle = rgba(st.hot, .22 + .2 * p); c.lineWidth = 2;
+        c.beginPath(); c.arc(0, 0, r * .46, 0, TAU); c.stroke();
+      } else if (st.fill === 'embers') {
+        for (let i = 0; i < 14; i++) {
+          const ang = i * 2.399 + .5, rr = r * (.22 + ((i * 37) % 60) / 100);
+          c.fillStyle = rgba(st.hot, .28 + .3 * p); c.beginPath(); c.arc(Math.cos(ang) * rr, Math.sin(ang) * rr, 2 + (i % 3), 0, TAU); c.fill();
+        }
+      } else if (st.fill === 'cracks') {
+        c.strokeStyle = rgba('#11151b', .5 + .2 * p); c.lineWidth = Math.max(2, r * .022);
+        c.beginPath(); c.arc(0, 0, r * .74, 0, TAU); c.stroke();
+      }
+    } else if (kind === 'line') {
+      const L = tg.length, hw = (tg.width || 80) * .5, ang = Math.atan2(tg.dir.y, tg.dir.x);
+      const rows = hw > 46 ? 3 : 2, cols = Math.max(2, Math.floor(L / 74));
+      for (let ri = 0; ri < rows; ri++) {
+        const y = hw * ((rows === 2 ? .52 : .66) * ((ri / (rows - 1)) * 2 - 1));
+        for (let i = 0; i < cols; i++) {
+          const x = L * ((i + .5) / cols);
+          markerStamp(c, st, tg.x + tg.dir.x * x - tg.dir.y * y, tg.y + tg.dir.y * x + tg.dir.x * y, ang, clamp(L / cols * .36, 6, 16), i + ri * 7, p);
+        }
+      }
+    } else {
+      const L = tg.length, half = tg.half || .5, cols = Math.max(2, Math.floor(L / 78));
+      for (let ri = 1; ri <= 3; ri++) {
+        const rr = L * (ri / 3.45) * .9;
+        const n = Math.max(2, Math.round(cols * ri / 3));
+        for (let i = 0; i < n; i++) {
+          const v = n === 1 ? 0 : (i / (n - 1) * 2 - 1), aa = v * half * .8;
+          markerStamp(c, st, Math.cos(aa) * rr, Math.sin(aa) * rr, aa + Math.PI / 2, clamp(L / cols * .36, 6, 16), i + ri * 5, p);
+        }
+      }
+    }
+    c.restore();
+  }
+
+  // One rim detail mark, placed at x,y with ang pointing outward from the marker edge.
+  function rimTick(c, st, x, y, ang, size, idx, p) {
+    const col = st.color, hot = st.hot;
+    c.save(); c.translate(x, y); c.rotate(ang);
+    switch (st.tick) {
+      case 'bars':
+        c.strokeStyle = rgba(col, .75); c.lineWidth = 3; c.lineCap = 'round';
+        c.beginPath(); c.moveTo(size * .55, 0); c.lineTo(size * 1.05, 0); c.stroke();
+        break;
+      case 'bone':
+        c.fillStyle = rgba(col, .84); c.beginPath(); c.moveTo(size * .35, -size * .34); c.lineTo(size * 1.25, 0); c.lineTo(size * .35, size * .34); c.closePath(); c.fill();
+        c.strokeStyle = rgba(hot, .75); c.lineWidth = 1.6; c.beginPath(); c.moveTo(size * .45, -size * .2); c.lineTo(size * 1.1, 0); c.stroke();
+        break;
+      case 'flame':
+        c.fillStyle = rgba(idx % 2 ? col : hot, .58 + .25 * p);
+        c.beginPath(); c.moveTo(size * .3, -size * .3); c.quadraticCurveTo(size * 1.2, -size * .12, size * 1.55, 0); c.quadraticCurveTo(size * 1.1, size * .16, size * .3, size * .3); c.closePath(); c.fill();
+        break;
+      case 'claw':
+        c.strokeStyle = rgba(idx % 3 === 0 ? hot : col, .82); c.lineWidth = 2.4; c.lineCap = 'round';
+        for (let k = -1; k <= 1; k++) { c.beginPath(); c.moveTo(size * .2, k * size * .34); c.lineTo(size * 1.15, k * size * .34 - size * .2); c.stroke(); }
+        break;
+      case 'scale':
+        c.fillStyle = rgba(col, .62 + .25 * p); c.beginPath(); c.moveTo(size * .2, 0); c.lineTo(size * .95, -size * .44); c.lineTo(size * 1.5, 0); c.lineTo(size * .95, size * .44); c.closePath(); c.fill();
+        c.strokeStyle = rgba(hot, .6); c.lineWidth = 1.4; c.stroke();
+        break;
+      case 'chain':
+        c.strokeStyle = rgba(col, .82); c.lineWidth = 2.6;
+        c.beginPath(); c.ellipse(size * .72, 0, size * .46, size * .26, idx % 2 ? .5 : 0, 0, TAU); c.stroke();
+        c.strokeStyle = rgba(hot, .55 + .25 * p); c.lineWidth = 1.4;
+        c.beginPath(); c.ellipse(size * .72, 0, size * .3, size * .14, idx % 2 ? .5 : 0, 0, TAU); c.stroke();
+        break;
+      case 'frost': {
+        const h = size * (idx % 2 ? .5 : 1.05);
+        c.fillStyle = rgba(col, .74 + .24 * p);
+        c.beginPath(); c.moveTo(size * .2, -size * .28); c.lineTo(size * .2 + h, 0); c.lineTo(size * .2, size * .28); c.closePath(); c.fill();
+        c.strokeStyle = rgba(hot, .88); c.lineWidth = 1.6; c.beginPath(); c.moveTo(size * .25, 0); c.lineTo(size * .2 + h * .85, 0); c.stroke();
+        break;
+      }
+      case 'rune':
+        c.strokeStyle = rgba(idx % 3 === 0 ? hot : col, .9); c.lineWidth = 2.6; c.lineCap = 'round';
+        runeGlyph(c, size * .75, 0, size * .5, idx);
+        break;
+      case 'rivets':
+        c.fillStyle = rgba('#2a2f36', .8); c.strokeStyle = rgba(col, .82); c.lineWidth = 2;
+        c.beginPath(); c.rect(size * .25, -size * .38, size * .9, size * .76); c.fill(); c.stroke();
+        c.fillStyle = rgba(hot, .78 + .22 * p); c.beginPath(); c.arc(size * .7, 0, size * .18, 0, TAU); c.fill();
+        break;
+    }
+    c.restore();
+  }
+
   function drawTelegraph(c, tg) {
     const p = clamp(tg.t / tg.delay, 0, 1);
-    const col = tg.color || '#ff5a32';
+    const st = markerStyle(tg.style);
+    const col = st.color, hot = st.hot;
     // pixel-art rune ring under the vector tell when the FX sheet is loaded
     if (IB.BossFx && IB.BossFx.drawTelegraphUnder) IB.BossFx.drawTelegraphUnder(c, tg);
     c.save();
     if (tg.shape === 'circle') {
       c.translate(tg.x, tg.y); c.scale(1, GYS);
       const g = c.createRadialGradient(0, 0, 0, 0, 0, tg.r);
-      g.addColorStop(0, rgba(col, .16 + .16 * p)); g.addColorStop(.72, rgba(col, .09 + .12 * p)); g.addColorStop(1, rgba(col, .03));
+      g.addColorStop(0, rgba(col, .18 + .17 * p)); g.addColorStop(.72, rgba(col, .11 + .13 * p)); g.addColorStop(1, rgba(col, .04));
       c.fillStyle = g; c.beginPath(); c.arc(0, 0, tg.r, 0, TAU); c.fill();
-      c.strokeStyle = rgba(col, .55 + .35 * p); c.lineWidth = 5; c.beginPath(); c.arc(0, 0, tg.r, 0, TAU); c.stroke();
-      c.strokeStyle = rgba('#ffe6c4', .38 + .3 * p); c.lineWidth = 2; c.beginPath(); c.arc(0, 0, tg.r + 6, 0, TAU); c.stroke();
+      // boss fill pattern, clipped to the real hit circle
+      c.save(); c.beginPath(); c.arc(0, 0, tg.r, 0, TAU); c.clip(); markerTexture(c, st, tg, p, 'circle'); c.restore();
+      c.strokeStyle = rgba(col, .62 + .34 * p); c.lineWidth = 5; c.beginPath(); c.arc(0, 0, tg.r, 0, TAU); c.stroke();
+      c.strokeStyle = rgba(hot, .42 + .32 * p); c.lineWidth = 2; c.beginPath(); c.arc(0, 0, tg.r + 6, 0, TAU); c.stroke();
       // collapsing timer ring
-      c.strokeStyle = rgba('#fff1d6', .7); c.lineWidth = 3.4; c.setLineDash([10, 9]);
+      c.strokeStyle = rgba(hot, .78); c.lineWidth = 3.4; c.setLineDash([10, 9]);
       c.lineDashOffset = -tg.t * 30;
       c.beginPath(); c.arc(0, 0, Math.max(2, tg.r * (1 - p * .9)), 0, TAU); c.stroke();
       c.setLineDash([]);
-      // rune ticks on the rim
-      c.strokeStyle = rgba(col, .75); c.lineWidth = 3; c.lineCap = 'round';
-      for (let i = 0; i < 12; i++) {
-        const a = i / 12 * TAU + .2;
-        c.beginPath(); c.moveTo(Math.cos(a) * (tg.r + 10), Math.sin(a) * (tg.r + 10)); c.lineTo(Math.cos(a) * (tg.r + 19), Math.sin(a) * (tg.r + 19)); c.stroke();
+      // rim detail in the boss style
+      const N = { bars: 12, bone: 16, flame: 14, claw: 8, scale: 20, chain: 14, frost: 24, rune: 12, rivets: 16 }[st.tick] || 12;
+      const size = st.tick === 'rune' ? Math.max(8, Math.min(15, tg.r * .13)) : Math.max(7, Math.min(14, tg.r * .12));
+      for (let i = 0; i < N; i++) {
+        const a = i / N * TAU + (st.tick === 'rune' || st.tick === 'runes' ? tg.t * .35 : .2);
+        const rr = tg.r + (st.tick === 'bars' ? 10 : 6);
+        rimTick(c, st, Math.cos(a) * rr, Math.sin(a) * rr, a, size, i, p);
       }
     } else if (tg.shape === 'line') {
       const dx = tg.dir.x, dy = tg.dir.y, nx = -dy, ny = dx, w = (tg.width || 80) * .5;
       const x1 = tg.x, y1 = tg.y, x2 = tg.x + dx * tg.length, y2 = tg.y + dy * tg.length;
       const g = c.createLinearGradient(x1, y1, x2, y2);
-      g.addColorStop(0, rgba(col, .08 + .12 * p)); g.addColorStop(.7, rgba(col, .15 + .17 * p)); g.addColorStop(1, rgba(col, .04));
+      g.addColorStop(0, rgba(col, .1 + .12 * p)); g.addColorStop(.7, rgba(col, .17 + .17 * p)); g.addColorStop(1, rgba(col, .05));
       c.beginPath(); c.moveTo(x1 + nx * w, y1 + ny * w); c.lineTo(x2 + nx * w, y2 + ny * w); c.lineTo(x2 - nx * w, y2 - ny * w); c.lineTo(x1 - nx * w, y1 - ny * w); c.closePath(); c.fillStyle = g; c.fill();
-      c.strokeStyle = rgba(col, .68 + .25 * p); c.lineWidth = 4; c.beginPath(); c.moveTo(x1 + nx * w, y1 + ny * w); c.lineTo(x2 + nx * w, y2 + ny * w); c.moveTo(x1 - nx * w, y1 - ny * w); c.lineTo(x2 - nx * w, y2 - ny * w); c.stroke();
+      c.save(); c.clip(); markerTexture(c, st, tg, p, 'line'); c.restore();
+      c.strokeStyle = rgba(col, .72 + .25 * p); c.lineWidth = 4; c.beginPath(); c.moveTo(x1 + nx * w, y1 + ny * w); c.lineTo(x2 + nx * w, y2 + ny * w); c.moveTo(x1 - nx * w, y1 - ny * w); c.lineTo(x2 - nx * w, y2 - ny * w); c.stroke();
       // racing progress lane
-      c.strokeStyle = rgba('#fff1d6', .38 + .35 * p); c.lineWidth = 2.4; c.setLineDash([26, 18]); c.lineDashOffset = -tg.t * 170;
+      c.strokeStyle = rgba(hot, .42 + .35 * p); c.lineWidth = 2.4; c.setLineDash([26, 18]); c.lineDashOffset = -tg.t * 170;
       c.beginPath(); c.moveTo(x1, y1); c.lineTo(x2, y2); c.stroke(); c.setLineDash([]);
       // chevrons ahead
-      c.strokeStyle = rgba(col, .55); c.lineWidth = 4; c.lineCap = 'round'; c.lineJoin = 'round';
+      c.strokeStyle = rgba(col, .62); c.lineWidth = 4; c.lineCap = 'round'; c.lineJoin = 'round';
       const n = Math.floor(tg.length / 120);
       for (let i = 1; i <= n; i++) {
         const px = x1 + dx * i * 120, py = y1 + dy * i * 120;
         c.beginPath(); c.moveTo(px - dx * 12 + nx * 22, py - dy * 12 + ny * 22); c.lineTo(px + dx * 8, py + dy * 8); c.lineTo(px - dx * 12 - nx * 22, py - dy * 12 - ny * 22); c.stroke();
       }
+      // boss rim detail along both edges
+      const nT = Math.max(2, Math.floor(tg.length / 54));
+      for (let i = 0; i < nT; i++) {
+        const d = (i + .6) / nT * tg.length;
+        for (const sgn of [-1, 1]) {
+          rimTick(c, st, x1 + dx * d + nx * w * sgn, y1 + dy * d + ny * w * sgn, Math.atan2(ny * sgn, nx * sgn), 9, i, p);
+        }
+      }
     } else if (tg.shape === 'cone') {
       c.translate(tg.x, tg.y); c.rotate(tg.dir);
       const len = tg.length, half = tg.half;
       const g = c.createLinearGradient(0, 0, len, 0);
-      g.addColorStop(0, rgba(col, .07 + .1 * p)); g.addColorStop(.55, rgba(col, .11 + .14 * p)); g.addColorStop(1, rgba(col, .03));
+      g.addColorStop(0, rgba(col, .09 + .1 * p)); g.addColorStop(.55, rgba(col, .13 + .14 * p)); g.addColorStop(1, rgba(col, .04));
       c.beginPath(); c.moveTo(0, 0); c.arc(0, 0, len, -half, half); c.closePath(); c.fillStyle = g; c.fill();
-      c.strokeStyle = rgba(col, .55 + .32 * p); c.lineWidth = 5; c.lineCap = 'round';
+      c.save(); c.clip(); markerTexture(c, st, tg, p, 'cone'); c.restore();
+      c.strokeStyle = rgba(col, .62 + .32 * p); c.lineWidth = 5; c.lineCap = 'round';
       c.beginPath(); c.moveTo(0, 0); c.lineTo(Math.cos(-half) * len, Math.sin(-half) * len); c.stroke();
       c.beginPath(); c.moveTo(0, 0); c.lineTo(Math.cos(half) * len, Math.sin(half) * len); c.stroke();
-      c.strokeStyle = rgba(col, .4 + .25 * p); c.lineWidth = 4; c.beginPath(); c.arc(0, 0, len, -half, half); c.stroke();
+      c.strokeStyle = rgba(col, .46 + .25 * p); c.lineWidth = 4; c.beginPath(); c.arc(0, 0, len, -half, half); c.stroke();
       // inward-pulsing echo arcs
       for (let i = 0; i < 4; i++) {
         const rr = len * (.35 + i * .17) * (1 - .35 * p * (1 - i * .12));
-        c.strokeStyle = rgba('#fff1d6', .1 + .15 * p); c.lineWidth = 3;
+        c.strokeStyle = rgba(hot, .12 + .16 * p); c.lineWidth = 3;
         c.beginPath(); c.arc(0, 0, rr, -half * .86, half * .86); c.stroke();
       }
       // bright closing wall at the far end
-      c.strokeStyle = rgba('#fff1d6', .35 + .4 * p); c.lineWidth = 4;
+      c.strokeStyle = rgba(hot, .4 + .4 * p); c.lineWidth = 4;
       c.beginPath(); c.arc(0, 0, len * (.9 + .1 * p), -half, half); c.stroke();
+      // boss rim detail on both straight edges and the far arc
+      const nE = Math.max(2, Math.floor(len / 56));
+      for (let i = 0; i < nE; i++) {
+        const d = (i + .6) / nE * len;
+        for (const sgn of [-1, 1]) {
+          const ea = half * sgn;
+          rimTick(c, st, Math.cos(ea) * d, Math.sin(ea) * d, ea + sgn * Math.PI / 2, 9, i, p);
+        }
+      }
+      const nA = Math.max(3, Math.round(len * (half * 2) / 80));
+      for (let i = 0; i < nA; i++) {
+        const a = -half + (i + .5) / nA * (half * 2);
+        rimTick(c, st, Math.cos(a) * (len + 4), Math.sin(a) * (len + 4), a, 9, i, p);
+      }
     }
     c.restore();
     // pixel-art preview of the incoming hit (falls back to the plain tell)
     if (IB.BossFx && IB.BossFx.drawTelegraphOver) IB.BossFx.drawTelegraphOver(c, tg);
   }
 
+  // Outline-only pass drawn again above the fighters, so the danger edge stays
+  // readable when a body, a foe or blood covers the fill.
+  function drawMarkerRim(c, tg) {
+    const st = markerStyle(tg.style);
+    const p = clamp(tg.t / tg.delay, 0, 1);
+    c.save();
+    c.globalAlpha = .62;
+    if (tg.shape === 'circle') {
+      c.translate(tg.x, tg.y); c.scale(1, GYS);
+      c.strokeStyle = rgba(st.color, .9); c.lineWidth = 3.6; c.beginPath(); c.arc(0, 0, tg.r, 0, TAU); c.stroke();
+      c.strokeStyle = rgba(st.hot, .5 + .35 * p); c.lineWidth = 1.8; c.beginPath(); c.arc(0, 0, tg.r + 5, 0, TAU); c.stroke();
+    } else if (tg.shape === 'line') {
+      const w = (tg.width || 80) * .5, dx = tg.dir.x, dy = tg.dir.y, nx = -dy, ny = dx;
+      const x1 = tg.x, y1 = tg.y, x2 = tg.x + dx * tg.length, y2 = tg.y + dy * tg.length;
+      c.strokeStyle = rgba(st.color, .9); c.lineWidth = 3.4; c.lineCap = 'round';
+      c.beginPath(); c.moveTo(x1 + nx * w, y1 + ny * w); c.lineTo(x2 + nx * w, y2 + ny * w); c.moveTo(x1 - nx * w, y1 - ny * w); c.lineTo(x2 - nx * w, y2 - ny * w); c.stroke();
+    } else if (tg.shape === 'cone') {
+      c.translate(tg.x, tg.y); c.rotate(tg.dir);
+      c.strokeStyle = rgba(st.color, .9); c.lineWidth = 3.4; c.lineCap = 'round';
+      c.beginPath(); c.moveTo(0, 0); c.lineTo(Math.cos(-tg.half) * tg.length, Math.sin(-tg.half) * tg.length); c.moveTo(0, 0); c.lineTo(Math.cos(tg.half) * tg.length, Math.sin(tg.half) * tg.length); c.stroke();
+      c.beginPath(); c.arc(0, 0, tg.length, -tg.half, tg.half); c.stroke();
+    }
+    c.restore();
+  }
+  function drawMarkerRingRim(c, r) {
+    if (!r || !(r.thickness >= 3) || r.r < 12) return;
+    const st = markerStyle(r.style);
+    c.save(); c.translate(r.x, r.y); c.scale(1, GYS); c.globalAlpha = .6;
+    c.strokeStyle = rgba(st.color, .9); c.lineWidth = Math.max(2, (r.thickness || 16) * .22);
+    c.beginPath(); c.arc(0, 0, r.r, 0, TAU); c.stroke();
+    c.restore();
+  }
+
+  // Boss rim marks riding an expanding ring.
+  function drawRingAccent(c, r, st, t) {
+    if (!st || st.tick === 'bars') return;
+    const rad = r.r;
+    if (rad < 16) return;
+    const n = clamp(Math.round(TAU * rad / 78), 8, 28);
+    c.save(); c.translate(r.x, r.y); c.scale(1, GYS);
+    for (let i = 0; i < n; i++) {
+      const a = i / n * TAU + (r.age || 0) * .4;
+      rimTick(c, st, Math.cos(a) * (rad + 6), Math.sin(a) * (rad + 6), a, clamp((r.thickness || 20) * .5, 6, 12), i, .6);
+    }
+    c.restore();
+  }
+
   function drawRing(c, r, t) {
-    if (IB.BossFx && IB.BossFx.drawRing && IB.BossFx.drawRing(c, r, t)) return;
-    const col = r.color || '#ff8a3a';
+    const st = markerStyle(r.style);
+    if (IB.BossFx && IB.BossFx.drawRing && IB.BossFx.drawRing(c, r, t)) {
+      // The pixel wind sprites have a pale core, so draw the style-coloured
+      // band edges on top: the ring still reads in the boss's own colour.
+      const w = r.thickness || 20;
+      c.save(); c.translate(r.x, r.y); c.scale(1, GYS);
+      c.globalCompositeOperation = 'lighter';
+      c.strokeStyle = rgba(st.color, .28); c.lineWidth = w * 1.9;
+      c.beginPath(); c.arc(0, 0, r.r, 0, TAU); c.stroke();
+      c.globalCompositeOperation = 'source-over';
+      c.strokeStyle = rgba(st.color, .9); c.lineWidth = Math.max(2.4, w * .24);
+      c.beginPath(); c.arc(0, 0, r.r + w * .62, 0, TAU); c.stroke();
+      c.beginPath(); c.arc(0, 0, Math.max(2, r.r - w * .62), 0, TAU); c.stroke();
+      c.strokeStyle = rgba(st.hot, .72); c.lineWidth = Math.max(1.6, w * .12);
+      c.beginPath(); c.arc(0, 0, r.r, 0, TAU); c.stroke();
+      c.restore();
+      drawRingAccent(c, r, st, t); return;
+    }
+    const col = st.color, hot = st.hot;
     c.save();
     c.translate(r.x, r.y); c.scale(1, GYS);
     c.globalCompositeOperation = 'lighter';
     c.strokeStyle = rgba(col, .2); c.lineWidth = r.thickness * 2.2; c.beginPath(); c.arc(0, 0, r.r, 0, TAU); c.stroke();
     c.globalCompositeOperation = 'source-over';
-    c.strokeStyle = rgba(col, .92); c.lineWidth = r.thickness; c.beginPath(); c.arc(0, 0, r.r, 0, TAU); c.stroke();
-    c.strokeStyle = rgba('#fff3d8', .85); c.lineWidth = r.thickness * .3; c.beginPath(); c.arc(0, 0, r.r, 0, TAU); c.stroke();
+    c.strokeStyle = rgba(col, .94); c.lineWidth = r.thickness; c.beginPath(); c.arc(0, 0, r.r, 0, TAU); c.stroke();
+    c.strokeStyle = rgba(hot, .88); c.lineWidth = r.thickness * .3; c.beginPath(); c.arc(0, 0, r.r, 0, TAU); c.stroke();
     // hot coals riding the wave
     for (let i = 0; i < 14; i++) {
       const a = i * 2.399 + t * (i % 2 ? 1.3 : -1.1) + r.r * .02;
-      c.fillStyle = rgba('#ffd48a', .7);
+      c.fillStyle = rgba(hot, .7);
       c.beginPath(); c.arc(Math.cos(a) * r.r, Math.sin(a) * r.r, 2.2 + (i % 3), 0, TAU); c.fill();
     }
     c.restore();
+    drawRingAccent(c, r, st, t);
   }
 
   /* ============================================================
@@ -3346,13 +3625,14 @@
      PUBLIC API
      ============================================================ */
   IB.Draw = {
-    W, H, TAU, GYS, ARENA, OUT, clamp, lerp, easeOut, easeInOut, mulberry32, reducedMotion,
+    W, H, TAU, GYS, ARENA, OUT, clamp, lerp, easeOut, easeInOut, mulberry32, reducedMotion, markerStyle,
     rgba, ell, line, tone, lgrad, rgrad, steel, rivet, stitch
   };
   IB.Art = {
     TORCHES,
     build() { buildBackground(); buildGrunge(); if (IB.ArenaArt && IB.ArenaArt.buildAll) IB.ArenaArt.buildAll(); },
     drawBackdrop, drawWeather, drawGroundFx, drawTelegraph, drawRing, drawGhost,
+    drawMarkerRim, drawMarkerRingRim,
     drawPlayer, drawBoss, drawBreath, drawProjectile, drawParticle, drawParticles, drawBlood, drawFloatingTexts, drawBanner,
     drawPlayerAttack
   };

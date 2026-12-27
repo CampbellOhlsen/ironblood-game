@@ -39,7 +39,8 @@ This project builds small browser games that the owner plays with friends. Most 
 
 ## Discord posts
 - Every deploy ends with a Discord post. Make the post with the shared script `tools/post_discord.sh` (copy it into the game repo if the repo does not have it). Do not write a one-off `curl` command instead.
-- The post has four parts: the game name, what changed (short bullets), the live link from the README, and one screenshot (desktop or phone width) of the live game. The script attaches the screenshot as a file and puts the text in the message content.
+- Every post must have all four parts: the game name, a short line on what changed in this update (`--changed`), the live link (from the README or `--live`), and one screenshot (desktop or phone width) of the live game as the attachment. The text comes from the arguments. The script refuses a post without `--game`, `--changed` or `--image`, so it can never post a bare "GAME is live" line. Do not use `--text` to stand in for `--changed`.
+- The whole message text goes in ONE Discord content field with real newlines. Never split the lines into several `content` fields: Discord then keeps only one line, and the post shows only "GAME is live" (this happened on earlier deploys). The script now does this and checks that Discord echoed the same text back.
 - When the agent makes a visual change (deploy or not), post a screenshot of it in the reply. After a deploy, also post the screenshot to Discord with the live link.
 
 ### Steps after every deploy, in this order
@@ -57,14 +58,15 @@ This project builds small browser games that the owner plays with friends. Most 
 tools/post_discord.sh --game "GAME NAME" \
   --changed "first change" --changed "second change" \
   --image shots/live-desktop.png
+# --game, --changed and --image are all required.
 # Optional: --live https://... (if the README has no 'Play now' line), --text "extra line", --dry-run (prints the message, sends nothing)
 ```
 
-- Where the script gets each part: `--game` is the game name; `--changed` items (or one string with `;` between items) are what changed; the live link is `--live`, or the first link on the README line that says "Play now", "Play:", "Live link", "Live game", "Live at" or "Live:" (plain link or markdown link). The script reads the README from the game repo root, also when it is run from `tools/`. If that line is missing, pass `--live`; `--image` is the screenshot to attach (.png, .jpg, .webp or .gif, up to 10 MB).
+- Where the script gets each part: `--game` is the game name (required); `--changed` items (one or more, or one string with `;` between items) are the short lines on what changed in this update (required; the script exits with code 2 if none are given); the live link is `--live`, or the first link on the README line that says "Play now", "Play:", "Live link", "Live game", "Live at" or "Live:" (plain link or markdown link). The script reads the README from the game repo root, also when it is run from `tools/`. If that line is missing, pass `--live`; `--image` is the screenshot to attach (.png, .jpg, .webp or .gif, up to 10 MB, required). `--text` only adds an optional line after the standard lines.
 - The script sends the webhook URL from the `DISCORD_WEBHOOK_URL` secret with `curl` and multipart form data (`--form-string` parts for the message content and `-F file1=@...` for the screenshot).
 - Keep the post short: game name, what changed, the link, one screenshot. No mentions or pings unless the user asks.
 - If the secret is missing, the live link is not found, the image is missing, or the post fails, say so in the reply and show the script's result line (for example, the Discord HTTP status). Never print the webhook URL or its value in chat, logs or commits. Never run the script with `bash -x`.
-- After a successful post, tell the user in the reply that it was posted and what Discord answered (message id).
+- After a successful post, tell the user in the reply that it was posted and what Discord answered. Take the message id from the script's `OK: posted...` line, which now reads the top-level message id and also reports `text OK` when Discord stored the full text. If it says `WARNING: Discord text differs from what was sent`, say so in the reply.
 
 ## How to report back
 - Lead with what works and how to try it.

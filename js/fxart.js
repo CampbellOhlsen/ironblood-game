@@ -68,13 +68,17 @@
       const data = g.getImageData(0, 0, w, h);
       const d = data.data;
       const c = hexRgb(color);
+      // Ground-marker sprites (portal, wind) keep more of the boss colour so
+      // each boss's marker stays recognisable; other effects keep the pale core.
+      const marker = id === 'portal' || id === 'wind';
+      const hiMix = marker ? .42 : .8;
       const lo = [c[0] * .16, c[1] * .16, c[2] * .16];
       const mid = [c[0], c[1], c[2]];
-      const hi = [mix(c[0], 255, .8), mix(c[1], 255, .8), mix(c[2], 255, .8)];
+      const hi = [mix(c[0], 255, hiMix), mix(c[1], 255, hiMix), mix(c[2], 255, hiMix)];
       for (let i = 0; i < d.length; i += 4) {
         if (d[i + 3] === 0) continue;
         let l = (d[i] * .299 + d[i + 1] * .587 + d[i + 2] * .114) / 255;
-        l = Math.min(1, Math.pow(l, .72) * 1.22);
+        l = Math.min(1, Math.pow(l, .72) * (marker ? 1.04 : 1.22));
         let r, gg, b;
         if (l < .55) {
           const k = l / .55;
@@ -173,7 +177,8 @@
   /* ---- expanding ground rings: a ring of wind blades ---- */
   function drawRing(c, r, t) {
     if (!loaded.wind) return false;
-    const col = r.color || '#ff8a3a';
+    const mst = IB.Draw && IB.Draw.markerStyle ? IB.Draw.markerStyle(r.style) : null;
+    const col = mst ? mst.color : (r.color || '#ff8a3a');
     const radius = r.r;
     if (radius < 8) return false;
     c.save();
@@ -217,7 +222,8 @@
 
   function drawTelegraphUnder(c, tg) {
     if (tg.shape !== 'circle' || !loaded.portal) return false;
-    const col = tg.color || '#ff5a32';
+    const mst = IB.Draw && IB.Draw.markerStyle ? IB.Draw.markerStyle(tg.style) : null;
+    const col = mst ? mst.color : (tg.color || '#ff5a32');
     const p = clamp(tg.t / tg.delay, 0, 1);
     c.save();
     c.translate(tg.x, tg.y); c.scale(1, GYS);
@@ -225,7 +231,7 @@
       age: tg.t * 2.2,
       scale: clamp(tg.r / 27, .9, 7.6),
       color: col,
-      alpha: .34 + .3 * p,
+      alpha: .42 + .34 * p,
       rot: tg.t * .45
     });
     c.restore();
@@ -233,7 +239,8 @@
   }
 
   function drawTelegraphOver(c, tg) {
-    const col = tg.color || '#ff5a32';
+    const mst = IB.Draw && IB.Draw.markerStyle ? IB.Draw.markerStyle(tg.style) : null;
+    const col = mst ? mst.color : (tg.color || '#ff5a32');
     const p = clamp(tg.t / tg.delay, 0, 1);
     const fx = tg.fx || (tg.shape === 'circle' ? 'explosion' : 'wind');
     const info = TELL[fx] || TELL.explosion;

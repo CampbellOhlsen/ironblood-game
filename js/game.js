@@ -1810,6 +1810,9 @@ function addTelegraph(tg) {
   tg.t = 0;
   tg.delay = Math.max(.05, tg.delay);
   if (!tg.fx) tg.fx = tg.shape === 'circle' ? 'explosion' : 'wind';
+  // Marker style = the boss that owns the attack, so every marker of one boss
+  // looks the same on every screen. Stage foes and arena hazards use 'foe'.
+  if (!tg.style) tg.style = (boss && boss.key) ? boss.key : 'foe';
   tg.dead = false;
   telegraphs.push(tg);
   return tg;
@@ -1821,6 +1824,7 @@ function addGroundHit(x, y, r, delay, dmg, color, opts) {
   const fx = opts.fx || 'explosion';
   addTelegraph({
     shape: 'circle', x: pt.x, y: pt.y, r, delay, color, fx,
+    style: (opts.src && opts.src.cat === 'env') ? 'foe' : null,
     onHit: () => {
       if (boss && boss.state === 'dying') return;
       for (const p of players) {
@@ -1842,8 +1846,9 @@ function makeEmber(x, y, ang, speed, dmg, color, dark, fx) {
   };
 }
 
-function addRing(x, y, speed, thickness, damage, color, maxR, bound) {
-  rings.push({ x, y, r: 14, speed, thickness, damage, color, maxR: maxR || 360, bound: bound || 0, hitIds: {}, age: 0 });
+function addRing(x, y, speed, thickness, damage, color, maxR, bound, style) {
+  const st = style || ((boss && boss.key) ? boss.key : 'foe');
+  rings.push({ x, y, r: 14, speed, thickness, damage, color, maxR: maxR || 360, bound: bound || 0, hitIds: {}, age: 0, style: st });
 }
 // Expanding shockwave rings must stay inside the ground marker that released
 // them: the ring stops at (marker radius - half its thickness) and damage is
@@ -4592,9 +4597,9 @@ function buildSnapshot() {
       sh: g.shape, x: r1(g.x), y: r1(g.y), r: g.r || 0,
       dr: g.dir == null ? 0 : (typeof g.dir === 'object' ? Math.atan2(g.dir.y, g.dir.x) : r2(g.dir)),
       ha: g.half == null ? 0 : r2(g.half),
-      le: g.length == null ? 0 : Math.round(g.length), w: g.width || 0, dl: g.delay, t: r2(g.t), c: g.color || null, f: g.fx || null
+      le: g.length == null ? 0 : Math.round(g.length), w: g.width || 0, dl: g.delay, t: r2(g.t), c: g.color || null, f: g.fx || null, sk: g.style || null
     })),
-    rg: rings.map(r => ({ x: Math.round(r.x), y: Math.round(r.y), r: r1(r.r), sp: r1(r.speed || 0), mx: r1(r.maxR || 0), th: r.thickness, c: r.color || null, age: r2(r.age) })),
+    rg: rings.map(r => ({ x: Math.round(r.x), y: Math.round(r.y), r: r1(r.r), sp: r1(r.speed || 0), mx: r1(r.maxR || 0), th: r.thickness, c: r.color || null, age: r2(r.age), sk: r.style || null })),
     pj: projectiles.map(p => ({
       x: r1(p.x), y: r1(p.y), vx: r1(p.vx), vy: r1(p.vy), r: p.r, c: p.color, d: p.dark, f: p.fx || null,
       l: r2(p.life), a: r2(p.age), tr: p.trail.map(q => [r1(q.x), r1(q.y)]), sd: r2(p.seed || 0)
@@ -4862,9 +4867,9 @@ function applySnapshot(s) {
     shape: g.sh, x: g.x, y: g.y, r: g.r || 0,
     dir: g.sh === 'line' ? { x: Math.cos(g.dr || 0), y: Math.sin(g.dr || 0) } : (g.sh === 'cone' ? (g.dr || 0) : 0),
     half: g.ha || 0, length: g.le || 0, width: g.w || 0,
-    delay: g.dl || .05, t: g.t || 0, color: g.c || '#ff5a32', fx: g.f || null, dead: false, onHit: null
+    delay: g.dl || .05, t: g.t || 0, color: g.c || '#ff5a32', fx: g.f || null, style: g.sk || 'foe', dead: false, onHit: null
   }));
-  rings = (s.rg || []).map(r => ({ x: r.x, y: r.y, r: r.r, thickness: r.th, color: r.c || '#ff8a3a', age: r.age, speed: r.sp || 0, damage: 0, maxR: r.mx || 1e9, hitIds: {} }));
+  rings = (s.rg || []).map(r => ({ x: r.x, y: r.y, r: r.r, thickness: r.th, color: r.c || '#ff8a3a', age: r.age, speed: r.sp || 0, damage: 0, maxR: r.mx || 1e9, hitIds: {}, style: r.sk || 'foe' }));
   projectiles = s.pj.map(p => ({
     kind: 'ember', fx: p.f || 'fireball', x: p.x, y: p.y, vx: p.vx, vy: p.vy, r: p.r, color: p.c, dark: p.d,
     life: p.l, age: p.a, trail: p.tr.map(q => ({ x: q[0], y: q[1] })), seed: p.sd, damage: 0
@@ -5141,6 +5146,10 @@ function render() {
     else Art.drawPlayer(ctx, it.ref, game.time, { showLabel: showLabels });
   }
   if (EA && EA.drawDeaths) EA.drawDeaths(ctx);
+  // Crisp marker outline above the fighters (below particles and text), so the
+  // danger edge stays readable when a body or blood covers the marker fill.
+  for (let i = 0; i < telegraphs.length; i++) Art.drawMarkerRim(ctx, telegraphs[i]);
+  for (let i = 0; i < rings.length; i++) Art.drawMarkerRingRim(ctx, rings[i]);
   if (boss) Art.drawBreath(ctx, boss, game.time);
   if (IB.BossFx && IB.BossFx.drawBursts) IB.BossFx.drawBursts(ctx, bursts);
   Art.drawParticles(ctx, particles);
