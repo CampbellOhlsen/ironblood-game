@@ -44,23 +44,11 @@
     c.strokeStyle = 'rgba(0,0,0,.75)'; c.lineWidth = 1; c.strokeRect(x - 1, y - 1, w + 2, h + 2);
   }
 
-  // 8-way facing: an animation may carry a 'dirs' map of rows (x offset in the
-  // sheet) keyed E, SE, S, SW, W, NW, N, NE. Missing keys keep the side-view art.
-  const DIR_KEYS = ['E', 'SE', 'S', 'SW', 'W', 'NW', 'N', 'NE'];
-  function dirRow(a, ang, faceX) {
-    if (!a || !a.dirs) return null;
-    if (ang == null || !isFinite(ang)) ang = (faceX || 1) < 0 ? Math.PI : 0;
-    const k = DIR_KEYS[((Math.round(ang / (Math.PI / 4)) % 8) + 8) % 8];
-    return k && a.dirs[k] ? a.dirs[k] : null;
-  }
-  function blit(c, id, a, idx, row) {
+  function blit(c, id, a, idx) {
     const d = DATA[id], img = images[id];
-    const sx = row && row.x ? row.x : 0;
     const sy = (a.start + idx) * d.ch;
-    const ax = row && row.ax != null ? row.ax : d.ax;
-    const ay = row && row.ay != null ? row.ay : d.ay;
     c.imageSmoothingEnabled = false;
-    c.drawImage(img, sx, sy, d.cw, d.ch, -ax * d.s, -ay * d.s, d.cw * d.s, d.ch * d.s);
+    c.drawImage(img, 0, sy, d.cw, d.ch, -d.ax * d.s, -d.ay * d.s, d.cw * d.s, d.ch * d.s);
   }
 
   function liveAnim(d, e, t) {
@@ -112,19 +100,18 @@
       }
       if (d && ok(e.art)) {
         const st = liveAnim(d, e, t);
-        const row = dirRow(st.a, e.faceAng, e.faceX);
         c.save();
         c.translate(0, -(d.hover || 0));
         if (reduced) {
           c.globalAlpha = .2 + .8 * sk;
-          if (!row) c.scale(e.faceX || 1, 1);
-          blit(c, e.art, st.a, st.idx, row);
+          c.scale(e.faceX || 1, 1);
+          blit(c, e.art, st.a, st.idx);
         } else {
           const h = d.targetH || 108;
           c.beginPath(); c.rect(-110, -h - 140, 220, h + 140); c.clip();
           c.translate(0, (1 - D.easeOut(sk)) * (h + 16));
-          if (!row) c.scale(e.faceX || 1, 1);
-          blit(c, e.art, st.a, st.idx, row);
+          c.scale(e.faceX || 1, 1);
+          blit(c, e.art, st.a, st.idx);
         }
         c.restore();
       }
@@ -134,17 +121,16 @@
     healthBar(c, e, top);
     if (d && ok(e.art)) {
       const st = liveAnim(d, e, t);
-      const row = dirRow(st.a, e.faceAng, e.faceX);
       usage[e.art + '.' + st.name] = (usage[e.art + '.' + st.name] || 0) + 1;
       c.save();
       c.translate(0, -(d.hover || 0));
-      if (!row) c.scale(e.faceX || 1, 1);
-      blit(c, e.art, st.a, st.idx, row);
+      c.scale(e.faceX || 1, 1);
+      blit(c, e.art, st.a, st.idx);
       if (e.flashT > 0.02) {
         c.save();
         c.globalCompositeOperation = 'lighter';
         c.globalAlpha = Math.min(.62, e.flashT * 5.5);
-        blit(c, e.art, st.a, st.idx, row);
+        blit(c, e.art, st.a, st.idx);
         c.restore();
       }
       c.restore();
@@ -157,7 +143,7 @@
   function death(e) {
     if (!e || !e.art || !DATA[e.art]) return;
     deaths.push({
-      art: e.art, x: e.x, y: e.y, seed: e.seed || 0, faceX: e.faceX || 1, faceAng: e.faceAng, kind: e.kind || 'melee',
+      art: e.art, x: e.x, y: e.y, seed: e.seed || 0, faceX: e.faceX || 1, kind: e.kind || 'melee',
       born: performance.now() / 1000
     });
     if (deaths.length > 24) deaths.shift();
@@ -182,9 +168,8 @@
       c.translate(f.x, f.y);
       if (k < .4) D.ell(c, 0, 4, (d.shadowR || 26) * (1 - k), (d.shadowR || 26) * .34, 'rgba(0,0,0,.32)');
       c.translate(0, -hover);
-      const row = dirRow(anim, f.faceAng, f.faceX);
-      if (!row) c.scale(f.faceX || 1, 1);
-      blit(c, f.art, anim, idx, row);
+      c.scale(f.faceX || 1, 1);
+      blit(c, f.art, anim, idx);
       c.restore();
     }
   }

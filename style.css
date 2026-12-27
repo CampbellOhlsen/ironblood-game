@@ -1426,7 +1426,7 @@ body.touch .touch-ui:not(.hidden) { display: block; }
   border-top-color: #ffe6b0;
   box-shadow: 0 0 0 3px rgba(224, 168, 74, .16), 0 0 calc(var(--s) * 1.2) rgba(224, 168, 74, .35), inset 0 0 calc(var(--s) * .9) rgba(0, 0, 0, .82);
 }
-.pause-name-row { margin: calc(var(--s) * .9) auto calc(var(--s) * 1.1); }
+.pause-name-row { margin: calc(var(--s) * -.4) auto calc(var(--s) * 1.1); }
 
 /* Blocked-name message: shown under the name field only when a name is refused. */
 .name-input.invalid {
@@ -1670,7 +1670,7 @@ body.touch .touch-ui:not(.hidden) { display: block; }
   .end-board { margin-bottom: calc(var(--s) * .8); }
   .board-row { font-size: calc(var(--s) * .78); padding: calc(var(--s) * .16) calc(var(--s) * .6); }
   .name-row { margin-top: calc(var(--s) * .5); }
-  .pause-name-row { margin: calc(var(--s) * .5) auto calc(var(--s) * .7); }
+  .pause-name-row { margin: calc(var(--s) * -.2) auto calc(var(--s) * .7); }
   .pause-actions { gap: calc(var(--s) * .9); }
   .quit-confirm { margin-top: calc(var(--s) * .6); padding: calc(var(--s) * .7) calc(var(--s) * 1.1) calc(var(--s) * .8); }
   .quit-title { font-size: calc(var(--s) * 1.6); }
@@ -1821,9 +1821,15 @@ body.touch .touch-ui:not(.hidden) { display: block; }
   color: rgba(224, 168, 74, .82);
 }
 .roster-tag { flex: 0 0 auto; }
+.lobby-class-pick { margin: 0 auto calc(var(--s) * .55); gap: calc(var(--s) * .22); }
+.lobby-class-pick .class-pick-label { font-size: calc(var(--s) * .68); letter-spacing: .24em; }
 
-/* pause card */
+/* pause: class picker */
 .pause-card { width: min(64%, calc(var(--s) * 58)); }
+.pause-class-pick { margin: calc(var(--s) * -.55) auto calc(var(--s) * .7); gap: calc(var(--s) * .26); }
+.pause-class-pick .class-pick-label { font-size: calc(var(--s) * .72); letter-spacing: .24em; }
+.pause-class-pick + .pause-name-row { margin-top: 0; }
+.pause-card.guest .pause-class-pick { display: none; }
 
 @media (max-height: 470px) {
   .menu-actions { margin-top: calc(var(--s) * .6); }
@@ -1841,7 +1847,12 @@ body.touch .touch-ui:not(.hidden) { display: block; }
   .join-card .class-cards.compact .class-portrait { width: calc(var(--s) * 3.4); height: calc(var(--s) * 4.4); }
   .join-card .class-cards.compact .class-name { font-size: calc(var(--s) * 1.15); }
   .lobby-difficulty { margin-bottom: calc(var(--s) * .35); padding: calc(var(--s) * .08) calc(var(--s) * .7); font-size: calc(var(--s) * .78); }
+  .lobby-class-pick { margin-bottom: calc(var(--s) * .35); gap: calc(var(--s) * .16); }
+  .lobby-class-pick .class-pick-label { font-size: calc(var(--s) * .62); }
   .roster-class { font-size: calc(var(--s) * .62); }
+  .pause-class-pick { margin: calc(var(--s) * -.35) auto calc(var(--s) * .5); gap: calc(var(--s) * .18); }
+  .pause-class-pick .class-pick-label { font-size: calc(var(--s) * .64); }
+  .pause-class-pick + .pause-name-row { margin-top: 0; margin-bottom: calc(var(--s) * .55); }
 }
 
 /* ============================================================

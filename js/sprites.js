@@ -5,21 +5,8 @@
 (function () {
   'use strict';
   var IB = window.IB = window.IB || {};
-  var DATA = {"bjorn":{"anims":{"idle":{"start":0,"n":8,"fps":8,"loop":true},"run":{"start":8,"n":8,"fps":12,"loop":true},"attack1":{"start":16,"n":4,"fps":12,"loop":false},"attack2":{"start":20,"n":4,"fps":12,"loop":false},"attack3":{"start":24,"n":4,"fps":12,"loop":false},"hit":{"start":28,"n":4,"fps":14,"loop":false},"death":{"start":32,"n":6,"fps":12,"loop":false}},"sheet":"assets/sprites/bjorn.png","cw":74,"ch":54,"ax":43.0,"ay":52,"s":3.22,"frames":38,"idleH":41,"targetH":132},"astrid":{"anims":{"idle":{"start":0,"n":8,"fps":8,"loop":true},"run":{"start":8,"n":8,"fps":12,"loop":true},"attack1":{"start":16,"n":5,"fps":12,"loop":false},"attack2":{"start":21,"n":5,"fps":12,"loop":false},"attack3":{"start":26,"n":7,"fps":12,"loop":false},"hit":{"start":33,"n":3,"fps":14,"loop":false},"death":{"start":36,"n":8,"fps":12,"loop":false}},"sheet":"assets/sprites/astrid.png","cw":95,"ch":70,"ax":44.0,"ay":68,"s":3.143,"frames":44,"idleH":42,"targetH":132},"halvar":{"sheet":"assets/sprites/halvar.png","cw":121,"ch":75,"ax":53.0,"ay":73,"s":3.474,"anims":{"idle":{"start":0,"n":10,"fps":8,"loop":true},"run":{"start":10,"n":6,"fps":12,"loop":true},"attack1":{"start":16,"n":4,"fps":12,"loop":false},"attack2":{"start":20,"n":4,"fps":12,"loop":false},"attack3":{"start":24,"n":5,"fps":12,"loop":false},"hit":{"start":29,"n":3,"fps":14,"loop":false},"death":{"start":32,"n":9,"fps":12,"loop":false}}},"sigrun":{"sheet":"assets/sprites/sigrun.png","cw":90,"ch":65,"ax":39.0,"ay":63,"s":3.385,"anims":{"idle":{"start":0,"n":11,"fps":8,"loop":true},"run":{"start":11,"n":8,"fps":12,"loop":true},"attack1":{"start":19,"n":6,"fps":12,"loop":false},"attack2":{"start":25,"n":6,"fps":12,"loop":false},"attack3":{"start":31,"n":6,"fps":12,"loop":false},"hit":{"start":37,"n":4,"fps":14,"loop":false},"death":{"start":41,"n":9,"fps":12,"loop":false}}},"skarn":{"sheet":"assets/sprites/skarn.png","cw":142,"ch":128,"ax":70.98,"ay":107.19,"s":2.015,"frames":48,"idleH":105.2,"targetH":212,"dirs":["E","SE","S","SW","W","NW","N","NE"],"anims":{"idle":{"start":0,"n":12,"fps":8,"loop":true,"dirs":{"E":{"x":0},"SE":{"x":142},"S":{"x":284},"SW":{"x":426},"W":{"x":568},"NW":{"x":710},"N":{"x":852},"NE":{"x":994}}},"run":{"start":12,"n":12,"fps":11,"loop":true,"dirs":{"E":{"x":0},"SE":{"x":142},"S":{"x":284},"SW":{"x":426},"W":{"x":568},"NW":{"x":710},"N":{"x":852},"NE":{"x":994}}},"attack":{"start":24,"n":12,"fps":9,"loop":false,"dirs":{"E":{"x":0},"SE":{"x":142},"S":{"x":284},"SW":{"x":426},"W":{"x":568},"NW":{"x":710},"N":{"x":852},"NE":{"x":994}}},"death":{"start":36,"n":12,"fps":7,"loop":false,"dirs":{"E":{"x":0},"SE":{"x":142},"S":{"x":284},"SW":{"x":426},"W":{"x":568},"NW":{"x":710},"N":{"x":852},"NE":{"x":994}}}}},"syldr":{"anims":{"idle":{"start":0,"n":10,"fps":8,"loop":true},"run":{"start":10,"n":8,"fps":11,"loop":true},"attack":{"start":18,"n":13,"fps":11,"loop":false},"hit":{"start":31,"n":3,"fps":14,"loop":false},"death":{"start":34,"n":18,"fps":10,"loop":false}},"sheet":"assets/sprites/syldr.png","cw":92,"ch":70,"ax":26.5,"ay":68,"s":3.057,"frames":52,"idleH":53,"targetH":162},"vargr":{"sheet":"assets/sprites/vargr.png","cw":142,"ch":128,"ax":70.98,"ay":107.19,"s":1.331,"frames":48,"idleH":105.2,"targetH":140,"dirs":["E","SE","S","SW","W","NW","N","NE"],"anims":{"idle":{"start":0,"n":12,"fps":8,"loop":true,"dirs":{"E":{"x":0},"SE":{"x":142},"S":{"x":284},"SW":{"x":426},"W":{"x":568},"NW":{"x":710},"N":{"x":852},"NE":{"x":994}}},"run":{"start":12,"n":12,"fps":13,"loop":true,"dirs":{"E":{"x":0},"SE":{"x":142},"S":{"x":284},"SW":{"x":426},"W":{"x":568},"NW":{"x":710},"N":{"x":852},"NE":{"x":994}}},"attack":{"start":24,"n":12,"fps":12,"loop":false,"dirs":{"E":{"x":0},"SE":{"x":142},"S":{"x":284},"SW":{"x":426},"W":{"x":568},"NW":{"x":710},"N":{"x":852},"NE":{"x":994}}},"death":{"start":36,"n":12,"fps":9,"loop":false,"dirs":{"E":{"x":0},"SE":{"x":142},"S":{"x":284},"SW":{"x":426},"W":{"x":568},"NW":{"x":710},"N":{"x":852},"NE":{"x":994}}}}},"fafnir":{"anims":{"idle":{"start":0,"n":6,"fps":7,"loop":true},"run":{"start":6,"n":8,"fps":10,"loop":true},"attack":{"start":14,"n":7,"fps":9,"loop":false},"death":{"start":21,"n":6,"fps":5,"loop":true}},"sheet":"assets/sprites/fafnir.png","cw":124,"ch":59,"ax":82.0,"ay":57,"s":4.7,"frames":27,"idleH":40,"targetH":188},"mordred":{"anims":{"idle":{"start":0,"n":8,"fps":8,"loop":true},"run":{"start":8,"n":8,"fps":11,"loop":true},"attack1":{"start":16,"n":4,"fps":10,"loop":false},"attack2":{"start":20,"n":4,"fps":10,"loop":false},"attack3":{"start":24,"n":4,"fps":10,"loop":false},"hit":{"start":28,"n":4,"fps":14,"loop":false},"death":{"start":32,"n":6,"fps":10,"loop":false}},"sheet":"assets/sprites/mordred.png","cw":109,"ch":72,"ax":63.5,"ay":70,"s":3.481,"frames":38,"idleH":54,"targetH":188},"ran":{"anims":{"idle":{"start":0,"n":8,"fps":8,"loop":true},"run":{"start":8,"n":10,"fps":12,"loop":true},"attack":{"start":18,"n":7,"fps":9,"loop":false},"hit":{"start":25,"n":7,"fps":14,"loop":false},"death":{"start":32,"n":14,"fps":14,"loop":false}},"sheet":"assets/sprites/ran.png","cw":89,"ch":51,"ax":30.5,"ay":49,"s":4.526,"frames":46,"idleH":38,"targetH":172},"eirvig":{"sheet":"assets/sprites/eirvig.png","cw":147,"ch":128,"ax":72.33,"ay":109.56,"s":3.048,"frames":34,"idleH":69.6,"targetH":212,"dirs":["E","SE","S","SW","W","NW","N","NE"],"anims":{"idle":{"start":0,"n":4,"fps":8,"loop":true,"dirs":{"E":{"x":0},"SE":{"x":147},"S":{"x":294},"SW":{"x":441},"W":{"x":588},"NW":{"x":735},"N":{"x":882},"NE":{"x":1029}}},"run":{"start":4,"n":6,"fps":11,"loop":true,"dirs":{"E":{"x":0},"SE":{"x":147},"S":{"x":294},"SW":{"x":441},"W":{"x":588},"NW":{"x":735},"N":{"x":882},"NE":{"x":1029}}},"attack1":{"start":10,"n":6,"fps":10,"loop":false,"dirs":{"E":{"x":0},"SE":{"x":147},"S":{"x":294},"SW":{"x":441},"W":{"x":588},"NW":{"x":735},"N":{"x":882},"NE":{"x":1029}}},"attack2":{"start":16,"n":6,"fps":10,"loop":false,"dirs":{"E":{"x":0},"SE":{"x":147},"S":{"x":294},"SW":{"x":441},"W":{"x":588},"NW":{"x":735},"N":{"x":882},"NE":{"x":1029}}},"attack3":{"start":22,"n":6,"fps":10,"loop":false,"dirs":{"E":{"x":0},"SE":{"x":147},"S":{"x":294},"SW":{"x":441},"W":{"x":588},"NW":{"x":735},"N":{"x":882},"NE":{"x":1029}}},"death":{"start":28,"n":6,"fps":10,"loop":false,"dirs":{"E":{"x":0},"SE":{"x":147},"S":{"x":294},"SW":{"x":441},"W":{"x":588},"NW":{"x":735},"N":{"x":882},"NE":{"x":1029}}}}},"ironblood":{"anims":{"idle":{"start":0,"n":6,"fps":7,"loop":true},"run":{"start":6,"n":6,"fps":10,"loop":true},"attack":{"start":12,"n":8,"fps":9,"loop":false},"death":{"start":20,"n":6,"fps":4,"loop":true}},"sheet":"assets/sprites/ironblood.png","cw":177,"ch":172,"ax":80.0,"ay":126,"s":2.194,"frames":26,"idleH":124,"targetH":272}};
+  var DATA = {"bjorn":{"sheet":"assets/sprites/bjorn.png","cw":74,"ch":54,"ax":43.0,"ay":52,"s":3.22,"anims":{"idle":{"start":0,"n":8,"fps":8,"loop":true},"run":{"start":8,"n":8,"fps":12,"loop":true},"attack1":{"start":16,"n":4,"fps":12,"loop":false},"attack2":{"start":20,"n":4,"fps":12,"loop":false},"attack3":{"start":24,"n":4,"fps":12,"loop":false},"hit":{"start":28,"n":4,"fps":14,"loop":false},"death":{"start":32,"n":6,"fps":12,"loop":false}}},"astrid":{"sheet":"assets/sprites/astrid.png","cw":95,"ch":70,"ax":44.0,"ay":68,"s":3.143,"anims":{"idle":{"start":0,"n":8,"fps":8,"loop":true},"run":{"start":8,"n":8,"fps":12,"loop":true},"attack1":{"start":16,"n":5,"fps":12,"loop":false,"frames":[16,25,27,28,30]},"attack2":{"start":21,"n":5,"fps":12,"loop":false,"frames":[17,25,27,29,31]},"attack3":{"start":26,"n":7,"fps":12,"loop":false,"frames":[16,17,25,27,28,29,30]},"hit":{"start":33,"n":3,"fps":14,"loop":false},"death":{"start":36,"n":8,"fps":12,"loop":false}}},"halvar":{"sheet":"assets/sprites/halvar.png","cw":121,"ch":75,"ax":53.0,"ay":73,"s":3.474,"anims":{"idle":{"start":0,"n":10,"fps":8,"loop":true},"run":{"start":10,"n":6,"fps":12,"loop":true},"attack1":{"start":16,"n":4,"fps":12,"loop":false},"attack2":{"start":20,"n":4,"fps":12,"loop":false},"attack3":{"start":24,"n":5,"fps":12,"loop":false},"hit":{"start":29,"n":3,"fps":14,"loop":false},"death":{"start":32,"n":9,"fps":12,"loop":false}}},"sigrun":{"sheet":"assets/sprites/sigrun.png","cw":90,"ch":65,"ax":39.0,"ay":63,"s":3.385,"anims":{"idle":{"start":0,"n":11,"fps":8,"loop":true},"run":{"start":11,"n":8,"fps":12,"loop":true},"attack1":{"start":19,"n":6,"fps":12,"loop":false},"attack2":{"start":25,"n":6,"fps":12,"loop":false},"attack3":{"start":31,"n":6,"fps":12,"loop":false},"hit":{"start":37,"n":4,"fps":14,"loop":false},"death":{"start":41,"n":9,"fps":12,"loop":false}}},"skarn":{"sheet":"assets/sprites/skarn.png","cw":60,"ch":162,"ax":26.5,"ay":67,"s":3.926,"anims":{"idle":{"start":0,"n":6,"fps":8,"loop":true},"run":{"start":6,"n":6,"fps":11,"loop":true},"attack":{"start":12,"n":4,"fps":8,"loop":false},"death":{"start":16,"n":4,"fps":6,"loop":false}}},"syldr":{"sheet":"assets/sprites/syldr.png","cw":92,"ch":70,"ax":26.5,"ay":68,"s":3.057,"anims":{"idle":{"start":0,"n":10,"fps":8,"loop":true},"run":{"start":10,"n":8,"fps":11,"loop":true},"attack":{"start":18,"n":13,"fps":11,"loop":false},"hit":{"start":31,"n":3,"fps":14,"loop":false},"death":{"start":34,"n":18,"fps":10,"loop":false}}},"vargr":{"sheet":"assets/sprites/vargr.png","cw":49,"ch":30,"ax":20.5,"ay":28,"s":6.087,"anims":{"idle":{"start":0,"n":4,"fps":8,"loop":true},"run":{"start":4,"n":6,"fps":13,"loop":true},"attack":{"start":10,"n":7,"fps":12,"loop":false},"hit":{"start":17,"n":4,"fps":14,"loop":false},"death":{"start":21,"n":8,"fps":10,"loop":false}}},"fafnir":{"sheet":"assets/sprites/fafnir.png","cw":124,"ch":59,"ax":82.0,"ay":57,"s":4.7,"anims":{"idle":{"start":0,"n":6,"fps":7,"loop":true},"run":{"start":6,"n":8,"fps":10,"loop":true},"attack":{"start":14,"n":7,"fps":9,"loop":false},"death":{"start":21,"n":6,"fps":5,"loop":true}}},"mordred":{"sheet":"assets/sprites/mordred.png","cw":109,"ch":72,"ax":63.5,"ay":70,"s":3.481,"anims":{"idle":{"start":0,"n":8,"fps":8,"loop":true},"run":{"start":8,"n":8,"fps":11,"loop":true},"attack1":{"start":16,"n":4,"fps":10,"loop":false},"attack2":{"start":20,"n":4,"fps":10,"loop":false},"attack3":{"start":24,"n":4,"fps":10,"loop":false},"hit":{"start":28,"n":4,"fps":14,"loop":false},"death":{"start":32,"n":6,"fps":10,"loop":false}}},"ran":{"sheet":"assets/sprites/ran.png","cw":89,"ch":51,"ax":30.5,"ay":49,"s":4.526,"anims":{"idle":{"start":0,"n":8,"fps":8,"loop":true},"run":{"start":8,"n":10,"fps":12,"loop":true},"attack":{"start":18,"n":7,"fps":9,"loop":false},"hit":{"start":25,"n":7,"fps":14,"loop":false},"death":{"start":32,"n":14,"fps":14,"loop":false}}},"eirvig":{"sheet":"assets/sprites/eirvig.png","cw":100,"ch":117,"ax":50.0,"ay":110,"s":1.963,"anims":{"idle":{"start":0,"n":8,"fps":7,"loop":true},"run":{"start":8,"n":8,"fps":11,"loop":true},"attack":{"start":16,"n":3,"fps":8,"loop":false},"death":{"start":19,"n":8,"fps":5,"loop":true}}},"ironblood":{"sheet":"assets/sprites/ironblood.png","cw":177,"ch":172,"ax":80.0,"ay":126,"s":2.194,"anims":{"idle":{"start":0,"n":6,"fps":7,"loop":true},"run":{"start":6,"n":6,"fps":10,"loop":true},"attack":{"start":12,"n":8,"fps":9,"loop":false},"death":{"start":20,"n":6,"fps":4,"loop":true}}}};
   var PLAYER_IDS = ['bjorn', 'astrid', 'halvar', 'sigrun'];
-  // 8-way facing keys, clockwise from right: sector k covers k*45deg +/- 22.5deg.
-  // An animation may carry a 'dirs' map of rows (x offset in the sheet) for
-  // these keys; when a key is missing the old side-view sprite is used.
-  var DIR_KEYS = ['E', 'SE', 'S', 'SW', 'W', 'NW', 'N', 'NE'];
-  function dirKey(ang) {
-    if (ang == null || !isFinite(ang)) return null;
-    return DIR_KEYS[((Math.round(ang / (Math.PI / 4)) % 8) + 8) % 8];
-  }
-  function dirRow(a, ang, faceX) {
-    if (!a || !a.dirs) return null;
-    var k = dirKey(ang == null ? ((faceX || 1) < 0 ? Math.PI : 0) : ang);
-    return k && a.dirs[k] ? a.dirs[k] : null;
-  }
   var images = {}, loaded = {};
   function clamp(v, a, b) { return v < a ? a : (v > b ? b : v); }
   Object.keys(DATA).forEach(function (id) {
@@ -42,14 +29,11 @@
     if (a.frames) return a.frames[Math.min(idx, a.frames.length - 1)];
     return a.start + idx;
   }
-  function blit(c, id, a, idx, row, frameImg) {
+  function blit(c, id, a, idx, frameImg) {
     var d = DATA[id], img = frameImg || images[id];
-    var sx = row && row.x ? row.x : 0;
     var sy = frameImg ? 0 : frameAt(a, idx) * d.ch;
-    var ax = row && row.ax != null ? row.ax : d.ax;
-    var ay = row && row.ay != null ? row.ay : d.ay;
     c.imageSmoothingEnabled = false;
-    c.drawImage(img, sx, sy, d.cw, d.ch, -ax * d.s, -ay * d.s, d.cw * d.s, d.ch * d.s);
+    c.drawImage(img, 0, sy, d.cw, d.ch, -d.ax * d.s, -d.ay * d.s, d.cw * d.s, d.ch * d.s);
   }
   // Some attack frames of Halvar and Sigrun have a plain white slash arc baked
   // into the sheet. Tint those light slash pixels to the class colour (and make
@@ -64,7 +48,7 @@
     var mx = Math.max(r, g, b), mn = Math.min(r, g, b);
     return mn > 140 && mx - mn < 80;
   }
-  function tintedFrame(id, a, idx, row) {
+  function tintedFrame(id, a, idx) {
     var cfg = ATTACK_TINT[id];
     if (!cfg || !ok(id)) return null;
     var d = DATA[id], f = frameAt(a, idx), key = id + ':' + f;
@@ -73,7 +57,7 @@
     var cv = document.createElement('canvas'); cv.width = d.cw; cv.height = d.ch;
     var g = cv.getContext('2d');
     if (!g) return null;
-    g.drawImage(images[id], (row && row.x) || 0, f * d.ch, d.cw, d.ch, 0, 0, d.cw, d.ch);
+    g.drawImage(images[id], 0, f * d.ch, d.cw, d.ch, 0, 0, d.cw, d.ch);
     var data;
     try { data = g.getImageData(0, 0, d.cw, d.ch); } catch (err) { return null; }
     var px = data.data, i, n = 0;
@@ -92,12 +76,12 @@
     tintedFrames[key] = cv;
     return cv;
   }
-  function flash(c, id, a, idx, k, row) {
+  function flash(c, id, a, idx, k) {
     // cheap additive redraw of the same frame; no canvas filters
     c.save();
     c.globalCompositeOperation = 'lighter';
     c.globalAlpha = k;
-    blit(c, id, a, idx, row);
+    blit(c, id, a, idx);
     c.restore();
   }
 
@@ -127,20 +111,10 @@
       idx = Math.floor(t * (a.fps || 8) + (p.slot | 0) * 2.3) % a.n;
     }
     c.save();
+    // 8-way facing on the side-view sheet: mirror left/right only. Facing the
+    // camera or turning away widens the shoulders a little and changes height;
+    // diagonals lean into the walk. The model is never flipped upside down.
     var fa = p.faceAng == null ? (p.faceX < 0 ? Math.PI : 0) : p.faceAng;
-    // 8-way sheet: draw the row for the nearest of the 8 directions as it is.
-    var row = dirRow(a, fa, p.faceX);
-    if (row) {
-      var tint8 = p.attack ? tintedFrame(id, a, idx, row) : null;
-      blit(c, id, a, idx, row, tint8);
-      if (p.flashT > 0.03) flash(c, id, a, idx, Math.min(1, p.flashT / 0.12) * 0.3, row);
-      c.restore();
-      return true;
-    }
-    // No direction row for this fighter: keep the side-view sheet and hint the
-    // turn. Mirror left/right only. Facing the camera or turning away widens
-    // the shoulders a little and changes height; diagonals lean into the walk.
-    // The model is never flipped upside down.
     var fdx = Math.cos(fa), fdy = Math.sin(fa), turn = 1 - Math.abs(fdx);
     var down = Math.max(0, fdy), up = Math.max(0, -fdy);
     // toward the camera: wider and taller (front view); away: slimmer and shorter (back view)
@@ -150,7 +124,7 @@
     c.scale(p.faceX || 1, 1);
     c.transform(wid, 0, lean, hgt, 0, 0);
     var tint = p.attack ? tintedFrame(id, a, idx) : null;
-    blit(c, id, a, idx, null, tint);
+    blit(c, id, a, idx, tint);
     if (p.flashT > 0.03) flash(c, id, a, idx, Math.min(1, p.flashT / 0.12) * 0.3);
     c.restore();
     return true;
@@ -200,9 +174,8 @@
       idx = Math.floor(t * (a.fps || 8) + (b.order || 0) * 1.7) % a.n;
     }
     c.save();
-    var row = dirRow(a, b.faceAng == null ? ((b.faceX || 1) < 0 ? Math.PI : 0) : b.faceAng, b.faceX);
-    if (!row) c.scale(b.faceX || 1, 1);
-    blit(c, id, a, idx, row);
+    c.scale(b.faceX || 1, 1);
+    blit(c, id, a, idx);
     // the shared boss wrapper already adds the warm hit glow, so no second additive pass here
     c.restore();
     return true;
@@ -210,8 +183,6 @@
 
   IB.Sprites = {
     data: DATA,
-    dirKey: dirKey,
-    dirRow: dirRow,
     ready: ok,
     playerReady: function (p) { return ok(playerId(p)); },
     drawPlayer: drawPlayer,

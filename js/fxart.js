@@ -148,20 +148,6 @@
   /* ---- projectiles: fireballs, water orbs, lances ---- */
   function drawProjectile(c, p) {
     const id = p.fx || 'fireball';
-    // Sova Digital Projectile Effects (fire flight, 8 headings) and Spell Effects
-    // (shadow orb) replace the old projectile strips when they are loaded.
-    if (IB.SovaFx) {
-      const col = p.color || '#ff8a3a';
-      const ang = Math.atan2(p.vy || 1, p.vx || 0);
-      if (id === 'water' && IB.SovaFx.ready('shadow_orb')) {
-        IB.SovaFx.draw(c, 'shadow_orb', p.x, p.y, { age: (p.age || 0) + (p.seed || 0) * .3, scale: clamp((p.r || 12) / 42, .34, .9), color: col, loop: true, blend: 'lighter', alpha: .95 });
-        return true;
-      }
-      if (IB.SovaFx.ready('fire_fly')) {
-        IB.SovaFx.draw(c, 'fire_fly', p.x, p.y, { age: (p.age || 0) + (p.seed || 0) * .3, dir: ang, scale: clamp((p.r || 12) / 26, .55, 1.25), color: col, loop: true, blend: 'lighter', alpha: .96 });
-        return true;
-      }
-    }
     if (!SHEETS[id] || !loaded[id]) return false;
     const col = p.color || '#ff8a3a';
     const ang = Math.atan2(p.vy || -1, p.vx || 0);
@@ -190,7 +176,7 @@
 
   /* ---- expanding ground rings: a ring of wind blades ---- */
   function drawRing(c, r, t) {
-    if (!loaded.wind && !(IB.SovaFx && IB.SovaFx.ready('wind_gust'))) return false;
+    if (!loaded.wind) return false;
     const mst = IB.Draw && IB.Draw.markerStyle ? IB.Draw.markerStyle(r.style) : null;
     const col = mst ? mst.color : (r.color || '#ff8a3a');
     const radius = r.r;
@@ -208,13 +194,6 @@
     const spin = (r.age || 0) * 1.9;
     for (let i = 0; i < n; i++) {
       const a = spin + i / n * TAU;
-      // Sova Digital Weather Effects: wind gust rows (8 headings) riding the ring.
-      if (IB.SovaFx && IB.SovaFx.ready('wind_gust')) {
-        IB.SovaFx.draw(c, 'wind_gust', Math.cos(a) * (radius - 2), Math.sin(a) * (radius - 2), {
-          age: (r.age || 0) + i * .11, dir: a + Math.PI * .5, scale: .62 * sc, color: col, alpha: .9, loop: true, blend: 'lighter'
-        });
-        continue;
-      }
       draw(c, 'wind', Math.cos(a) * (radius - 2), Math.sin(a) * (radius - 2), {
         frame: Math.floor(((r.age || 0) * 20 + i * 3) % 6),
         rot: a + Math.PI * .5,
@@ -242,21 +221,10 @@
   };
 
   function drawTelegraphUnder(c, tg) {
-    if (tg.shape !== 'circle') return false;
+    if (tg.shape !== 'circle' || !loaded.portal) return false;
     const mst = IB.Draw && IB.Draw.markerStyle ? IB.Draw.markerStyle(tg.style) : null;
     const col = mst ? mst.color : (tg.color || '#ff5a32');
     const p = clamp(tg.t / tg.delay, 0, 1);
-    // Sova Digital Magic Effects: arcane portal loop under the ground marker.
-    if (IB.SovaFx && IB.SovaFx.ready('portal_loop')) {
-      c.save();
-      c.translate(tg.x, tg.y); c.scale(1, GYS);
-      IB.SovaFx.draw(c, 'portal_loop', 0, 0, {
-        age: tg.t, scale: clamp(tg.r / 58, .7, 5.2), color: col, alpha: .46 + .34 * p, loop: true
-      });
-      c.restore();
-      return true;
-    }
-    if (!loaded.portal) return false;
     c.save();
     c.translate(tg.x, tg.y); c.scale(1, GYS);
     draw(c, 'portal', 0, 0, {
@@ -276,40 +244,6 @@
     const p = clamp(tg.t / tg.delay, 0, 1);
     const fx = tg.fx || (tg.shape === 'circle' ? 'explosion' : 'wind');
     const info = TELL[fx] || TELL.explosion;
-    // Sova Digital: falling fire projectile preview and wind gust rows for line
-    // and cone previews. Earth effects (rocks, spikes, geysers) keep the old strips.
-    if (IB.SovaFx) {
-      if (tg.shape === 'circle' && info.fall === 'fireball' && IB.SovaFx.ready('fire_fly')) {
-        const drop = 1 - p;
-        IB.SovaFx.draw(c, 'fire_fly', tg.x + Math.sin(tg.t * 7) * 5 * drop, tg.y - 30 - drop * 300, {
-          age: tg.t, dir: Math.PI / 2, scale: clamp(tg.r / 42, .7, 2.2) * (1 - .12 * drop), color: col, alpha: .96, loop: true, blend: 'lighter'
-        });
-        if (IB.SovaFx.ready('fire_explosion')) {
-          IB.SovaFx.draw(c, 'fire_explosion', tg.x, tg.y, {
-            frame: Math.min(5, Math.floor(p * 6)), scale: clamp(tg.r / 150, .55, 2.4), color: col, alpha: .2 + .3 * p, blend: 'lighter'
-          });
-        }
-        return true;
-      }
-      if (tg.shape === 'line' && IB.SovaFx.ready('wind_gust')) {
-        const ang = Math.atan2(tg.dir.y, tg.dir.x);
-        const n = clamp(Math.floor((tg.length || 200) / 130), 1, 5);
-        for (let i = 1; i <= n; i++) {
-          const d = (tg.length || 200) * (i / (n + .3));
-          IB.SovaFx.draw(c, 'wind_gust', tg.x + tg.dir.x * d, tg.y + tg.dir.y * d, {
-            age: tg.t * 1.2 + i * .2, dir: ang, scale: clamp((tg.width || 80) / 44, .7, 2.4), color: col, alpha: .34 + .3 * p, loop: true, blend: 'lighter'
-          });
-        }
-        return true;
-      }
-      if (tg.shape === 'cone' && IB.SovaFx.ready('wind_gust')) {
-        const len = tg.length || 220, ang = tg.dir || 0;
-        IB.SovaFx.draw(c, 'wind_gust', tg.x + Math.cos(ang) * len * .58, tg.y + Math.sin(ang) * len * .42, {
-          age: tg.t * 1.5, dir: ang, scale: clamp(len / 46, 1.4, 4.4), color: col, alpha: .3 + .3 * p, loop: true, blend: 'lighter'
-        });
-        return true;
-      }
-    }
     if (tg.shape === 'circle') {
       if (info.fall && loaded[info.fall]) {
         const drop = 1 - p;
@@ -367,22 +301,6 @@
     if (!list || !list.length) return;
     for (let i = 0; i < list.length; i++) {
       const b = list[i];
-      // Sova Digital spells: fire explosion, fire tornado, wind gust rows and the
-      // portal teleport-in burst. Earth bursts (rocks, spikes, geysers) use the old strips.
-      if (IB.SovaFx) {
-        const map = { explosion: 'fire_explosion', tornado: 'fire_tornado', wind: 'wind_gust', portal: 'teleport_in' };
-        const sid = map[b.id];
-        if (sid && IB.SovaFx.ready(sid)) {
-          const k = clamp(b.age / b.dur, 0, 1);
-          const fade = k > .84 ? Math.max(0, (1 - k) / .16) : 1;
-          const sm = { fire_explosion: .5, fire_tornado: .5, wind_gust: .6, teleport_in: .6 }[sid];
-          IB.SovaFx.draw(c, sid, b.x, b.y - (sid === 'fire_explosion' ? 10 : 0), {
-            age: b.age, dir: b.rot || 0, scale: (b.scale || 1.6) * sm, color: b.color || null, alpha: fade,
-            loop: sid === 'fire_tornado' || sid === 'wind_gust', blend: 'lighter'
-          });
-          continue;
-        }
-      }
       if (!SHEETS[b.id] || !loaded[b.id]) continue;
       const k = clamp(b.age / b.dur, 0, 1);
       const fade = k > .84 ? Math.max(0, (1 - k) / .16) : 1;

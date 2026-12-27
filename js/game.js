@@ -132,6 +132,23 @@ const CLASSES = [
 const CLASS_BY_ID = {};
 for (const c of CLASSES) CLASS_BY_ID[c.id] = c;
 function classFor(id) { return CLASS_BY_ID[id] || CLASSES[0]; }
+function applyClassToPlayer(p, cls, renameDefault) {
+  if (!p || !cls) return;
+  const oldDefault = classFor(p.classId).name;
+  const pal = PALETTES[cls.palette] || PALETTES[0];
+  p.classId = cls.id; p.title = cls.role; p.weapon = WEAPONS[cls.weapon] || WEAPONS.unarmed;
+  p.color = pal.accent; p.palette = pal.art;
+  p.upgrades = p.upgrades || [];
+  p.stats = statsFor(p.upgrades, cls.id);
+  const newMax = 100 + p.stats.hp;
+  const oldMax = p.maxHp == null ? newMax : p.maxHp;
+  p.maxHp = newMax;
+  if (p.dead) p.hp = 0;
+  else if (newMax >= oldMax) p.hp = Math.min(newMax, (p.hp == null ? oldMax : p.hp) + (newMax - oldMax));
+  else p.hp = Math.min(p.hp == null ? newMax : p.hp, newMax);
+  const renaming = renameDefault && p.name === oldDefault && !(p.isLocal && save.name);
+  if (!p.name || renaming) p.name = cls.name;
+}
 
 /* Weapon attack chains: three hits in a row (light, second hit, heavy finisher).
    Each entry sets the hit area shape, the timing and the damage:
@@ -247,7 +264,7 @@ function cycleSpeedMul(c) { return Math.min(1.45, 1 + 0.08 * (c - 1)); }
 function cycleUpText(c) {
   const hp = Math.round((cycleHpMul(c + 1) / cycleHpMul(c) - 1) * 100);
   const dm = Math.round((cycleDmgMul(c + 1) / cycleDmgMul(c) - 1) * 100);
-  return `Cycle ${c + 1} is harder: bosses gain +${hp}% health, +${dm}% damage, faster attacks and one more attack pattern. Every cycle starts fresh: no boons carried over.`;
+  return `Cycle ${c + 1} is harder: bosses gain +${hp}% health, +${dm}% damage, faster attacks and one more attack pattern. Your boons carry over.`;
 }
 
 /* ---- boon scaling: the boss grows with the party's boons. It is
@@ -637,6 +654,8 @@ const joinPickText = document.getElementById('joinPickText');
 const lobbyKicker = document.getElementById('lobbyKicker');
 const lobbyTitle = document.getElementById('lobbyTitle');
 const lobbyDifficultyEl = document.getElementById('lobbyDifficulty');
+const lobbyClassCardsEl = document.getElementById('lobbyClassCards');
+const pauseClassCardsEl = document.getElementById('pauseClassCards');
 const quitBtn = document.getElementById('quitBtn');
 const quitConfirmEl = document.getElementById('quitConfirm');
 const quitYesBtn = document.getElementById('quitYesBtn');
@@ -1042,7 +1061,7 @@ function createEnemyVisual(kind, x, y, seed, setIndex) {
   return {
     id: nextEnemyId++, kind: ranged ? 'ranged' : 'melee', name: typeDef.name, art: typeDef.art,
     setIndex: idx, color: typeDef.color || set.accent || '#ff8a3d', dark: typeDef.dark || '#5a3a24', shotY: typeDef.shotY || 46,
-    x, y, r: stats.r, hp: stats.hp, maxHp: stats.hp, faceX: 1, faceAng: 0, state: 'idle', stateT: 0, windup: stats.windup, recover: stats.recover,
+    x, y, r: stats.r, hp: stats.hp, maxHp: stats.hp, faceX: 1, state: 'idle', stateT: 0, windup: stats.windup, recover: stats.recover,
     spawnT: 0, staggerT: 0,
     walkT: 0, moving: false, flashT: 0, seed: s, meleeR: stats.meleeR, speed: stats.speed, dmg: stats.dmg,
     rangeMin: stats.rangeMin, rangeMax: stats.rangeMax, projSpeed: stats.projSpeed, shotRange: stats.shotRange, cd: 0,
@@ -1083,7 +1102,7 @@ function enemyStartMelee(e, tgt) {
   e.state = 'wind'; e.stateT = 0; e.moving = false;
   e.cd = e.windup + e.recover + rand(.16, .4);
   const dx = tgt.x - e.x, dy = tgt.y - e.y, d = Math.hypot(dx, dy) || 1;
-  e.faceX = dx < 0 ? -1 : 1; e.faceAng = Math.atan2(dy, dx);
+  e.faceX = dx < 0 ? -1 : 1;
   const reach = Math.min(d, 54);
   const pt = clampPointToArena(e.x + dx / d * reach, e.y + dy / d * reach, 28);
   addGroundHit(pt.x, pt.y, e.meleeR, e.windup, e.dmg, e.color || '#ff8a3d', { force: .65, fx: 'explosion', src: STAGE_FOE_SRC });
@@ -1092,7 +1111,7 @@ function enemyStartShot(e, tgt) {
   e.state = 'wind'; e.stateT = 0; e.moving = false;
   e.cd = e.windup + e.recover + rand(.22, .5);
   const dx = tgt.x - e.x, dy = tgt.y - e.y;
-  e.faceX = dx < 0 ? -1 : 1; e.faceAng = Math.atan2(dy, dx);
+  e.faceX = dx < 0 ? -1 : 1;
 }
 function enemyFireShot(e) {
   const tgt = nearestAlive(e.x, e.y);
@@ -1134,7 +1153,7 @@ function updateEnemies(dt) {
       e.moving = false;
       if (e.stateT >= e.recover) { e.state = 'idle'; e.stateT = 0; }
     } else {
-      e.faceX = dx < 0 ? -1 : 1; e.faceAng = Math.atan2(dy, dx);
+      e.faceX = dx < 0 ? -1 : 1;
       const nx = dx / d, ny = dy / d;
       let mx = 0, my = 0;
       if (e.kind === 'melee') {
@@ -1240,11 +1259,6 @@ function updatePickups(dt) {
         p.hp += heal;
         Sound.sfx('healthPickup');
         addFloating(p.x, p.y - 124, `+${Math.round(heal)} HEALTH`, '#b7ff5a', 28);
-        // Sova Digital Effects Sampler: pickup burst (green health tint) + rune decal.
-        if (IB.SovaFx) {
-          IB.SovaFx.burst('pickup_burst', p.x, p.y - 46, { color: '#b7ff5a', scale: .44, blend: 'lighter' });
-          IB.SovaFx.decal('decal_rune', p.x, p.y + 6, { scale: .36, alpha: .45, dur: 1.6, color: '#b7ff5a' });
-        }
         sparkBurst(p.x, p.y - 40, '#b7ff5a', 12, 260);
         emberBurst(p.x, p.y - 56, '#ff6a5a', 8, 200);
         pickups.splice(i, 1);
@@ -1313,7 +1327,7 @@ function makeBoss(index, partySize, cycle, partyPlayers, difficultyId) {
     dashLine: null, dashDist: 0, dashTg: null,
     flashT: 0, dieT: 0, deathFx: 0, finisher: false, pendingRage: false, followUp: null, forceAct: null,
     breathT: 0, breathDir: 0, breathLen: 440, breathHalf: .36, fireAcc: 0,
-    faceX: 1, faceAng: 0, moveT: 0, chargeDir: null, chargeHitIds: {}, dashT: 0, dashDur: 0, dashSpeed: 0, trailT: 0,
+    faceX: 1, moveT: 0, chargeDir: null, chargeHitIds: {}, dashT: 0, dashDur: 0, dashSpeed: 0, trailT: 0,
     dashHitR: 84, dashDmg: 26, dashCol: '#8b7862',
     slamTarget: null, blockT: -10, rageChain: 0
   });
@@ -1491,15 +1505,6 @@ function addParticle(opt) {
 
 function sparkBurst(x, y, color, count, speed) {
   speed = speed || 420;
-  // Sova Digital Ambient Effects: sparks burst (one pooled sprite).
-  if (IB.SovaFx && IB.SovaFx.ready('sparks_burst')) {
-    const n = Math.max(1, count || 8);
-    IB.SovaFx.burst('sparks_burst', x, y - 6, {
-      color: color || '#ff8a3d', scale: .2 + .024 * n, alpha: .95, blend: 'lighter',
-      dir: speed > 380 ? 0 : Math.PI
-    });
-    return;
-  }
   for (let i = 0; i < count; i++) {
     const a = rand(0, TAU), s = rand(speed * .3, speed);
     addParticle({
@@ -1511,14 +1516,6 @@ function sparkBurst(x, y, color, count, speed) {
 
 function emberBurst(x, y, color, count, speed, spread, dir) {
   speed = speed || 320; spread = spread == null ? TAU : spread; dir = dir || 0;
-  // Sova Digital Ambient Effects: ember burst (one pooled sprite).
-  if (IB.SovaFx && IB.SovaFx.ready('ember_burst')) {
-    const n = Math.max(1, count || 6);
-    IB.SovaFx.burst('ember_burst', x, y - 4, {
-      color: color || '#ffb04d', scale: .22 + .03 * n, alpha: .92, rot: dir * .35, blend: 'lighter'
-    });
-    return;
-  }
   for (let i = 0; i < count; i++) {
     const a = spread >= TAU ? rand(0, TAU) : dir + rand(-spread / 2, spread / 2);
     const s = rand(speed * .25, speed);
@@ -1531,13 +1528,6 @@ function emberBurst(x, y, color, count, speed, spread, dir) {
 
 function smokePuff(x, y, color, count, size) {
   size = size || 34;
-  // Sova Digital Ambient Effects: steam vent used as a smoke puff (pooled).
-  if (IB.SovaFx && IB.SovaFx.ready('steam_vent')) {
-    IB.SovaFx.burst('steam_vent', x + rand(-8, 8), y, {
-      color: color || '#6f5c4c', scale: clamp(size / 150, .16, .62), alpha: .5, dur: .55
-    });
-    return;
-  }
   for (let i = 0; i < count; i++) {
     addParticle({
       x: x + rand(-14, 14), y: y + rand(-12, 10), vx: rand(-48, 48), vy: rand(-64, -10),
@@ -1562,11 +1552,6 @@ function impactBurst(x, y, color, count) {
   fx('impact', { x, y, c: color || '#ff8a3d', n: count });
   sparkBurst(x, y - 4, color || '#ff8a3d', count, 460);
   smokePuff(x, y - 6, '#7d6a57', 4, 28);
-  // Sova Digital Ground Decals: a scorch mark stays on the floor for a moment.
-  if (IB.SovaFx && IB.SovaFx.ready('decal_scorch')) {
-    IB.SovaFx.decal('decal_scorch', x, y + 8, { scale: .34 + .012 * count, alpha: .55, dur: 2.6, rot: rand(-.4, .4) });
-    if (count >= 14) IB.SovaFx.decal('decal_cracks', x, y + 10, { scale: .42, alpha: .5, dur: 2.8, rot: rand(-.5, .5) });
-  }
   shardBurst(x, y - 4, '#4a3a2e', Math.max(4, Math.floor(count * .45)), 300);
 }
 
@@ -1579,11 +1564,6 @@ function addFloating(x, y, text, color, size, weight, life) {
 function addSmoke(x, y, color, count, size) { smokePuff(x, y, color || '#6f5c4c', count || 6, size || 38); }
 
 function spawnDust(x, y, count) {
-  // Sova Digital Ambient Effects: dust swirl (one pooled sprite).
-  if (IB.SovaFx && IB.SovaFx.ready('dust_swirl')) {
-    IB.SovaFx.burst('dust_swirl', x, y + 2, { scale: .2 + .02 * Math.min(6, count || 2), alpha: .5, dur: .45, color: '#a3927c' });
-    return;
-  }
   for (let i = 0; i < (count || 2); i++) {
     addParticle({
       x: x + rand(-12, 12), y: y + rand(-3, 4), vx: rand(-45, 45), vy: rand(-36, -8),
@@ -1600,22 +1580,6 @@ function reducedMotion() { return !!(IB.Draw && IB.Draw.reducedMotion && IB.Draw
 // Dirt, shards and embers for an entrance. Skipped with reduced motion.
 function eruptLocal(big, x, y, color) {
   if (reducedMotion()) return;
-  // Sova Digital spawn effects: fire explosion + portal teleport-in for a boss,
-  // spectral spawn + dust swirl + floor cracks for a stage foe.
-  if (IB.SovaFx && IB.SovaFx.ready('spectral_spawn')) {
-    if (big) {
-      IB.SovaFx.burst('fire_explosion', x, y, { color: color || '#ffb04d', scale: .44, dur: .66, alpha: .95, blend: 'lighter' });
-      IB.SovaFx.burst('teleport_in', x, y, { color: color || '#ffb04d', scale: .9, dur: .67, alpha: .9 });
-      IB.SovaFx.burst('ember_burst', x, y - 6, { color: color || '#ffb04d', scale: .52 });
-      IB.SovaFx.decal('decal_scorch', x, y + 8, { scale: .6, alpha: .6, dur: 3.2 });
-      spawnDust(x, y, 6);
-    } else {
-      IB.SovaFx.burst('spectral_spawn', x, y, { scale: .56, dur: .5, alpha: .9 });
-      IB.SovaFx.burst('dust_swirl', x, y + 2, { scale: .34, dur: .5, alpha: .55, color: '#9fb8a8' });
-      IB.SovaFx.decal('decal_cracks', x, y + 4, { scale: .36, alpha: .5, dur: 2.6, rot: rand(-.5, .5) });
-    }
-    return;
-  }
   if (big) {
     smokePuff(x, y, '#6f5c4c', 10, 64);
     shardBurst(x, y - 4, '#5a4533', 26, 560);
@@ -1645,15 +1609,6 @@ function bossErupt(b) {
 }
 
 function hitSparks(x, y, angle, heavy) {
-  // Sova Digital Effects Sampler: steel hit spark / fire hit spark, 8 headings.
-  if (IB.SovaFx && IB.SovaFx.ready(heavy ? 'spark_fire' : 'spark_steel')) {
-    IB.SovaFx.burst(heavy ? 'spark_fire' : 'spark_steel', x, y, {
-      dir: angle, scale: heavy ? .82 : .62, alpha: .96, blend: 'lighter'
-    });
-    IB.SovaFx.burst('sparks_burst', x, y, { color: heavy ? '#ffd27a' : '#ffb04d', scale: heavy ? .34 : .22, blend: 'lighter' });
-    if (heavy) IB.SovaFx.decal('decal_cracks', x, y + 16, { scale: .34, alpha: .55, dur: 2.6, rot: rand(-.5, .5) });
-    return;
-  }
   const n = heavy ? 16 : 9;
   for (let i = 0; i < n; i++) {
     const a = angle + rand(-1.25, 1.25), s = rand(140, heavy ? 620 : 480);
@@ -1672,12 +1627,6 @@ function hitSparks(x, y, angle, heavy) {
 function blockClangLocal(x, y, ang, big) {
   game.blockFlash = Math.max(game.blockFlash || 0, big ? .56 : .3);
   if (reducedMotion()) return;
-  // Sova Digital Effects Sampler: steel hit spark in a bone-yellow clang tint.
-  if (IB.SovaFx && IB.SovaFx.ready('spark_steel')) {
-    IB.SovaFx.burst('spark_steel', x, y, { dir: ang, scale: big ? .9 : .66, color: '#ffe08a', alpha: .96, blend: 'lighter' });
-    IB.SovaFx.burst('sparks_burst', x, y, { color: '#ffe08a', scale: big ? .38 : .24, blend: 'lighter' });
-    return;
-  }
   const n = big ? 22 : 12;
   for (let i = 0; i < n; i++) {
     const a = ang + rand(-1.5, 1.5) * (big ? 1.1 : 1), s = rand(160, big ? 640 : 420);
@@ -1711,7 +1660,7 @@ function applyGuestFx(list) {
     else if (f.t === 'hurt') { sparkBurst(f.x, f.y, '#ff6a3a', 10, 380); shardBurst(f.x, f.y + 6, '#8c2a1c', 4, 260); spawnBlood(f.x, f.y + 2, f.a == null ? 0 : f.a, { dmg: f.d || 0, kind: 'player' }); }
     else if (f.t === 'kill') {
       smokePuff(f.x, f.y + 25, '#3a2c24', 5, 48); shardBurst(f.x, f.y, '#8c7a66', 8, 300);
-      if (f.ek && IB.EnemyArt && IB.EnemyArt.death) IB.EnemyArt.death({ art: f.ek, x: f.ex == null ? f.x : f.ex, y: f.ey == null ? f.y : f.ey, seed: f.sd || 0, faceX: f.f || 1, faceAng: f.fa, kind: f.k });
+      if (f.ek && IB.EnemyArt && IB.EnemyArt.death) IB.EnemyArt.death({ art: f.ek, x: f.ex == null ? f.x : f.ex, y: f.ey == null ? f.y : f.ey, seed: f.sd || 0, faceX: f.f || 1, kind: f.k });
     }
     else if (f.t === 'tele') {
       smokePuff(f.o[0], f.o[1], '#3a2b35', 7, 42); emberBurst(f.o[0], f.o[1] - 10, '#ff9a45', 10, 250);
@@ -1729,24 +1678,12 @@ function applyGuestFx(list) {
 }
 
 function spawnBreathParticles(b, dt) {
+  b.fireAcc += dt * 70;
   const mouth = { x: b.x, y: b.y - (b.mouthY || 108) };
   const pal = b.breathP || ['#e7ffa3', '#b7ff5a', '#ff9a3c'];
-  const spread = b.breathHalf || .36, len = b.breathLen || 440, dir = b.breathDir || 0;
-  // Sova Digital Ambient Effects: ember bursts and steam clouds along the breath.
-  if (IB.SovaFx && IB.SovaFx.ready('ember_burst')) {
-    b.fireAcc += dt * 34;
-    while (b.fireAcc >= 1) {
-      b.fireAcc -= 1;
-      const a = dir + rand(-spread, spread) * .85, d = rand(20, len * .86);
-      const px = mouth.x + Math.cos(a) * d, py = mouth.y + Math.sin(a) * d;
-      if (Math.random() < .34) IB.SovaFx.burst('steam_vent', px, py, { color: b.smokeC || '#8fdc4a', scale: .2 + Math.random() * .1, alpha: .4, dur: .42 });
-      else IB.SovaFx.burst('ember_burst', px, py, { color: pal[(Math.random() * pal.length) | 0], scale: .16 + Math.random() * .14, alpha: .9, blend: 'lighter' });
-    }
-    return;
-  }
-  b.fireAcc += dt * 70;
   while (b.fireAcc >= 1) {
     b.fireAcc -= 1;
+    const spread = b.breathHalf || .36, len = b.breathLen || 440, dir = b.breathDir || 0;
     const a = dir + rand(-spread, spread) * .85, d = rand(20, len * .86);
     const px = mouth.x + Math.cos(a) * d, py = mouth.y + Math.sin(a) * d;
     if (Math.random() < .3) {
@@ -1793,7 +1730,6 @@ const BLOOD_COL = {
 function clearBlood() {
   for (let i = 0; i < BLOOD_MAX; i++) BLOOD_POOL[i].on = false;
   bloodAlive = 0; bloodNext = 0;
-  if (IB.SovaFx && IB.SovaFx.clear) IB.SovaFx.clear();
 }
 function spawnBlood(x, y, dir, opts) {
   if (!save.blood) return 0;
@@ -1809,21 +1745,6 @@ function spawnBlood(x, y, dir, opts) {
   const boss = kind === 'boss';
   const speedK = 1 + Math.min(.9, dmg / 110);
   const big = heavy || crit;
-  // Sova Digital Free Blood Splash: directional spurt (8 headings) and a
-  // splash for heavy or critical hits, tinted by who was hit.
-  if (IB.SovaFx && IB.SovaFx.ready('blood_pierce')) {
-    const col = kind === 'player' ? '#ff5a3a' : (kind === 'boss' ? '#8f1410' : '#e0301c');
-    const k = .55 + n / 40 + (big ? .14 : 0);
-    IB.SovaFx.burst('blood_pierce', x, y, {
-      dir: dir, rot: dir + rand(-.22, .22), scale: .3 * k, color: col, layer: 'ground', dur: .34, alpha: .95
-    });
-    if (big || kind === 'boss') {
-      IB.SovaFx.burst('blood_splash', x, y, { scale: .26 * k, color: col, layer: 'ground', dur: .34, alpha: .92, rot: rand(0, TAU) });
-    }
-    if (crit) IB.SovaFx.burst('blood_drops', x, y, { scale: .44, color: col, layer: 'ground', dur: .52, alpha: .9 });
-    if (big && Math.random() < .5) IB.SovaFx.decal('decal_blood', x + rand(-16, 16), y + 20 + rand(-6, 6), { scale: .2, alpha: .38, dur: 2.2, rot: rand(0, TAU) });
-    return n;
-  }
   for (let i = 0; i < n; i++) {
     const d = BLOOD_POOL[bloodNext]; bloodNext = (bloodNext + 1) % BLOOD_MAX;
     if (!d.on) bloodAlive++;
@@ -2025,7 +1946,7 @@ function killEnemy(e) {
   spawnDust(e.x, e.y, 4);
   game.shake = Math.max(game.shake, 8);
   addFloating(e.x, e.y - 84, 'FOE SLAIN', '#ffd27a', 24, 800, .8);
-  fx('kill', { x: e.x, y: e.y - 50, k: e.kind, ek: e.art, ex: e.x, ey: e.y, sd: e.seed || 0, f: e.faceX || 1, fa: r2(e.faceAng == null ? 0 : e.faceAng) });
+  fx('kill', { x: e.x, y: e.y - 50, k: e.kind, ek: e.art, ex: e.x, ey: e.y, sd: e.seed || 0, f: e.faceX || 1 });
 }
 /* Weapon hit test: exact overlap between the attack's ground hit area (drawn
    by Art.drawPlayerAttack, from the player's feet along a.angle) and the
@@ -2543,40 +2464,6 @@ function resetPlayerAtSpawn(p) {
   p.netMove = { x: 0, y: 0 }; p.netAtk = false; p.netPrevAtk = false; p.netBlk = false; p.netDash = false; p.netAim = -Math.PI / 2;
 }
 
-/* ---- run reset: every player goes back to a fresh start ----
-   Boons and stats cleared, full health and stamina, the class weapon, no
-   boon pick or choices left over, every attack/dash/block state dropped.
-   Used when a run ends (loss or win), when the host quits the run, when the
-   host starts any new run or new cycle, and when a guest leaves and rejoins. */
-function resetPlayerRun(p) {
-  if (!p) return;
-  const cls = classFor(p.classId);
-  p.upgrades = [];
-  p.stats = statsFor([], cls.id);
-  p.maxHp = 100 + p.stats.hp;
-  p.hp = p.maxHp;
-  p.stam = STAM_MAX; p.stamDelay = 0;
-  p.weapon = WEAPONS[cls.weapon] || WEAPONS.unarmed;
-  p.upgradePick = null; p.upgradeChoices = null;
-  p.attack = null; p.queued = false; p.tapQueued = 0;
-  p.charging = false; p.chargeT = 0;
-  p.blocking = false; p.blockT = 0; p.blockHitT = 0; p.blockBroken = false;
-  p.comboIndex = 0; p.lastAttackEnd = -10; p.counterT = 0;
-  p.dashT = 0; p.dashCd = 0; p.slideX = 0; p.slideY = 0; p.knockX = 0; p.knockY = 0;
-  p.dead = false; p.deathT = 0;
-}
-function resetRunForAll() {
-  if (net.mode === 'guest') return;
-  for (const p of players) resetPlayerRun(p);
-  game.upgradeChoices = []; game.upgradeAt = 0; upgradeRenderKey = '';
-  game.score = 0; game.kills = 0; game.combo = 0; game.comboTimer = 0; game.maxCombo = 0; game.runTime = 0;
-  game.roundIndex = 0; game.stageActive = false; game.stageClearT = 0; game.stageTotal = 0; game.stageKilled = 0;
-  game.banner = null; game.bannerQueue = [];
-  hudCache.hp = -1; hudCache.boss = -1; hudCache.name = ''; hudCache.party = ''; hudCache.trial = ''; hudCache.cycle = ''; hudCache.boons = ''; hudCache.boonHint = ''; hudCache.bossName = ''; hudCache.bossPhase = -1; hudCache.stagePct = -1;
-  if (boonsEl) { boonsEl.classList.add('hidden'); boonsEl.innerHTML = ''; }
-  if (boonHintEl) { boonHintEl.classList.add('hidden'); boonHintEl.textContent = ''; }
-}
-
 function startRound(index, fromDeath) {
   telegraphs = []; projectiles = []; rings = []; afterimages = []; bursts = [];
   if (IB.EnemyArt && IB.EnemyArt.clearDeaths) IB.EnemyArt.clearDeaths();
@@ -2666,11 +2553,7 @@ function startGame(practiceIndex) {
   const beaten = Math.min(save.highestBoss, BOSS_COUNT);
   const prac = (typeof practiceIndex === 'number' && practiceIndex >= 0 && practiceIndex < beaten) ? practiceIndex : null;
   // All eight bosses beaten: pressing play starts a fresh cycle from boss 1.
-  if (prac == null && save.highestBoss >= BOSS_COUNT) { save.cycle++; save.highestBoss = 0; save.upgrades = []; writeSave(); }
-  // A solo player who closed the tab mid-saga keeps the boons already won in
-  // that same saga. Every other start is a clean run: no boons for anyone.
-  const keepSagaBoons = prac == null && net.mode === 'solo' && save.highestBoss > 0 && save.highestBoss < BOSS_COUNT;
-  if (prac == null && !keepSagaBoons && save.upgrades.length) { save.upgrades = []; writeSave(); }
+  if (prac == null && save.highestBoss >= BOSS_COUNT) { save.cycle++; save.highestBoss = 0; writeSave(); }
   resetInput();
   game.score = 0; game.kills = 0; game.combo = 0; game.comboTimer = 0; game.maxCombo = 0;
   game.runTime = 0; game.time = 0; game.hitstop = 0; game.shake = 0; game.redFlash = 0; game.blockFlash = 0;
@@ -2684,9 +2567,8 @@ function startGame(practiceIndex) {
   if (net.mode === 'solo' || !players.length) {
     players = [createPlayer(0, 0, true, save.class)];
   }
-  // New run: every player (host and every guest) goes back to a clean start.
-  // Boons, health, stamina, weapon, picks and choices are all reset.
-  resetRunForAll();
+  // The host (or solo player) keeps every saga boon from earlier bosses and
+  // cycles. Each guest keeps their own class, weapon and weapon boons.
   for (const p of players) {
     if (p.isLocal && p.slot === 0 && net.mode !== 'guest') {
       const cls = classFor(save.class);
@@ -2694,16 +2576,12 @@ function startGame(practiceIndex) {
       p.classId = cls.id; p.title = cls.role; p.weapon = WEAPONS[cls.weapon] || WEAPONS.unarmed;
       p.color = pal.accent; p.palette = pal.art;
       p.name = save.name || cls.name;
-    }
-    resetPlayerRun(p);
-    if (keepSagaBoons && p.isLocal && p.slot === 0 && save.upgrades.length) {
       p.upgrades = save.upgrades.slice();
-      p.stats = statsFor(p.upgrades, p.classId);
-      p.maxHp = 100 + p.stats.hp; p.hp = p.maxHp;
-    }
+    } else if (!Array.isArray(p.upgrades)) p.upgrades = [];
+    p.stats = statsFor(p.upgrades, p.classId);
+    p.maxHp = 100 + p.stats.hp; p.hp = p.maxHp; p.upgradePick = null; p.upgradeChoices = null; p.counterT = 0;
   }
-  game.upgradeChoices = []; game.upgradeAt = 0; upgradeRenderKey = '';
-  game.runSeq = (game.runSeq || 0) + 1;
+  game.upgradeChoices = []; game.upgradeAt = 0;
   hideAllOverlays();
   hud.classList.add('show');
   hud.setAttribute('aria-hidden', 'false');
@@ -2762,17 +2640,17 @@ function endGame(victory) {
     title = 'SAGA COMPLETE';
     kicker = `ALL ${total} LORDS BROKEN · CYCLE ${save.cycle} CONQUERED`;
     text = party
-      ? `All eight cursed lords lie broken in the mud. The skalds will sing of this warband until the world burns. Boons are cleared: every Viking starts the next cycle with none.`
-      : `All eight cursed lords lie broken in the mud. The skalds will sing of your name until the world burns. Boons are cleared: the next cycle starts with none.`;
+      ? `All eight cursed lords lie broken in the mud. The skalds will sing of this warband until the world burns. ${save.upgrades.length} boons are carried into the next cycle.`
+      : `All eight cursed lords lie broken in the mud. The skalds will sing of your name until the world burns. ${save.upgrades.length} boons are carried into the next cycle.`;
     next = cycleUpText(save.cycle);
   } else {
     title = 'VALHALLA WAITS';
     kicker = 'THE RUN IS OVER';
     const where = boss ? `to ${stageFoe}` : `in the stage before ${stageFoe}`;
     text = party
-      ? `The warband fell ${where} (Boss ${game.roundIndex + 1} of ${total}). The run is over: progress is reset to Cycle 1 and all boons are cleared. Your name stays. Pick your class again before the next run.`
-      : `You fell ${where} (Boss ${game.roundIndex + 1} of ${total}). The run is over: progress is reset to Cycle 1 and all boons are cleared. Your name stays. Pick your class again before the next run.`;
-    next = 'CYCLE 1 · NO BOONS CARRIED · PICK YOUR VIKING FOR THE NEXT RUN';
+      ? `The warband fell ${where} (Boss ${game.roundIndex + 1} of ${total}). The run is over: progress is reset to Cycle 1 and all boons are cleared. Your name and class stay.`
+      : `You fell ${where} (Boss ${game.roundIndex + 1} of ${total}). The run is over: progress is reset to Cycle 1 and all boons are cleared. Your name and class stay.`;
+    next = 'CYCLE 1 · NO BOONS CARRIED · YOUR NAME AND CLASS STAY';
   }
   const info = {
     victory, practice, cycle: save.cycle, roundIndex: game.roundIndex,
@@ -2787,14 +2665,6 @@ function endGame(victory) {
   // the board: the host's device records the raid.
   const run = (practice || net.mode === 'guest') ? null : recordEndRun(info, runCycle);
   if (run) info.runId = run.id;
-  // A real run (loss or win) ends with a clean reset for everyone: no boons,
-  // full health and stamina, class weapon, no picks left over. The snapshot
-  // below carries the empty boon list to every guest.
-  if (!practice && net.mode !== 'guest') {
-    if (victory) save.upgrades = [];
-    resetRunForAll();
-    writeSave();
-  }
   game.endInfo = info;
   // After the final boss, the leaderboard opens by itself with this run marked.
   if (victory && run) openLeaderboard(run.id, 'victory');
@@ -2813,24 +2683,15 @@ function startCast(b, act, dur, events, recover) {
   b.state = 'cast'; b.act = act; b.castT = 0; b.castDur = dur * cm; b.recover = Math.max(.12, recover * (b.pace || 1)); b.timer = 0;
   b.events = events.map(e => ({ t: e.t * cm, fn: e.fn, done: false }));
   const tgt = nearestAlive(b.x, b.y) || players[0];
-  if (tgt && Math.hypot(tgt.x - b.x, tgt.y - b.y) > 8) setBossFacing(b, Math.atan2(tgt.y - b.y, tgt.x - b.x));
+  if (tgt && Math.abs(tgt.x - b.x) > 8) b.faceX = tgt.x < b.x ? -1 : 1;
   b.fireAcc = 0;
 }
 
-/* Boss facing: snap to the nearest of 8 directions (faceAng) and mirror the
-   side-view sheet (faceX) when the aim points left or right. */
-function setBossFacing(b, ang) {
-  if (!b || !isFinite(ang)) return;
-  b.faceAng = Math.round(ang / (Math.PI / 4)) * (Math.PI / 4);
-  const dx = Math.cos(ang);
-  if (Math.abs(dx) > .14) b.faceX = dx < 0 ? -1 : 1;
-}
-
 function setBossFace(b) {
-  if (b.state === 'dash' && b.chargeDir) { setBossFacing(b, Math.atan2(b.chargeDir.y, b.chargeDir.x)); return; }
+  if (b.state === 'dash' && b.chargeDir) { b.faceX = b.chargeDir.x < 0 ? -1 : 1; return; }
   if (b.state === 'cast' || b.state === 'recover') return;
   const tgt = nearestAlive(b.x, b.y);
-  if (tgt && Math.hypot(tgt.x - b.x, tgt.y - b.y) > 8) setBossFacing(b, Math.atan2(tgt.y - b.y, tgt.x - b.x));
+  if (tgt && Math.abs(tgt.x - b.x) > 8) b.faceX = tgt.x < b.x ? -1 : 1;
 }
 
 const BOSS_ATTACKS = {
@@ -2904,7 +2765,7 @@ function skarnCharge(b) {
         const dx = tgt.x - b.x, dy = tgt.y - b.y, d = Math.hypot(dx, dy) || 1;
         const dir = { x: dx / d, y: dy / d };
         b.chargeDir = dir;
-        setBossFacing(b, Math.atan2(dir.y, dir.x));
+        b.faceX = dir.x < 0 ? -1 : 1;
         b.dashHitR = 84; b.dashDmg = 26; b.dashCol = '#8b7862';
         const len = 760, width = 84;
         b.dashLine = { x: b.x, y: b.y, dir: { x: dir.x, y: dir.y }, length: len, width };
@@ -3293,7 +3154,7 @@ function vargrPounce(b) {
       if (!tgt) return;
       const dx = tgt.x - b.x, dy = tgt.y - b.y, d = Math.hypot(dx, dy) || 1;
       const dir = { x: dx / d, y: dy / d };
-      b.chargeDir = dir; setBossFacing(b, Math.atan2(dir.y, dir.x));
+      b.chargeDir = dir; b.faceX = dir.x < 0 ? -1 : 1;
       b.dashSpeed = (b.phase === 2 ? 1120 : 1020) * Math.min(1.25, b.projMul || 1);
       const len = Math.min(760, d + 170), width = 78;
       b.dashDur = Math.min(.85, len / b.dashSpeed + .08);
@@ -3422,7 +3283,7 @@ function mordredCleave(b) {
       const tgt = randomAlive();
       if (!tgt) return;
       const dir = Math.atan2(tgt.y - (b.y - 34), tgt.x - b.x);
-      setBossFacing(b, dir);
+      b.faceX = Math.cos(dir) < 0 ? -1 : 1;
       const half = 1.15, len = 250;
       const tg = {
         shape: 'cone', x: b.x, y: b.y - 34, dir, half, length: len, delay: .82, color: '#5fe0c8', fx: 'wind',
@@ -3520,7 +3381,7 @@ function ranTrident(b) {
       if (!tgt) return;
       const x1 = b.x, y1 = b.y - 70;
       const dir = Math.atan2(tgt.y - y1, tgt.x - x1);
-      setBossFacing(b, dir);
+      b.faceX = Math.cos(dir) < 0 ? -1 : 1;
       const len = 420, width = 64, ux = Math.cos(dir), uy = Math.sin(dir);
       const tg = {
         shape: 'line', x: x1, y: y1, dir: { x: ux, y: uy }, length: len, width, delay: .76, color: '#7fe8ff', fx: 'wind',
@@ -3629,7 +3490,7 @@ function eirvigDive(b) {
       if (!tgt) return;
       const dx = tgt.x - b.x, dy = tgt.y - b.y, d = Math.hypot(dx, dy) || 1;
       const dir = { x: dx / d, y: dy / d };
-      b.chargeDir = dir; setBossFacing(b, Math.atan2(dir.y, dir.x));
+      b.chargeDir = dir; b.faceX = dir.x < 0 ? -1 : 1;
       b.dashSpeed = (b.phase === 2 ? 1120 : 1040) * Math.min(1.25, b.projMul || 1);
       const len = 780, width = 76;
       b.dashDur = .8; b.dashHitR = 74; b.dashDmg = 24; b.dashCol = '#c88a7a';
@@ -3673,7 +3534,7 @@ function eirvigSweep(b) {
       const tgt = randomAlive();
       if (!tgt) return;
       const dir = Math.atan2(tgt.y - (b.y - 34), tgt.x - b.x);
-      setBossFacing(b, dir);
+      b.faceX = Math.cos(dir) < 0 ? -1 : 1;
       const half = 1.2, len = 250;
       const tg = {
         shape: 'cone', x: b.x, y: b.y - 34, dir, half, length: len, delay: .78, color: '#ff6a4a', fx: 'wind',
@@ -3735,7 +3596,7 @@ function ironCleave(b) {
       const tgt = randomAlive();
       if (!tgt) return;
       const dir = Math.atan2(tgt.y - (b.y - 34), tgt.x - b.x);
-      setBossFacing(b, dir);
+      b.faceX = Math.cos(dir) < 0 ? -1 : 1;
       const half = 1.05, len = 300;
       const tg = {
         shape: 'cone', x: b.x, y: b.y - 34, dir, half, length: len, delay: .85, color: '#ff5a2e', fx: 'wind',
@@ -3797,7 +3658,7 @@ function ironCharge(b) {
       if (!tgt) return;
       const dx = tgt.x - b.x, dy = tgt.y - b.y, d = Math.hypot(dx, dy) || 1;
       const dir = { x: dx / d, y: dy / d };
-      b.chargeDir = dir; setBossFacing(b, Math.atan2(dir.y, dir.x));
+      b.chargeDir = dir; b.faceX = dir.x < 0 ? -1 : 1;
       b.dashSpeed = (b.phase === 2 ? 1060 : 980) * Math.min(1.25, b.projMul || 1);
       const len = 800, width = 100;
       b.dashDur = .82; b.dashHitR = 92; b.dashDmg = 30; b.dashCol = '#b08a7a';
@@ -4099,8 +3960,6 @@ function updatePlayer(p, dt) {
       if (!p.attack) setPlayerFacing(p, Math.atan2(mv.y, mv.x));
     }
   }
-  // Charging: turn to face the aim direction (nearest of 8).
-  if (!p.dead && !p.attack && p.charging) setPlayerFacing(p, p.aimAngle);
   if (p.dashT > 0) p.moving = false;
 
   p.x += p.knockX * dt; p.y += p.knockY * dt;
@@ -4179,7 +4038,6 @@ function updateGame(dt) {
   updateTexts(dt);
   updateParticles(dt);
   updateBlood(dt);
-  if (IB.SovaFx) IB.SovaFx.update(dt);
 
   game.runTime += dt;
   if (game.combo > 0) {
@@ -4338,7 +4196,7 @@ function setSavedName(raw, el) {
   return true;
 }
 
-/* ---- class pickers: title screen and co-op join picker only ---- */
+/* ---- class pickers: title screen, pause menu, lobby and join picker ---- */
 let pendingJoinCode = null, pendingJoinClass = null;
 function classCardsHtml(onId) {
   return CLASSES.map(c => {
@@ -4367,12 +4225,16 @@ function syncClassCardsIn(el, onId) {
 }
 function renderClassCards() {
   fillClassCards(classCardsEl, save.class || 'bjorn');
+  fillClassCards(lobbyClassCardsEl, save.class || 'bjorn');
+  fillClassCards(pauseClassCardsEl, save.class || 'bjorn');
   fillClassCards(joinClassCardsEl, pendingJoinClass);
 }
 function syncClassPicker() { syncClassCardsIn(classCardsEl, save.class || 'bjorn'); }
 function syncSecondaryClassPickers() {
   const lp = getLocalPlayer();
   syncClassCardsIn(classCardsEl, save.class || 'bjorn');
+  syncClassCardsIn(lobbyClassCardsEl, (game.state === 'lobby' && lp && lp.isLocal) ? lp.classId : (save.class || 'bjorn'));
+  syncClassCardsIn(pauseClassCardsEl, (lp && lp.isLocal) ? lp.classId : (save.class || 'bjorn'));
   syncClassCardsIn(joinClassCardsEl, pendingJoinClass);
 }
 function setSavedClass(id) {
@@ -4401,7 +4263,44 @@ function setSavedDifficulty(id) {
   if (net.mode === 'solo') game.difficulty = diff.id;
   syncDifficultyPicker();
 }
-
+// Change class from the pause menu: updates sprite, weapon, weapon boons and stats at once.
+function setRunClass(id) {
+  const cls = CLASS_BY_ID[id];
+  if (!cls || isGuest()) return;
+  const lp = getLocalPlayer();
+  if (!lp) return;
+  save.class = cls.id;
+  writeSave();
+  applyClassToPlayer(lp, cls, true);
+  hudCache.hp = -1; hudCache.name = ''; hudCache.party = ''; hudCache.boons = ''; hudCache.trial = '';
+  hudCache.cycle = ''; hudCache.boonHint = ''; hudCache.bossName = ''; hudCache.bossPhase = -1; hudCache.diff = '';
+  syncSecondaryClassPickers();
+  syncNameInputs();
+  if (game.state === 'paused') {
+    if (net.mode === 'host') hostSendSnapshot();
+    syncHud();
+  }
+}
+// Class picker in the co-op lobby: host updates the roster, guest tells the host.
+function pickLobbyClass(id) {
+  const cls = CLASS_BY_ID[id];
+  if (!cls || game.state !== 'lobby') return;
+  save.class = cls.id;
+  writeSave();
+  const lp = getLocalPlayer();
+  if (lp && lp.isLocal) applyClassToPlayer(lp, cls, true);
+  if (net.mode === 'guest') {
+    if (net.conn && net.conn.open) { try { net.conn.send({ t: 'class', cl: cls.id, name: lp ? lp.name : '' }); } catch (err) { /* ignore */ } }
+    if (lp) game.lobbyRoster = (game.lobbyRoster || []).map(r => r.id === net.myId ? Object.assign({}, r, { cl: cls.id, color: lp.color, name: lp.name }) : r);
+    renderLobby(game.lobbyRoster, false);
+  } else {
+    game.lobbyRoster = rosterOf();
+    renderLobby(game.lobbyRoster, true);
+    if (net.mode === 'host') hostSendSnapshot();
+  }
+  hudCache.name = ''; hudCache.party = ''; hudCache.boons = '';
+  syncNameInputs();
+}
 
 function restoreMenuButtons() {
   startBtn.disabled = false; hostBtn.disabled = false; joinBtn.disabled = false; joinCodeEl.disabled = false;
@@ -4761,12 +4660,12 @@ function showEndScreen(info, guest) {
   }
   const prac = !!info.practice;
   againBtn.disabled = !!guest;
-      againBtn.textContent = guest ? 'WAITING FOR HOST' : (prac ? 'RETURN TO TITLE' : (info.victory ? 'NEW CYCLE' : 'PICK A NEW VIKING'));
+  againBtn.textContent = guest ? 'WAITING FOR HOST' : (prac ? 'RETURN TO TITLE' : (info.victory ? 'NEW CYCLE' : 'TRY AGAIN'));
   // Defeat: a clear way back to the main menu next to TRY AGAIN. Guests use LEAVE THE RAID.
   if (endMenuBtn) endMenuBtn.classList.toggle('hidden', !!guest || !!info.victory);
   endHint.textContent = guest
     ? (info.victory ? 'THE HOST STARTS THE NEXT CYCLE' : 'THE HOST STARTS THE NEXT RAID')
-    : (prac ? 'PRESS ENTER TO RETURN' : (info.victory ? 'PRESS ENTER TO BEGIN THE NEXT CYCLE' : 'PRESS ENTER TO PICK YOUR VIKING'));
+    : (prac ? 'PRESS ENTER TO RETURN' : (info.victory ? 'PRESS ENTER TO BEGIN THE NEXT CYCLE' : 'PRESS ENTER TO FIGHT AGAIN'));
   leaveEndBtn.classList.toggle('hidden', !isOnline());
   leaveEndBtn.textContent = net.mode === 'host' ? 'CLOSE THE LONGHOUSE' : 'LEAVE THE RAID';
   refreshBestLabels();
@@ -4800,11 +4699,7 @@ function clearRaidVisuals() {
   game.stageActive = false; game.stageTotal = 0; game.stageKilled = 0; game.stageClearT = 0; game.pickupT = 0;
   nextEnemyId = 1; nextPickupId = 1;
   pendingJoinCode = null; pendingJoinClass = null;
-  hudCache.diff = ''; hudCache.stagePct = -1; hudCache.bossName = ''; hudCache.bossPhase = -1; hudCache.boons = ''; hudCache.boonHint = '';
-  // Leaving a raid clears the boon bar at once, so no old boon is ever shown
-  // on the menu or lobby screens.
-  if (boonsEl) { boonsEl.classList.add('hidden'); boonsEl.innerHTML = ''; }
-  if (boonHintEl) { boonHintEl.classList.add('hidden'); boonHintEl.textContent = ''; }
+  hudCache.diff = ''; hudCache.stagePct = -1; hudCache.bossName = ''; hudCache.bossPhase = -1; hudCache.boons = '';
 }
 
 function goToMenu(message, kind) {
@@ -4953,14 +4848,7 @@ function onHostData(conn, data) {
   const entry = net.conns.get(conn.peer);
 
   if (data.t === 'join') {
-    if (entry && entry.conn === conn && entry.player) {
-      // A player who leaves and rejoins starts clean: no boons, full health,
-      // class weapon, fresh boon choices, back at the spawn point.
-      resetReturningGuest(entry.player);
-      resendWelcome(conn, entry.player);
-      hostSendSnapshot();
-      return;
-    }
+    if (entry && entry.conn === conn && entry.player) { resendWelcome(conn, entry.player); return; }
     if (entry && entry.conn !== conn) {
       // a fresh connection replaces a stale one from the same peer
       if (entry.player) removePlayerFromRaid(entry.player);
@@ -4983,8 +4871,6 @@ function onHostData(conn, data) {
     }
     const p = createPlayer(nextNetId++, slot, false, data.cl);
     if (joinName) p.name = joinName;
-    // A joining player always starts with no boons and a clean run state.
-    resetPlayerRun(p);
     players.push(p);
     net.conns.set(conn.peer, { conn, player: p });
     resendWelcome(conn, p);
@@ -5023,6 +4909,24 @@ function onHostData(conn, data) {
       hudCache.party = ''; hudCache.name = '';
       hostSendSnapshot();
     }
+  } else if (data.t === 'class') {
+    const cls = CLASS_BY_ID[data.cl];
+    if (!cls) return;
+    applyClassToPlayer(p, cls, false);
+    const rawName = String(data.name == null ? '' : data.name);
+    const nm = cleanPlayerName(rawName);
+    if (rawName.trim() !== '' && (!nameAllowed(rawName) || !nameAllowed(nm))) {
+      try { conn.send({ t: 'namebad' }); } catch (err) { /* ignore */ }
+    } else if (nm) p.name = nm;
+    if (game.state === 'lobby') {
+      game.lobbyRoster = rosterOf();
+      renderLobby(game.lobbyRoster, true);
+      setLobbyStatus(players.length > 1 ? `Vikings gathered: ${players.length} / ${MAX_PLAYERS}` : 'Waiting for Vikings...', players.length > 1 ? 'ok' : '');
+    } else if (game.state === 'playing' || game.state === 'paused') {
+      hudCache.party = ''; hudCache.name = ''; hudCache.boons = '';
+      syncHud();
+    }
+    hostSendSnapshot();
   } else if (data.t === 'bye') {
     onHostConnClosed(conn);
   }
@@ -5065,21 +4969,6 @@ function onGuestJoined(p, slot) {
   }
 }
 
-/* A guest who leaves and rejoins the raid: wipe their run state and put them
-   back at a spawn point. In the upgrade screen they roll fresh boon cards. */
-function resetReturningGuest(p) {
-  if (!p) return;
-  resetPlayerRun(p);
-  if (game.state === 'playing' || game.state === 'paused' || game.state === 'upgrade') {
-    resetPlayerAtSpawn(p);
-    if (game.state === 'upgrade') {
-      p.upgradePick = null;
-      p.upgradeChoices = rollUpgradesFor(p, 3);
-    }
-  }
-  hudCache.party = ''; hudCache.name = ''; hudCache.trial = ''; hudCache.boons = '';
-}
-
 function removePlayerFromRaid(p) {
   const idx = players.indexOf(p);
   if (idx < 0) return;
@@ -5110,14 +4999,14 @@ function removePlayerFromRaid(p) {
 /* ---- snapshots ---- */
 function buildSnapshot() {
   const s = {
-    st: game.state, t: r2(game.time), ri: game.roundIndex, sc: game.score, be: game.best, nb: !!game.newBest, rq: game.runSeq || 0,
+    st: game.state, t: r2(game.time), ri: game.roundIndex, sc: game.score, be: game.best, nb: !!game.newBest,
     ki: game.kills, co: game.combo, ct: r2(game.comboTimer), mc: game.maxCombo, rt: r2(game.runTime),
     shake: r1(game.shake), rf: r2(game.redFlash), bf: r2(game.blockFlash || 0),
     cy: game.cycle, ar: game.arena, pr: game.practice == null ? -1 : game.practice,
     df: difficultyFor(game.difficulty).id,
     sg: { a: game.stageActive ? 1 : 0, tot: game.stageTotal, kil: game.stageKilled, cl: r2(game.stageClearT) },
     fo: enemies.map(e => ({
-      i: e.id, k: e.kind, x: r1(e.x), y: r1(e.y), hp: r1(e.hp), mhp: e.maxHp, fx: e.faceX, fa: r2(e.faceAng == null ? 0 : e.faceAng), st: e.state,
+      i: e.id, k: e.kind, x: r1(e.x), y: r1(e.y), hp: r1(e.hp), mhp: e.maxHp, fx: e.faceX, st: e.state,
       stt: r2(e.stateT), mv: e.moving ? 1 : 0, wt: r2(e.walkT), fl: r2(e.flashT), sd: r2(e.seed || 0), sp: r2(e.spawnT || 0)
     })),
     pk: pickups.map(k => ({ i: k.id, x: r1(k.x), y: r1(k.y), t: r2(k.t), life: r2(k.life), sd: r2(k.seed || 0) })),
@@ -5135,7 +5024,7 @@ function buildSnapshot() {
     b: boss ? {
       k: boss.key, x: r1(boss.x), y: r1(boss.y), hp: r1(boss.hp), mhp: boss.maxHp, ph: boss.phase, st: boss.state,
       it: r2(boss.introT), ct: r2(boss.castT), cd: r2(boss.castDur), ac: boss.act || null, rc: r2(boss.recover), tm: r2(boss.timer),
-      dsh: r2(boss.dashT), f: boss.faceX, fa: r2(boss.faceAng == null ? 0 : boss.faceAng), fl: r2(boss.flashT), det: r2(boss.dieT), bt: r2(boss.breathT), bd: r2(boss.breathDir),
+      dsh: r2(boss.dashT), f: boss.faceX, fl: r2(boss.flashT), det: r2(boss.dieT), bt: r2(boss.breathT), bd: r2(boss.breathDir),
       bl: Math.round(boss.breathLen), bh: r2(boss.breathHalf), mt: r2(boss.moveT),
       cdv: boss.chargeDir ? [r2(boss.chargeDir.x), r2(boss.chargeDir.y)] : null
     } : null,
@@ -5351,17 +5240,6 @@ function applySnapshot(s) {
   if (net.mode !== 'guest' || !net.welcome || !s) return;
   const myId = net.myId;
   const prevState = game.state;
-  // Host started a new run (or reset the run): drop every stale local value so
-  // the boon bar, upgrade cards and picks start fresh on this screen too.
-  if (s.rq !== net.runSeq) {
-    net.runSeq = s.rq;
-    upgradeRenderKey = '';
-    game.upgradeChoices = [];
-    hudCache.hp = -1; hudCache.boss = -1; hudCache.name = ''; hudCache.party = ''; hudCache.trial = ''; hudCache.cycle = '';
-    hudCache.boons = ''; hudCache.boonHint = ''; hudCache.bossName = ''; hudCache.bossPhase = -1; hudCache.stagePct = -1;
-    if (boonsEl) { boonsEl.classList.add('hidden'); boonsEl.innerHTML = ''; }
-    if (boonHintEl) { boonHintEl.classList.add('hidden'); boonHintEl.textContent = ''; }
-  }
   game.time = s.t; game.roundIndex = s.ri; game.score = s.sc; game.best = s.be; game.newBest = !!s.nb;
   game.kills = s.ki; game.combo = s.co; game.comboTimer = s.ct; game.maxCombo = s.mc; game.runTime = s.rt;
   game.shake = s.shake; game.redFlash = s.rf; game.blockFlash = s.bf || 0;
@@ -5414,20 +5292,13 @@ function applySnapshot(s) {
     nextPlayers.push(p);
   }
   players = nextPlayers;
-  // Keep this screen's boon bar in step with the snapshot (clear it as soon as
-  // the host clears the boons, on the end screen as well as in play).
-  const glpTmp = getLocalPlayer();
-  if (glpTmp) {
-    const bk = ((glpTmp.upgrades && glpTmp.upgrades.join(',')) || '') + '|' + (glpTmp.weapon ? glpTmp.weapon.id : '');
-    if (hudCache.boons !== bk) { hudCache.boons = bk; renderBoons(glpTmp); }
-  }
 
   if (s.b) {
     const idx = Math.max(0, BOSSES.findIndex(d => d.key === s.b.k));
     const b = makeBoss(idx, players.length, game.cycle, players, game.difficulty);
     b.x = s.b.x; b.y = s.b.y; b.maxHp = s.b.mhp; b.hp = s.b.hp; b.phase = s.b.ph; b.state = s.b.st;
     b.introT = s.b.it; b.castT = s.b.ct; b.castDur = s.b.cd; b.act = s.b.ac; b.recover = s.b.rc; b.timer = s.b.tm;
-    b.dashT = s.b.dsh; b.faceX = s.b.f; b.faceAng = s.b.fa != null ? s.b.fa : (s.b.f < 0 ? Math.PI : 0); b.flashT = s.b.fl; b.dieT = s.b.det;
+    b.dashT = s.b.dsh; b.faceX = s.b.f; b.flashT = s.b.fl; b.dieT = s.b.det;
     b.breathT = s.b.bt; b.breathDir = s.b.bd; b.breathLen = s.b.bl; b.breathHalf = s.b.bh; b.moveT = s.b.mt;
     b.chargeDir = s.b.cdv ? { x: s.b.cdv[0] || 0, y: s.b.cdv[1] || 0 } : null;
     b.pendingRage = false; b.events = [];
@@ -5436,7 +5307,7 @@ function applySnapshot(s) {
 
   enemies = (s.fo || []).map(o => {
     const e = createEnemyVisual(o.k === 'ranged' ? 'ranged' : 'melee', o.x, o.y, o.sd || 0, game.roundIndex);
-    e.id = o.i; e.hp = o.hp; e.maxHp = o.mhp; e.faceX = o.fx || 1; e.faceAng = o.fa != null ? o.fa : (o.fx < 0 ? Math.PI : 0); e.state = o.st || 'idle'; e.stateT = o.stt || 0;
+    e.id = o.i; e.hp = o.hp; e.maxHp = o.mhp; e.faceX = o.fx || 1; e.state = o.st || 'idle'; e.stateT = o.stt || 0;
     e.moving = !!o.mv; e.walkT = o.wt || 0; e.flashT = o.fl || 0;
     e.spawnT = typeof o.sp === 'number' ? o.sp : ENEMY_SPAWN_T;
     return e;
@@ -5598,7 +5469,6 @@ function guestLocalUpdate(dt) {
       lp.walkT += dt;
       if (!lp.attack) setPlayerFacing(lp, Math.atan2(mv.y, mv.x));
     }
-    if (!lp.attack && lp.charging) setPlayerFacing(lp, lp.aimAngle);
   }
   // the local guest shows the guard at once; the host stays the judge of hits
   if (lp && !lp.dead && game.state === 'playing') {
@@ -5612,7 +5482,6 @@ function guestLocalUpdate(dt) {
   }
   updateParticles(dt);
   updateBlood(dt);
-  if (IB.SovaFx) IB.SovaFx.update(dt);
   updateTexts(dt);
   updateAfterimages(dt);
   game.shake *= Math.exp(-11 * dt); if (game.shake < .05) game.shake = 0;
@@ -5644,9 +5513,7 @@ function showQuitConfirm(on) {
 function confirmQuitRun() {
   if (game.state !== 'paused') return;
   showQuitConfirm(false);
-  // Explicit reset: quitting the run clears the saga and every player's run state.
   if (net.mode !== 'guest' && game.practice == null) resetSagaProgress();
-  resetRunForAll();
   goToMenu('', '');
 }
 
@@ -5698,7 +5565,7 @@ function togglePause() {
 
 function onNewCycle() {
   if (game.state !== 'ended' || isGuest()) return;
-  if (net.mode !== 'guest') { save.cycle++; save.highestBoss = 0; save.upgrades = []; writeSave(); }
+  if (net.mode !== 'guest') { save.cycle++; save.highestBoss = 0; writeSave(); }
   startGame();
 }
 
@@ -5707,10 +5574,9 @@ function onAgain() {
   const info = game.endInfo || {};
   if (info.practice) { goToMenu('', ''); return; }
   if (info.victory) { onNewCycle(); return; }
-  // Defeat: the run is over. A fresh run starts from the title screen, where
-  // the class picker shows again. This is the only point a class can change.
-  goToMenu('THE RUN IS OVER. PICK YOUR VIKING, THEN START A NEW RUN.', '');
-  try { classCardsEl.scrollIntoView({ block: 'nearest' }); } catch (err) { /* ignore */ }
+  // Defeat: retry the current boss with every boon kept.
+  if (net.mode === 'host' && players.length === 0) players = [createPlayer(0, 0, true)];
+  startGame();
 }
 
 /* ============================================================
@@ -5761,7 +5627,6 @@ function render() {
   for (let i = 0; i < rings.length; i++) Art.drawMarkerRingRim(ctx, rings[i]);
   if (boss) Art.drawBreath(ctx, boss, game.time);
   if (IB.BossFx && IB.BossFx.drawBursts) IB.BossFx.drawBursts(ctx, bursts);
-  if (IB.SovaFx) IB.SovaFx.drawOver(ctx);
   Art.drawParticles(ctx, particles);
   Art.drawFloatingTexts(ctx, texts);
   Art.drawBanner(ctx, game.banner, game.time);
@@ -5896,6 +5761,16 @@ function bindEvents() {
     if (!btn || game.state !== 'menu') return;
     setSavedDifficulty(btn.getAttribute('data-diff'));
   });
+  if (lobbyClassCardsEl) lobbyClassCardsEl.addEventListener('click', (e) => {
+    const card = e.target && e.target.closest ? e.target.closest('.class-card') : null;
+    if (!card || game.state !== 'lobby') return;
+    pickLobbyClass(card.getAttribute('data-class'));
+  });
+  if (pauseClassCardsEl) pauseClassCardsEl.addEventListener('click', (e) => {
+    const card = e.target && e.target.closest ? e.target.closest('.class-card') : null;
+    if (!card || game.state !== 'paused') return;
+    setRunClass(card.getAttribute('data-class'));
+  });
   if (joinClassCardsEl) joinClassCardsEl.addEventListener('click', (e) => {
     const card = e.target && e.target.closest ? e.target.closest('.class-card') : null;
     if (!card || game.state !== 'joining') return;
@@ -5932,8 +5807,7 @@ function bindEvents() {
   if (quitNoBtn) quitNoBtn.addEventListener('click', () => showQuitConfirm(false));
   if (classCardsEl) classCardsEl.addEventListener('click', (e) => {
     const card = e.target && e.target.closest ? e.target.closest('.class-card') : null;
-    // The class can only be picked on the title screen, before a run starts.
-    if (!card || game.state !== 'menu') return;
+    if (!card || game.state === 'playing' || game.state === 'paused' || game.state === 'upgrade') return;
     setSavedClass(card.getAttribute('data-class'));
   });
   againBtn.addEventListener('click', () => { if (game.state === 'ended' && !isGuest()) onAgain(); });
