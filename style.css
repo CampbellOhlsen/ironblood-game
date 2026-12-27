@@ -1865,7 +1865,7 @@ body.touch .touch-ui:not(.hidden) { display: block; }
 }
 .hud.show ~ .blood-toggle {
   top: calc(var(--s) * 13.65);
-  right: calc(var(--s) * 8.15);
+  right: calc(var(--s) * 8.75);
   min-width: 0;
   width: calc(var(--s) * 2.3);
   height: calc(var(--s) * 2.3);
