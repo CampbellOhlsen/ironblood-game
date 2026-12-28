@@ -340,10 +340,12 @@ D1 `presence(id, last_seen)` (with a `last_seen` index), serves `POST
 /presence` (heartbeat / leave; allowed game Origin required), `GET /presence`
 (count) and CORS, ignores rows older than 20 s and deletes stale rows at most
 every 30 s. Schema/cleanup state is kept per database (`WeakSet`/`WeakMap`),
-request bodies are capped at 256 bytes (declared oversized bodies are refused
-before reading), responses carry `nosniff`, and malformed database rows count
-as zero. `presence/worker.js` exports `__test` helpers for the Node tests;
-the deployed Worker was not changed.
+request bodies are capped at 256 UTF-8 bytes (declared oversized bodies are
+refused before reading and `TextEncoder` checks the body after reading),
+responses carry `nosniff`, and malformed database rows count as zero.
+`presence/worker.js` exports `__test` helpers for the Node tests; the deployed
+Worker was not redeployed because the new code can only be live-tested after
+a redeploy, so deployment was left alone.
 
 ## 12. `js/game.js` boundaries
 

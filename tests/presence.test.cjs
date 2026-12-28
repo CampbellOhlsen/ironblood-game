@@ -401,6 +401,9 @@ test('presence worker validates origins, cleanup intervals and body shape', asyn
   assert.equal(T.cleanupInterval({ PRESENCE_CLEANUP_MS: '1' }), 1);
   assert.equal(T.cleanupInterval({ PRESENCE_CLEANUP_MS: 60000 }), 60000);
   assert.deepEqual(T.parsePresenceBody('x'.repeat(257)), { error: 'too_large', status: 413 });
+  const wideRaw = JSON.stringify({ id: '12345678', pad: 'é'.repeat(130) });
+  assert.ok(wideRaw.length <= 256 && new TextEncoder().encode(wideRaw).length > 256, 'fixture fits in UTF-16 units but not bytes');
+  assert.deepEqual(T.parsePresenceBody(wideRaw), { error: 'too_large', status: 413 });
   assert.deepEqual(T.parsePresenceBody('{'), { error: 'bad_json', status: 400 });
   for (const raw of ['null', '[]', '"abc"', '3', '{}', '{"id":123}', '{"id":null}', '{"id":[]}']) {
     assert.deepEqual(T.parsePresenceBody(raw), { error: 'bad_id', status: 400 }, raw);
@@ -475,6 +478,9 @@ test('presence worker isolates schema/cleanup per database and hardens request e
   assert.equal(db.rows.has('session-one'), true, 'only boolean true leave removes a session');
   assert.equal((await call('POST', '/presence', JSON.stringify({ id: 'y'.repeat(64) }))).status, 200, '64 char id accepted');
   assert.equal((await call('POST', '/presence', 'x'.repeat(300))).status, 413);
+  const wideBody = await call('POST', '/presence', JSON.stringify({ id: 'session-wide', pad: 'é'.repeat(130) }));
+  assert.equal(wideBody.status, 413, 'a body over 256 UTF-8 bytes is refused even when code units fit');
+  assert.equal(wideBody.data.error, 'too_large');
   const insertsBeforeBadBodies = db.log.filter((sql) => /^INSERT/.test(sql)).length;
   assert.equal(insertsBeforeBadBodies, 6);
 

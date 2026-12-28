@@ -18,12 +18,14 @@ All notable changes to IRONBLOOD are listed here. The format follows
   telegraphs, rings, projectiles, bursts and texts now reuse pooled wrapper
   objects and trail points through double buffers plus free pools, clearing
   rings and line directions on reuse, with no per-item allocation at 20 Hz.
-  `presence/worker.js` gets per-database schema/cleanup state, a 256-byte body
-  cap with early `content-length` refusal, `nosniff`, safer body/count
-  handling and `__test` exports; its deployed copy was left unchanged.
-  Tests grow to 146 (73 core, 6 perf, 12 presence, 48 UI, 7 refactor): new
-  VM/behaviour tests cover charging, class attacks, boss phases, enemy waves,
-  upgrade buying/refusals, snapshot pool steady counts, and worker validation.
+  `presence/worker.js` gets per-database schema/cleanup state, a 256-byte
+  UTF-8 body cap (enforced by `TextEncoder` as well as `content-length`),
+  `nosniff`, safer body/count handling and `__test` exports; its deployed copy
+  was not redeployed because the new code can only be live-tested after a
+  redeploy. Tests grow to 147 (73 core, 6 perf, 12 presence, 48 UI, 8
+  refactor): new VM/behaviour tests cover charging, class attacks, boss
+  phases, enemy waves, upgrade buying/refusals, snapshot pool steady counts,
+  keyboard repeat/action guards, and worker validation.
 - 2026-12-28: airborne projectile rendering. Every enemy/boss shot is drawn at
   a visual height above its floor point (`Core.projectileFlight(age, seed)`:
   `lift` 38–62 px, shadow scale 0.58–1) along the arena's floor camera axis,

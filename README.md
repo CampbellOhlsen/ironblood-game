@@ -101,7 +101,7 @@ render.yaml           Render Blueprint (static site named "ironblood")
 The test suite uses Node's built-in runner (Node 20+) and needs no install:
 
 ```sh
-npm test                # 146 tests: unit, edge, integration, presence, UI wiring/security, refactor and perf budgets
+npm test                # 147 tests: unit, edge, integration, presence, UI wiring/security, refactor and perf budgets
 npm run test:coverage   # line/branch coverage for js/core.js
 ```
 
@@ -123,14 +123,15 @@ no inline handlers, external scripts, unsafe sinks or webhook URLs, the
 Sigrún axe candidate sheets and unchanged live sheet hash, and the shipped
 Skarn death-frame anchor decoded from the PNG, the axe hit-flash frame 38
 silhouette, and the 400-entry charge tint/rim cache eviction behaviour). `tests/refactor.test.cjs`
-(7 tests) checks the six rewritten functions and their helpers stay under 10
+(8 tests) checks the six rewritten functions and their helpers stay under 10
 decisions, guest snapshot lists and trail points reuse objects with steady
 counts across changing sizes and shape flips, class attacks keep their
 shapes/damage/charge tiers/counters, host player simulation covers charging,
 release, stamina, block, attacks, movement and dash, boss phases cover intro,
 cast/recover, rage, breath and dying anchoring, enemy waves cover spawn
-order/hard waves/timers/steering/shots/separation, and upgrade buying covers
-solo, practice, co-op sync and refusals. `tests/presence.test.cjs`
+order/hard waves/timers/steering/shots/separation, upgrade buying covers
+solo, practice, co-op sync and refusals, and keyboard repeat/action guards
+keep their preventDefault rules. `tests/presence.test.cjs`
 (12 tests) covers the menu count text and fallback words,
 heartbeat/leave/error behaviour, HTTP/JSON/network/timeout failures,
 in-flight refresh collapsing and late replies after stop, hidden-menu
@@ -143,10 +144,12 @@ and the 20 Hz co-op helpers inside generous time budgets.
 
 The suite also covers the extra hard wave rules, unseen-boon weighting and saved history, floor-plane aim/hit/block helpers, the new 0.18 s charge hold delay, `inFloorLine`/`inFloorCone` floor-plane enemy markers, the stamina bar and pause-name rules, the ten-boss rotation/scaling/cycle and leaderboard counts, the two new lords and stages, the run-in-progress class lock and main-menu end-run confirm, and the PvP room, host-authoritative combat, HUD, rematch and disconnect wiring.
 
-Current result: 146 tests pass (core 73, perf 6, presence 12, UI 48,
-refactor 7); `js/core.js` is at 100 % lines, 94.80 % branches and 100 %
+Current result: 147 tests pass (core 73, perf 6, presence 12, UI 48,
+refactor 8); `js/core.js` is at 100 % lines, 94.80 % branches and 100 %
 functions. V8 coverage of `presence/worker.js` through the presence tests is
-71/71 ranges and 11/11 functions; the deployed Worker was left unchanged.
+73/73 ranges and 11/11 functions; the deployed Worker was not redeployed (the
+new code can only be live-tested after a redeploy, so deployment was left
+alone).
 
 The browser-only code (loop, canvas, audio, PeerJS, DOM) is checked in a real
 browser at 1280×720 and 844×390 (touch) with the console open, including a

@@ -7473,7 +7473,7 @@ function isArrowKey(code) { return ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowR
 function isAttackKey(code) { return code === 'KeyJ' || code === 'KeyK'; }
 
 function handlePlayingRepeat(e) {
-  if (isDashKey(e.code) || isArrowKey(e.code)) e.preventDefault();
+  if (e.code === 'Space' || isArrowKey(e.code)) e.preventDefault();
 }
 
 function tryHandlePlayingAction(e) {

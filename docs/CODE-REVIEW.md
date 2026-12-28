@@ -142,7 +142,7 @@ Severity: **H** = correctness or risk, **M** = maintainability or waste,
 | F10 | M | `connectAsHost`, `joinRoom`, `onHostPeerError` | Retry paths destroy the peer without removing listeners; `pagehide` destroys the peer but leaves timers armed | Remove listeners, call `destroyPeer()` on `pagehide`, clear the invite-copy timer (stage 3) |
 | F11 | L | `hostSendSnapshot` | Snapshot is rebuilt and serialised again for each guest | Keep one payload object (already shared); guard when no open guest (already present) — document (stage 3) |
 | F12 | L | `audio.js` | `sfx()` runs while `sfxBus` gain is 0; `unlock()` listeners stay after unlock to resume suspended contexts (intentional for mobile) | Keep behaviour, document; add `IB.Audio.state()` fields for tests (stage 3) |
-| F13 | M | `updatePlayer`, `updateBoss`, `updateEnemies`, `applySnapshot`, `onKeyDown`, `syncHud`, `onHostData`, `bindEvents`, `renderUpgradeScreen` | Decision counts above 10: the largest are `applySnapshot` (~118), `bindEvents` (~101), `onKeyDown` (~74), `updatePlayer` (~68) | Extract helpers where safe without changing rules (stage 4) |
+| F13 | M | `applySnapshot`, `syncHud`, `onHostData` and other dispatch helpers | Baseline decision counts above 10 (six old dispatch functions were later split in Part D; current counts and remaining list are in Part D) | Extract helpers where safe without changing rules (stage 4); six dispatch exceptions closed in Part D |
 | F14 | L | `js/game.js` formatting | Mixed styles: single-line `if` chains with `;`, long lines, arrow helpers mixed with function declarations | Style guide + `.editorconfig`; normalise touched code (stage 4) |
 | F15 | M | Tests | No automated tests, no coverage, no test command | `js/core.js` unit + edge + perf tests via `node --test` (stage 5) |
 | F16 | M | Docs | README has no testing section, no architecture notes, no API reference, no changelog, no contribution guide | Stage 6 |
@@ -168,20 +168,19 @@ Severity: **H** = correctness or risk, **M** = maintainability or waste,
 | Function | ~Decisions | Lines | Note |
 |---|---:|---:|---|
 | `applySnapshot` | 118 | 164 | Field-by-field state copy; grouped by domain would read better |
-| `bindEvents` | 101 | 189 | Many independent listener wirings |
-| `onKeyDown` | 74 | 62 | Keyboard state machine |
-| `updatePlayer` | 68 | 141 | Input, charge, block, dash, attack states |
 | `onHostData` | 57 | 89 | Join/name/input/pick/bye handling |
 | `syncHud` | 53 | 115 | Cached DOM sync |
 | `buildSnapshot` | 51 | 56 | Wire format definition |
-| `renderUpgradeScreen` | 49 | 67 | Upgrade cards markup |
 | `guestLocalUpdate` | 44 | 57 | Guest prediction |
-| `updateBoss` | 42 | 91 | Boss state machine |
+
+Six baseline rows (`bindEvents`, `onKeyDown`, `updatePlayer`, `updateBoss`,
+`updateEnemies`, `renderUpgradeScreen`) are removed from this table because
+Part D split them under 10 decisions; Part D records their baseline counts
+(98, 89, 70, 42, 38, 40) and current counts (1, 8, 5, 5, 2, 5).
 
 69 of 312 functions have a heuristic count above 10 at this baseline. Most
 are dispatch-style code, so stage 4 extracts only pure, low-risk helpers (see
-section 10). The six largest gameplay/dispatch exceptions were later split in
-Part D; see Part D for the current count and remaining list.
+section 10). The current count and remaining list are in Part D.
 
 ## 6. Performance assessment
 
@@ -468,14 +467,8 @@ New-code strengths (no change needed):
 | Function | ~Decisions | Lines | New code? |
 |---|---:|---:|---|
 | `applySnapshot` | 128 | 172 | grew |
-| `bindEvents` | 93 | 181 | touched |
-| `onKeyDown` | 75 | 61 | old |
-| `updatePlayer` | 65 | 138 | old |
 | `onHostData` | 48 | 89 | grew |
 | `guestLocalUpdate` | 45 | 56 | old |
-| `renderUpgradeScreen` | 42 | 66 | old |
-| `updateBoss` | 42 | 87 | old |
-| `updateEnemies` | 38 | 80 | old |
 | `applyGuestFx` | 32 | 26 | old |
 | `hurtPlayer` | 30 | 64 | old |
 | `guestSendInput` | 29 | 39 | new |
@@ -484,6 +477,8 @@ New-code strengths (no change needed):
 | `syncHud` | 22 | 60 | old |
 | `hostSendSnapshot` | 15 | 19 | new |
 | `renderRunBoard` | 9 | 47 | new |
+
+Six B4 baseline rows (`bindEvents`, `onKeyDown`, `updatePlayer`, `renderUpgradeScreen`, `updateBoss`, `updateEnemies`) are removed from this table because Part D split them under 10 decisions; their pre-refactor heuristic counts were 98, 89, 70, 40, 42 and 38, and their current counts are in Part D.
 
 Target for this pass: bring the new / grown functions (`applySnapshot` top level, `onHostData` top level, `guestSendInput`, `setSavedName`, `hostSendSnapshot`) under 10 decisions by extracting helpers. Old dispatch functions (`guestLocalUpdate`, `applyGuestFx`, `hurtPlayer` and others) were left as follow-up in that pass; Part D later splits six of the old dispatch functions and gives the current list.
 
@@ -858,29 +853,29 @@ three axe candidate sheets in `assets/sprites/candidates/` are untouched.
 
 ### Legacy functions rewritten (exception list updated)
 
-- `bindEvents`: 1 decision (was ~93). Listener wiring is split into named
+- `bindEvents`: 1 decision (was 98). Listener wiring is split into named
   binders (`bindKeyboardAndMouse`, `bindPrimaryMenuButtons`,
   `bindDuelResultButtons`, `bindEndRunButtons`, `bindLobbyScreenButtons`,
   `bindPauseAndEndButtons`, `bindDocumentClickBlur`, `bindPageHide`,
   `bindTouchJoystick`, `bindTouchAttackButtons`, `bindNameInputs`).
-- `onKeyDown`: 8 decisions (was ~75). Key handling is split into guard and
+- `onKeyDown`: 8 decisions (was 89). Key handling is split into guard and
   screen helpers (`handleTextFieldKey`, `handleLeaderboardKey`,
   `handleDuelEndKey`, `handleGuestPauseKey`, `handleUpgradeChoiceKey`,
   `handleNonPlayingKey`, `handlePlayingRepeat`, `handlePlayingKey`).
-- `updatePlayer`: 5 decisions (was ~65). Simulation is split into
+- `updatePlayer`: 5 decisions (was 70). Simulation is split into
   `tickPlayerTimers`, `updatePlayerAim`, `updatePlayerBlock`,
   `advancePlayerAttack`, `stepPlayerChargeInput`, `regenPlayerStamina`,
   `updateDashMotion`, `updateWalkMotion` and their small helpers.
-- `updateBoss`: 5 decisions (was ~42). State machine steps are
+- `updateBoss`: 5 decisions (was 42). State machine steps are
   `tickBossTimers`, `updateBossIntro`, `updateBossIdle`, `updateBossCast`,
   `updateBossRecover`, `updateBossBreath`, `updateBossDying`,
   `tryStartPendingRage`.
-- `updateEnemies`: 2 decisions (was ~38). Per-foe work is split into
+- `updateEnemies`: 2 decisions (was 38). Per-foe work is split into
   `updateEnemy`, `tickEnemyTimers`, `advanceEnemySpawn`,
   `updateEnemyCombat`, `steerMeleeEnemy`, `steerRangedEnemy`,
   `moveEnemyBySteer`, `separateEnemy`, `enemyStartMelee`, `enemyStartShot`,
   `enemyFireShot`.
-- `renderUpgradeScreen`: 5 decisions (was ~42). Markup is built by
+- `renderUpgradeScreen`: 5 decisions (was 40). Markup is built by
   `upgradeRenderStateKey`, `renderUpgradeHeader`, `renderUpgradeOptions`,
   `renderUpgradePicks`, `renderUpgradeBoard`, `renderUpgradeHint`.
 - All six names are removed from the exception lists. A new structural test
@@ -920,28 +915,33 @@ so they are left for a future pass that changes them.
 
 ### Tests and coverage
 
-- `node --test tests/*.test.cjs`: **146 tests, 146 pass, 0 fail** — core 73,
-  perf 6, presence 12, UI 48, refactor 7.
+- `node --test tests/*.test.cjs`: **147 tests, 147 pass, 0 fail** — core 73,
+  perf 6, presence 12, UI 48, refactor 8.
 - `npm run test:coverage`: 73 core tests; `js/core.js` 100 % lines, 94.80 %
   branches, 100 % functions (unchanged).
 - `tests/refactor.test.cjs` (new) proves the refactors keep behaviour: class
   attack shapes/damage/timing/charge tiers/counters, charging hold/release/
   fade/out-of-breath/stamina/block/dash, boss intro/idle/cast/recover/rage/
   breath/dying timing and anchored position, enemy spawn order/hard wave/
-  timers/melee and ranged steering/shots/separation, and upgrade buying/
-  co-op sync/guest refusal/solo save/practice no-save/auto-pick rules.
-- Presence Worker V8 coverage through `tests/presence.test.cjs`: **71/71
+  timers/melee and ranged steering/shots/separation, upgrade buying/
+  co-op sync/guest refusal/solo save/practice no-save/auto-pick rules, and
+  keyboard repeat/action guard `preventDefault` rules (`handlePlayingRepeat`
+  no longer swallows held Shift, matching the pre-refactor rule).
+- Presence Worker V8 coverage through `tests/presence.test.cjs`: **73/73
   ranges and 11/11 functions** (`NODE_V8_COVERAGE` on the exact worker source
   loaded as a temporary `.mjs`). All tests use one imported worker module;
   per-database `WeakSet`/`WeakMap` state keeps separate fake D1 databases
   isolated. New cases cover malformed/negative/fractional count rows and the
   worker hardening (early `content-length` 413 before reading the body, body
-  stream failure -> 400, method/path separation, per-database schema/cleanup,
-  `nosniff`, `__test` helpers, odd cleanup intervals).
-- Worker deployment: the deployed Worker was **not** redeployed or live-tested
-  because it cannot be exercised from this workspace without a redeploy;
-  hardening and coverage are local-only. The browser client continues to be
-  tested for HTTP, JSON, network, timeout and late replies.
+  stream failure -> 400, 256 UTF-8 byte cap enforced with `TextEncoder` so
+  multi-byte bodies cannot slip under the code-unit check, method/path
+  separation, per-database schema/cleanup, `nosniff`, `__test` helpers, odd
+  cleanup intervals).
+- Worker deployment: the deployed Worker was **not** redeployed. The live
+  endpoint is reachable, but the hardened code can only be live-tested after
+  a redeploy, so per the request its deployment was left alone; hardening and
+  coverage are local-only. The browser client continues to be tested for
+  HTTP, JSON, network, timeout and late replies.
 
 ### Live verification (GitHub Pages)
 
@@ -979,6 +979,10 @@ Phone checks also confirmed the `.touch` layout, touch controls visible,
 `scrollY 0`, scroll height 390, viewport 844×390 and canvas box 693.3×390.
 The desktop and phone pixel ranges were identical. Sheets:
 `shots/live-death-desktop-sheet.png`, `shots/live-death-phone-sheet.png`.
+Separately, each boss was advanced through the full live death clock until
+`finishBossDeath` fired at 1.55 s: `finisher` became true, the game moved to
+`upgrade` for bosses 1–9 and `ended` for boss 10, and `b.x`/`b.y` stayed at
+`(640, 455)` on every step; zero console errors.
 
 **Fresh live co-op (host and guest, public PeerJS broker).** Host RAGNAR
 created a room, picked Halvar; guest FREYA joined by code, picked Astrið and
@@ -997,9 +1001,9 @@ ABOVE · LAST VIKING STANDING WINS`. Guest moved left from x 830 to x 640.8;
 the host-authoritative simulation reported x 640.8 back (difference 0). No
 errors. Screenshots: `shots/live-pvp-host.png`, `shots/live-pvp-guest.png`.
 
-**Final deploy note.** The game-code deploy was
-`03d669a6844088ea4d18ad190b044889e424f703`; the docs-only follow-up commit
-keeps the exact same `js/game.js`, `js/style.css`, assets and tests. Co-op and
-PvP checks were repeated on the final deploy after the docs commit; the
-final live hashes are checked there. The screenshots above are from the final
-live build (same pixels, same game code).
+**Final deploy note.** All checks and screenshots above were repeated on the
+final GitHub Pages deploy after this pass's code, tests and docs commit. Live
+SHA-256 of the game files, worker source, tests, docs, Sigrún sprite and axe
+candidates matched the committed files; co-op and PvP were fresh rooms on
+that final deploy, and the `js/game.js` change since the earlier build was
+only the repeated-Shift keyboard guard fix (no visual change).

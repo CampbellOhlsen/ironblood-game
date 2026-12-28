@@ -736,3 +736,39 @@ test('upgrade buying, co-op sync and refusals keep the same boon rules', () => {
   assert.equal(applied.length, 2); assert.ok(['a', 'b', 'c'].includes(applied[0])); assert.equal(applied[1], 'b');
   assert.equal(JSON.stringify(ctx.save.upgrades), JSON.stringify(['old'])); assert.equal(ctx.saves, 0); assert.equal(ctx.sfx.length, 0);
 });
+
+test('keyboard repeat and playing action guards keep their preventDefault rules', () => {
+  const region = sliceBetween(game, 'function isDashKey(code) {', 'function handlePlayingKey(e) {');
+  const calls = { dash: 0, pause: 0 };
+  let guest = false;
+  const ctx = {
+    game: { state: 'playing' },
+    isGuest() { return guest; },
+    isPauseKey(code) { return code === 'KeyP' || code === 'Escape'; },
+    tryDash() { calls.dash++; },
+    togglePause() { calls.pause++; }
+  };
+  vm.createContext(ctx);
+  vm.runInContext(region + `\nglobalThis.__keys = { isDashKey, isArrowKey, isAttackKey, handlePlayingRepeat, tryHandlePlayingAction };`, ctx);
+  const K = ctx.__keys;
+  const ev = (code) => ({ code, prevented: 0, preventDefault() { this.prevented++; } });
+  // Repeated Space and arrow keys suppress page scroll; Shift and attack repeats do not.
+  let e = ev('Space'); K.handlePlayingRepeat(e); assert.equal(e.prevented, 1);
+  e = ev('ArrowLeft'); K.handlePlayingRepeat(e); assert.equal(e.prevented, 1);
+  for (const code of ['ShiftLeft', 'ShiftRight', 'KeyJ', 'KeyK', 'KeyD']) {
+    e = ev(code); K.handlePlayingRepeat(e); assert.equal(e.prevented, 0, code + ' repeat must not be swallowed');
+  }
+  assert.equal(K.isDashKey('Space') && K.isDashKey('ShiftLeft') && K.isDashKey('ShiftRight'), true);
+  assert.equal(K.isDashKey('KeyD'), false);
+  assert.equal(K.isArrowKey('ArrowUp') && K.isArrowKey('ArrowDown') && K.isArrowKey('ArrowLeft') && K.isArrowKey('ArrowRight'), true);
+  assert.equal(K.isArrowKey('KeyA'), false);
+  assert.equal(K.isAttackKey('KeyJ') && K.isAttackKey('KeyK') && !K.isAttackKey('KeyL'), true);
+  // Playing action guard: dash keys consume Space/Shift, pause keys consume P/Escape.
+  e = ev('Space'); assert.equal(K.tryHandlePlayingAction(e), true); assert.equal(e.prevented, 1); assert.equal(calls.dash, 1);
+  e = ev('ShiftRight'); assert.equal(K.tryHandlePlayingAction(e), true); assert.equal(calls.dash, 2);
+  e = ev('KeyP'); assert.equal(K.tryHandlePlayingAction(e), true); assert.equal(calls.pause, 1); assert.equal(e.prevented, 1);
+  guest = true; e = ev('Escape'); assert.equal(K.tryHandlePlayingAction(e), true); assert.equal(calls.pause, 2, 'guest can open its local pause while playing');
+  ctx.game.state = 'paused'; e = ev('Escape'); assert.equal(K.tryHandlePlayingAction(e), true); assert.equal(calls.pause, 2, 'guest cannot toggle the host run from paused');
+  guest = false; e = ev('Escape'); assert.equal(K.tryHandlePlayingAction(e), true); assert.equal(calls.pause, 3);
+  e = ev('KeyJ'); assert.equal(K.tryHandlePlayingAction(e), false); assert.equal(e.prevented, 0);
+});

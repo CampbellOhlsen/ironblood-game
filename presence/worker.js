@@ -89,7 +89,9 @@ function declaredTooLarge(request) {
 }
 
 function parsePresenceBody(raw) {
-  if (raw.length > MAX_BODY) return { error: 'too_large', status: 413 };
+  if (raw.length > MAX_BODY || new TextEncoder().encode(raw).length > MAX_BODY) {
+    return { error: 'too_large', status: 413 };
+  }
   let data = null;
   try { data = JSON.parse(raw); } catch (err) { return { error: 'bad_json', status: 400 }; }
   const id = data && typeof data === 'object' && typeof data.id === 'string' ? data.id : '';

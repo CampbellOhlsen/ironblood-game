@@ -355,20 +355,22 @@ free of browser globals so Node can test them with no dependencies.
 Everything that needs a DOM, canvas, audio context or RTCPeerConnection is
 verified in the browser.
 
-Current suite: 146 tests pass; `js/core.js` coverage is 100 % lines, 94.80 %
+Current suite: 147 tests pass; `js/core.js` coverage is 100 % lines, 94.80 %
 branches and 100 % functions (`tests/core.test.cjs` 73, `tests/ui.test.cjs`
 48, `tests/presence.test.cjs` 12, `tests/perf.test.cjs` 6,
-`tests/refactor.test.cjs` 7).
+`tests/refactor.test.cjs` 8).
 `tests/presence.test.cjs` checks the count text, fallback words,
 heartbeat/leave/error handling, HTTP/JSON/network/timeout failures, in-flight
 refresh collapsing, late replies after stop, hidden-menu cadence, no repeat
 announcements for an unchanged count and the worker logic with a fake D1
 binding (origin checks, per-database schema/cleanup state, body/header/count
 validation, 413/405/503 included). V8 coverage of `presence/worker.js` from
-those tests is 71/71 ranges and 11/11 functions; the live Worker deployment
-was not changed. `tests/refactor.test.cjs` covers the six rewritten functions
-and their helpers, the snapshot object pools, class attacks, charging, boss
-phases, enemy waves and upgrade buying/refusals. `tests/ui.test.cjs` checks the
+those tests is 73/73 ranges and 11/11 functions; the live Worker deployment
+was not redeployed (the new code can only be live-tested after a redeploy, so
+deployment was left alone). `tests/refactor.test.cjs` covers the six rewritten
+functions and their helpers, the snapshot object pools, class attacks,
+charging, boss phases, enemy waves, upgrade buying/refusals and keyboard
+guards. `tests/ui.test.cjs` checks the
 pause class lock, volume panel rule, snapshot buffers, timer cleanup, guarded
 sends, escaped leaderboard rows, guest wire sanitising and `Core.safeColor`
 sinks, single `IB.BOSS_PAL` export, single-pass Fafnir flame, per-round FX
