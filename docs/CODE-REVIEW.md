@@ -943,7 +943,63 @@ so they are left for a future pass that changes them.
   hardening and coverage are local-only. The browser client continues to be
   tested for HTTP, JSON, network, timeout and late replies.
 
-### Live verification
+### Live verification (GitHub Pages)
 
-Live boss death, fresh co-op/PvP and screenshot results on the final deploy
-are recorded in the release notes below (added after the deploy).
+Deployed build checked on `https://campbellohlsen.github.io/ironblood-game/`
+with cache-busting query. Live SHA-256 matched local files for `index.html`,
+`style.css`, `js/game.js`, `js/core.js`, `js/presence.js`, `js/art.js`,
+`assets/sprites/sigrun.png` (unchanged `5a982b67...`) and the three axe
+candidate sheets (unchanged `13837e42...`, `faeb3652...`, `1147a1e6...`);
+zero console or page errors in every check.
+
+**All ten boss deaths, desktop 1280×720 and phone 844×390 touch.** On the live
+page each boss was created with `makeBoss`, placed at a fixed death point
+`(640, 455)`, killed with `killBoss()` and advanced through the live
+`updateBossDying` animation to `dieT = 0.85` (before the finisher); `b.x` and
+`b.y` were checked every 1/60 s step and never changed (`moved: false` for all
+ten). The live `Art.drawBoss` path was rendered on a transparent probe canvas
+at `dieT` 0, 0.2, 0.45, 0.7 and 0.9 and the opaque bounding box measured:
+every boss kept a constant ground row across all samples, and the horizontal
+centre stayed within the death pose (largest shift 40.5 px, Níðhöggr).
+
+| Boss | Ground row (all samples) | Centre range (px) | Desktop shot | Phone shot |
+|---|---:|---:|---|---|
+| Skarn | 481 | 633.5–647 | `live-death-01-skarn.png` | `live-death-phone-01-skarn.png` |
+| Syldr | 471 | 628–646 | `live-death-02-syldr.png` | `live-death-phone-02-syldr.png` |
+| Vargr | 483 | 651.5–670 | `live-death-03-vargr.png` | `live-death-phone-03-vargr.png` |
+| Fáfnir | 488 | 639.5–642 | `live-death-04-fafnir.png` | `live-death-phone-04-fafnir.png` |
+| Mordred | 477 | 600–639.5 | `live-death-05-mordred.png` | `live-death-phone-05-mordred.png` |
+| Rán | 473 | 637.5–653 | `live-death-06-ran.png` | `live-death-phone-06-ran.png` |
+| Eirvíg | 477 | 639.5–640 | `live-death-07-eirvig.png` | `live-death-phone-07-eirvig.png` |
+| The Ironblood | 488 | 639.5–646.5 | `live-death-08-ironblood.png` | `live-death-phone-08-ironblood.png` |
+| Hrímgrim | 486 | 639.5–649.5 | `live-death-09-hrimgrim.png` | `live-death-phone-09-hrimgrim.png` |
+| Níðhöggr | 490 | 646–686.5 | `live-death-10-nidhogg.png` | `live-death-phone-10-nidhogg.png` |
+
+Phone checks also confirmed the `.touch` layout, touch controls visible,
+`scrollY 0`, scroll height 390, viewport 844×390 and canvas box 693.3×390.
+The desktop and phone pixel ranges were identical. Sheets:
+`shots/live-death-desktop-sheet.png`, `shots/live-death-phone-sheet.png`.
+
+**Fresh live co-op (host and guest, public PeerJS broker).** Host RAGNAR
+created a room, picked Halvar; guest FREYA joined by code, picked Astrið and
+saw the 2/4 lobby with `BEGIN THE RAID` disabled for the guest. Host started
+the raid; both entered `playing` with two players (`RAGNAR` local on host,
+`FREYA` slot 1) and the same stage wave/foes. Host moved right from x 640 to
+x 893.7; the guest saw the host at x 893.7 (difference 0). No errors.
+Screenshots: `shots/live-coop-host.png`, `shots/live-coop-guest.png`.
+
+**Fresh live PvP (host and guest).** Host RAGNAR created a duel room, guest
+FREYA joined by code; lobby showed `PVP DUEL 1V1`, `START THE DUEL` and
+`Your rival is here`. Host started the duel; both entered `playing` with
+`pvp: true`, two players in arena 0 (Ragnar Bjorn 135 HP, Freya Sigrún
+100 HP), `runActive: false`, and the centre HUD read `PVP DUEL 1V1 · BOTH BARS
+ABOVE · LAST VIKING STANDING WINS`. Guest moved left from x 830 to x 640.8;
+the host-authoritative simulation reported x 640.8 back (difference 0). No
+errors. Screenshots: `shots/live-pvp-host.png`, `shots/live-pvp-guest.png`.
+
+**Final deploy note.** The game-code deploy was
+`03d669a6844088ea4d18ad190b044889e424f703`; the docs-only follow-up commit
+keeps the exact same `js/game.js`, `js/style.css`, assets and tests. Co-op and
+PvP checks were repeated on the final deploy after the docs commit; the
+final live hashes are checked there. The screenshots above are from the final
+live build (same pixels, same game code).
