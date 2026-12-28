@@ -1,0 +1,111 @@
+'use strict';
+
+// Shared board state transitions in js/game.js, run in a small VM context.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+const root = path.resolve(__dirname, '..');
+const gameSrc = fs.readFileSync(path.join(root, 'js/game.js'), 'utf8');
+const flush = () => new Promise((resolve) => setImmediate(resolve));
+
+function loadBoard(api) {
+  const start = gameSrc.indexOf('let sharedRuns = [];');
+  const end = gameSrc.indexOf('\nconst game = {', start);
+  assert.ok(start > 0 && end > start, 'shared board block found');
+  const ctx = {
+    IB: { Leaderboard: api },
+    game: { boardOpen: null, boardHighlight: null },
+    lbSyncEl: { textContent: '' },
+    loadRuns: () => [],
+    cleanRun: (r) => (r && typeof r === 'object' ? r : null)
+  };
+  vm.createContext(ctx);
+  vm.runInContext(
+    gameSrc.slice(start, end) +
+      '\nglobalThis.__board = { getRuns: () => sharedRuns, getState: () => sharedBoardState, refreshSharedBoard, addSharedRun, submitSharedRun };',
+    ctx
+  );
+  return { ctx, B: ctx.__board };
+}
+
+const run = (id, score) => ({ id, name: 'RUNE', cls: 'bjorn', score, bosses: 1, party: [], at: 1700000000000 });
+
+test('a failed shared board fetch clears stale shared runs and reports offline', async () => {
+  const api = {
+    mergeRuns: (local, remote) => local.concat(remote),
+    fetchRuns: async () => [run('r-1', 100)]
+  };
+  const { ctx, B } = loadBoard(api);
+
+  B.refreshSharedBoard();
+  await flush();
+  assert.equal(B.getState(), 'online');
+  assert.equal(B.getRuns().length, 1);
+  assert.equal(ctx.lbSyncEl.textContent, 'SHARED ONLINE · 1 RUN');
+
+  api.fetchRuns = async () => { throw new Error('network down'); };
+  B.refreshSharedBoard();
+  await flush();
+  assert.equal(B.getState(), 'offline');
+  assert.equal(B.getRuns().length, 0, 'stale shared runs are not shown while offline');
+  assert.equal(ctx.lbSyncEl.textContent, 'SHARED LEDGER UNAVAILABLE — SHOWING SAVED RUNS ON THIS DEVICE');
+
+  // Put runs back online, then cover a synchronous throw and a non-promise return.
+  api.fetchRuns = async () => [run('r-2', 200)];
+  B.refreshSharedBoard();
+  await flush();
+  assert.equal(B.getRuns().length, 1);
+  api.fetchRuns = () => { throw new Error('sync boom'); };
+  B.refreshSharedBoard();
+  assert.equal(B.getState(), 'offline');
+  assert.equal(B.getRuns().length, 0);
+  api.fetchRuns = async () => [run('r-3', 300)];
+  B.refreshSharedBoard();
+  await flush();
+  api.fetchRuns = () => null;
+  B.refreshSharedBoard();
+  assert.equal(B.getState(), 'offline');
+  assert.equal(B.getRuns().length, 0);
+});
+
+test('a successful run submit refreshes the full shared board so the count is complete', async () => {
+  const saved = run('new-run', 500);
+  const other = run('other-run', 300);
+  let fetchCount = 0;
+  const api = {
+    mergeRuns: (local, remote) => {
+      const seen = new Set();
+      return remote.concat(local).filter((r) => {
+        if (!r || seen.has(r.id)) return false;
+        seen.add(r.id);
+        return true;
+      });
+    },
+    fetchRuns: async () => {
+      fetchCount++;
+      return [saved, other];
+    },
+    submitRun: async () => saved
+  };
+  const { ctx, B } = loadBoard(api);
+
+  B.submitSharedRun(run('new-run', 500));
+  await flush();
+  await flush();
+  assert.equal(fetchCount, 1, 'submit success reloads the list once');
+  assert.equal(B.getState(), 'online');
+  assert.deepEqual(Array.from(B.getRuns(), (r) => r.id).sort(), ['new-run', 'other-run']);
+  assert.equal(ctx.lbSyncEl.textContent, 'SHARED ONLINE · 2 RUNS');
+
+  // A failed submit leaves the current state and list untouched.
+  const before = Array.from(B.getRuns(), (r) => r.id);
+  api.submitRun = async () => { throw new Error('rejected'); };
+  B.submitSharedRun(run('failed-run', 400));
+  await flush();
+  assert.equal(B.getState(), 'online');
+  assert.deepEqual(Array.from(B.getRuns(), (r) => r.id), before);
+  assert.equal(fetchCount, 1, 'failed submit does not fetch');
+});

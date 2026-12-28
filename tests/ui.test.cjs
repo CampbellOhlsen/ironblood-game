@@ -883,7 +883,7 @@ test('new bosses behave: rotation, stage sets, scaling, 10-boss cycle finish and
   assert.match(game, /if \(prac == null && save\.highestBoss >= BOSS_COUNT\) \{ save\.cycle\+\+; save\.highestBoss = 0; writeSave\(\); \}/);
   assert.match(game, /if \(save\.highestBoss >= BOSS_COUNT\) \{\s*menuProgressEl\.textContent = `ALL \$\{BOSS_COUNT\} BOSSES SLAIN/);
   // Leaderboard records: cleanRun keeps 10 cleared bosses and clamps anything above the 10-boss cycle.
-  const cleanRunSrc = game.slice(game.indexOf('function cleanRun(r) {'), game.indexOf('\nfunction loadRuns() {'));
+  const cleanRunSrc = game.slice(game.indexOf('function cleanRunScore(raw) {'), game.indexOf('\nfunction loadRuns() {'));
   const classIds = ['bjorn', 'halvar', 'astrid', 'sigrun'];
   const lctx = {
     Core, CLASS_BY_ID: Object.fromEntries(classIds.map(id => [id, { id }])), CLASS_IDS: classIds,
@@ -899,6 +899,10 @@ test('new bosses behave: rotation, stage sets, scaling, 10-boss cycle finish and
   assert.equal(cleanRun(Object.assign({}, base, { bosses: 8 })).bosses, 8, 'old eight-boss record still loads');
   assert.equal(cleanRun(Object.assign({}, base, { bosses: -3 })).bosses, 0);
   assert.equal(cleanRun(Object.assign({}, base, { bosses: 'ten' })).bosses, 0);
+  assert.equal(cleanRun(Object.assign({}, base, { score: Infinity })).score, 0, 'infinite score falls back to 0');
+  assert.equal(cleanRun(Object.assign({}, base, { score: NaN })).score, 0);
+  assert.equal(cleanRun(Object.assign({}, base, { score: 1e12 })).score, 1e9, 'huge score clamps like the server');
+  assert.equal(cleanRun(Object.assign({}, base, { score: 12.6 })).score, 13);
   const sorted = Core.sortRuns([cleanRun(Object.assign({}, base, { id: 'a', score: 100, bosses: 9 })), cleanRun(Object.assign({}, base, { id: 'b', score: 300, bosses: 10 }))]);
   assert.deepEqual(sorted.map(r => r.id), ['b', 'a']);
   assert.equal(sorted[0].bosses, 10);

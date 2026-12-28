@@ -88,7 +88,7 @@ js/bossart.js         boss art (IB.BossArt)
 js/arenaart.js        arena backgrounds and weather (IB.ArenaArt)
 js/vendor/peerjs.min.js  online co-op transport (MIT)
 assets/               sprites, FX strips, class portraits, axe boon icons (assets/icons/boons/axe/), audio
-tests/                Node tests (core.test.cjs, leaderboard.test.cjs, readyflash.test.cjs, presence.test.cjs, perf.test.cjs, ui.test.cjs, refactor.test.cjs, settings.test.cjs)
+tests/                Node tests (core.test.cjs, leaderboard.test.cjs, leaderboard-state.test.cjs, readyflash.test.cjs, presence.test.cjs, perf.test.cjs, ui.test.cjs, refactor.test.cjs, settings.test.cjs)
 presence/             tiny Cloudflare Worker + D1 service for the online player count and shared leaderboard
 tools/                asset build scripts (including make_sigrun_axes.py and make_axe_boon_icons.py), browser-perf.js, post_discord.sh
 assets/sprites/candidates/  three Sigrún axe candidate sheets (previews; the double-bit sheet is live in sigrun.png)
@@ -105,7 +105,7 @@ render.yaml           Render Blueprint (static site named "ironblood")
 The test suite uses Node's built-in runner (Node 20+) and needs no install:
 
 ```sh
-npm test                # 168 tests: unit, edge, integration, leaderboard, ready flash, presence, UI wiring/security, refactor, settings and perf budgets
+npm test                # 172 tests: unit, edge, integration, leaderboard, ready flash, presence, UI wiring/security, refactor, settings and perf budgets
 npm run test:coverage   # line/branch coverage for js/core.js
 ```
 
@@ -118,7 +118,7 @@ refresh rules, projectile flight, the charge ready-pulse envelope and once-per-c
 boundary and malformed-input cases (bad `bossCount`, negative/NaN caps,
 non-finite numbers, malformed parties and boon lists), plus integration tests
 from a saved run to the boss scale and from a finished party to a cleaned
-leaderboard record. `tests/leaderboard.test.cjs` (4 tests) covers shared run merging and ordering, reply parsing, fetching and posting finished runs; `tests/readyflash.test.cjs` (3 tests) covers the ready pulse firing once at the ready moment, not repeating while the window stays open, resetting for a new charge, turning off at strength 0, respecting `readyFlashMs`, using each class's existing weapon colour, and drawing only on the sprite (no ground circle or orb). `tests/ui.test.cjs` (50 tests) holds static wiring and
+leaderboard record. `tests/leaderboard.test.cjs` (4 tests) covers shared run merging and ordering, reply parsing, fetching and posting finished runs; `tests/leaderboard-state.test.cjs` (2 tests) covers the game-side shared board state: a failed fetch clears stale shared runs and shows the offline status, and a successful submit reloads the full shared list so the count includes every run; `tests/readyflash.test.cjs` (3 tests) covers the ready pulse firing once at the ready moment, not repeating while the window stays open, resetting for a new charge, turning off at strength 0, respecting `readyFlashMs`, using each class's existing weapon colour, and drawing only on the sprite (no ground circle or orb). `tests/ui.test.cjs` (50 tests) holds static wiring and
 security checks (pause class lock, volume panel, snapshot buffers, timer
 cleanup, guarded sends, escaped leaderboard rows, guest wire sanitising,
 colour sinks through `Core.safeColor`, single boss palette export,
@@ -142,14 +142,14 @@ cast/recover, rage, breath and dying anchoring, enemy waves cover spawn
 order/hard waves/timers/steering/shots/separation, upgrade buying covers
 solo, practice, co-op sync and refusals, and keyboard repeat/action guards
 keep their preventDefault rules. `tests/presence.test.cjs`
-(14 tests) covers the menu count text and fallback words,
+(16 tests) covers the menu count text and fallback words,
 heartbeat/leave/error behaviour, HTTP/JSON/network/timeout failures,
 in-flight refresh collapsing and late replies after stop, hidden-menu
 cadence, no repeat announcements for an unchanged count, and the real
 `presence/worker.js` logic against a fake D1 database (heartbeats, leave,
 stale-row expiry, bad ids, origin checks, CORS, per-database schema/cleanup
 state, malformed bodies/headers/count rows, 413/405/503, shared leaderboard
-GET/POST, run sanitising, size caps and origin rules).
+GET/POST, run sanitising, size caps and origin rules), plus streamed request-body caps that cancel oversized uploads mid-stream, UTF-8 chunks split across reads, and the aggregate `COUNT(*)` reply on POST.
 `tests/perf.test.cjs` (6 tests) keeps the hot pure helpers, projectile flight
 and the 20 Hz co-op helpers inside generous time budgets.
 
@@ -225,7 +225,7 @@ changes.
 ## Hosting
 
 - **GitHub Pages** serves this repo from `main`, root folder: https://campbellohlsen.github.io/ironblood-game/
-- **Online player count and shared leaderboard:** a tiny Cloudflare Worker with D1 tables, hosted on Freebuff Sites (preview) at https://ironblood-presence-qga9kt-preview.freebuff.site. Source and manifest are in `presence/` (`worker.js`, `manifest.json`, `schema.sql`, D1 binding `PRESENCE_DB`); the client endpoints are the `ENDPOINT` constants in `js/presence.js` and `js/leaderboard.js`. `GET /presence` returns the current live count; `POST /presence` records a heartbeat or leaves with `{"id":"...","leave":true}`. `GET /leaderboard` returns up to 500 shared runs and `POST /leaderboard` upserts one finished run from an allowed game Origin. Presence sessions expire after 20 s and stale rows are cleaned at most every 30 s.
+- **Online player count and shared leaderboard:** a tiny Cloudflare Worker with D1 tables, hosted on Freebuff Sites (preview) at https://ironblood-presence-qga9kt-preview.freebuff.site. Source and manifest are in `presence/` (`worker.js`, `manifest.json`, `schema.sql`, D1 binding `PRESENCE_DB`); the client endpoints are the `ENDPOINT` constants in `js/presence.js` and `js/leaderboard.js`. `GET /presence` returns the current live count; `POST /presence` records a heartbeat or leaves with `{"id":"...","leave":true}`. `GET /leaderboard` returns up to 500 shared runs and `POST /leaderboard` upserts one finished run from an allowed game Origin and returns the aggregate run count without re-reading the board. Request bodies are streamed and cancelled as soon as they pass the byte cap (256 bytes for presence, 4096 for leaderboard). Presence sessions expire after 20 s and stale rows are cleaned at most every 30 s.
 - **Render** can serve the same repo as a free static site from `render.yaml`: service name `ironblood`, publish path `.`, no build command.
   If the name `ironblood` is already taken on Render, change `name:` in `render.yaml` to `ironblood-game` and push; the address becomes https://ironblood-game.onrender.com.
 

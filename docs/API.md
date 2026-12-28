@@ -366,9 +366,12 @@ D1 `presence(id, last_seen)` (with a `last_seen` index), serves `POST
 /presence` (heartbeat / leave; allowed game Origin required), `GET /presence`
 (count) and CORS, ignores rows older than 20 s and deletes stale rows at most
 every 30 s. Schema/cleanup state is kept per database (`WeakSet`/`WeakMap`),
-request bodies are capped at 256 UTF-8 bytes (declared oversized bodies are
-refused before reading and `TextEncoder` checks the body after reading),
-responses carry `nosniff`, and malformed database rows count as zero.
+request bodies are capped at 256 UTF-8 bytes: a declared oversized body is
+refused before reading, and an undeclared body is read as a stream and its
+reader cancelled as soon as the UTF-8 byte total passes the cap (so an
+endless upload is never buffered); `TextEncoder` and a streaming
+`TextDecoder` enforce the cap across split multi-byte characters. Responses
+carry `nosniff`, and malformed database rows count as zero.
 `presence/worker.js` exports `__test` helpers for the Node tests. The Worker
 and D1 schema are deployed on Freebuff Sites (preview) with `PRESENCE_DB`; the
 `runs` table plus index are ensured on first request and match
@@ -387,11 +390,20 @@ and D1 schema are deployed on Freebuff Sites (preview) with `PRESENCE_DB`; the
 | `submitRun(run, opts)` | `POST` a run as `text/plain` JSON; rejects invalid input or a reply without the saved run. |
 
 The Worker serves `GET /leaderboard` as `{ runs, limit: 500 }` and origin-checked
-`POST /leaderboard`. POST bodies are capped at 4096 UTF-8 bytes, run ids must
-match `^[A-Za-z0-9-]{4,48}$`, and names, class, cycle, difficulty, score,
-bosses, party and time are sanitised/clamped before upserting into
-`runs(id, name, cls, cycle, diff, score, bosses, party, at)`. `GET` is public
-with CORS `*`.
+`POST /leaderboard`. POST bodies are streamed with the same cancellation above
+and capped at 4096 UTF-8 bytes; run ids must match `^[A-Za-z0-9-]{4,48}$`,
+and names, class, cycle, difficulty, score, bosses, party and time are
+sanitised/clamped before upserting into `runs(id, name, cls, cycle, diff, score,
+bosses, party, at)`. The POST reply is `{ ok: true, run, count }`, where
+`count` comes from one `SELECT COUNT(*) AS n FROM runs` query instead of
+reading and sanitising the whole board. `GET` is public with CORS `*`.
+
+In `js/game.js`, a failed shared fetch clears the cached shared runs and shows
+`SHARED LEDGER UNAVAILABLE — SHOWING SAVED RUNS ON THIS DEVICE`, so stale
+online rows never sit under the offline label. A successful submit merges the
+accepted run at once and then reloads the full shared list so other players'
+runs and the real count appear even when the boot fetch was offline. Local
+`cleanRun` uses the same finite score clamp as the server (0 through 1e9).
 
 ## 12. `js/game.js` boundaries
 

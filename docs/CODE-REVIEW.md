@@ -1156,3 +1156,133 @@ SHA-256 matching local for `index.html`, `style.css`, `js/game.js`,
   check where the guest's own Sigrún sprite pulsed (peak 1, `#ff7a33`) with
   no page errors, and an offline fallback check where blocking the service
   showed `SHARED LEDGER UNAVAILABLE — SHOWING SAVED RUNS ON THIS DEVICE`.
+
+## Part G. 2026-12-28 audit round 1: shared state, Worker resources and quality debt
+
+Scope: algorithms, memory, concurrency, resources and data structures first;
+then complexity/naming/unused code/DRY/formatting; then tests, coverage,
+edge/integration/performance/error handling and OWASP Top 10; then docs. No
+gameplay, balance, art, audio, save format or wire format changed, and the
+boss under-50 % transformation work was not started.
+
+### Problems found and fixed
+
+1. **Stale shared rows under an offline label.** `refreshSharedBoard()` kept
+   the previous `sharedRuns` array when a later fetch failed, so the board
+   could show online rows while the status said `SHARED LEDGER UNAVAILABLE —
+   SHOWING SAVED RUNS ON THIS DEVICE`. It also left stale rows on a
+   synchronous fetch throw or a non-promise return. `sharedBoardOffline()`
+   now clears `sharedRuns`, sets state `offline` and repaints. Covered by
+   `tests/leaderboard-state.test.cjs` (online → failed fetch → offline empty;
+   sync throw and non-promise cases included).
+2. **Submit success did not reload the shared list.** `submitSharedRun()`
+   merged only the accepted run and forced state `online`. After an offline
+   boot, the board showed the new run alone with a count of 1 and lost other
+   players' runs. It now adds the accepted run optimistically and calls
+   `refreshSharedBoard()`, so the full list and real count return; failed
+   submits leave the list alone. Covered by `tests/leaderboard-state.test.cjs`.
+3. **Worker read unbounded bodies before enforcing byte caps.** The 256-byte
+   presence and 4096-byte leaderboard caps were checked only after
+   `await request.text()`, so an upload without `content-length` could be
+   buffered in full. `readBodyLimited()` now streams `request.body` through
+   `readStreamBody()`, tracks UTF-8 bytes, cancels the reader on the first
+   chunk over the cap and returns 413; split multi-byte characters decode
+   correctly; a declared oversized body is still refused before reading; a
+   broken stream or stream error is 400 `bad_body`. Covered in
+   `tests/presence.test.cjs` with an endless stream (cancel called once, lock
+   released, two chunks only), the 4096-byte board cap, a valid body split
+   into 3-byte chunks including a split `é`, and the `.text()` fallback.
+4. **Leaderboard POST read and sanitised up to 500 rows just to count them.**
+   `POST /leaderboard` called `listRuns()` (full `SELECT ... LIMIT 500`, JSON
+   party parse and sanitising per row) only to return `runs.length`.
+   `countRuns()` now runs one `SELECT COUNT(*) AS n FROM runs` aggregate with
+   the same malformed-count fallback and the reply stays `{ ok, run, count }`.
+   Covered by `tests/presence.test.cjs` (new fake-D1 aggregate query plus
+   `countRuns` malformed count cases) and the existing count assertions.
+5. **Local run score accepted `Infinity` and did not match the server cap.**
+   `cleanRun()` used `Math.max(0, Math.round(Number(r.score) || 0))`, where
+   `Infinity` stayed `Infinity` and could win sorting or persist as `null`.
+   `cleanRunScore()` now returns 0 for non-finite input and clamps finite
+   scores to `0..1e9`, matching the Worker. Covered in `tests/ui.test.cjs`
+   (`Infinity`, `NaN`, `1e12`, fractional rounding).
+6. **Duplicate boss FX tables (DRY).** `fxFightPlan()` and
+   `fxPrewarmPlan()` in `js/core.js` each repeated the ten-boss extra-strip
+   map and the `add()` dedupe closure. `FX_BOSS_EXTRA`, `FX_FOE_EXTRA` and
+   `addFxPair()` are now shared; the full-plan and per-round tests in
+   `tests/core.test.cjs` keep the exact key coverage and bounds.
+7. **Per-frame array allocation in PvP host silence checks.** `netTick()`
+   called `Array.from(net.conns.values())` every frame during a duel. A
+   duel has one rival, so it now walks the map values directly and breaks
+   after closing the silent link. No behaviour change.
+8. **Bad time input printed `NaN:NaN` or a backwards clock.** `Core.formatTime`
+   now treats negative, non-numeric and non-finite input as `0:00` while
+   keeping the exact `m:ss` output for valid seconds. Covered in
+   `tests/core.test.cjs`.
+9. **Copy fallback could leak a temporary textarea.** If focus/select or
+   `execCommand('copy')` threw after appending, `fallbackCopy()` never
+   removed the node. Cleanup now runs in `finally` and status is reported
+   afterwards (`Copy failed - select the JSON box` on error). Covered in
+   `tests/settings.test.cjs` by making the clipboard reject and `execCommand`
+   throw, then checking the textarea count and status.
+10. **Settings storage probe relied on a caught exception when `window` was
+    absent.** `getStorage()` now checks `typeof window !== 'undefined'` before
+    reading `window.localStorage`, keeping the same fallback to local
+    `localStorage` or null in private mode.
+
+### Quality, security and coverage notes
+
+- New and split helpers (`cleanRunScore`, `cleanRunId`, `cleanRunName`,
+  `cleanRun`, `readStreamBody`, `readBodyLimited`, `bodyChunkBytes`,
+  `cancelBodyReader`, `countRuns`, `sharedBoardOffline`, `fallbackCopy`,
+  `formatTime`, `addFxPair`) are under 10 decisions by the Part A heuristic.
+  Existing larger functions that were touched but not split stay at their
+  legacy counts (`netTick` 22, `fxFightPlan` in `core.js` 29,
+  `fxPrewarmPlan` 13), alongside the Part D debt (`guestLocalUpdate`, the
+  snapshot appliers, the large draw functions and boss art builders,
+  `startGame`, `syncHud`, `syncHudCentre`, the melee hit functions and
+  `updateArena`).
+  Splitting those is still left for a later round because each changes hot
+  combat/render code; no unused exports, inline handlers, `eval`, secrets or
+  new network endpoints were introduced.
+- OWASP checks: shared/remote rows still pass `escapeHtml` and `Core.safeColor`
+  on every DOM sink; Worker SQL stays parameterised; origin allow-list checks
+  remain on both POST routes; new body streaming enforces byte caps before
+  buffering; no credential or webhook value is in the repo; tests use only
+  in-world names. Known limits left for a future round: the public
+  leaderboard has no rate limit or authentication beyond its origin check
+  and byte caps, and the Worker/D1 remain a Freebuff Sites preview deployment
+  rather than a separate production environment.
+- `node --test tests/*.test.cjs`: **172 tests, 172 pass, 0 fail** — core 75,
+  leaderboard 4, leaderboard state 2, ready flash 3, perf 6, presence 16,
+  UI 50, refactor 8, settings 8. `npm run test:coverage`: `js/core.js`
+  100 % lines, 95.00 % branches, 100 % functions.
+
+### Local checks before deploy
+
+- Browser checks on the local preview host with fresh storage and console/log
+  listeners: all four classes started with the right class, weapon and
+  player colour; all ten bosses spawned in their five arenas (Skarn/Syldr
+  Ashen Pit, Vargr/Fafnir Frozen Pass, Mordred/Rán Drowned Hall,
+  Eirvíg/Ironblood Doomspire, Hrímgrimm/Níðhöggr Storm-howe); desktop
+  charging held for 1.15 s opened the ready window once (`chargeReadyFired`
+  true, `chargeReadyT` 0.93 s, `chargeReadyFlashAt` set); leaderboard opened
+  with 5 rows and `SHARED ONLINE · 5 RUNS`; name/class save survived a reload;
+  `Cam` opened F4 with 54 controls and closed again; a two-tab co-op room
+  reached lobby with `HOST`/`GUEST` and started a two-player stage with the
+  guest receiving welcome and players; a PvP room reached lobby with
+  `HOST`/`RIVAL` and started a two-player duel with `pvp: true`. Console
+  errors and failed requests: none.
+- Performance sampling during a live Níðhöggr fight after a 2.5 s warm-up,
+  with Canvas 2D draw calls counted by wrapping the context methods and long
+  tasks captured with `PerformanceObserver`:
+  - 1280×720: 60.4 fps, avg 16.54 ms, p95 16.8 ms, max 16.8 ms, 268.1 draw
+    calls/frame, JS heap 14 MB, 0 long tasks.
+  - 2560×1440: 60.2 fps, avg 16.62 ms, p95 16.7 ms, max 33.3 ms, 267.1 draw
+    calls/frame, JS heap 15 MB, 0 long tasks.
+  - Phone 844×390 touch: 60.1 fps, avg 16.64 ms, p95 16.8 ms, max 33.4 ms,
+    252.1 draw calls/frame, JS heap 7 MB, 0 long tasks; `.touch` body class,
+    touch UI visible with block/dash/attack buttons.
+
+### Live verification
+
+_Pending final deployment: filled in after the GitHub Pages deploy._

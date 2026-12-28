@@ -8,6 +8,22 @@ All notable changes to IRONBLOOD are listed here. The format follows
 
 ### Added
 
+- 2026-12-28: audit round 1 fixes. **Shared leaderboard:** a failed fetch now
+  clears stale shared rows so the offline label never sits over old online
+  runs; a successful run submit reloads the full shared list so other runs and
+  the real count appear even after an offline boot. Local run cleaning uses
+  the server's finite 0–1e9 score clamp. **Worker:** undeclared request bodies
+  are streamed and cancelled as soon as they pass the byte cap (presence 256,
+  leaderboard 4096), with multi-byte UTF-8 split safely across chunks; POST
+  `/leaderboard` returns an aggregate `COUNT(*)` count instead of reading up to
+  500 rows. **Quality:** the duplicate boss tint-extra table is shared between
+  `fxFightPlan` and `fxPrewarmPlan`; the PvP silent-link check no longer copies
+  the connection map every frame; `formatTime` handles bad or negative input;
+  `fallbackCopy` removes its temporary textarea even when copy throws; the
+  settings storage probe no longer relies on an exception when `window` is
+  absent. Tests grow to 172 (core 75, leaderboard 4, leaderboard state 2,
+  ready flash 3, perf 6, presence 16, UI 50, refactor 8, settings 8); core
+  coverage stays 100 % lines, 95.00 % branches and 100 % functions.
 - 2026-12-28: F4 build live, charge-ready sprite pulse and shared online
   leaderboard. **Live baseline:** the F4 developer menu build (52 controls)
   was committed to GitHub Pages main and verified live (build `built`, live

@@ -465,6 +465,14 @@ test('panel DOM is built lazily only when opened and has live controls, JSON box
   await Promise.resolve();
   assert.equal(made.clips[made.clips.length - 1], S.exportJson());
   assert.deepEqual(JSON.parse(made.clips[made.clips.length - 1]), JSON.parse(json.value));
+  // If the clipboard fails and the copy command throws, the temporary textarea is still removed.
+  const beforeTextareas = findDeep(body, (n) => n.tagName === 'TEXTAREA').length;
+  ctx.navigator.clipboard.writeText = () => Promise.reject(new Error('clipboard blocked'));
+  doc.execCommand = () => { throw new Error('copy blocked'); };
+  copy.dispatch('click');
+  await Promise.resolve(); await Promise.resolve();
+  assert.equal(findDeep(body, (n) => n.tagName === 'TEXTAREA').length, beforeTextareas, 'fallback textarea is cleaned up after failure');
+  assert.ok(findDeep(panel, (n) => n.className === 'dev-status' && /Copy failed/.test(n.textContent)).length > 0, 'failure status is shown');
   // Download creates a JSON file with the current changed settings.
   const dl = findDeep(panel, (n) => n.tagName === 'BUTTON' && n.textContent === 'DOWNLOAD JSON')[0];
   dl.dispatch('click');

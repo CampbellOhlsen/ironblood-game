@@ -82,7 +82,9 @@
    * @returns {string}
    */
   function formatTime(s) {
-    const m = Math.floor(s / 60), r = Math.floor(s % 60);
+    const n = Number(s);
+    const total = Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
+    const m = Math.floor(total / 60), r = total % 60;
     return `${m}:${String(r).padStart(2, '0')}`;
   }
 
@@ -985,6 +987,22 @@
     };
   }
 
+  // Ground-marker strips for each boss beyond the base three.
+  const FX_BOSS_EXTRA = {
+    skarn: ['rocks', 'spell_firebomb'], syldr: ['fireball'], vargr: ['earth_spike'],
+    fafnir: ['earth_spike'], mordred: ['earth_spike', 'geyser'],
+    ran: ['geyser', 'tornado'], eirvig: ['spear'], ironblood: ['rocks', 'fireball', 'spell_firebomb'],
+    hrimgrim: ['lightning', 'fireball'], nidhogg: ['darkbolt', 'earth_spike']
+  };
+  const FX_FOE_EXTRA = ['earth_spike', 'geyser', 'lightning'];
+  function addFxPair(out, seen, id, color) {
+    if (!id || !color) return;
+    const key = id + '|' + color;
+    if (seen[key]) return;
+    seen[key] = 1;
+    out.push([id, color]);
+  }
+
   /**
    * Tint keys needed by one round: the current boss, its stage foes and its
    * arena hazards. Warming only this small set (and evicting strips from the
@@ -997,29 +1015,16 @@
   function fxFightPlan(styleColors, pal, info) {
     const out = [];
     const seen = Object.create(null);
-    function add(id, color) {
-      if (!id || !color) return;
-      const key = id + '|' + color;
-      if (seen[key]) return;
-      seen[key] = 1;
-      out.push([id, color]);
-    }
+    const add = (id, color) => addFxPair(out, seen, id, color);
     const sc = styleColors && typeof styleColors === 'object' ? styleColors : {};
     const inf = info && typeof info === 'object' ? info : {};
     const key = inf.key;
     const color = key ? sc[key] : null;
     if (!key || !color) return out;
     const foe = sc.foe;
-    // Ground-marker strips for this boss and for stage foes / arena hazards.
-    const EXTRA = {
-      skarn: ['rocks', 'spell_firebomb'], syldr: ['fireball'], vargr: ['earth_spike'],
-      fafnir: ['earth_spike'], mordred: ['earth_spike'],
-      ran: ['geyser', 'tornado'], eirvig: ['spear'], ironblood: ['rocks', 'fireball', 'spell_firebomb'],
-      hrimgrim: ['lightning', 'fireball'], nidhogg: ['darkbolt', 'earth_spike']
-    };
     add('portal', color); add('explosion', color); add('wind', color);
     add('portal', foe); add('explosion', foe); add('wind', foe);
-    const extra = EXTRA[key] || [];
+    const extra = FX_BOSS_EXTRA[key] || [];
     for (let i = 0; i < extra.length; i++) add(extra[i], color);
     // The ranged stage foe's real projectile strip in its own attack colour.
     if (inf.stageShot) add(inf.stageShot, inf.stageShotColor);
@@ -1073,35 +1078,16 @@
   function fxPrewarmPlan(styleColors, pal) {
     const out = [];
     const seen = Object.create(null);
-    function add(id, color) {
-      if (!id || !color) return;
-      const key = id + '|' + color;
-      if (seen[key]) return;
-      seen[key] = 1;
-      out.push([id, color]);
-    }
-    // Sheets each boss's ground markers can show, beyond the base three.
-    const EXTRA = {
-      foe: ['earth_spike', 'geyser', 'lightning'],
-      skarn: ['rocks', 'spell_firebomb'],
-      syldr: ['fireball'],
-      vargr: ['earth_spike'],
-      fafnir: ['earth_spike'],
-      mordred: ['earth_spike', 'geyser'],
-      ran: ['geyser', 'tornado'],
-      eirvig: ['spear'],
-      ironblood: ['rocks', 'fireball', 'spell_firebomb'],
-      hrimgrim: ['lightning', 'fireball'],
-      nidhogg: ['darkbolt', 'earth_spike']
-    };
+    const add = (id, color) => addFxPair(out, seen, id, color);
+    const extra = Object.assign({ foe: FX_FOE_EXTRA }, FX_BOSS_EXTRA);
     const sc = styleColors && typeof styleColors === 'object' ? styleColors : {};
-    for (const style of Object.keys(EXTRA)) {
+    for (const style of Object.keys(extra)) {
       const color = sc[style];
       if (!color) continue;
       add('portal', color);
       add('explosion', color);
       add('wind', color);
-      for (let i = 0; i < EXTRA[style].length; i++) add(EXTRA[style][i], color);
+      for (let i = 0; i < extra[style].length; i++) add(extra[style][i], color);
     }
     const syl = pal && pal.syldr ? pal.syldr : {};
     const faf = pal && pal.fafnir ? pal.fafnir : {};

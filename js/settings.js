@@ -143,7 +143,7 @@
   function getStorage() {
     try {
       if (typeof localStorage !== 'undefined' && localStorage) return localStorage;
-      if (window && window.localStorage) return window.localStorage;
+      if (typeof window !== 'undefined' && window.localStorage) return window.localStorage;
     } catch (e) { /* private mode */ }
     return null;
   }

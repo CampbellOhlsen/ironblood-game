@@ -66,6 +66,12 @@ test('formatTime formats minutes and padded seconds', () => {
   assert.equal(C.formatTime(60), '1:00');
   assert.equal(C.formatTime(3599), '59:59');
   assert.equal(C.formatTime(3600), '60:00');
+  // Bad or negative input never prints NaN or a backwards clock.
+  assert.equal(C.formatTime(-5), '0:00');
+  assert.equal(C.formatTime(NaN), '0:00');
+  assert.equal(C.formatTime(Infinity), '0:00');
+  assert.equal(C.formatTime(undefined), '0:00');
+  assert.equal(C.formatTime('61.9'), '1:01');
 });
 
 test('escapeHtml escapes every special character and handles null/undefined', () => {

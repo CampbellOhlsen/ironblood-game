@@ -339,6 +339,16 @@ Timeline and teardown rules:
 - **Co-op lookup tables**: `HOST_HANDLERS` maps post-join message types to
   handlers and `SNAPSHOT_SCREENS` maps `game.state` values to guest screen
   handlers, replacing long if/else chains. `net.closeTimers` is a `Set`.
+  The PvP silence check in `netTick()` walks `net.conns.values()` directly and
+  stops after the single rival link, with no per-frame `Array.from` copy.
+- **Shared leaderboard cache**: `sharedRuns` holds only the accepted shared
+  rows while `sharedBoardState` is `online`; a failed fetch clears the cache
+  so offline rows always come from local storage. `sharedFetchSeq` drops late
+  responses from an older request, and submit success refreshes the full list.
+- **Request bodies in the Worker**: `readBodyLimited()` streams undeclared
+  bodies through `readStreamBody()` and cancels the reader as soon as the
+  byte cap is exceeded; declared oversized bodies are refused first. POST
+  `/leaderboard` counts rows with one aggregate query.
 - **Audio**: two gain buses (`musicBus`, `sfxBus`) are created once in
   `setupGraph()`; slider changes only write gain values. `#volPanel`, `#menu`
   and `#pause` are cached once in `initVolumeControls()`.
@@ -387,6 +397,7 @@ loops. The cached layers keep the same shapes, colours and animation.
               ──► tests/perf.test.cjs   (micro-benchmarks with time ceilings)
   js/presence.js ──► tests/presence.test.cjs (client + worker logic, leaderboard routes)
   js/leaderboard.js ──► tests/leaderboard.test.cjs (merge, fetch, submit)
+  shared board state ──► tests/leaderboard-state.test.cjs (offline clear, submit refresh)
   charge-ready helpers + sprite ready pulse ──► tests/readyflash.test.cjs
   refactor helpers ──► tests/refactor.test.cjs (structure, VM behaviour)
   js/settings.js + js/devpanel.js ──► tests/settings.test.cjs (gate, registry, JSON, reset)
@@ -402,11 +413,12 @@ free of browser globals so Node can test them with no dependencies.
 Everything that needs a DOM, canvas, audio context or RTCPeerConnection is
 verified in the browser.
 
-Current suite: 168 tests pass; `js/core.js` coverage is 100 % lines, 95.00 %
+Current suite: 172 tests pass; `js/core.js` coverage is 100 % lines, 95.00 %
 branches and 100 % functions (`tests/core.test.cjs` 75, `tests/ui.test.cjs`
-50, `tests/presence.test.cjs` 14, `tests/perf.test.cjs` 6,
+50, `tests/presence.test.cjs` 16, `tests/perf.test.cjs` 6,
 `tests/refactor.test.cjs` 8, `tests/settings.test.cjs` 8,
-`tests/leaderboard.test.cjs` 4, `tests/readyflash.test.cjs` 3).
+`tests/leaderboard.test.cjs` 4, `tests/leaderboard-state.test.cjs` 2,
+`tests/readyflash.test.cjs` 3).
 `tests/presence.test.cjs` checks the count text, fallback words,
 heartbeat/leave/error handling, HTTP/JSON/network/timeout failures, in-flight
 refresh collapsing, late replies after stop, hidden-menu cadence, no repeat

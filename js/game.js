@@ -822,17 +822,27 @@ function clearPartyRunState() {
    every online player can see them. */
 const RUNS_KEY = 'ironblood.runs.v1';
 const RUNS_MAX = 50;
+function cleanRunScore(raw) {
+  const n = Number(raw);
+  return Number.isFinite(n) ? Math.max(0, Math.min(1e9, Math.round(n))) : 0;
+}
+function cleanRunId(raw) {
+  return String(raw || '').replace(/[^a-z0-9-]/gi, '').slice(0, 32);
+}
+function cleanRunName(raw) {
+  return cleanPlayerName(raw) || 'VIKING';
+}
 function cleanRun(r) {
   if (!r || typeof r !== 'object') return null;
   const at = Number(r.at);
   if (!isFinite(at) || at <= 0) return null;
   return {
-    id: String(r.id || '').replace(/[^a-z0-9-]/gi, '').slice(0, 32),
-    name: cleanPlayerName(r.name) || 'VIKING',
+    id: cleanRunId(r.id),
+    name: cleanRunName(r.name),
     cls: CLASS_BY_ID[r.cls] ? r.cls : 'bjorn',
     cycle: Math.max(1, Math.min(999, parseInt(r.cycle, 10) || 1)),
     diff: DIFFICULTY_BY_ID[r.diff] ? r.diff : 'normal',
-    score: Math.max(0, Math.round(Number(r.score) || 0)),
+    score: cleanRunScore(r.score),
     bosses: Math.max(0, Math.min(BOSS_COUNT, parseInt(r.bosses, 10) || 0)),
     party: cleanParty(r.party, CLASS_IDS),
     at: Math.round(at)
@@ -906,17 +916,22 @@ function paintSharedBoard() {
   if (game.boardOpen) renderRunBoard(game.boardHighlight);
   updateLeaderboardSync();
 }
+function sharedBoardOffline() {
+  sharedRuns = [];
+  sharedBoardState = 'offline';
+  paintSharedBoard();
+}
 function refreshSharedBoard() {
   const api = IB.Leaderboard;
   if (!api || typeof api.fetchRuns !== 'function') {
-    sharedBoardState = 'offline'; updateLeaderboardSync(); return;
+    sharedBoardOffline(); return;
   }
   const seq = ++sharedFetchSeq;
   sharedBoardState = 'checking';
   updateLeaderboardSync();
   let pending;
-  try { pending = api.fetchRuns(); } catch (err) { sharedBoardState = 'offline'; updateLeaderboardSync(); return; }
-  if (!pending || typeof pending.then !== 'function') { sharedBoardState = 'offline'; updateLeaderboardSync(); return; }
+  try { pending = api.fetchRuns(); } catch (err) { sharedBoardOffline(); return; }
+  if (!pending || typeof pending.then !== 'function') { sharedBoardOffline(); return; }
   pending.then(function (list) {
     if (seq !== sharedFetchSeq) return;
     sharedRuns = cleanSharedRuns(list);
@@ -924,8 +939,7 @@ function refreshSharedBoard() {
     paintSharedBoard();
   }).catch(function () {
     if (seq !== sharedFetchSeq) return;
-    sharedBoardState = 'offline';
-    paintSharedBoard();
+    sharedBoardOffline();
   });
 }
 function addSharedRun(run) {
@@ -942,7 +956,12 @@ function submitSharedRun(run) {
   let pending;
   try { pending = api.submitRun(run); } catch (err) { return; }
   if (!pending || typeof pending.then !== 'function') return;
-  pending.then(function (saved) { addSharedRun(saved || run); }).catch(function () {});
+  pending.then(function (saved) {
+    addSharedRun(saved || run);
+    // Reload the full board so a run posted while offline (or after a failed
+    // boot fetch) brings the other shared runs and the real count back too.
+    refreshSharedBoard();
+  }).catch(function () {});
 }
 
 const game = {
@@ -7344,12 +7363,15 @@ function netTick() {
     if (game.state === 'upgrade' && now - game.upgradeAt > 30000) hostAutoPick();
     // A silent rival during a duel is treated as gone, even if the socket hangs.
     if (net.pvp && game.state === 'playing') {
-      for (const e of Array.from(net.conns.values())) {
+      // One rival at most in a duel, so stop after the first silent link
+      // instead of allocating an array from the map every frame.
+      for (const e of net.conns.values()) {
         if (!e.player || !e.conn) continue;
         if (now - (e.lastSeen || now) > 7000) {
           const deadConn = e.conn;
           try { deadConn.close(); } catch (err) { /* ignore */ }
           onHostConnClosed(deadConn);
+          break;
         }
       }
     }

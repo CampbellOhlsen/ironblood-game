@@ -580,7 +580,10 @@ function makeFakeBoardD1() {
           }
           throw new Error('unexpected SQL: ' + sql);
         },
-        async first() { throw new Error('unexpected SQL: ' + sql); }
+        async first() {
+          if (/^SELECT COUNT\(\*\) AS n FROM runs$/.test(sql)) return { n: rows.size };
+          throw new Error('unexpected SQL: ' + sql);
+        }
       };
       return stmt;
     }
@@ -669,6 +672,111 @@ test('leaderboard worker stores shared runs from allowed origins and returns eve
   assert.equal((await call('GET', '/leaderboard', undefined, 'https://evil.example')).status, 200, 'reading the board needs no origin');
   assert.equal(db.log.filter((sql) => /^CREATE TABLE/.test(sql)).length, 2, 'both tables are ensured once');
   assert.equal(db.log.filter((sql) => /^CREATE INDEX/.test(sql)).length, 2, 'both indexes are ensured once');
+});
+
+test('worker streams request bodies with a hard byte cap and cancels oversized uploads', async () => {
+  const mod = await loadWorker();
+  const worker = mod.default;
+  const T = mod.__test;
+  const db = makeFakeBoardD1();
+  const env = { PRESENCE_DB: db, PRESENCE_CLEANUP_MS: 60000 };
+
+  // Presence: a stream that could keep producing forever is cut off at the cap.
+  let pulls = 0, cancelled = 0, released = 0;
+  const endless = {
+    method: 'POST', url: 'https://presence.test/presence',
+    headers: new Headers({ origin: 'https://game.github.io' }),
+    body: {
+      getReader() {
+        return {
+          async read() { pulls++; return { done: false, value: new Uint8Array(200) }; },
+          async cancel() { cancelled++; },
+          releaseLock() { released++; }
+        };
+      }
+    },
+    async text() { throw new Error('body must stream, not be buffered'); }
+  };
+  const res = await worker.fetch(endless, env);
+  assert.equal(res.status, 413);
+  assert.equal((await res.json()).error, 'too_large');
+  assert.equal(pulls, 2, 'stops at the first chunk over 256 bytes');
+  assert.equal(cancelled, 1, 'the rest of the upload is cancelled');
+  assert.equal(released, 1, 'the reader lock is released');
+  assert.equal(db.log.filter((sql) => /^INSERT/.test(sql)).length, 0);
+
+  // Leaderboard: the larger 4096-byte cap has the same streaming stop.
+  let boardPulls = 0, boardCancelled = 0;
+  const bigBoard = {
+    method: 'POST', url: 'https://presence.test/leaderboard',
+    headers: new Headers({ origin: 'https://campbellohlsen.github.io' }),
+    body: {
+      getReader() {
+        return {
+          async read() { boardPulls++; return { done: false, value: new Uint8Array(3000) }; },
+          async cancel() { boardCancelled++; },
+          releaseLock() {}
+        };
+      }
+    },
+    async text() { throw new Error('body must stream'); }
+  };
+  const boardRes = await worker.fetch(bigBoard, env);
+  assert.equal(boardRes.status, 413);
+  assert.equal(boardPulls, 2);
+  assert.equal(boardCancelled, 1);
+  assert.equal(db.rows.size, 0);
+
+  // A valid body split at arbitrary byte boundaries (including inside a UTF-8 char) still parses.
+  const raw = JSON.stringify({
+    id: 'run-stream-1', name: 'é'.repeat(5), cls: 'bjorn', cycle: 1, diff: 'normal',
+    score: 42, bosses: 2, party: [], at: Date.now()
+  });
+  const bytes = new TextEncoder().encode(raw);
+  let offset = 0;
+  const chunked = {
+    method: 'POST', url: 'https://presence.test/leaderboard',
+    headers: new Headers({ origin: 'https://campbellohlsen.github.io' }),
+    body: {
+      getReader() {
+        return {
+          async read() {
+            if (offset >= bytes.length) return { done: true };
+            const part = bytes.slice(offset, offset + 3);
+            offset += 3;
+            return { done: false, value: part };
+          },
+          async cancel() {},
+          releaseLock() {}
+        };
+      }
+    },
+    async text() { throw new Error('body must stream'); }
+  };
+  const okRes = await worker.fetch(chunked, env);
+  assert.equal(okRes.status, 200);
+  const okData = await okRes.json();
+  assert.equal(okData.run.name, 'ééééé');
+  assert.equal(okData.count, 1);
+  assert.equal(db.rows.get('run-stream-1').name, 'ééééé');
+
+  // Fallback .text() path keeps the UTF-8 cap, and bad streams stay 400.
+  assert.deepEqual(await T.readBodyLimited({ async text() { return 'é'.repeat(130); } }, 256), { error: 'too_large', status: 413 });
+  assert.deepEqual(await T.readBodyLimited({ async text() { throw new Error('boom'); } }, 256), { error: 'bad_body', status: 400 });
+  assert.deepEqual(await T.readBodyLimited({ body: { getReader() { return { async read() { throw new Error('boom'); }, releaseLock() {} }; } } }, 256), { error: 'bad_body', status: 400 });
+});
+
+test('countRuns reads one aggregate row and rejects malformed counts', async () => {
+  const T = (await loadWorker()).__test;
+  let selected = '';
+  const fake = (row) => ({ PRESENCE_DB: { prepare(sql) { selected = sql; return { async first() { return row; } }; } } });
+  assert.equal(await T.countRuns(fake({ n: 7 })), 7);
+  assert.equal(selected, 'SELECT COUNT(*) AS n FROM runs');
+  assert.equal(await T.countRuns(fake({ n: '2.9' })), 2);
+  assert.equal(await T.countRuns(fake({ n: -3 })), 0);
+  assert.equal(await T.countRuns(fake({ n: Infinity })), 0);
+  assert.equal(await T.countRuns(fake(null)), 0);
+  assert.equal(await T.countRuns(fake({})), 0);
 });
 
 test('leaderboard worker helpers clean run bodies, rows and bad inputs', async () => {

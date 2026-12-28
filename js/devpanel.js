@@ -68,8 +68,10 @@
   }
 
   function fallbackCopy(text, done) {
+    let ta = null;
+    let ok = false;
     try {
-      const ta = document.createElement('textarea');
+      ta = document.createElement('textarea');
       ta.value = text;
       ta.setAttribute('readonly', '');
       ta.style.position = 'fixed';
@@ -78,12 +80,15 @@
       document.body.appendChild(ta);
       ta.focus();
       ta.select();
-      const ok = document.execCommand && document.execCommand('copy');
-      document.body.removeChild(ta);
-      done(!!ok);
+      ok = !!(document.execCommand && document.execCommand('copy'));
     } catch (err) {
-      done(false);
+      ok = false;
+    } finally {
+      if (ta) {
+        try { document.body.removeChild(ta); } catch (err) { /* not attached */ }
+      }
     }
+    done(!!ok);
   }
 
   function copyChanged() {

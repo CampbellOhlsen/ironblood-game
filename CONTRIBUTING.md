@@ -31,7 +31,8 @@ Both call Node's built-in test runner and need no network.
   PNG feet anchors and wire sanitising helpers are covered there. Developer
   settings gate, registry, JSON export and reset tests live in
   `tests/settings.test.cjs`. Shared leaderboard client and Worker run tests
-  live in `tests/leaderboard.test.cjs`; ready-flash helper, state and renderer
+  live in `tests/leaderboard.test.cjs`; game-side shared board state tests live
+  in `tests/leaderboard-state.test.cjs`; ready-flash helper, state and renderer
   tests live in `tests/readyflash.test.cjs`.
 - Never put the project owner's real name in game text, placeholders, tests
   or new documentation prose. Keep names in-world (Vikings, gods and places).
@@ -44,9 +45,9 @@ Both call Node's built-in test runner and need no network.
   escaped leaderboard rows, no inline handlers, no external scripts, no
   `eval` / `new Function` / `document.write`, no webhook URLs). Keep them in
   sync when you move a helper or rename a constant.
-- The suite currently has 168 tests (core 75, leaderboard 4, ready flash 3,
-  perf 6, presence 14, UI 50, refactor 8, settings 8); `js/core.js` coverage
-  is 100 % lines, 95.00 % branches and 100 % functions. `tests/presence.test.cjs`
+- The suite currently has 172 tests (core 75, leaderboard 4, leaderboard state
+  2, ready flash 3, perf 6, presence 16, UI 50, refactor 8, settings 8);
+  `js/core.js` coverage is 100 % lines, 95.00 % branches and 100 % functions. `tests/presence.test.cjs`
   exercises the Worker's presence and leaderboard routes against a fake D1
   database, and the Worker and schema are deployed live on Freebuff Sites.
   `npm run test:coverage` must stay above the 80 % line and branch target.

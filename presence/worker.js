@@ -100,6 +100,54 @@ function declaredTooLarge(request, maxBytes) {
   return Number.isFinite(n) && n > cap;
 }
 
+function bodyChunkBytes(value) {
+  if (typeof value === 'string') return new TextEncoder().encode(value).byteLength;
+  return (value && value.byteLength) || 0;
+}
+
+async function cancelBodyReader(reader) {
+  try { await reader.cancel(); } catch (err) { /* already closed */ }
+}
+
+async function readStreamBody(body, cap) {
+  const reader = body.getReader();
+  const decoder = new TextDecoder();
+  let bytes = 0;
+  let raw = '';
+  try {
+    for (;;) {
+      const part = await reader.read();
+      if (!part || part.done) break;
+      const value = part.value;
+      if (value == null) continue;
+      const size = bodyChunkBytes(value);
+      if (bytes + size > cap) {
+        await cancelBodyReader(reader);
+        return { error: 'too_large', status: 413 };
+      }
+      bytes += size;
+      raw += typeof value === 'string' ? value : decoder.decode(value, { stream: true });
+    }
+    return { raw: raw + decoder.decode() };
+  } catch (err) {
+    return { error: 'bad_body', status: 400 };
+  } finally {
+    try { reader.releaseLock(); } catch (err) { /* already released */ }
+  }
+}
+
+async function readBodyLimited(request, maxBytes) {
+  const cap = maxBytes == null ? MAX_BODY : maxBytes;
+  const body = request && request.body;
+  if (body && typeof body.getReader === 'function') return readStreamBody(body, cap);
+  try {
+    const raw = await request.text();
+    return new TextEncoder().encode(raw).length > cap ? { error: 'too_large', status: 413 } : { raw };
+  } catch (err) {
+    return { error: 'bad_body', status: 400 };
+  }
+}
+
 function parsePresenceBody(raw) {
   if (raw.length > MAX_BODY || new TextEncoder().encode(raw).length > MAX_BODY) {
     return { error: 'too_large', status: 413 };
@@ -187,6 +235,13 @@ async function listRuns(env) {
   return rows.map(rowToRun).filter(Boolean);
 }
 
+/** Total stored runs for the POST reply, without reading or sanitising rows. */
+async function countRuns(env) {
+  const row = await env.PRESENCE_DB.prepare('SELECT COUNT(*) AS n FROM runs').first();
+  const n = Number(row && row.n);
+  return Number.isFinite(n) && n >= 0 ? Math.floor(n) : 0;
+}
+
 async function handleLeaderboard(request, env) {
   if (request.method === 'GET') {
     return json({ runs: await listRuns(env), limit: LEADERBOARD_MAX });
@@ -196,9 +251,9 @@ async function handleLeaderboard(request, env) {
     return json({ error: 'origin_not_allowed' }, 403);
   }
   if (declaredTooLarge(request, RUN_BODY_MAX)) return json({ error: 'too_large' }, 413);
-  let raw = '';
-  try { raw = await request.text(); } catch (err) { return json({ error: 'bad_body' }, 400); }
-  const parsed = parseRunBody(raw, Date.now());
+  const read = await readBodyLimited(request, RUN_BODY_MAX);
+  if (read.error) return json({ error: read.error }, read.status);
+  const parsed = parseRunBody(read.raw, Date.now());
   if (parsed.error) return json({ error: parsed.error }, parsed.status);
   const run = parsed.run;
   await env.PRESENCE_DB.prepare(
@@ -206,8 +261,7 @@ async function handleLeaderboard(request, env) {
     'ON CONFLICT(id) DO UPDATE SET name = excluded.name, cls = excluded.cls, cycle = excluded.cycle, diff = excluded.diff, ' +
     'score = excluded.score, bosses = excluded.bosses, party = excluded.party, at = excluded.at'
   ).bind(run.id, run.name, run.cls, run.cycle, run.diff, run.score, run.bosses, JSON.stringify(run.party), run.at).run();
-  const runs = await listRuns(env);
-  return json({ ok: true, run, count: runs.length });
+  return json({ ok: true, run, count: await countRuns(env) });
 }
 
 async function handlePresence(request, env) {
@@ -221,9 +275,9 @@ async function handlePresence(request, env) {
   }
   if (declaredTooLarge(request)) return json({ error: 'too_large' }, 413);
 
-  let raw = '';
-  try { raw = await request.text(); } catch (err) { return json({ error: 'bad_body' }, 400); }
-  const parsed = parsePresenceBody(raw);
+  const read = await readBodyLimited(request, MAX_BODY);
+  if (read.error) return json({ error: read.error }, read.status);
+  const parsed = parsePresenceBody(read.raw);
   if (parsed.error) return json({ error: parsed.error }, parsed.status);
   const { data, id } = parsed;
 
@@ -237,7 +291,7 @@ async function handlePresence(request, env) {
   return json({ count: await liveCount(env, now), ttlMs: TTL_MS });
 }
 
-export const __test = { originAllowed, cleanupInterval, parsePresenceBody, parseRunBody, sanitizeRun, rowToRun, declaredTooLarge, LEADERBOARD_MAX, RUN_BODY_MAX };
+export const __test = { originAllowed, cleanupInterval, readBodyLimited, parsePresenceBody, parseRunBody, sanitizeRun, rowToRun, declaredTooLarge, countRuns, LEADERBOARD_MAX, RUN_BODY_MAX };
 
 export default {
   async fetch(request, env) {
