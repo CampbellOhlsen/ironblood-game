@@ -54,12 +54,21 @@
     };
   }
 
-  function rgba(hex, a) {
-    if (!hex || hex[0] !== '#') return hex;
+  // Hex parsing is done once per colour; frames call rgba() many times per draw.
+  const rgbaRgbCache = new Map();
+  function rgbaRgb(hex) {
+    let rgb = rgbaRgbCache.get(hex);
+    if (rgb !== undefined) return rgb;
     let h = hex.slice(1);
     if (h.length === 3) h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2];
     const n = parseInt(h, 16);
-    return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
+    rgb = ((n >> 16) & 255) + ',' + ((n >> 8) & 255) + ',' + (n & 255);
+    rgbaRgbCache.set(hex, rgb);
+    return rgb;
+  }
+  function rgba(hex, a) {
+    if (!hex || hex[0] !== '#') return hex;
+    return 'rgba(' + rgbaRgb(hex) + ',' + a + ')';
   }
 
   function ell(c, x, y, rx, ry, fill, stroke, lw, rot) {
@@ -1030,13 +1039,21 @@
   const markerLayerCache = new Map();
   const MARKER_CACHE_MAX = 256;
 
-  function colorParts(s) {
-    if (typeof s !== 'string') return null;
+  function parseColorParts(s) {
     const m = s.match(/^rgba?\(([^)]+)\)$/);
     if (!m) return null;
     const v = m[1].split(',').map(parseFloat);
     if (v.length < 3 || !isFinite(v[0]) || !isFinite(v[1]) || !isFinite(v[2])) return null;
     return { r: v[0], g: v[1], b: v[2], a: v.length > 3 ? v[3] : 1 };
+  }
+  const colorPartsCache = new Map();
+  function colorParts(s) {
+    if (typeof s !== 'string') return null;
+    if (colorPartsCache.has(s)) return colorPartsCache.get(s);
+    const v = parseColorParts(s);
+    if (colorPartsCache.size >= 512) colorPartsCache.clear();
+    colorPartsCache.set(s, v);
+    return v;
   }
 
   // Records the markerStamp / rimTick calls as Path2D paint operations in
@@ -1109,7 +1126,7 @@
     let g = groups.get(info.key);
     if (!g) {
       const oa = info.oa, ca = info.ca, cb = info.cb;
-      g = { type: oa.type, r: ca.r, g: ca.g, b: ca.b, a0: ca.a, a1: cb.a, lineWidth: oa.lineWidth, lineCap: oa.lineCap, lineJoin: oa.lineJoin, path: new Path2D() };
+      g = { type: oa.type, r: ca.r, g: ca.g, b: ca.b, baseColor: 'rgb(' + ca.r + ',' + ca.g + ',' + ca.b + ')', a0: ca.a, a1: cb.a, lineWidth: oa.lineWidth, lineCap: oa.lineCap, lineJoin: oa.lineJoin, path: new Path2D() };
       groups.set(info.key, g); order.push(g);
     }
     g.path.addPath(info.oa.path);
@@ -1225,14 +1242,15 @@
   function drawMarkerLayers(c, layers, p, rot) {
     if (!layers) return false;
     c.save();
+    const baseAlpha = typeof c.globalAlpha === 'number' ? c.globalAlpha : 1;
     if (rot) c.rotate(rot);
     for (let i = 0; i < layers.length; i++) {
       const g = layers[i];
       const a = g.a0 + (g.a1 - g.a0) * p;
       if (a <= 0) continue;
-      const col = 'rgba(' + g.r + ',' + g.g + ',' + g.b + ',' + a + ')';
-      if (g.type === 'fill') { c.fillStyle = col; c.fill(g.path); }
-      else { c.strokeStyle = col; c.lineWidth = g.lineWidth; c.lineCap = g.lineCap; c.lineJoin = g.lineJoin; c.stroke(g.path); }
+      c.globalAlpha = baseAlpha * a;
+      if (g.type === 'fill') { c.fillStyle = g.baseColor; c.fill(g.path); }
+      else { c.strokeStyle = g.baseColor; c.lineWidth = g.lineWidth; c.lineCap = g.lineCap; c.lineJoin = g.lineJoin; c.stroke(g.path); }
     }
     c.restore();
     return true;
@@ -5184,6 +5202,23 @@
     drawProjectileCore(c, p, sy, pr);
   }
 
+  // Smoke puffs reuse one soft 64px sprite per colour instead of building a
+  // radial gradient for every particle on every frame.
+  const smokeSpriteCache = new Map();
+  function smokeSprite(color) {
+    if (typeof document === 'undefined' || !document.createElement) return null;
+    if (smokeSpriteCache.has(color)) return smokeSpriteCache.get(color);
+    if (smokeSpriteCache.size >= 64) smokeSpriteCache.clear();
+    const cv = document.createElement('canvas'); cv.width = 64; cv.height = 64;
+    const g = cv.getContext('2d');
+    if (!g) return null;
+    const gr = g.createRadialGradient(32, 32, 3.2, 32, 32, 32);
+    gr.addColorStop(0, rgba(color, .55)); gr.addColorStop(.65, rgba(color, .24)); gr.addColorStop(1, rgba(color, 0));
+    g.fillStyle = gr; g.beginPath(); g.arc(32, 32, 32, 0, TAU); g.fill();
+    smokeSpriteCache.set(color, cv);
+    return cv;
+  }
+
   const PARTICLE_DRAW = {
     spark(c, p, k) {
       c.save();
@@ -5207,6 +5242,8 @@
       c.globalCompositeOperation = 'source-over';
       c.globalAlpha = k * (p.alpha == null ? .5 : p.alpha);
       const rad = p.size * (1.5 - k * .55);
+      const spr = smokeSprite(p.color);
+      if (spr) { c.drawImage(spr, p.x - rad, p.y - rad, rad * 2, rad * 2); c.restore(); return; }
       const g = c.createRadialGradient(p.x, p.y, rad * .1, p.x, p.y, rad);
       g.addColorStop(0, rgba(p.color, .55)); g.addColorStop(.65, rgba(p.color, .24)); g.addColorStop(1, rgba(p.color, 0));
       c.fillStyle = g; c.beginPath(); c.arc(p.x, p.y, rad, 0, TAU); c.fill();

@@ -732,11 +732,17 @@ function loadBest() {
   try { return parseInt(localStorage.getItem('ironblood.best') || '0', 10) || 0; } catch (e) { return 0; }
 }
 function saveBest(v) {
-  try { localStorage.setItem('ironblood.best', String(v)); } catch (e) { /* private mode */ }
+  try { localStorage.setItem('ironblood.best', String(v)); return true; } catch (e) { noteSaveFailure(); return false; }
 }
 
 /* ---- saga save: cycle, highest boss beaten, stacked boons ---- */
 const SAVE_KEY = 'ironblood.save.v2';
+const SAVE_FAIL_NOTE = 'SAVE UNAVAILABLE — STORAGE IS FULL OR BLOCKED. PROGRESS IS NOT SAVED ON THIS DEVICE.';
+let saveWriteFailed = false;
+function noteSaveFailure() {
+  saveWriteFailed = true;
+  if (menuStatusEl) { menuStatusEl.textContent = SAVE_FAIL_NOTE; menuStatusEl.style.color = '#ff8f6a'; }
+}
 const cleanPlayerName = Core.cleanPlayerName;
 const NAME_REJECT_MSG = 'That name is not allowed. Please pick another.';
 // Every player name goes through the blocked-word file (js/namefilter.js).
@@ -754,19 +760,16 @@ function defaultPlayerName(slot, classId) {
 function defaultSave() {
   return { cycle: 1, upgrades: [], highestBoss: 0, runActive: false, bestScore: 0, name: '', class: 'bjorn', difficulty: 'normal', blood: true, musicVol: 100, sfxVol: 100, boonsSeen: [], boonsPicked: [] };
 }
-function loadSave() {
-  const out = defaultSave();
-  out.bestScore = loadBest();
-  let raw = null;
-  try { raw = localStorage.getItem(SAVE_KEY); } catch (e) { return out; }
-  const s = Core.parseSave(raw, {
+function parseSaveRaw(raw) {
+  return Core.parseSave(raw, {
     upgradeIds: UPGRADE_IDS,
     classIds: CLASSES.map(c => c.id),
     difficultyIds: DIFFICULTIES.map(d => d.id),
     bossCount: BOSS_COUNT,
     nameAllowed: nameAllowed
   });
-  if (!s) return out;
+}
+function applyParsedSave(out, s) {
   out.cycle = s.cycle;
   out.highestBoss = s.highestBoss;
   out.runActive = s.runActive;
@@ -780,11 +783,27 @@ function loadSave() {
   out.sfxVol = s.sfxVol;
   out.boonsSeen = s.boonsSeen;
   out.boonsPicked = s.boonsPicked;
-  out.bestScore = Math.max(out.bestScore, s.bestScore);
+  out.bestScore = Math.max(out.bestScore || 0, s.bestScore);
   return out;
 }
+function loadSave() {
+  const out = defaultSave();
+  out.bestScore = loadBest();
+  let raw = null;
+  try { raw = localStorage.getItem(SAVE_KEY); } catch (e) { return out; }
+  const s = parseSaveRaw(raw);
+  if (!s) return out;
+  return applyParsedSave(out, s);
+}
 function writeSave() {
-  try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) { /* private mode */ }
+  try {
+    localStorage.setItem(SAVE_KEY, JSON.stringify(save));
+    if (saveWriteFailed) {
+      saveWriteFailed = false;
+      if (menuStatusEl && menuStatusEl.textContent === SAVE_FAIL_NOTE) setMenuStatus('', '');
+    }
+    return true;
+  } catch (e) { noteSaveFailure(); return false; }
 }
 const save = loadSave();
 nameMustPick = !!save.nameRejected;
@@ -889,7 +908,7 @@ function loadRuns() {
   return sortRuns(out).slice(0, RUNS_MAX);
 }
 function saveRuns(list) {
-  try { localStorage.setItem(RUNS_KEY, JSON.stringify(sortRuns(list).slice(0, RUNS_MAX))); } catch (e) { /* private mode */ }
+  try { localStorage.setItem(RUNS_KEY, JSON.stringify(sortRuns(list).slice(0, RUNS_MAX))); return true; } catch (e) { noteSaveFailure(); return false; }
 }
 function recordRun(entry) {
   const run = cleanRun(entry);
@@ -1024,6 +1043,7 @@ const net = {
   joinAttempts: 0, hostTries: 0, retryTimer: null, timeoutTimer: null, closeTimers: new Set(),
   lastSnapAt: 0, lastInputAt: 0, dashRequest: false,
   structSig: '', lastFullSnapAt: 0, lastInputSig: '', lastInputSentAt: 0,
+  snapSeq: 0, lastSnapSeq: 0, inputSeq: 0,
   pvp: false, lastHostSeenAt: 0
 };
 function maxPlayers() { return net.pvp ? 2 : MAX_PLAYERS; }
@@ -1048,6 +1068,7 @@ const input = {
   touchMoveX: 0, touchMoveY: 0, touchAttack: false,
   mouseBlock: false, touchBlock: false
 };
+const touchPointerIds = { axe: null, block: null };
 
 const hudCache = { hp: -1, boss: -1, score: -1, best: -1, combo: -1, mult: -1, name: '', low: null, party: '', trial: '', boons: '', bossName: '', cycle: '', boonHint: '', diff: '' };
 
@@ -1823,6 +1844,11 @@ function resetInput() {
   input.touchMoveX = 0; input.touchMoveY = 0;
   net.dashRequest = false;
   input.tapQueued = 0;
+  touchPointerIds.axe = null; touchPointerIds.block = null;
+  if (joyState.id !== null) {
+    const oldId = joyState.id; joyState.id = null;
+    try { joyState.zone.releasePointerCapture(oldId); } catch (err) { /* ignore */ }
+  }
   for (const p of players) {
     if (!p) continue;
     // Only the local fighter loses its charge on blur: in co-op, a host who
@@ -5477,6 +5503,7 @@ function clearRoomParam() {
   } catch (e) { /* ignore */ }
 }
 function setMenuStatus(msg, kind) {
+  if (saveWriteFailed && !msg) { msg = SAVE_FAIL_NOTE; kind = 'err'; }
   menuStatusEl.textContent = msg || '';
   menuStatusEl.style.color = kind === 'err' ? '#ff8f6a' : (kind === 'ok' ? '#b7e36b' : '');
 }
@@ -5798,6 +5825,42 @@ function setTouchVisible(on) {
   touchUI.setAttribute('aria-hidden', show ? 'false' : 'true');
 }
 
+/* Keep two open tabs from overwriting each other's saved name, Viking, difficulty,
+   volume or saga progress. Storage events come from the other tab only. */
+function refreshMenuAfterStorageSync() {
+  if (typeof reflectBloodToggle === 'function') reflectBloodToggle();
+  if (typeof Sound !== 'undefined' && Sound && typeof Sound.setVolumes === 'function') Sound.setVolumes(save.musicVol, save.sfxVol);
+  syncDifficultyPicker();
+  syncNameInputs();
+  syncSecondaryClassPickers();
+  refreshBestLabels();
+}
+function applyExternalSave(raw) {
+  const s = parseSaveRaw(raw);
+  if (!s) return;
+  if (game.state !== 'menu') {
+    save.musicVol = s.musicVol; save.sfxVol = s.sfxVol; save.blood = s.blood;
+    return;
+  }
+  applyParsedSave(save, s);
+  save.bestScore = Math.max(loadBest(), s.bestScore);
+  game.best = Math.max(game.best || 0, save.bestScore);
+  nameMustPick = !!s.nameRejected;
+  delete save.nameRejected;
+  refreshMenuAfterStorageSync();
+}
+function onStorageSync(e) {
+  if (!e) return;
+  if (e.key === SAVE_KEY) { applyExternalSave(e.newValue); return; }
+  if (e.key === 'ironblood.best') {
+    const b = loadBest();
+    if (b > game.best) { game.best = b; refreshBestLabels(); }
+    return;
+  }
+  if (e.key === RUNS_KEY && game.boardOpen) paintSharedBoard();
+}
+function bindStorageSync() { window.addEventListener('storage', onStorageSync); }
+
 /* ---- lobby / end / party UI ---- */
 function setLobbyDifficulty() {
   if (!lobbyDifficultyEl) return;
@@ -6012,13 +6075,20 @@ function syncHudCentre(diff) {
   syncHudCentreForBoss(diff);
 }
 
+function boonsCacheHit(ups, wid) {
+  return !!(hudCache.boons && hudCache.boonsRef === ups && hudCache.boonsLen === ups.length && hudCache.boonsW === wid);
+}
 function syncHudBoons(lp) {
-  const boonsKey = ((lp.upgrades && lp.upgrades.join(',')) || '') + '|' + (lp.weapon ? lp.weapon.id : '');
+  const ups = lp.upgrades || [];
+  const wid = lp.weapon ? lp.weapon.id : '';
+  if (boonsCacheHit(ups, wid)) return;
+  const boonsKey = ups.join(',') + '|' + wid;
   if (hudCache.boons !== boonsKey) {
     hudCache.boons = boonsKey; renderBoons(lp);
     const atkBtn = document.getElementById('axeBtn');
     if (atkBtn && lp.weapon) atkBtn.textContent = lp.weapon.id === 'unarmed' ? 'STRIKE' : lp.weapon.label;
   }
+  hudCache.boonsRef = ups; hudCache.boonsLen = ups.length; hudCache.boonsW = wid;
 }
 function syncHudHealth(lp) {
   const hpPct = Math.max(0, Math.round(lp.hp / lp.maxHp * 100));
@@ -6041,6 +6111,7 @@ function syncHudStamina(lp) {
   }
 }
 function syncHudIdentity(lp) {
+  if (hudCache.name && hudCache.idName === lp.name && hudCache.idTitle === lp.title && hudCache.idColor === lp.color && hudCache.idClass === lp.classId) return;
   const nameKey = `${lp.name}|${lp.title}|${lp.color}|${lp.classId}`;
   if (hudCache.name !== nameKey) {
     hudCache.name = nameKey;
@@ -6048,32 +6119,60 @@ function syncHudIdentity(lp) {
     hudPlayerName.style.color = lp.color;
     hudSub.textContent = lp.title;
   }
+  hudCache.idName = lp.name; hudCache.idTitle = lp.title; hudCache.idColor = lp.color; hudCache.idClass = lp.classId;
 }
 function syncHudParty() {
-  const partyKey = partyKeyOf();
+  const partyKey = players.length > 1 ? partyKeyOf() : '';
   if (partyKey !== hudCache.party) {
     hudCache.party = partyKey;
     renderPartyList();
   }
 }
+function diffCacheHit(diff, pvp, prac, stage) {
+  return !!(hudCache.diff && hudCache.diffId === diff.id && hudCache.diffPvp === pvp && hudCache.diffPrac === prac && hudCache.diffStage === stage);
+}
+function diffKeyFor(diff, pvp, prac, stage) {
+  const p = prac ? 'p' : '', s = stage ? 's' : 'b', v = pvp ? 'pvp' : 'pve';
+  return diff.id + '|' + p + '|' + s + '|' + v;
+}
+function updateDiffText(diff, prac) {
+  if (!hudDiffEl) return;
+  hudDiffEl.textContent = net.pvp ? 'PVP · 1V1' : (diff.label + (prac ? ' · PRACTICE' : ''));
+  hudDiffEl.dataset.diff = net.pvp ? 'normal' : diff.id;
+}
 function syncHudDifficulty(diff) {
-  const diffKey = `${diff.id}|${game.practice != null ? 'p' : ''}|${game.stageActive ? 's' : 'b'}|${net.pvp ? 'pvp' : 'pve'}`;
+  const pvp = net.pvp ? 1 : 0, prac = game.practice != null ? 1 : 0, stage = game.stageActive ? 1 : 0;
+  if (diffCacheHit(diff, pvp, prac, stage)) return;
+  const diffKey = diffKeyFor(diff, pvp, prac, stage);
   if (hudCache.diff !== diffKey) {
     hudCache.diff = diffKey;
-    if (hudDiffEl) {
-      hudDiffEl.textContent = net.pvp ? 'PVP · 1V1' : (diff.label + (game.practice != null ? ' · PRACTICE' : ''));
-      hudDiffEl.dataset.diff = net.pvp ? 'normal' : diff.id;
-    }
+    updateDiffText(diff, prac);
   }
+  hudCache.diffId = diff.id; hudCache.diffPvp = pvp; hudCache.diffPrac = prac; hudCache.diffStage = stage;
+}
+function cycleCacheHit(c, p, v) {
+  return !!(hudCache.cycle && hudCache.cycN === c && hudCache.cycP === p && hudCache.cycPvp === v);
+}
+function cycleKeyFor(c, p, v) {
+  return c + ':' + (p ? game.practice : '') + ':' + (v ? 'pvp' : '');
+}
+function updateCycleText(p) {
+  hudCycleEl.textContent = net.pvp ? 'PVP 1V1' : (game.practice != null ? 'PRACTICE' : `CYCLE ${game.cycle}`);
+}
+function syncHudCycle() {
+  const p = game.practice != null ? 1 : 0, v = net.pvp ? 1 : 0;
+  if (cycleCacheHit(game.cycle, p, v)) return;
+  const key = cycleKeyFor(game.cycle, p, v);
+  if (hudCache.cycle !== key) {
+    hudCache.cycle = key;
+    updateCycleText(p);
+  }
+  hudCache.cycN = game.cycle; hudCache.cycP = p; hudCache.cycPvp = v;
 }
 function syncHudScores() {
   if (hudCache.score !== game.score) { hudCache.score = game.score; scoreNumEl.textContent = formatScore(game.score); }
   if (hudCache.best !== game.best) { hudCache.best = game.best; bestNumEl.textContent = formatScore(game.best); }
-  const cycKey = `${game.cycle}:${game.practice != null ? game.practice : ''}:${net.pvp ? 'pvp' : ''}`;
-  if (hudCache.cycle !== cycKey) {
-    hudCache.cycle = cycKey;
-    hudCycleEl.textContent = net.pvp ? 'PVP 1V1' : (game.practice != null ? 'PRACTICE' : `CYCLE ${game.cycle}`);
-  }
+  syncHudCycle();
   const mult = comboMult();
   if (hudCache.combo !== game.combo) {
     hudCache.combo = game.combo;
@@ -6450,6 +6549,7 @@ function notifyLeavingRoom(wasHost, wasGuest) {
 function resetNetToSolo() {
   net.mode = 'solo'; net.code = null; net.hostId = null; net.welcome = false; net.status = 'offline'; net.myId = 0; net.joinAttempts = 0; net.hostTries = 0;
   net.structSig = ''; net.lastFullSnapAt = 0; net.lastInputSig = ''; net.lastInputSentAt = 0;
+  net.snapSeq = 0; net.lastSnapSeq = 0; net.inputSeq = 0;
   net.pvp = false; net.lastHostSeenAt = 0;
   nextNetId = 1;
 }
@@ -6522,7 +6622,7 @@ function pvpOpen() {
   // A duel uses the same room flow as co-op, but never resets the solo saga.
   net.pvp = true;
   net.mode = 'host'; net.code = makeRoomCode(); net.myId = 0; net.hostId = hostPeerId(net.code);
-  net.status = 'opening'; net.hostTries = 0; net.welcome = true; net.conns = new Map(); net.structSig = ''; net.lastFullSnapAt = 0; nextNetId = 1;
+  net.status = 'opening'; net.hostTries = 0; net.welcome = true; net.conns = new Map(); net.structSig = ''; net.lastFullSnapAt = 0; net.snapSeq = 0; net.lastSnapSeq = 0; net.inputSeq = 0; nextNetId = 1;
   resetInput();
   players = [createPlayer(0, 0, true, save.class)];
   game.state = 'lobby'; game.lobbyRoster = rosterOf(); game.score = 0; game.kills = 0; game.combo = 0; game.maxCombo = 0; game.runTime = 0; game.roundIndex = 0;
@@ -6543,7 +6643,7 @@ function hostOpen() {
   // The lobby shows Cycle 1 and starts a fresh co-op saga without touching a
   // saved solo run yet: leaving before the raid starts keeps that run locked.
   net.mode = 'host'; net.code = makeRoomCode(); net.myId = 0; net.hostId = hostPeerId(net.code);
-  net.status = 'opening'; net.hostTries = 0; net.welcome = true; net.conns = new Map(); net.structSig = ''; net.lastFullSnapAt = 0; nextNetId = 1;
+  net.status = 'opening'; net.hostTries = 0; net.welcome = true; net.conns = new Map(); net.structSig = ''; net.lastFullSnapAt = 0; net.snapSeq = 0; net.lastSnapSeq = 0; net.inputSeq = 0; nextNetId = 1;
   resetInput();
   players = [createPlayer(0, 0, true, save.class)];
   game.state = 'lobby'; game.lobbyRoster = rosterOf(); game.score = 0; game.kills = 0; game.combo = 0; game.maxCombo = 0; game.runTime = 0; game.roundIndex = 0;
@@ -6718,8 +6818,20 @@ function hostHandleJoin(conn, data, entry) {
   addGuestPlayer(conn, data, slot, joinRes);
 }
 
+function inputSeqStale(p, data) {
+  if (typeof data.sq !== 'number' || !isFinite(data.sq)) return false;
+  const sq = data.sq;
+  if (sq <= (p.netInputSeq || 0)) return true;
+  p.netInputSeq = sq;
+  return false;
+}
+function moveNum(v) {
+  const n = Number(v);
+  return Number.isFinite(n) ? n : 0;
+}
 function hostHandleInput(conn, p, data) {
-  let nx = clamp(Number(data.x) || 0, -1, 1), ny = clamp(Number(data.y) || 0, -1, 1);
+  if (inputSeqStale(p, data)) return;
+  let nx = clamp(moveNum(data.x), -1, 1), ny = clamp(moveNum(data.y), -1, 1);
   const l = Math.hypot(nx, ny);
   if (l > 1) { nx /= l; ny /= l; }
   p.netMove.x = nx; p.netMove.y = ny;
@@ -7073,7 +7185,7 @@ function hostSendSnapshot() {
   structSigBuf = structSigNow();
   const full = needsFullSnapshot(structSigBuf, net.structSig, now, net.lastFullSnapAt, FULL_SNAP_MS);
   if (full) { net.structSig = structSigBuf; net.lastFullSnapAt = now; }
-  const payload = { t: 'snap', s: buildSnapshot(full) };
+  const payload = { t: 'snap', q: ++net.snapSeq, s: buildSnapshot(full) };
   for (const e of net.conns.values()) {
     if (!e.player || !e.conn || !e.conn.open) continue;
     safeSend(e.conn, payload);
@@ -7144,6 +7256,7 @@ function resetGuestRoomNet(code, pickedCls) {
   // The host's welcome says whether this is co-op or a duel. A co-op guest
   // starts clean (reset happens on welcome); a PvP guest keeps the solo saga.
   net.pvp = false; net.lastHostSeenAt = 0;
+  net.snapSeq = 0; net.lastSnapSeq = 0; net.inputSeq = 0;
   net.mode = 'guest'; net.code = code; net.myId = 0; net.hostId = hostPeerId(code);
   net.welcome = false; net.status = 'connecting'; net.joinAttempts = 0; net.conn = null; net.conns = new Map();
   net.pickClass = pickedCls.id;
@@ -7304,6 +7417,7 @@ function guestHandleWelcome(data) {
   if (net.welcome) return;
   net.pvp = !!data.pv;
   net.welcome = true; net.myId = data.id; net.status = 'joined';
+  net.lastSnapSeq = 0; net.inputSeq = 0;
   net.lastHostSeenAt = performance.now();
   applyGuestWelcomeSaga();
   clearGuestJoinTimers();
@@ -7318,6 +7432,10 @@ function guestHandleWelcome(data) {
 }
 function guestHandleSnap(data) {
   if (!net.welcome) return;
+  if (typeof data.q === 'number' && isFinite(data.q)) {
+    if (data.q <= (net.lastSnapSeq || 0)) return;
+    net.lastSnapSeq = data.q;
+  }
   applySnapshot(data.s);
   if (game.state === 'playing' || game.state === 'paused') syncHud();
 }
@@ -8005,6 +8123,7 @@ function guestSendInput(force) {
   const dash = net.dashRequest;
   net.dashRequest = false;
   const msg = buildGuestInput(lp, getMoveInput(), tap, dash);
+  msg.sq = ++net.inputSeq;
   input.tapQueued = 0;
   // Held input is sent only when it changes, with a 5 Hz heartbeat so a lost
   // packet cannot leave a key stuck. The rate cap is 20 Hz (INPUT_MS).
@@ -8334,12 +8453,12 @@ function drawFighters(c, EA) {
   }
 }
 
+const CAMERA_VIEW = { zoom: 1, y: 0, shake: 1 };
 function cameraView() {
-  return {
-    zoom: Math.max(.5, tuneNum('camera.zoom', 1)),
-    y: tuneNum('camera.height', 0),
-    shake: Math.max(0, tuneNum('camera.shake', 1))
-  };
+  CAMERA_VIEW.zoom = Math.max(.5, tuneNum('camera.zoom', 1));
+  CAMERA_VIEW.y = tuneNum('camera.height', 0);
+  CAMERA_VIEW.shake = Math.max(0, tuneNum('camera.shake', 1));
+  return CAMERA_VIEW;
 }
 
 function drawFloorBackdrop(c, floorB) {
@@ -8864,19 +8983,25 @@ function bindTouchJoystick() {
 function onAxePointerDown(e) {
   if (devPanelOpen()) return;
   e.preventDefault();
+  if (touchPointerIds.axe !== null) return;
+  touchPointerIds.axe = e.pointerId;
   input.touchAttack = true; document.getElementById('axeBtn').classList.add('down');
   input.touchAtkAt = performance.now();
   try { document.getElementById('axeBtn').setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
 }
 
-function axeEnd() {
+function axeEnd(e) {
+  if (e && e.pointerId != null && touchPointerIds.axe !== e.pointerId) return;
+  touchPointerIds.axe = null;
   input.touchAttack = false;
-  document.getElementById('axeBtn').classList.remove('down');
+  const axeBtn = document.getElementById('axeBtn');
+  if (axeBtn) axeBtn.classList.remove('down');
 }
 
-function onAxePointerUp() {
+function onAxePointerUp(e) {
+  if (e && touchPointerIds.axe !== null && e.pointerId !== touchPointerIds.axe) return;
   if (input.touchAttack && performance.now() - (input.touchAtkAt || 0) < CHARGE_HOLD_DELAY * 1000) queueLocalTap();
-  axeEnd();
+  axeEnd(e);
 }
 
 function onDashPointerDown(e) { if (devPanelOpen()) return; e.preventDefault(); tryDash(); }
@@ -8884,11 +9009,15 @@ function onDashPointerDown(e) { if (devPanelOpen()) return; e.preventDefault(); 
 function onBlockPointerDown(e) {
   if (devPanelOpen()) return;
   e.preventDefault();
+  if (touchPointerIds.block !== null) return;
+  touchPointerIds.block = e.pointerId;
   input.touchBlock = true; document.getElementById('blockBtn').classList.add('down');
   try { document.getElementById('blockBtn').setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
 }
 
-function blockEnd() {
+function blockEnd(e) {
+  if (e && e.pointerId != null && touchPointerIds.block !== e.pointerId) return;
+  touchPointerIds.block = null;
   input.touchBlock = false;
   const blockBtn = document.getElementById('blockBtn');
   if (blockBtn) blockBtn.classList.remove('down');
@@ -8921,6 +9050,7 @@ function bindEvents() {
   bindPageHide();
   bindTouchJoystick();
   bindTouchAttackButtons();
+  bindStorageSync();
 }
 
 /* ============================================================

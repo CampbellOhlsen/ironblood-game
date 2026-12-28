@@ -1334,3 +1334,48 @@ test('name, save and party helpers handle negative caps and malformed fields saf
   assert.equal(C.hasBoonScale({ power: Infinity }), false);
   assert.equal(C.hasBoonScale({ power: 0.02 }), true);
 });
+
+test('round-3 edge branches: wraps, missing keys, fallbacks and cold FX plans stay safe', () => {
+  assert.ok(Math.abs(C.angDiff(-2, 3) - (-5 + 2 * Math.PI)) < 1e-12, 'negative wrap adds TAU');
+  const twoKey = C.partyKey([
+    { netId: 1, slot: 0, name: '', classId: '', hp: 0, maxHp: 100, dead: false, isLocal: false },
+    { netId: 2, slot: 1, name: 'A', classId: 'x', hp: 10, maxHp: 100, dead: false, isLocal: false }
+  ]);
+  assert.match(twoKey, /\|/);
+  assert.equal(C.weightedPick([['only', 1]]), 'only');
+  assert.deepEqual(C.rollPool(['a'], 1), ['a']);
+  assert.ok(Math.abs(C.screenToFloorAngle(undefined, NaN)) < 1e-12);
+  assert.ok(Math.abs(C.floorToScreenAngle(Infinity)) < 1e-12);
+  assert.equal(C.floorMeleeHits({ shape: 'line', angle: 0, width: 10 }, 0, 0, 1, 0, 0), false);
+  assert.equal(C.floorMeleeHits({ shape: 'line', angle: 0, range: 10 }, 0, 0, 1, 0, 0), false);
+  assert.equal(C.floorMeleeHits({ shape: 'cone', angle: 0, range: 100 }, 0, 0, 10, 0, 0), false);
+  assert.equal(C.floorMeleeHits({ shape: 'cone', angle: 0, range: 200, arc: .36 }, 0, 0, 300, 0, 0), false);
+  assert.equal(C.floorMeleeHits({ shape: 'cone', angle: 0, range: 100, arc: .5 }, 0, 0, 95, 60 * C.GYS, 15), true, 'body edge clips the cone');
+  assert.equal(C.chargeReadyStep(0, 1, 3, 0).warning, false);
+  const sorted = C.sortRuns([
+    { score: 1, at: 1, id: 'c' }, { score: 1, at: 1, id: 'b' }, { score: 1, at: 1, id: 'a' }
+  ]);
+  assert.deepEqual(sorted.map(r => r.id), ['c', 'b', 'a']);
+  const coldPlan = C.fxFightPlan({ unknown: '#123456', foe: '#654321' }, null, { key: 'unknown', stageColor: '#111111' });
+  assert.ok(coldPlan.some(p => p[0] === 'portal' && p[1] === '#123456'));
+  assert.ok(coldPlan.some(p => p[0] === 'explosion' && p[1] === '#111111'));
+  // An owned id listed as common is skipped by boonCommonEntries, and an exhausted pool stops cleanly.
+  const pool = C.BOON_POOLS.halvar;
+  const originalCommon = pool.common.slice();
+  pool.common.push('sweep');
+  try {
+    const cards = C.rollUpgradesFor('halvar', 30, lcg(7));
+    assert.equal(new Set(cards).size, cards.length, 'all exhausted boons stay unique');
+    assert.ok(cards.length > 3);
+  } finally { pool.common = originalCommon; }
+  const allCards = C.rollUpgradesFor('halvar', 30, lcg(99));
+  assert.equal(new Set(allCards).size, allCards.length);
+  // An empty class pool falls back to the common pool instead of returning nothing.
+  const originalOwn = pool.own;
+  pool.own = [];
+  try {
+    const commonOnly = C.rollUpgradesFor('halvar', 1, lcg(3));
+    assert.equal(commonOnly.length, 1);
+    assert.ok(pool.common.indexOf(commonOnly[0]) !== -1);
+  } finally { pool.own = originalOwn; }
+});

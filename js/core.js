@@ -626,7 +626,7 @@
   }
   function boonTakeLastCard(own, out, takeOwn, takeCommon, rand) {
     if (!boonOwnLeft(own, out) || rand() >= .75) return boonTakeEither(takeCommon, takeOwn);
-    return takeOwn() || boonTakeEither(takeCommon, takeOwn);
+    return takeOwn();
   }
   function rollUpgradesFor(classId, n, rng, seen) {
     const rand = rng || Math.random;
@@ -664,7 +664,7 @@
   function aimScreenDir(angle) {
     const a = isFinite(angle) ? Number(angle) : 0;
     const x = Math.cos(a), y = Math.sin(a) * GYS;
-    const l = Math.hypot(x, y) || 1;
+    const l = Math.hypot(x, y);
     return { x: x / l, y: y / l };
   }
 
