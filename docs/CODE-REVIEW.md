@@ -1326,3 +1326,125 @@ boss under-50 % transformation work was not started.
   leaderboard if spam becomes a concern, and promote the Worker/D1 service
   from the Freebuff Sites preview to a named production environment if
   wanted. No new functional defect remains from this round's checks.
+
+## Part H. 2026-12-28 audit round 2: complexity, leaderboard limits and sweep
+
+### Findings and fixes
+
+- **High-decision functions.** Every remaining named function with 10 or more
+  decisions under the Part A heuristic (1 + `if`/`for`/`while`/`case`/`catch`
+  + `&&`/`||`/`?`, comments and strings stripped by a proper lexer) was split
+  into small internal helpers with no behaviour change: RNG calls, update
+  order, DOM order, save keys, wire formats and public globals are unchanged.
+  The work covered `js/game.js` (`endGame` and its copy/save/record helpers,
+  snapshot appliers, telegraph shapes, boss patterns and UI renderers),
+  `js/art.js`, `js/bossart.js`, `js/arenaart.js`, `js/sprites.js`,
+  `js/fxart.js`, `js/enemyart.js`, `js/core.js`, `js/audio.js`,
+  `js/presence.js`, `js/leaderboard.js`, `js/settings.js` and
+  `presence/worker.js` (`sanitizeRun` split into `isRunObject`, `clampedInt`,
+  `clampedScore`, `runAtTime` and `sanitizeRun`). New split tests
+  `tests/game-splits.test.cjs` (7), `tests/art-splits.test.cjs` (4),
+  `tests/boss-arena-splits.test.cjs` (3), `tests/sprite-fx-splits.test.cjs`
+  (4) and `tests/small-splits.test.cjs` (3) cover helper behaviour and
+  boundaries. `tests/complexity.test.cjs` scans every named function in
+  `js/*.js` (except generated data-only `js/enemysprites.js`) and
+  `presence/worker.js`: 0 functions at 10 or more decisions (maximum 9).
+  Existing UI static assertions were adapted to the new helper structure
+  while keeping their checks.
+- **Cheap leaderboard spam protection.** The public `POST /leaderboard` route
+  now applies limits after the existing Origin allow-list, 4096-byte body cap
+  and run-shape checks. Each valid post consumes one slot in a fixed
+  10-minute window of 10 per client IP (`CF-Connecting-IP`, 64-character cap,
+  fallback `unknown`) in `leaderboard_ips`; each cleaned player name has a
+  30-second cooldown keyed lowercase in `leaderboard_names`. Over-limit
+  replies are HTTP 429 `{ "error": "rate_limited" }` or
+  `{ "error": "name_cooldown" }`. Re-posting the same run id with the same
+  cleaned name skips the name cooldown but still consumes an IP slot, so a
+  real retry can update its run at once. Accepted posts upsert the run, mark
+  the name timestamp, and stale limit rows are deleted at most every 60 s per
+  database (`WeakMap`). Malformed stored limit rows reset to a fresh quota or
+  do not block the post. `presence/schema.sql` and the Worker's first-request
+  schema now hold four tables (`presence`, `runs`, `leaderboard_ips`,
+  `leaderboard_names`) and two indexes. `tests/presence.test.cjs` grows to 18
+  tests covering the IP window, name cooldown, same-id exemption,
+  case-insensitive names, window reset, malformed rows, ordering before the
+  limits, cleanup/throttling and streamed oversize requests not touching the
+  limit tables. `GET` routes and the game client are unchanged; the local run
+  is still saved when a shared post is refused.
+- **Code/docs sweep.** `README.md`, `CONTRIBUTING.md`, `CHANGELOG.md`,
+  `docs/API.md`, `docs/ARCHITECTURE.md`, `presence/README.md`,
+  `presence/schema.sql` and the Worker docstrings were updated for the new
+  helper boundaries, rate limits, 429 errors, four D1 tables, test counts and
+  coverage. `docs/ARCHITECTURE.md` now names the current split helpers
+  (`shouldResetSagaOnLeave()`, `applyGuestDuelEnded()` /
+  `applyGuestRaidEnded()`, `onPvpGuestLeftMatch()`, `clearPeerTimers()`).
+  No real person's name was added to game text or tests.
+- `node --test tests/*.test.cjs`: **197 tests, 197 pass, 0 fail** — core 76,
+  leaderboard 4, leaderboard state 2, ready flash 3, perf 6, presence 18,
+  UI 50, refactor 8, settings 8, art splits 4, boss/arena splits 3, game
+  splits 7, small-module splits 3, sprite/fx splits 4, complexity 1.
+  `npm run test:coverage`: `js/core.js` 100 % lines, 95.93 % branches, 100 %
+  functions.
+
+### Live verification (2026-12-28)
+
+- **Deploy:** local commit `d178cfb0db5f7b816555b6c02e5577ed4e9ade34` (tree
+  `2ec64861ef6964fe472d864b8b975c67335ee4cc`) was published as GitHub Pages
+  `main` commit `d3de5530753692bb86a063235309111298c0a489`; the Pages build
+  for that commit reported `built` at 18:49:02Z. Cache-busted live SHA-256
+  matched local for all 31 changed/new files plus `index.html` (32/32).
+- **Worker preview:** redeployed through Freebuff Sites preview (request
+  `ib-r2-worker-20261228-a1`, succeeded 18:45:08Z) and checked live with the
+  game Origin: `GET /presence` 200, `GET /leaderboard` 200 with 5 runs and
+  limit 500; a same-id/same-name run update returned 200; a new id with the
+  same name returned 429 `name_cooldown`; eight more same-id updates returned
+  200; the next valid post returned 429 `rate_limited`; a bad Origin returned
+  403 `origin_not_allowed`; a 5000-byte body returned 413 `too_large`. The
+  board still had 5 rows after the checks (no new row was created).
+- **Live desktop 1280×720:** all four classes started with the right class,
+  weapon and player colour (Björn unarmed `#ffb066`, Astrið spear `#b7e36b`,
+  Halvar sword `#ffd166`, Sigrún axe `#7fd6ff`). Each held charge fired the
+  ready window once (`chargeReadyFired` true, `chargeReadyFlashAt` set,
+  `chargeReadyT` 0.73 / 0.58 / 0.42 / 0.20 s) and released as a heavy tier-2
+  attack. All ten bosses spawned in their five arenas. The shared board showed
+  `SHARED ONLINE · 5 RUNS` with 5 rows. A `SKADI`/Sigrún save survived a
+  reload. F4 did nothing for a non-dev name (panel not built); `Cam` opened
+  54 controls in a 720 px panel that fits the 720 px viewport and closed via
+  F4. Clean load: 0 console errors and 0 failed requests. During the live
+  Níðhöggr fight: 57.0 fps, avg 17.55 ms, p95 33.2 ms, max 33.4 ms, 293.6
+  draw calls/frame, JS heap 19.2 MB, 0 long tasks.
+- **Live desktop 2560×1440:** same four-class, ten-boss/five-arena, ready
+  charge (Sigrún `chargeReadyFired` true, `chargeReadyT` 0.20 s, heavy tier
+  2), shared board (5 rows, `SHARED ONLINE · 5 RUNS`), save reload and F4
+  checks (non-dev blocked; `Cam` 54 rows, 1440 px tall panel fits 1440 px).
+  Console errors and failed requests: none. During the live Níðhöggr fight:
+  57.3 fps, avg 17.45 ms, p95 16.8 ms, max 33.4 ms, 292.2 draw calls/frame,
+  JS heap 25.1 MB, 0 long tasks.
+- **Live phone 844×390 touch:** `.touch` body class, touch UI visible and
+  touch buttons sized (AXE / BLOCK / DASH). All four classes started correctly;
+  holding the AXE touch button lit the ready window once for each class
+  (`chargeReadyFired` true, `chargeReadyFlashAt` set, `chargeReadyT` 0.73 /
+  0.58 / 0.42 / 0.20 s, `.down` and `touchAttack` true while held) and released
+  as a heavy tier-2 attack. All ten bosses spawned in their five arenas. The
+  shared board showed 5 rows online. The save survived a reload. F4 was
+  blocked for a non-dev name; `Cam` opened 54 controls in a 390 px panel that
+  fits the 390 px viewport and closed. Console errors and failed requests:
+  none. During the live Níðhöggr fight: 58.3 fps, avg 17.14 ms, p95 16.8 ms,
+  max 33.4 ms, 294.9 draw calls/frame, JS heap 25.1 MB, 0 long tasks.
+- **Live co-op:** two isolated fresh contexts created room `B4VK6J`, reached
+  `CO-OP RAID` on both (roster `BJORN HOST` / `HALVAR`, guest marked YOU),
+  started with both pages in `playing`, 2 players, `stage` true and the guest
+  welcomed. No console errors or failed requests.
+- **Live PvP:** two isolated fresh contexts created room `MFR7NL`, reached
+  `PVP DUEL 1V1` on both (roster `BJORN HOST` / `ASTRIÐ`), started with both
+  pages in `playing`, 2 players, `pvp` true, no stage and no boss. No console
+  errors or failed requests.
+- **Screenshot:** `shots/103-live-audit2-leaderboard.png` (live URL,
+  cache-busted, 1280×720, 5 rows and `SHARED ONLINE · 5 RUNS`). There is no
+  visual UI change in round 2; the screenshot is used for the Discord audit
+  post.
+- **What is left:** the Worker/D1 service is still the Freebuff Sites preview
+  deployment, not a separate production environment; the Worker/D1 production
+  publish item was deliberately left unchanged for this round. The boss
+  under-50% transformation work was also left unstarted as requested. No new
+  functional defect remains from this round's checks.
