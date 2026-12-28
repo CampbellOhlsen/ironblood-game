@@ -2389,6 +2389,7 @@ body.touch .touch-ui:not(.hidden) { display: block; }
   text-shadow: 0 1px 0 #000;
 }
 .lb-note b { color: #ffd27a; letter-spacing: .2em; margin-right: .5em; }
+.lb-sync { display: block; margin-top: .35em; font-style: normal; color: #b9c2cc; letter-spacing: .1em; }
 .lb-victory {
   position: relative;
   z-index: 1;

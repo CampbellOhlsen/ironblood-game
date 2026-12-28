@@ -98,6 +98,18 @@ when `remaining <= warn` (last 2 s) and `expired: true` at the end. On expiry
 the caller clears the charge and sets the expired-hold flag so the held input
 is ignored until release; a new tap then starts a normal light attack.
 
+`chargeReadyFlashAlpha(age, ms = 220, strength = 1)` returns the ready-pulse
+alpha for a sprite `age` seconds after the ready moment: `strength * (1 -
+age / len)^2` while `0 <= age < len`, otherwise `0`. Strength 0, non-positive
+or non-finite length/age and negative age return 0. Used by
+`IB.Draw.chargeStateFor` with `charge.readyFlashMs` and `charge.readyFlash`.
+
+`chargeReadyFlashStart(fired, prevReadyT, nextReadyT, expired)` returns `true`
+only on the step that opens the ready window (`!fired`, `!expired`,
+`prevReadyT <= 0`, `nextReadyT > 0`). The caller sets `chargeReadyFired` and
+the `chargeReadyFlashAt` timestamp once per charge cycle, so holding through
+the window never repeats the pulse.
+
 ### Ground hit shapes and floor-plane combat
 
 Player aiming, attacks, charge/dash, blocks and hit tests use floor-plane
@@ -176,9 +188,14 @@ Audio graph: `track gain -> duck gain (musicDuck) -> music bus (musicGain) -> ma
 easeOut, easeInOut, mulberry32, reducedMotion, markerStyle, rgba, ell, line,
 tone, lgrad, rgrad, steel, rivet, stitch, chargeStateFor`.
 `chargeStateFor(p, t)` returns `null` unless the player is charging; otherwise
-`{ wid, k, ready, pal, pulse, readyT, remaining, warn, flash }`. `warn` is true
-in the last 2 s of the 4 s ready window and `flash` toggles at 5 Hz (half-second
-parity; `Math.floor(t * 10) % 2`). It does not change the player's pose.
+`{ wid, k, ready, pal, weaponCol, pulse, readyT, remaining, warn, flash, readyFlash }`.
+`weaponCol` is the class's existing base charge weapon colour (`CHARGE_WEAPON`,
+not a custom tint). `warn` is true in the last 2 s of the 4 s ready window and
+`flash` toggles at 5 Hz (half-second parity; `Math.floor(t * 10) % 2`).
+`readyFlash` is the 0–2 strength weighted pulse from `p.chargeReadyFlashAt`
+through `Core.chargeReadyFlashAlpha(age, charge.readyFlashMs,
+charge.readyFlash)`; it is 0 when the ready window is closed, `readyFlashMs`
+is 0 or `readyFlash` is 0. It does not change the player's pose.
 
 `IB.BOSS_PAL` (defined once in `js/art.js` and read by `js/game.js`) holds the boss colour families:
 Syldr violet (`#b45cff`, mid `#8b3dff`, deep `#5a1fb8`, dark `#37136b`,
@@ -201,7 +218,7 @@ so every co-op screen shows the same colour. Shapes and timings are unchanged.
 | `drawTelegraph(c, tg)` / `drawMarkerRim(c, tg)` | Ground danger marker fill and its crisp outline pass. |
 | `drawRing(c, r, t)` / `drawMarkerRingRim(c, r)` | Expanding ring markers. |
 | `drawGhost(c, ghost)` | Dash afterimage. |
-| `drawPlayer(c, p, t, opts)` | Player body and weapon in the normal stance; `opts.showLabel` draws the co-op name tag. When the player is charging, the sprite receives the `chargeStateFor(p, t)` toned-down tint and colour rim through `IB.Sprites.drawPlayer` (an optional big orb is drawn only when `charge.orbSize > 0`; the vector fallback matches), so there is no pose change or ring. While blocking, a weapon-colour ring and bright front arc are drawn at the feet (`drawBlockRing`); no shield sprite is drawn. |
+| `drawPlayer(c, p, t, opts)` | Player body and weapon in the normal stance; `opts.showLabel` draws the co-op name tag. When the player is charging, the sprite receives the `chargeStateFor(p, t)` toned-down tint and colour rim through `IB.Sprites.drawPlayer` (an optional big orb is drawn only when `charge.orbSize > 0`; the vector fallback matches), so there is no pose change or ring. When `readyFlash > 0`, the sprite itself gets a brief brighter weapon-colour rim and hot tint (no ground circle, no orb, no pose change; the vector fallback brightens the torso only). While blocking, a weapon-colour ring and bright front arc are drawn at the feet (`drawBlockRing`); no shield sprite is drawn. |
 | `drawPlayerAttack(c, p, t)` | Attack arc/thrust/chop effect. |
 | `drawBoss(c, b, t)` / `drawBreath(c, b, t)` | Boss body and breath attack. The boss is translated exactly to `(b.x, b.y)`; there is no dying offset sway or hop, so death frames play in place. |
 | `drawBossSpawnFx(...)` | Boss spawn-in effect. |
@@ -236,10 +253,15 @@ the last 2 s warn flash is hard 5 Hz: lit beat `colA 1`, `hotA .78`, rim `1`
 at `3.2` source px, dark beat `colA .06`, `hotA .01`, rim `.02` at `.5`
 source px. Developer settings `charge.glowOpacity`, `charge.glowStrength`,
 `charge.edgeBrightness`, `charge.flashStrength` and `charge.tintColor` scale
-these values live. Full-charge particles are spawned from the player in the
-weapon colour (`charge.particles`, size, speed, count, lifetime, colour) by
-`game.js`. It never replaces the sprite with a flat silhouette and never
-changes pose, scale or position.
+these values live. On the ready moment (`chg.readyFlash > 0`), `drawChargeTint`
+adds a brief thick weapon-colour rim plus hot/colour copies on the sprite
+using the same cached rim/tint frames and `'lighter'` compositing; the ready
+pulse is weighted by `charge.readyFlash` and lasts `charge.readyFlashMs`
+(default 220 ms, 0 disables it). It draws no ground circle or orb and adds no
+transform, pose, scale or position change. Full-charge particles are spawned
+from the player in the weapon colour (`charge.particles`, size, speed, count,
+lifetime, colour) by `game.js`. It never replaces the sprite with a flat
+silhouette and never changes pose, scale or position.
 
 `tintRgba(hex, a)` is the private helper that turns a `#rrggbb` charge colour
 and alpha into a canvas `rgba()` string for the optional orb gradient.
@@ -347,9 +369,29 @@ every 30 s. Schema/cleanup state is kept per database (`WeakSet`/`WeakMap`),
 request bodies are capped at 256 UTF-8 bytes (declared oversized bodies are
 refused before reading and `TextEncoder` checks the body after reading),
 responses carry `nosniff`, and malformed database rows count as zero.
-`presence/worker.js` exports `__test` helpers for the Node tests; the deployed
-Worker was not redeployed because the new code can only be live-tested after
-a redeploy, so deployment was left alone.
+`presence/worker.js` exports `__test` helpers for the Node tests. The Worker
+and D1 schema are deployed on Freebuff Sites (preview) with `PRESENCE_DB`; the
+`runs` table plus index are ensured on first request and match
+`presence/schema.sql`.
+
+### Shared leaderboard client (`js/leaderboard.js`)
+
+`IB.Leaderboard` (also a CommonJS export) exposes:
+
+| Export | Meaning |
+|---|---|
+| `ENDPOINT` | `https://ironblood-presence-qga9kt-preview.freebuff.site/leaderboard` |
+| `mergeRuns(local, remote)` | Merge local and shared runs by `id` (shared wins duplicates), sorted score desc, newest `at` first, then `id`. Returns a new array. |
+| `parseRunsResponse(data)` | Returns `data.runs` when it is an array, else `null`. |
+| `fetchRuns(opts)` | `GET` the shared list (`no-store`, credentials omitted, 7 s timeout); rejects on HTTP/network/JSON errors. |
+| `submitRun(run, opts)` | `POST` a run as `text/plain` JSON; rejects invalid input or a reply without the saved run. |
+
+The Worker serves `GET /leaderboard` as `{ runs, limit: 500 }` and origin-checked
+`POST /leaderboard`. POST bodies are capped at 4096 UTF-8 bytes, run ids must
+match `^[A-Za-z0-9-]{4,48}$`, and names, class, cycle, difficulty, score,
+bosses, party and time are sanitised/clamped before upserting into
+`runs(id, name, cls, cycle, diff, score, bosses, party, at)`. `GET` is public
+with CORS `*`.
 
 ## 12. `js/game.js` boundaries
 
@@ -361,6 +403,7 @@ and browser checks rely on:
 | `game` | Live state: `state`, `time`, `roundIndex`, `arena`, `cycle`, `score`, `difficulty`, `practice`, `paused`, `stageActive`, `stageTotal`, ... |
 | `players`, `enemies`, `boss`, `telegraphs`, `rings`, `projectiles`, `pickups`, `particles`, `texts`, `bursts` | Active entity lists. |
 | `save`, `writeSave()`, `loadSave()` | Save data (keys: `ironblood.save.v2`, `ironblood.best`, `ironblood.runs.v1`). |
+| `sharedRuns`, `sharedBoardState`, `sharedBoardRows()`, `refreshSharedBoard()`, `recordRun(entry)` | Shared online leaderboard state and actions: boot/open fetch, merged local+shared rows, and finished-run save plus POST. |
 | `beginUpgradePhase()` | Opens the boon pick screen (used by tests). |
 | `net` | Online transport state: `{ peer, conn, conns, mode, code, status, welcome, myId, retryTimer, timeoutTimer, closeTimers, lastSnapAt, lastFullSnapAt, structSig, lastInputAt, lastInputSig, lastInputSentAt, pvp, lastHostSeenAt, ... }`. `conns` is a `Map` keyed by peer id (entries also track `lastSeen` for the PvP drop timeout); `closeTimers` is a `Set` of pending delayed connection closes. `pvp` selects the 2-fighter duel room and match rules. |
 | `hostSendSnapshot()`, `guestSendInput(force)`, `applySnapshot(s)` | Online send/receive entry points; `applySnapshot` validates `s`, `s.st` against `SNAPSHOT_SCREENS` and sanitises roster/board/end data before it reaches state or HTML; `hostSendSnapshot` runs at most every `SNAP_MS` (50 ms), `guestSendInput` at most every `INPUT_MS` (50 ms) plus urgent taps/dashes. |
@@ -503,13 +546,16 @@ Snapshot versioning: fields are only added, never renamed without updating
 
 ## 13. `IB.Settings`, `IB.Tune` and `IB.DevPanel` (`js/settings.js`, `js/devpanel.js`)
 
-`js/settings.js` defines the 52-key developer settings registry in `IB.Settings`:
+`js/settings.js` defines the 54-key developer settings registry in `IB.Settings`:
 `storageKey`, `devName`, `groups`, `defs` (each `{ group, key, label, type,
 default, min?, max?, step?, unit?, auto?, autoNote?, onLabel? }`), `tune`,
 `isDevName(name)` (true only for `'Cam'`), `get(key)`, `set(key, raw)`
 (clamped and rounded range, `#rrggbb` colour, boolean toggle), `reset()`,
 `beginSession()`, `validate(key, raw)`, `exportObject()`, `exportJson()`,
-`formatValue(def, value)`, `onChange(fn)` and `changedKeys()`.
+`formatValue(def, value)` (range values with unit `ms` render as `"<n> ms"`),
+`onChange(fn)` and `changedKeys()`. Charge controls include
+`charge.readyFlash` (default 1, 0–2, step .05, unit `×`) and
+`charge.readyFlashMs` (default 220, 50–600, step 10, unit `ms`).
 `beginSession()` restores every default and clears stored overrides at page
 load, so changes last until reload. `IB.Tune` holds live key values read by
 `game.js`, `art.js`, `sprites.js`, `fxart.js` and `enemyart.js`
@@ -523,7 +569,7 @@ changed).
 `js/devpanel.js` exposes `IB.DevPanel` with `toggle()`, `open()`, `close()`,
 `isOpen()`, `isBuilt()`, `refresh()`. The DOM (`#devPanel`) is built lazily on
 the first `open()`, which only the gated F4 handler calls after
-`isDevName(enteredName)`. It contains 52 controls with `#devSet_<key>` ids,
+`isDevName(enteredName)`. It contains 54 controls with `#devSet_<key>` ids,
 current-value `<span data-val-for="key">` readouts, Reset / Copy / Download
 buttons, the read-only `#devJson` box, and a scrolling group list. Panel
 events stop propagation so game input never sees them, while F4 keydown is

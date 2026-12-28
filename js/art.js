@@ -2730,7 +2730,16 @@
     // 2.5 flashes a second (5 Hz on/off) through the warning window.
     const flash = warn && (Math.floor((t || 0) * 10) % 2 === 0);
     const pulse = ready && !reducedMotion() ? .5 + .5 * Math.sin((t || 0) * 8) : 0;
-    return { wid: wid, k: k, ready: ready, pal: pal, weaponCol: weaponPal.col, pulse: pulse, readyT: readyT, remaining: remaining, warn: warn, flash: flash };
+    // Ready moment: one short bright pulse on the sprite itself, in the
+    // weapon colour. The age comes from the once-per-charge marker set when
+    // the ready window opens; charge.readyFlash 0 turns it off live.
+    const flashMs = Math.max(0, tuneNum('charge.readyFlashMs', 220));
+    const flashS = Math.max(0, tuneNum('charge.readyFlash', 1));
+    const flashAt = p.chargeReadyFlashAt;
+    const flashAge = ready && typeof flashAt === 'number' && flashAt >= 0 ? (t || 0) - flashAt : -1;
+    const readyFlash = flashAge >= 0 && IB.Core && typeof IB.Core.chargeReadyFlashAlpha === 'function'
+      ? IB.Core.chargeReadyFlashAlpha(flashAge, flashMs, flashS) : 0;
+    return { wid: wid, k: k, ready: ready, pal: pal, weaponCol: weaponPal.col, pulse: pulse, readyT: readyT, remaining: remaining, warn: warn, flash: flash, readyFlash: readyFlash };
   }
 
   /* Block guard: a round shield raised in front, plus a pale steel arc on the
@@ -2883,6 +2892,16 @@
       ell(c, 0, -68, 40, 58, rgba(col, clamp(a * gOp, 0, 1)));
       ell(c, 0, -68, 20, 31, rgba(hot, clamp(a * halo * edge, 0, 1)));
       c.restore();
+      // Ready flash (vector fallback): brighten the same torso silhouette in
+      // the weapon colour and white-hot core. No ground circle and no orb.
+      const rf = Math.max(0, chg.readyFlash || 0);
+      if (rf > 0) {
+        const fl = Math.min(1, rf);
+        c.save(); c.globalCompositeOperation = 'lighter';
+        ell(c, 0, -68, 44, 60, rgba(col, fl * .5));
+        ell(c, 0, -68, 30, 44, rgba(hot, Math.min(1, fl * .72)));
+        c.restore();
+      }
     }
     }
     c.restore();

@@ -30,7 +30,9 @@ Both call Node's built-in test runner and need no network.
   `tests/ui.test.cjs`; the live Sigrún double-bit axe sheet, axe boon icons,
   PNG feet anchors and wire sanitising helpers are covered there. Developer
   settings gate, registry, JSON export and reset tests live in
-  `tests/settings.test.cjs`.
+  `tests/settings.test.cjs`. Shared leaderboard client and Worker run tests
+  live in `tests/leaderboard.test.cjs`; ready-flash helper, state and renderer
+  tests live in `tests/readyflash.test.cjs`.
 - Never put the project owner's real name in game text, placeholders, tests
   or new documentation prose. Keep names in-world (Vikings, gods and places).
 - Performance budgets live in `tests/perf.test.cjs`. If a change makes one
@@ -42,11 +44,11 @@ Both call Node's built-in test runner and need no network.
   escaped leaderboard rows, no inline handlers, no external scripts, no
   `eval` / `new Function` / `document.write`, no webhook URLs). Keep them in
   sync when you move a helper or rename a constant.
-- The suite currently has 156 tests; `js/core.js` coverage is 100 % lines,
-  94.80 % branches and 100 % functions. `presence/worker.js` reaches 73/73 V8
-  coverage ranges and 11/11 functions in the presence tests (measured with
-  `NODE_V8_COVERAGE`). The deployed Worker was not redeployed: the new code
-  can only be live-tested after a redeploy, so its deployment was left alone.
+- The suite currently has 168 tests (core 75, leaderboard 4, ready flash 3,
+  perf 6, presence 14, UI 50, refactor 8, settings 8); `js/core.js` coverage
+  is 100 % lines, 95.00 % branches and 100 % functions. `tests/presence.test.cjs`
+  exercises the Worker's presence and leaderboard routes against a fake D1
+  database, and the Worker and schema are deployed live on Freebuff Sites.
   `npm run test:coverage` must stay above the 80 % line and branch target.
 
 ## Check in a real browser
@@ -54,16 +56,20 @@ Both call Node's built-in test runner and need no network.
 Every change that touches `game.js`, `index.html`, `style.css` or a draw or
 audio module needs a browser check before you open a pull request:
 
-1. Desktop: 1280×720. Title, solo run, move, attack, charge, block, dash,
-   pause/resume, boon pick, boss HUD, end screen. Console must have no errors.
+1. Desktop: 1280×720. Title, solo run, move, attack, charge with the ready
+   pulse, block, dash, pause/resume, boon pick, boss HUD, end screen. Console
+   must have no errors.
 2. Phone: 844×390 (landscape, touch). Title, solo run, touch controls visible
-   and working, console clean.
+   and working (including hold-to-charge ready pulse), console clean.
 3. Co-op: use two separate browser contexts (not two tabs of one profile,
    because tabs share `localStorage`). Host a room in one, join with the code
    in the other, pick classes in the jump-in picker, start the run, confirm
-   both screens show both players and the lobby name/class updates, check a
-   host pause shows the guest pause screen, then return to the menu and
-   confirm no console errors.
+   both screens show both players, the guest's own sprite pulses at ready, and
+   the lobby name/class updates, check a host pause shows the guest pause
+   screen, then return to the menu and confirm no console errors.
+4. Shared leaderboard: finish or submit a run in one context and confirm a
+   fresh context (localStorage empty) shows the same entry and the online
+   status line; confirm offline fallback shows local runs.
 4. Frame time probe (optional): paste `tools/browser-perf.js` in the DevTools
    console during a run and call `await IRONBLOOD_PERF(3000)`.
 

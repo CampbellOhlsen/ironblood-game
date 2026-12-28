@@ -528,6 +528,60 @@ test('chargeReadyStep keeps a full charge for 4 s, warns in the last 2 s and exp
   assert.equal(C.chargeReadyStep(0, NaN).expired, false);
 });
 
+test('chargeReadyFlashAlpha gives one short pulse that is off at strength 0 and follows readyFlashMs', () => {
+  assert.equal(typeof C.chargeReadyFlashAlpha, 'function');
+  assert.equal(C.chargeReadyFlashAlpha(0), 1);
+  assert.ok(Math.abs(C.chargeReadyFlashAlpha(0.055, 220, 1) - 0.5625) < 1e-12);
+  assert.ok(Math.abs(C.chargeReadyFlashAlpha(0.11, 220, 1) - 0.25) < 1e-12);
+  assert.ok(Math.abs(C.chargeReadyFlashAlpha(0.165, 220, 1) - 0.0625) < 1e-12);
+  assert.equal(C.chargeReadyFlashAlpha(0.22, 220, 1), 0);
+  assert.equal(C.chargeReadyFlashAlpha(0.5, 220, 1), 0);
+  let prev = Infinity;
+  for (let ms = 0; ms < 220; ms += 4) {
+    const a = C.chargeReadyFlashAlpha(ms / 1000, 220, 1);
+    assert.ok(a <= prev && a >= 0 && a <= 1);
+    prev = a;
+  }
+  for (const age of [0, 0.05, 0.15, 0.22]) assert.equal(C.chargeReadyFlashAlpha(age, 220, 0), 0);
+  assert.equal(C.chargeReadyFlashAlpha(0, 220, 2), 2);
+  assert.ok(Math.abs(C.chargeReadyFlashAlpha(0.11, 220, 2) - 0.5) < 1e-12);
+  assert.ok(C.chargeReadyFlashAlpha(0.1, 150, 1) > 0);
+  assert.equal(C.chargeReadyFlashAlpha(0.15, 150, 1), 0);
+  assert.ok(C.chargeReadyFlashAlpha(0.15, 300, 1) > 0);
+  assert.equal(C.chargeReadyFlashAlpha(0.3, 300, 1), 0);
+  assert.ok(Math.abs(C.chargeReadyFlashAlpha(0.1, 300, 1) - (2 / 3) * (2 / 3)) < 1e-12);
+  assert.ok(Math.abs(C.chargeReadyFlashAlpha(0.3, 400, 1) - 0.0625) < 1e-12);
+  assert.equal(C.chargeReadyFlashAlpha(0.4, 400, 1), 0);
+  assert.equal(C.chargeReadyFlashAlpha(-0.01, 220, 1), 0);
+  assert.equal(C.chargeReadyFlashAlpha(NaN, 220, 1), 0);
+  assert.equal(C.chargeReadyFlashAlpha(0, 0, 1), 0);
+  assert.equal(C.chargeReadyFlashAlpha(0, -100, 1), 0);
+  assert.equal(C.chargeReadyFlashAlpha(0, 220, -1), 0);
+  assert.equal(C.chargeReadyFlashAlpha(0, 220, NaN), 0);
+  assert.equal(C.chargeReadyFlashAlpha(0, 220, null), 1);
+});
+
+test('chargeReadyFlashStart fires only on the step that opens the ready window, once per charge', () => {
+  assert.equal(typeof C.chargeReadyFlashStart, 'function');
+  assert.equal(C.chargeReadyFlashStart(false, 0, 0.016, false), true);
+  assert.equal(C.chargeReadyFlashStart(false, undefined, 0.5, false), true);
+  assert.equal(C.chargeReadyFlashStart(true, 0, 0.016, false), false);
+  assert.equal(C.chargeReadyFlashStart(false, 0.016, 0.032, false), false);
+  assert.equal(C.chargeReadyFlashStart(false, 3.9, 4.0, true), false);
+  assert.equal(C.chargeReadyFlashStart(false, 0, 0, false), false);
+  assert.equal(C.chargeReadyFlashStart(false, 0, 0.016, true), false);
+  assert.equal(C.chargeReadyFlashStart(true, 3.9, 4.0, true), false);
+  let fired = false, readyT = 0, starts = 0;
+  for (let i = 0; i < 250; i++) {
+    const next = Math.min(4, readyT + 0.016);
+    const expired = next >= 4;
+    if (C.chargeReadyFlashStart(fired, readyT, next, expired)) { fired = true; starts++; }
+    readyT = expired ? 0 : next;
+    if (expired) fired = false;
+  }
+  assert.equal(starts, 1, 'only one pulse per full-charge window');
+});
+
 test('projectileFlight lifts shots deterministically and shrinks the shadow with height', () => {
   assert.equal(typeof C.projectileFlight, 'function');
   // Clear air height above the floor at every age, including the spawn frame.

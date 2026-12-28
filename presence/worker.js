@@ -12,6 +12,11 @@ const TTL_MS = 20000;
 const CLEANUP_MS = 30000;
 const MAX_BODY = 256;
 const ID_RE = /^[A-Za-z0-9_-]{8,64}$/;
+const LEADERBOARD_MAX = 500;
+const RUN_BODY_MAX = 4096;
+const RUN_ID_RE = /^[A-Za-z0-9-]{4,48}$/;
+const CLASS_IDS = ['bjorn', 'halvar', 'astrid', 'sigrun'];
+const DIFF_IDS = ['easy', 'normal', 'hard'];
 const ALLOWED_ORIGINS = [
   /^https:\/\/[a-z0-9-]+\.github\.io$/,
   /^https:\/\/[a-z0-9-]+(\.[a-z0-9-]+)*\.freebuff\.site$/,
@@ -37,6 +42,12 @@ async function ensureSchema(env) {
   ).run();
   await db.prepare(
     'CREATE INDEX IF NOT EXISTS idx_presence_last_seen ON presence(last_seen)'
+  ).run();
+  await db.prepare(
+    'CREATE TABLE IF NOT EXISTS runs (id TEXT PRIMARY KEY, name TEXT NOT NULL, cls TEXT NOT NULL, cycle INTEGER NOT NULL, diff TEXT NOT NULL, score INTEGER NOT NULL, bosses INTEGER NOT NULL, party TEXT NOT NULL, at INTEGER NOT NULL)'
+  ).run();
+  await db.prepare(
+    'CREATE INDEX IF NOT EXISTS idx_runs_board ON runs(score DESC, at DESC, id ASC)'
   ).run();
   schemaReady.add(db);
 }
@@ -81,11 +92,12 @@ async function liveCount(env, now) {
   return Number.isFinite(n) && n >= 0 ? Math.floor(n) : 0;
 }
 
-function declaredTooLarge(request) {
+function declaredTooLarge(request, maxBytes) {
   const raw = request.headers.get('content-length');
   if (raw == null) return false;
   const n = Number(raw);
-  return Number.isFinite(n) && n > MAX_BODY;
+  const cap = maxBytes == null ? MAX_BODY : maxBytes;
+  return Number.isFinite(n) && n > cap;
 }
 
 function parsePresenceBody(raw) {
@@ -97,6 +109,105 @@ function parsePresenceBody(raw) {
   const id = data && typeof data === 'object' && typeof data.id === 'string' ? data.id : '';
   if (!ID_RE.test(id)) return { error: 'bad_id', status: 400 };
   return { data, id };
+}
+
+/* ---- shared leaderboard: runs from every player on every device ---- */
+
+function cleanRunName(raw) {
+  return String(raw == null ? '' : raw)
+    .replace(/[\u0000-\u001f\u007f<>]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 14) || 'VIKING';
+}
+
+function sanitizeParty(raw) {
+  const out = [];
+  if (!Array.isArray(raw)) return out;
+  for (const m of raw) {
+    if (out.length >= 4) break;
+    if (!m || typeof m !== 'object') continue;
+    const name = cleanRunName(m.name);
+    const cls = CLASS_IDS.indexOf(m.cls) !== -1 ? m.cls : 'bjorn';
+    const rawDmg = Number(m.dmg);
+    const dmg = Number.isFinite(rawDmg) ? Math.max(0, Math.min(1e9, Math.round(rawDmg))) : 0;
+    out.push({ name, cls, dmg });
+  }
+  return out;
+}
+
+function sanitizeRun(raw, now) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const id = typeof raw.id === 'string' ? raw.id : '';
+  if (!RUN_ID_RE.test(id)) return null;
+  const clock = Number.isFinite(now) ? now : Date.now();
+  const cycleRaw = Math.floor(Number(raw.cycle));
+  const cycle = Number.isFinite(cycleRaw) ? Math.max(1, Math.min(999, cycleRaw)) : 1;
+  const diff = DIFF_IDS.indexOf(raw.diff) !== -1 ? raw.diff : 'normal';
+  const cls = CLASS_IDS.indexOf(raw.cls) !== -1 ? raw.cls : 'bjorn';
+  const scoreRaw = Number(raw.score);
+  const score = Number.isFinite(scoreRaw) ? Math.max(0, Math.min(1e9, Math.round(scoreRaw))) : 0;
+  const bossRaw = Math.floor(Number(raw.bosses));
+  const bosses = Number.isFinite(bossRaw) ? Math.max(0, Math.min(10, bossRaw)) : 0;
+  const atRaw = Number(raw.at);
+  const at = Number.isFinite(atRaw) && atRaw > 0 ? Math.min(clock + 300000, Math.round(atRaw)) : Math.floor(clock);
+  return {
+    id, name: cleanRunName(raw.name), cls, cycle, diff, score, bosses,
+    party: sanitizeParty(raw.party), at
+  };
+}
+
+function parseRunBody(raw, now) {
+  if (typeof raw !== 'string') return { error: 'bad_body', status: 400 };
+  if (raw.length > RUN_BODY_MAX || new TextEncoder().encode(raw).length > RUN_BODY_MAX) {
+    return { error: 'too_large', status: 413 };
+  }
+  let data = null;
+  try { data = JSON.parse(raw); } catch (err) { return { error: 'bad_json', status: 400 }; }
+  const run = sanitizeRun(data, now);
+  if (!run) return { error: 'bad_run', status: 400 };
+  return { run };
+}
+
+function rowToRun(row) {
+  if (!row || typeof row !== 'object') return null;
+  let party = [];
+  try { party = JSON.parse(row.party); } catch (err) { party = []; }
+  return sanitizeRun({
+    id: row.id, name: row.name, cls: row.cls, cycle: row.cycle, diff: row.diff,
+    score: row.score, bosses: row.bosses, party, at: row.at
+  }, Date.now());
+}
+
+async function listRuns(env) {
+  const res = await env.PRESENCE_DB.prepare(
+    'SELECT id, name, cls, cycle, diff, score, bosses, party, at FROM runs ORDER BY score DESC, at DESC, id ASC LIMIT ?'
+  ).bind(LEADERBOARD_MAX).all();
+  const rows = res && Array.isArray(res.results) ? res.results : [];
+  return rows.map(rowToRun).filter(Boolean);
+}
+
+async function handleLeaderboard(request, env) {
+  if (request.method === 'GET') {
+    return json({ runs: await listRuns(env), limit: LEADERBOARD_MAX });
+  }
+  if (request.method !== 'POST') return json({ error: 'method_not_allowed' }, 405);
+  if (!originAllowed(request.headers.get('origin') || '')) {
+    return json({ error: 'origin_not_allowed' }, 403);
+  }
+  if (declaredTooLarge(request, RUN_BODY_MAX)) return json({ error: 'too_large' }, 413);
+  let raw = '';
+  try { raw = await request.text(); } catch (err) { return json({ error: 'bad_body' }, 400); }
+  const parsed = parseRunBody(raw, Date.now());
+  if (parsed.error) return json({ error: parsed.error }, parsed.status);
+  const run = parsed.run;
+  await env.PRESENCE_DB.prepare(
+    'INSERT INTO runs (id, name, cls, cycle, diff, score, bosses, party, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ' +
+    'ON CONFLICT(id) DO UPDATE SET name = excluded.name, cls = excluded.cls, cycle = excluded.cycle, diff = excluded.diff, ' +
+    'score = excluded.score, bosses = excluded.bosses, party = excluded.party, at = excluded.at'
+  ).bind(run.id, run.name, run.cls, run.cycle, run.diff, run.score, run.bosses, JSON.stringify(run.party), run.at).run();
+  const runs = await listRuns(env);
+  return json({ ok: true, run, count: runs.length });
 }
 
 async function handlePresence(request, env) {
@@ -126,7 +237,7 @@ async function handlePresence(request, env) {
   return json({ count: await liveCount(env, now), ttlMs: TTL_MS });
 }
 
-export const __test = { originAllowed, cleanupInterval, parsePresenceBody, declaredTooLarge };
+export const __test = { originAllowed, cleanupInterval, parsePresenceBody, parseRunBody, sanitizeRun, rowToRun, declaredTooLarge, LEADERBOARD_MAX, RUN_BODY_MAX };
 
 export default {
   async fetch(request, env) {
@@ -136,6 +247,7 @@ export default {
     try {
       await ensureSchema(env);
       if (url.pathname === '/presence') return await handlePresence(request, env);
+      if (url.pathname === '/leaderboard') return await handleLeaderboard(request, env);
       if (url.pathname === '/' || url.pathname === '/health') {
         if (request.method !== 'GET') return json({ error: 'method_not_allowed' }, 405);
         return json({ ok: true, service: 'ironblood-presence', ttlMs: TTL_MS });

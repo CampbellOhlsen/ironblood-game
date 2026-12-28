@@ -290,6 +290,29 @@
       c.globalAlpha = baseAlpha * hotA;
       c.drawImage(hotCv, ox, oy, dw, dh);
     }
+    // Ready moment: one quick bright pulse on the sprite itself in the weapon
+    // colour: a thicker rim and white-hot/colour tint over the same frame.
+    // No pose change, no ground ring, no big orb.
+    var rf = Math.max(0, chg.readyFlash || 0);
+    if (rf > 0) {
+      var rfl = Math.min(1, rf);
+      var rfPx = Math.max(2, Math.min(5, Math.round(2 + 2 * rfl)));
+      var rfRim = chargeRimFrame(id, frameImg, f, col, rfPx);
+      var rfCol = chargeTintFrame(id, frameImg, f, hot);
+      var rfWarm = chargeTintFrame(id, frameImg, f, col);
+      if (rfRim) {
+        c.globalAlpha = baseAlpha * Math.min(1, rf * .95);
+        c.drawImage(rfRim, ox, oy, dw, dh);
+      }
+      if (rfWarm) {
+        c.globalAlpha = baseAlpha * Math.min(1, rf * .5);
+        c.drawImage(rfWarm, ox, oy, dw, dh);
+      }
+      if (rfCol) {
+        c.globalAlpha = baseAlpha * Math.min(1, rf * .72);
+        c.drawImage(rfCol, ox, oy, dw, dh);
+      }
+    }
     c.restore();
   }
 

@@ -704,6 +704,42 @@
   }
 
   /**
+   * Fade envelope for the short sprite pulse at the charge-ready moment.
+   * Age is seconds since the ready window opened; ms is the pulse length
+   * (charge.readyFlashMs) and strength is charge.readyFlash (0 turns it off).
+   * The pulse starts at full strength and fades quickly with a quadratic
+   * curve, reaching zero at ms.
+   * @param {number} age seconds since the ready moment
+   * @param {number} [ms=220] pulse length in milliseconds
+   * @param {number} [strength=1] pulse strength (0 = off)
+   * @returns {number} 0 at or after ms; strength at age 0; fades quadratically
+   */
+  function chargeReadyFlashAlpha(age, ms, strength) {
+    const s = strength == null ? 1 : Number(strength);
+    const len = (ms == null ? 220 : Number(ms)) / 1000;
+    const a = Number(age);
+    if (!isFinite(s) || s <= 0 || !isFinite(len) || len <= 0 || !isFinite(a) || a < 0 || a >= len) return 0;
+    const left = 1 - a / len;
+    return s * left * left;
+  }
+
+  /**
+   * True only on the step that opens the ready window for one charge cycle.
+   * The caller sets its own fired marker; later steps while the window stays
+   * open have prevReadyT > 0 (or fired true) and return false.
+   * @param {boolean} fired already fired in this charge cycle
+   * @param {number} prevReadyT ready-window time before the step
+   * @param {number} nextReadyT ready-window time after the step
+   * @param {boolean} expired the step ended the window instead of opening it
+   * @returns {boolean}
+   */
+  function chargeReadyFlashStart(fired, prevReadyT, nextReadyT, expired) {
+    const prev = Number(prevReadyT) || 0;
+    const next = Number(nextReadyT) || 0;
+    return !fired && !expired && prev <= 0 && next > 0;
+  }
+
+  /**
    * Visual flight height and ground-shadow scale for a projectile. The arena
    * uses a tilted floor (GYS): height is the screen-vertical axis, so the
    * shot is drawn lifted above its floor point and its shadow stays on the
@@ -1117,7 +1153,7 @@
     boonPowerOf, boonScaleFor, boonScalePct, hasBoonScale,
     weightedPick, rollPool, rollUpgradesFor, boonSet, cleanBoonList,
     inCircle, inLine, inCone, inRing, inFloorLine, inFloorCone,
-    aimScreenDir, screenToFloorAngle, floorToScreenAngle, floorMeleeHits, floorBlockFaces, chargeHoldStep, chargeReadyStep,
+    aimScreenDir, screenToFloorAngle, floorToScreenAngle, floorMeleeHits, floorBlockFaces, chargeHoldStep, chargeReadyStep, chargeReadyFlashAlpha, chargeReadyFlashStart,
     projectileFlight, projectileShadowSpec,
     sortRuns, parseSave, parseVolume
   };

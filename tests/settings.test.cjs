@@ -126,11 +126,11 @@ test('settings registry has unique keys, valid defaults, ranges and colours for 
   const { S } = loadSettings();
   const ids = S.defs.map((d) => d.key);
   assert.equal(new Set(ids).size, ids.length, 'keys are unique');
-  assert.equal(S.defs.length, 52);
+  assert.equal(S.defs.length, 54);
   assert.deepEqual(Array.from(S.groups, (g) => g.id), ['charge', 'markers', 'fx', 'projectile', 'camera', 'speed', 'spawn']);
   const required = [
     'charge.orbSize', 'charge.glowStrength', 'charge.glowOpacity', 'charge.tintColor', 'charge.edgeBrightness',
-    'charge.flashStrength', 'charge.particles', 'charge.particleSize', 'charge.particleSpeed', 'charge.particleCount',
+    'charge.flashStrength', 'charge.readyFlash', 'charge.readyFlashMs', 'charge.particles', 'charge.particleSize', 'charge.particleSpeed', 'charge.particleCount',
     'charge.particleLife', 'charge.particleColor', 'charge.time', 'charge.fullWindow', 'charge.flashStart',
     'markers.hitColor', 'markers.telegraphColor', 'markers.dangerColor', 'markers.blockColor',
     'markers.shadowOpacity', 'markers.shadowSize',
@@ -181,6 +181,8 @@ test('settings registry has unique keys, valid defaults, ranges and colours for 
   assert.equal(S.get('charge.flashStart'), 2);
   assert.equal(S.get('charge.particles'), true);
   assert.equal(S.get('charge.particleCount'), 18);
+  assert.equal(S.get('charge.readyFlash'), 1, 'ready flash is on at strength 1 by default');
+  assert.equal(S.get('charge.readyFlashMs'), 220, 'ready flash lasts 220 ms by default');
   assert.equal(S.get('camera.zoom'), 1);
   assert.equal(S.get('scene.floorBrightness'), 1);
 });
@@ -252,6 +254,8 @@ test('JSON export stores only changed keys with exact key, default and new value
   assert.equal(S.formatValue(byKey['charge.orbSize'], 1.25), '1.25×');
   assert.equal(S.formatValue(byKey['charge.fullWindow'], 4), '4.00 s');
   assert.equal(S.formatValue(byKey['charge.particleCount'], 18), '18/s');
+  assert.equal(S.formatValue(byKey['charge.readyFlashMs'], 220), '220 ms');
+  assert.equal(S.formatValue(byKey['charge.readyFlash'], 1), '1.00×');
   assert.equal(S.formatValue(byKey['camera.height'], 12), '12 px');
   assert.equal(S.formatValue(byKey['charge.tintColor'], '#ffffff'), '#ffffff · auto');
   assert.equal(S.formatValue(byKey['charge.particles'], false), 'OFF');
@@ -405,6 +409,8 @@ test('panel DOM is built lazily only when opened and has live controls, JSON box
   assert.equal(byKey['charge.orbSize'].textContent, '0.00×');
   assert.equal(byKey['charge.particles'].textContent, 'ON');
   assert.equal(byKey['charge.fullWindow'].textContent, '4.00 s');
+  assert.equal(byKey['charge.readyFlash'].textContent, '1.00×');
+  assert.equal(byKey['charge.readyFlashMs'].textContent, '220 ms');
   const json = findById(panel, 'devJson');
   assert.ok(json && json.readOnly === true && json.tagName === 'TEXTAREA', 'read-only JSON box');
   assert.equal(json.value, '{}');
@@ -432,6 +438,27 @@ test('panel DOM is built lazily only when opened and has live controls, JSON box
   particles.dispatch('change');
   assert.equal(S.get('charge.particles'), false);
   assert.equal(byKey['charge.particles'].textContent, 'OFF');
+  // The charge-ready settings update live in the open panel: strength 0 turns it off, length in ms.
+  const rf = findById(panel, 'devSet_charge_readyFlash');
+  assert.ok(rf && rf.type === 'range');
+  rf.value = '0';
+  rf.dispatch('input');
+  assert.equal(S.get('charge.readyFlash'), 0);
+  assert.equal(byKey['charge.readyFlash'].textContent, '0.00×');
+  assert.deepEqual(JSON.parse(json.value)['charge.readyFlash'], { default: 1, value: 0 });
+  rf.value = '1.4';
+  rf.dispatch('input');
+  assert.equal(S.get('charge.readyFlash'), 1.4);
+  assert.equal(byKey['charge.readyFlash'].textContent, '1.40×');
+  const rfms = findById(panel, 'devSet_charge_readyFlashMs');
+  assert.ok(rfms && rfms.type === 'range');
+  rfms.value = '300';
+  rfms.dispatch('input');
+  assert.equal(S.get('charge.readyFlashMs'), 300);
+  assert.equal(byKey['charge.readyFlashMs'].textContent, '300 ms');
+  assert.deepEqual(JSON.parse(json.value)['charge.readyFlashMs'], { default: 220, value: 300 });
+  assert.deepEqual(JSON.parse(ctx.localStorage.getItem('ironblood.devSettings'))['charge.readyFlash'], { default: 1, value: 1.4 });
+  assert.deepEqual(JSON.parse(ctx.localStorage.getItem('ironblood.devSettings'))['charge.readyFlashMs'], { default: 220, value: 300 });
   // Copy sends the changed JSON to the clipboard.
   const copy = findDeep(panel, (n) => n.tagName === 'BUTTON' && n.textContent === 'COPY CHANGED JSON')[0];
   copy.dispatch('click');
@@ -451,8 +478,12 @@ test('panel DOM is built lazily only when opened and has live controls, JSON box
   assert.equal(S.get('charge.orbSize'), 0);
   assert.equal(S.get('charge.tintColor'), '#ffffff');
   assert.equal(S.get('charge.particles'), true);
+  assert.equal(S.get('charge.readyFlash'), 1);
+  assert.equal(S.get('charge.readyFlashMs'), 220);
   assert.equal(json.value, '{}');
   assert.equal(byKey['charge.orbSize'].textContent, '0.00×');
+  assert.equal(byKey['charge.readyFlash'].textContent, '1.00×');
+  assert.equal(byKey['charge.readyFlashMs'].textContent, '220 ms');
   // Panel events do not reach the game handlers (slider drags cannot attack).
   const ev = panel.dispatch('pointerdown');
   assert.equal(ev.stopped, 1);
@@ -480,8 +511,10 @@ test('scripts load in the required order and the panel CSS supports phone landsc
   const artAt = html.indexOf('js/art.js');
   const gameAt = html.indexOf('js/game.js');
   const panelAt = html.indexOf('js/devpanel.js');
+  const boardAt = html.indexOf('js/leaderboard.js');
   assert.ok(coreAt > 0 && setAt > coreAt && setAt < artAt);
   assert.ok(panelAt > 0 && panelAt < gameAt);
+  assert.ok(boardAt > 0 && boardAt < gameAt, 'shared leaderboard client loads before the game');
   assert.match(css, /\.dev-panel \{[^}]*position: fixed;[^}]*right: 0;[^}]*width: min\(430px, 58vw\);[^}]*overflow-y: auto;[^}]*touch-action: pan-y;/);
   assert.match(css, /input\.dev-range \{[^}]*touch-action: none;/);
   assert.match(css, /textarea\.dev-json \{[^}]*user-select: text;/);

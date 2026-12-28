@@ -8,6 +8,31 @@ All notable changes to IRONBLOOD are listed here. The format follows
 
 ### Added
 
+- 2026-12-28: F4 build live, charge-ready sprite pulse and shared online
+  leaderboard. **Live baseline:** the F4 developer menu build (52 controls)
+  was committed to GitHub Pages main and verified live (build `built`, live
+  SHA-256 matched local for the changed files). **Ready pulse:** when the 4 s
+  ready window opens, the player sprite gives one quick pulse in its class
+  weapon colour (Halvar `#cfe4f7`, Astrið `#ffd76a`, Sigrún `#ff7a33`, Björn
+  `#ff6a5a`; the existing charge colours) with a fast quadratic fade (default
+  220 ms, once per charge, no ground circle or orb). It works on desktop,
+  phone touch, every class and on the guest's own sprite in co-op; charge
+  timing, damage, stamina, indicators, block ring and the final-2 s flash are
+  unchanged. F4 charge settings gain `charge.readyFlash` (strength 0–2×, 0
+  turns it off) and `charge.readyFlashMs` (50–600 ms), live while the panel is
+  open and saved with the other F4 settings; the registry now has 54 controls.
+  New helpers `Core.chargeReadyFlashAlpha` / `Core.chargeReadyFlashStart` and
+  sprite-only ready rendering in `js/sprites.js` and `js/art.js`.
+  **Shared leaderboard:** every finished solo or host run is still saved
+  locally and is now also posted to the presence Worker/D1
+  (`POST /leaderboard`); the title-screen board fetches up to 500 shared runs
+  (`GET /leaderboard`) and merges them with local runs by id, so all online
+  players on any device see each other's runs. The status line shows
+  `SHARED ONLINE · N RUNS` or the local-only fallback when offline. The client
+  is `js/leaderboard.js`; the Worker and `schema.sql` are updated in
+  `presence/` and deployed live. Tests grow to 168 (core 75, leaderboard 4,
+  ready flash 3, perf 6, presence 14, UI 50, refactor 8, settings 8); core
+  coverage is 100 % lines, 95.00 % branches and 100 % functions.
 - 2026-12-28: charge glow rework, Sigrún double-bit axe, block ring and F4
   developer settings. **Charge:** the giant charge orb is gone by default (kept
   as optional `charge.orbSize`, default 0) and the weapon-colour tint and bright

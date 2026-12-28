@@ -45,6 +45,8 @@
   add('charge', 'charge.tintColor', 'Tint colour', 'color', '#ffffff', { auto: true, autoNote: 'White = weapon colour' });
   add('charge', 'charge.edgeBrightness', 'Edge brightness', 'range', 1, { min: 0, max: 2, step: .05, unit: '×' });
   add('charge', 'charge.flashStrength', 'Warning flash strength', 'range', 1, { min: 0, max: 2, step: .05, unit: '×' });
+  add('charge', 'charge.readyFlash', 'Ready flash strength (0 = off)', 'range', 1, { min: 0, max: 2, step: .05, unit: '×' });
+  add('charge', 'charge.readyFlashMs', 'Ready flash length', 'range', 220, { min: 50, max: 600, step: 10, unit: 'ms' });
   add('charge', 'charge.particles', 'Full-charge particles', 'toggle', true);
   add('charge', 'charge.particleSize', 'Particle size', 'range', 1, { min: .3, max: 3, step: .05, unit: '×' });
   add('charge', 'charge.particleSpeed', 'Particle rise speed', 'range', 1, { min: .2, max: 3, step: .05, unit: '×' });
@@ -210,6 +212,7 @@
     const n = Number(value);
     if (def.unit === '×') return n.toFixed(2) + '×';
     if (def.unit === 'px') return Math.round(n) + ' px';
+    if (def.unit === 'ms') return Math.round(n) + ' ms';
     if (def.unit === 's') return n.toFixed(2) + ' s';
     if (def.unit === '/s') return Math.round(n) + '/s';
     return Number.isInteger(n) ? String(n) : n.toFixed(2);

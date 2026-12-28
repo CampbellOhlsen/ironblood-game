@@ -1073,4 +1073,65 @@ presence worker test now uses `https://ironblood-game.github.io`).
 
 ### Live verification
 
-_Pending final deployment: filled in after the GitHub Pages deploy._
+_Part E baseline was deployed and verified live before Part F; the follow-up
+ready pulse and shared leaderboard live checks are recorded in Part F._
+
+## Part F. 2026-12-28 live F4 build, charge-ready sprite pulse and shared online leaderboard
+
+Baseline: Part E final state (F4 developer menu, 52 controls) committed and
+deployed first to GitHub Pages main, with build `built` and cache-busted live
+SHA-256 matching local for `index.html`, `style.css`, `js/game.js`,
+`js/settings.js`, `js/devpanel.js` and `README.md`.
+
+### Changes
+
+1. **Charge-ready sprite pulse.** When the full-charge window opens, the
+   player sprite pulses once in its class weapon colour (existing
+   `CHARGE_WEAPON` values: Halvar `#cfe4f7`, Astrið `#ffd76a`, Sigrún
+   `#ff7a33`, Björn `#ff6a5a`). `Core.chargeReadyFlashAlpha` gives a fast
+   quadratic fade (default 220 ms); `Core.chargeReadyFlashStart` makes it fire
+   exactly once per charge while the window stays open. `markChargeReady` and
+   `advanceChargeReadyWindow` are shared by host simulation, guest local
+   prediction and snapshot rebuilds. `chargeStateFor` reports `readyFlash`
+   from `charge.readyFlash` and `charge.readyFlashMs`, and `drawChargeTint`
+   draws a thick weapon-colour rim plus hot/colour copies on the sprite only
+   (no ground circle, orb, pose change or new transform). Charge timing,
+   damage, stamina, indicators, block ring and the 5 Hz final-2 s flash are
+   unchanged. F4 gains the two charge settings (registry 52 → 54).
+2. **Shared online leaderboard.** `presence/worker.js` and `schema.sql` add a
+   D1 `runs` table with `GET /leaderboard` (up to 500 runs) and origin-checked
+   `POST /leaderboard` (body cap 4096 bytes, sanitised/clamped fields). New
+   `js/leaderboard.js` (`IB.Leaderboard`) fetches, posts and merges runs by id.
+   `js/game.js` records/posts finished solo and host runs, prefetches on boot,
+   refreshes when the board opens and merges shared runs with local runs;
+   offline the board shows local runs with the unavailable status. The Worker
+   was deployed with the updated schema and verified live.
+3. **Boot status fix.** `paintSharedBoard` now updates the ledger status line
+   even while the leaderboard is closed, so the boot fetch replaces the
+   initial loading text.
+
+### Tests and browser checks
+
+- `node --test tests/*.test.cjs`: **168 tests, 168 pass, 0 fail** — core 75,
+  leaderboard 4, ready flash 3, perf 6, presence 14, UI 50, refactor 8,
+  settings 8. `js/core.js` coverage: 100 % lines, 95.00 % branches, 100 %
+  functions.
+- New `tests/readyflash.test.cjs` checks one pulse at ready, none on repeat,
+  expiry no refire, reset on a new charge, off at strength 0, `readyFlashMs`
+  lengths, all four existing weapon colours, and sprite-only drawing.
+- New `tests/leaderboard.test.cjs` checks merging, ordering, reply parsing,
+  fetch and submit. `tests/presence.test.cjs` now covers leaderboard routes,
+  sanitising, size caps and origin rules.
+- Local desktop 1280×720: all four classes pulsed once at ready (peak 1, zero
+  by ~0.233 s with 220 ms), released as heavy charged hits, and F4 live
+  controls scaled the pulse, turned it off at 0, lengthened it at 400 ms,
+  reset defaults and saved changed keys. Local phone 844×390 touch: all four
+  classes pulsed from the STRIKE button and released charged hits. Local
+  two-context co-op: the guest's own Sigrún sprite pulsed (peak 1, colour
+  `#ff7a33`) with no page errors. Shared board: a run posted from one context
+  appeared in a fresh context with empty localStorage; blocking the service
+  showed the unavailable fallback.
+
+### Live verification
+
+_Filled in after the final GitHub Pages deploy and live browser checks._

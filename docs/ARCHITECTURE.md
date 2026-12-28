@@ -27,14 +27,15 @@ index.html
       11. js/enemyart.js      window.IB.EnemyArt   (stage foes, pickups)
       12. js/audio.js         window.IB.Audio      (Web Audio sound + music)
       13. js/presence.js      window.IB.Presence   (online count heartbeat + menu badge)
-      14. js/devpanel.js      window.IB.DevPanel   (lazy F4 settings panel)
-      15. js/game.js          simulation, input, UI, co-op, save
+      14. js/leaderboard.js   window.IB.Leaderboard (shared online leaderboard client)
+      15. js/devpanel.js      window.IB.DevPanel   (lazy F4 settings panel)
+      16. js/game.js          simulation, input, UI, co-op, shared board, save
 ```
 
 `js/art.js` loads before the art modules it calls at draw time (it reads
 `IB.BossFx`, `IB.Sprites`, `IB.BossArt` and `IB.ArenaArt` lazily inside draw
 functions), and `js/game.js` loads last and expects `IB.Core` and the art
-audio/presence modules to exist.
+audio/presence/leaderboard modules to exist.
 
 ## 2. Module dependency graph
 
@@ -101,12 +102,24 @@ Rules:
   silhouette-punched rim frames (`chargeRimFrame`) from `IB.Draw.chargeStateFor`
   and layers them over the normal player pose as a toned-down additive tint,
   a cached colour rim and (only when the optional orb is enabled) a radial
-  glow (no silhouette or pose swap); full charge emits small weapon-colour
-  rising particles and the last 2 s flash hard on and off. Blocking draws a
+  glow (no silhouette or pose swap); at the ready moment one short
+  weapon-colour rim/hot pulse (`chg.readyFlash`, default 220 ms, weighted by
+  `charge.readyFlash`, fired once by `Core.chargeReadyFlashStart`) lights the
+  sprite itself with no ground circle or orb; full charge emits small
+  weapon-colour rising particles and the last 2 s flash hard on and off.
+  Blocking draws a
   weapon-colour ring with a bright front arc at the player's feet
   (`Art.drawBlockRing` in the `drawPlayer` path); the old shield sprite is
   removed. Both read the developer tuning values through `IB.Tune`.
-- **Developer settings:** `js/settings.js` holds the 52-key registry and
+- **Shared online leaderboard:** `js/leaderboard.js` (`IB.Leaderboard`)
+  fetches `GET /leaderboard` on boot and when the board opens, posts each
+  finished solo/host run through `recordRun`/`submitRun`, and merges local
+  `ironblood.runs.v1` runs with shared runs by id (shared wins duplicates).
+  Offline, the board shows local runs and the status line reports the service
+  unavailable. The Worker stores up to 500 runs in D1 `runs` next to
+  `presence`; `GET /leaderboard` is public and `POST /leaderboard` requires an
+  allowed game origin, a valid id and a body of at most 4096 bytes.
+- **Developer settings:** `js/settings.js` holds the 54-key registry and
   initialises every `IB.Tune` entry to its default at load. `IB.Settings.set`
   clamps ranges, validates `#rrggbb` colours and toggles, writes only changed
   keys to `localStorage['ironblood.devSettings']` as `{ key: { default, value } }`
@@ -336,9 +349,10 @@ Timeline and teardown rules:
   including per-player boon history `boonsSeen` / `boonsPicked` and the
   active-run flag `runActive`, set on solo run start and cleared on death,
   Saga Complete, quit/end run and co-op reset),
-  `ironblood.best` (best score) and `ironblood.runs.v1` (leaderboard, capped
-  and sorted by `IB.Core.sortRuns`: score desc, newest first, id). PvP never
-  writes run, best or saga data.
+  `ironblood.best` (best score) and `ironblood.runs.v1` (local run history,
+  capped at 50 and sorted by `IB.Core.sortRuns`: score desc, newest first, id;
+  merged with shared online runs on the leaderboard). PvP never writes run,
+  best or saga data.
 - **Audio** nodes are short-lived Web Audio nodes created per sound; music
   tracks cross-fade and the outgoing source is stopped.
 
@@ -371,7 +385,9 @@ loops. The cached layers keep the same shapes, colours and animation.
 ```
   js/core.js  ──► tests/core.test.cjs   (unit, edge, integration)
               ──► tests/perf.test.cjs   (micro-benchmarks with time ceilings)
-  js/presence.js ──► tests/presence.test.cjs (client + worker logic)
+  js/presence.js ──► tests/presence.test.cjs (client + worker logic, leaderboard routes)
+  js/leaderboard.js ──► tests/leaderboard.test.cjs (merge, fetch, submit)
+  charge-ready helpers + sprite ready pulse ──► tests/readyflash.test.cjs
   refactor helpers ──► tests/refactor.test.cjs (structure, VM behaviour)
   js/settings.js + js/devpanel.js ──► tests/settings.test.cjs (gate, registry, JSON, reset)
   static wiring ──► tests/ui.test.cjs   (DOM/script wiring + security checks)
@@ -386,19 +402,19 @@ free of browser globals so Node can test them with no dependencies.
 Everything that needs a DOM, canvas, audio context or RTCPeerConnection is
 verified in the browser.
 
-Current suite: 156 tests pass; `js/core.js` coverage is 100 % lines, 94.80 %
-branches and 100 % functions (`tests/core.test.cjs` 73, `tests/ui.test.cjs`
-49, `tests/presence.test.cjs` 12, `tests/perf.test.cjs` 6,
-`tests/refactor.test.cjs` 8, `tests/settings.test.cjs` 8).
+Current suite: 168 tests pass; `js/core.js` coverage is 100 % lines, 95.00 %
+branches and 100 % functions (`tests/core.test.cjs` 75, `tests/ui.test.cjs`
+50, `tests/presence.test.cjs` 14, `tests/perf.test.cjs` 6,
+`tests/refactor.test.cjs` 8, `tests/settings.test.cjs` 8,
+`tests/leaderboard.test.cjs` 4, `tests/readyflash.test.cjs` 3).
 `tests/presence.test.cjs` checks the count text, fallback words,
 heartbeat/leave/error handling, HTTP/JSON/network/timeout failures, in-flight
 refresh collapsing, late replies after stop, hidden-menu cadence, no repeat
 announcements for an unchanged count and the worker logic with a fake D1
 binding (origin checks, per-database schema/cleanup state, body/header/count
 validation, 413/405/503 included). V8 coverage of `presence/worker.js` from
-those tests is 73/73 ranges and 11/11 functions; the live Worker deployment
-was not redeployed (the new code can only be live-tested after a redeploy, so
-deployment was left alone). `tests/refactor.test.cjs` covers the six rewritten
+those tests and the worker is deployed live on Freebuff Sites (preview) with
+`/presence` and `/leaderboard`. `tests/refactor.test.cjs` covers the six rewritten
 functions and their helpers, the snapshot object pools, class attacks,
 charging, boss phases, enemy waves, upgrade buying/refusals and keyboard
 guards. `tests/ui.test.cjs` checks the
@@ -412,7 +428,7 @@ connection/audio/accessibility hardening, and static security checks (no
 inline handlers, external scripts, `eval`, `new Function`, `document.write`
 or webhook URLs). `tests/settings.test.cjs` covers the strict `Cam` gate
 (including that no panel DOM or settings code runs for other names), the
-52-key registry defaults/ranges/colours and consumer wiring, changed-only
+54-key registry defaults/ranges/colours and consumer wiring, changed-only
 JSON export and localStorage shape, reset/reload behaviour and the lazy panel
 controls, isolation and F4 handling. See `docs/CODE-REVIEW.md` Part B for the
 2026-12-27 stage log and Part C for the 2026-12-28 quality pass.
@@ -427,10 +443,11 @@ controls, isolation and F4 handling. See `docs/CODE-REVIEW.md` Part B for the
 | Blocked names | `js/namefilter.js` |
 | HUD layout or menu text | `index.html`, `style.css` |
 | Online player count | `js/presence.js`, `presence/worker.js`, `presence/manifest.json` |
+| Shared online leaderboard | `js/leaderboard.js`, shared helpers in `js/game.js`, `presence/worker.js` (`/leaderboard`), `presence/schema.sql`; tests in `tests/leaderboard.test.cjs` and `tests/presence.test.cjs` |
 | Save format | `js/core.js` `parseSave` + `SAVE_OPTS` in `js/game.js` |
 | Projectile visuals | `IB.Core.projectileFlight`, `js/fxart.js` `drawProjectile`/`drawProjectileShadow`, vector fallback in `js/art.js` |
 | Sigrún axe (double-bit is live) | `tools/make_sigrun_axes.py` writes the live `assets/sprites/sigrun.png` and portrait from `assets/sprites/sigrun_sword_base.png`; `tools/make_axe_boon_icons.py` writes `assets/icons/boons/axe/`; `CREDITS.md`/`CHANGELOG.md` note |
-| Developer settings / F4 panel | `js/settings.js` (registry, `IB.Tune` keys, storage, JSON), `js/devpanel.js` (lazy panel), `devGateName`/`devPanelOpen`/`handleDevPanelKey` and the `frame()` pause guard in `js/game.js`; tests in `tests/settings.test.cjs` |
+| Developer settings / F4 panel | `js/settings.js` (54-key registry incl. `charge.readyFlash`/`charge.readyFlashMs`, `IB.Tune` keys, storage, JSON), `js/devpanel.js` (lazy panel), `devGateName`/`devPanelOpen`/`handleDevPanelKey` and the `frame()` pause guard in `js/game.js`; tests in `tests/settings.test.cjs` |
 | Wire format | `snap*` helpers, `hostHandle*` / `HOST_HANDLERS` and `applySnapshot*` / `SNAPSHOT_SCREENS` in `js/game.js`, then `docs/API.md` |
 | Class lock / end current run / volume panel | `IB.Core.canChangeClass` / `volumePanelKey`; `hasRunInProgress`, `syncClassLock`, `syncRunControls`, `confirmEndRun`, `setSavedClass`, `hostHandleClass`, `js/audio.js` `syncPanel` |
 | Co-op name / lobby rules | `IB.Core.resolvePlayerName` / `cleanParty` / `partyFromRun`; `setSavedName`, `hostHandleJoin/Name/Class`, `renderRunBoard` |

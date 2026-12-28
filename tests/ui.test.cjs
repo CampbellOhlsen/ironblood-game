@@ -49,7 +49,7 @@ test('stamina bar sits directly under the health bar and there is no on-model st
 });
 
 test('charged attacks wait for the hold delay and the model shows charging and ready states', () => {
-  const game = read('js/game.js'), art = read('js/art.js'), fx = read('js/fxart.js');
+  const game = read('js/game.js'), art = read('js/art.js'), fx = read('js/fxart.js'), sprites = read('js/sprites.js');
   assert.match(game, /const CHARGE_HOLD_DELAY = Core\.CHARGE_HOLD_DELAY;/);
   assert.equal(/CHARGE_TAP/.test(game), false);
   assert.equal((game.match(/const hold = Core\.chargeHoldStep\(p\.chargeHoldT \|\| 0, dt, CHARGE_HOLD_DELAY\);/g) || []).length, 2, 'host update and local guest prediction use the same hold step');
@@ -68,9 +68,31 @@ test('charged attacks wait for the hold delay and the model shows charging and r
   assert.match(art, /const remaining = ready \? Math\.max\(0, win - readyT\) : 0;/);
   assert.match(art, /const warn = ready && warnAt > 0 && remaining <= warnAt;/);
   assert.match(art, /const flash = warn && \(Math\.floor\(\(t \|\| 0\) \* 10\) % 2 === 0\);/);
-  assert.match(art, /warn: warn, flash: flash \};/);
+  assert.match(art, /warn: warn, flash: flash, readyFlash: readyFlash \};/);
+  // One quick sprite pulse when the ready window opens, in the existing weapon colour.
+  assert.match(art, /const flashMs = Math\.max\(0, tuneNum\('charge\.readyFlashMs', 220\)\);/);
+  assert.match(art, /const flashS = Math\.max\(0, tuneNum\('charge\.readyFlash', 1\)\);/);
+  assert.match(art, /const flashAt = p\.chargeReadyFlashAt;/);
+  assert.match(art, /IB\.Core\.chargeReadyFlashAlpha\(flashAge, flashMs, flashS\)/);
+  assert.match(game, /function markChargeReady\(p\) \{\n  p\.chargeReadyFired = true;\n  p\.chargeReadyFlashAt = game\.time;\n\}/);
+  assert.match(game, /function advanceChargeReadyWindow\(p, dt\) \{/);
+  assert.match(game, /if \(Core\.chargeReadyFlashStart\(!!p\.chargeReadyFired, wasReadyT, ready\.readyT, ready\.expired\)\) markChargeReady\(p\);/);
+  assert.equal((game.match(/Core\.chargeReadyStep\(/g) || []).length, 1, 'one shared ready-window step for host and guest');
+  assert.equal((game.match(/const ready = advanceChargeReadyWindow\(p, dt\);/g) || []).length, 2, 'host update and guest prediction both advance the ready window');
+  assert.equal((game.match(/if \(hold\.started\) \{ p\.charging = true; p\.chargeT = 0; p\.chargeReadyT = 0; p\.chargeReadyFired = false; p\.chargeReadyFlashAt = -1; \}/g) || []).length, 2, 'a new charge resets the one-shot pulse on host and guest');
+  assert.match(game, /chargeReadyFired: false, chargeReadyFlashAt: -1,/);
+  assert.match(sprites, /var rf = Math\.max\(0, chg\.readyFlash \|\| 0\);/);
+  assert.match(sprites, /var rfPx = Math\.max\(2, Math\.min\(5, Math\.round\(2 \+ 2 \* rfl\)\)\);/);
+  assert.match(sprites, /var rfRim = chargeRimFrame\(id, frameImg, f, col, rfPx\);/);
+  assert.match(sprites, /var rfCol = chargeTintFrame\(id, frameImg, f, hot\);/);
+  assert.match(sprites, /var rfWarm = chargeTintFrame\(id, frameImg, f, col\);/);
+  const rfAt = sprites.indexOf('var rf = Math.max(0, chg.readyFlash || 0);');
+  const rfBlock = sprites.slice(rfAt, sprites.indexOf('c.restore();', rfAt));
+  assert.equal(/arc\(|ellipse\(|translate\(|rotate\(|scale\(|createRadialGradient|moveTo\(/.test(rfBlock), false, 'ready flash paints only the sprite frame (no ground circle, orb or pose change)');
+  assert.match(art, /const rf = Math\.max\(0, chg\.readyFlash \|\| 0\);/);
+  assert.match(art, /ell\(c, 0, -68, 44, 60, rgba\(col, fl \* \.5\)\);/);
+  assert.match(art, /ell\(c, 0, -68, 30, 44, rgba\(hot, Math\.min\(1, fl \* \.72\)\)\);/);
   // The charge draws as an additive colour tint over the same unmodified sprite.
-  const sprites = read('js/sprites.js');
   assert.match(sprites, /function drawPlayer\(c, p, t, chg\)/);
   assert.match(sprites, /var f = frameAt\(a, idx\);/);
   assert.match(sprites, /blit\(c, id, a, idx, tint\);/);
@@ -119,7 +141,7 @@ test('charged attacks wait for the hold delay and the model shows charging and r
   // 4 s ready window with a 2 s warning, host and guest share the helper.
   assert.match(game, /const CHARGE_READY_WINDOW = Core\.CHARGE_READY_WINDOW;/);
   assert.match(game, /const CHARGE_WARN_TIME = Core\.CHARGE_WARN_TIME;/);
-  assert.equal((game.match(/Core\.chargeReadyStep\(/g) || []).length, 2, 'host update and guest prediction use the ready window');
+  assert.equal((game.match(/const ready = advanceChargeReadyWindow\(p, dt\);/g) || []).length, 2, 'host update and guest prediction use the shared ready window');
   assert.match(game, /p\.chargeExpiredHold = true; p\.tapQueued = 0;/);
   assert.match(game, /CHARGE FADED/);
   assert.match(game, /if \(p\.chargeExpiredHold\) \{/);
@@ -1207,10 +1229,14 @@ test('every co-op snapshot carries the full charge tint state', () => {
   assert.match(snap[1], /cg: p\.charging \? 1 : 0, cgt: r2\(p\.chargeT \|\| 0\), chd: r2\(p\.chargeHoldT \|\| 0\),/);
   assert.match(snap[1], /crt: r2\(p\.chargeReadyT \|\| 0\), cex: p\.chargeExpiredHold \? 1 : 0,/);
   assert.match(game, /p\.charging = !!o\.cg; p\.chargeT = o\.cgt \|\| 0; p\.chargeHoldT = o\.chd \|\| 0; p\.chargeReadyT = o\.crt \|\| 0; p\.chargeExpiredHold = !!o\.cex;/);
-  // The guest's local prediction uses the same ready timer and expired-hold rule.
+  assert.match(game, /if \(!p\.charging\) \{ p\.chargeReadyFired = false; p\.chargeReadyFlashAt = -1; \}\n    else if \(p\.chargeReadyT > 0 && !p\.chargeReadyFired\) markChargeReady\(p\);/);
+  // The guest's local prediction uses the same ready timer, pulse trigger and expired-hold rule.
   const guest = game.slice(game.indexOf('function guestLocalUpdate'), game.indexOf('const lp = getLocalPlayer();', game.indexOf('function guestLocalUpdate')));
-  assert.match(guest, /Core\.chargeReadyStep\(p\.chargeReadyT \|\| 0, dt, chargeWindowFor\(\), chargeWarnFor\(\)\)/);
+  assert.match(guest, /const ready = advanceChargeReadyWindow\(p, dt\);/);
   assert.match(guest, /p\.charging = false; p\.chargeT = 0; p\.chargeHoldT = 0; p\.chargeReadyT = 0; p\.chargeExpiredHold = true;/);
+  const snapFn = game.match(/function snapPlayer\(p, full\)\s*\{([\s\S]*?)\n\}/);
+  assert.ok(snapFn && /cg: p\.charging \? 1 : 0/.test(snapFn[1]), 'snapPlayer found');
+  assert.equal(/chargeReadyFired|chargeReadyFlashAt|readyFlash/.test(snapFn[1]), false, 'ready pulse needs no snapshot wire field');
 });
 
 test('Skarn the Bonecrusher spawns real CC0 bone and skeleton sprites with a vector fallback', () => {
@@ -1620,4 +1646,36 @@ test('connection, audio, tooling and accessibility hardening stays in place', ()
   assert.equal(/hudCache\.(bossPhase|stagePct|wave)\b/.test(game), false, 'dead HUD cache fields removed');
   assert.equal(/\bxOff\b|\byOff\b/.test(read('js/art.js')), false, 'dead boss offset variables removed');
   assert.equal(/function glow\(c, x, y, r, col, a\)/.test(read('js/fxart.js')), false, 'unused fxart glow helper removed');
+});
+
+
+test('online leaderboard merges shared runs, posts finished runs and shows every online player', () => {
+  const html = read('index.html'), game = read('js/game.js'), board = read('js/leaderboard.js'), css = read('style.css');
+  assert.match(html, /<b>ALL ONLINE VIKINGS<\/b>/);
+  assert.match(html, /Runs from every player are shared online\./);
+  assert.match(html, /id="lbSync"/);
+  assert.equal(/<b>RUNS ON THIS DEVICE|Saved in this browser only|not shared between devices/.test(html + game), false, 'old local-only copy is gone');
+  assert.match(css, /\.lb-sync \{[^}]*display: block;/);
+  assert.match(board, /const ENDPOINT = 'https:\/\/ironblood-presence-qga9kt-preview\.freebuff\.site\/leaderboard';/);
+  assert.match(board, /function mergeRuns\(local, remote\)/);
+  assert.match(board, /function fetchRuns\(opts\)/);
+  assert.match(board, /function submitRun\(run, opts\)/);
+  assert.match(board, /headers: \{ 'Content-Type': 'text\/plain;charset=UTF-8' \}/);
+  assert.match(board, /credentials: 'omit'/);
+  assert.match(game, /function cleanSharedRuns\(list\)/);
+  assert.match(game, /function sharedBoardRows\(\)/);
+  assert.match(game, /IB\.Leaderboard\.mergeRuns\(local, sharedRuns\)/);
+  assert.match(game, /function refreshSharedBoard\(\)/);
+  assert.match(game, /api\.fetchRuns\(\)/);
+  assert.match(game, /api\.submitRun\(run\)/);
+  assert.match(game, /submitSharedRun\(run\);/);
+  assert.match(game, /function renderRunBoard\(highlightId\) \{\n  if \(!lbRowsEl\) return \[\];\n  const rows = sharedBoardRows\(\);/);
+  const open = game.match(/function openLeaderboard\(highlightId, mode\)\s*\{([\s\S]*?)\n\}/);
+  assert.ok(open && /updateLeaderboardSync\(\);\n  refreshSharedBoard\(\);/.test(open[1]));
+  assert.match(game, /function boot\(\) \{\n  refreshSharedBoard\(\);/);
+  const bootIndex = html.indexOf('js/leaderboard.js');
+  assert.ok(bootIndex > 0 && bootIndex < html.indexOf('js/game.js'));
+  assert.match(game, /'SHARED ONLINE · ' \+ n \+ \(n === 1 \? ' RUN' : ' RUNS'\)/);
+  assert.match(game, /SHARED LEDGER UNAVAILABLE — SHOWING SAVED RUNS ON THIS DEVICE/);
+  assert.equal(/cleanRun\([^)]*name[^)]*\)\s*\.filter/.test(game), false, 'the board never filters runs by the current player name');
 });

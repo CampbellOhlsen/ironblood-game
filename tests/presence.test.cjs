@@ -441,15 +441,15 @@ test('presence worker isolates schema/cleanup per database and hardens request e
   const first = await call('GET', '/presence');
   assert.equal(first.status, 200);
   assert.equal(first.headers.get('x-content-type-options'), 'nosniff');
-  assert.equal(countSql(/^CREATE TABLE/), 1, 'schema table created once');
-  assert.equal(countSql(/^CREATE INDEX/), 1, 'schema index created once');
+  assert.equal(countSql(/^CREATE TABLE/), 2, 'presence and leaderboard tables created once');
+  assert.equal(countSql(/^CREATE INDEX/), 2, 'presence and leaderboard indexes created once');
   assert.equal(countSql(/^DELETE FROM presence WHERE last_seen/), 1, 'first count cleans stale rows');
 
   // Second request on the same database reuses the schema and cleanup throttle.
   await call('POST', '/presence', { id: 'session-one' });
   await call('GET', '/presence');
-  assert.equal(countSql(/^CREATE TABLE/), 1);
-  assert.equal(countSql(/^CREATE INDEX/), 1);
+  assert.equal(countSql(/^CREATE TABLE/), 2);
+  assert.equal(countSql(/^CREATE INDEX/), 2);
   assert.equal(countSql(/^DELETE FROM presence WHERE last_seen/), 1, 'cleanup throttled inside the interval');
   assert.equal(db.rows.size, 1);
 
@@ -458,7 +458,7 @@ test('presence worker isolates schema/cleanup per database and hardens request e
   const env2 = { PRESENCE_DB: db2, PRESENCE_CLEANUP_MS: 60000 };
   const second = await worker.fetch(new Request('https://presence.test/presence'), env2);
   assert.equal(second.status, 200);
-  assert.equal(db2.log.filter((sql) => /^CREATE TABLE/.test(sql)).length, 1);
+  assert.equal(db2.log.filter((sql) => /^CREATE TABLE/.test(sql)).length, 2);
   assert.equal(db2.log.filter((sql) => /^DELETE FROM presence WHERE last_seen/.test(sql)).length, 1);
 
   // Origin handling at the HTTP boundary.
@@ -547,4 +547,167 @@ test('presence worker never invents a count from malformed database rows', async
     assert.equal(res.status, 200, JSON.stringify(row));
     assert.equal((await res.json()).count, expected, JSON.stringify(row));
   }
+});
+
+
+function makeFakeBoardD1() {
+  const rows = new Map();
+  const log = [];
+  const cols = ['id', 'name', 'cls', 'cycle', 'diff', 'score', 'bosses', 'party', 'at'];
+  const db = {
+    rows, log,
+    prepare(sql) {
+      log.push(sql);
+      let args = [];
+      const stmt = {
+        bind(...values) { args = values; return stmt; },
+        async run() {
+          if (/^CREATE (TABLE|INDEX)/.test(sql)) return {};
+          if (/^INSERT INTO runs \(id, name, cls, cycle, diff, score, bosses, party, at\)/.test(sql)) {
+            const row = {};
+            for (let i = 0; i < cols.length; i++) row[cols[i]] = args[i];
+            rows.set(row.id, row);
+            return {};
+          }
+          throw new Error('unexpected SQL: ' + sql);
+        },
+        async all() {
+          if (/^SELECT .+ FROM runs ORDER BY score DESC, at DESC, id ASC LIMIT \?$/.test(sql)) {
+            let list = Array.from(rows.values()).sort((a, b) => (b.score - a.score) || (b.at - a.at) || (a.id < b.id ? 1 : (a.id > b.id ? -1 : 0)));
+            const lim = Number(args[0]);
+            if (lim > 0) list = list.slice(0, lim);
+            return { results: list };
+          }
+          throw new Error('unexpected SQL: ' + sql);
+        },
+        async first() { throw new Error('unexpected SQL: ' + sql); }
+      };
+      return stmt;
+    }
+  };
+  return db;
+}
+
+test('leaderboard worker stores shared runs from allowed origins and returns every player run', async () => {
+  const mod = await loadWorker();
+  const worker = mod.default;
+  const db = makeFakeBoardD1();
+  const env = { PRESENCE_DB: db, PRESENCE_CLEANUP_MS: 60000 };
+  const call = async (method, route, body, origin) => {
+    const headers = { 'content-type': 'text/plain;charset=UTF-8' };
+    if (origin !== null) headers.origin = origin || 'https://campbellohlsen.github.io';
+    const init = { method, headers };
+    if (body !== undefined) init.body = typeof body === 'string' ? body : JSON.stringify(body);
+    const res = await worker.fetch(new Request('https://presence.test' + route, init), env);
+    return { status: res.status, data: await res.json().catch(() => null), headers: res.headers };
+  };
+
+  const empty = await call('GET', '/leaderboard', undefined, null);
+  assert.equal(empty.status, 200);
+  assert.deepEqual(empty.data.runs, []);
+  assert.equal(empty.data.limit, 500);
+  assert.equal(empty.headers.get('access-control-allow-origin'), '*');
+  assert.equal(empty.headers.get('cache-control'), 'no-store');
+
+  // POST must come from an allowed game origin.
+  assert.equal((await call('POST', '/leaderboard', { id: 'run-aaa-111' }, 'https://evil.example')).status, 403);
+  assert.equal((await call('POST', '/leaderboard', { id: 'run-aaa-111' }, null)).status, 403);
+  assert.equal(db.rows.size, 0, 'refused origins write nothing');
+
+  const run = {
+    id: 'run-aaa-111', name: '<b>RUNE</b>  ', cls: 'astrid', cycle: 2, diff: 'hard',
+    score: 27100, bosses: 10,
+    party: [{ name: 'A<', cls: 'halvar', dmg: 1200 }, { name: 'B', cls: 'nope', dmg: -5 }],
+    at: Date.now() - 1000
+  };
+  const posted = await call('POST', '/leaderboard', run, 'https://campbellohlsen.github.io');
+  assert.equal(posted.status, 200);
+  assert.equal(posted.data.ok, true);
+  assert.equal(posted.data.count, 1);
+  assert.equal(posted.data.run.name, 'bRUNE/b', 'angle brackets are stripped from names');
+  assert.equal(posted.data.run.cls, 'astrid');
+  assert.equal(posted.data.run.party.length, 2);
+  assert.equal(posted.data.run.party[0].name, 'A');
+  assert.equal(posted.data.run.party[1].cls, 'bjorn', 'bad party class falls back');
+  assert.equal(posted.data.run.party[1].dmg, 0, 'negative party damage clamps to 0');
+
+  // Odd values are clamped and cleaned rather than trusted.
+  const wild = {
+    id: 'run-bbb-222', name: '   ', cls: 'evil', cycle: 99999, diff: 'nope', score: -5, bosses: 99,
+    party: Array.from({ length: 6 }, (_, i) => ({ name: 'P' + i, cls: 'sword', dmg: i })), at: Date.now() + 99999999
+  };
+  const p2 = await call('POST', '/leaderboard', wild, 'http://localhost:3000');
+  assert.equal(p2.status, 200);
+  assert.equal(p2.data.run.name, 'VIKING');
+  assert.equal(p2.data.run.cls, 'bjorn');
+  assert.equal(p2.data.run.cycle, 999);
+  assert.equal(p2.data.run.diff, 'normal');
+  assert.equal(p2.data.run.score, 0);
+  assert.equal(p2.data.run.bosses, 10);
+  assert.equal(p2.data.run.party.length, 4, 'party is capped at four');
+  assert.ok(p2.data.run.at <= Date.now() + 300001, 'future timestamps are capped');
+
+  const list = await call('GET', '/leaderboard', undefined, null);
+  assert.equal(list.status, 200);
+  assert.equal(list.data.runs.length, 2);
+  assert.equal(list.data.runs[0].id, 'run-aaa-111', 'highest score first');
+  assert.equal(list.data.runs[1].id, 'run-bbb-222');
+
+  // Posting the same run id updates that run instead of duplicating it.
+  const updated = await call('POST', '/leaderboard', Object.assign({}, run, { score: 99999 }), 'https://pv-demo.freebuff.site');
+  assert.equal(updated.status, 200);
+  assert.equal(updated.data.count, 2);
+  assert.equal(db.rows.size, 2);
+  assert.equal(db.rows.get('run-aaa-111').score, 99999);
+
+  // Bad methods and bodies are refused.
+  assert.equal((await call('PUT', '/leaderboard', {}, 'https://campbellohlsen.github.io')).status, 405);
+  assert.equal((await call('DELETE', '/leaderboard', undefined, null)).status, 405);
+  assert.equal((await call('POST', '/leaderboard', '{', 'https://campbellohlsen.github.io')).status, 400);
+  assert.equal((await call('POST', '/leaderboard', { id: 'x' }, 'https://campbellohlsen.github.io')).status, 400);
+  assert.equal((await call('POST', '/leaderboard', 'x'.repeat(5000), 'https://campbellohlsen.github.io')).status, 413);
+  assert.equal((await call('GET', '/leaderboard', undefined, 'https://evil.example')).status, 200, 'reading the board needs no origin');
+  assert.equal(db.log.filter((sql) => /^CREATE TABLE/.test(sql)).length, 2, 'both tables are ensured once');
+  assert.equal(db.log.filter((sql) => /^CREATE INDEX/.test(sql)).length, 2, 'both indexes are ensured once');
+});
+
+test('leaderboard worker helpers clean run bodies, rows and bad inputs', async () => {
+  const T = (await loadWorker()).__test;
+  assert.equal(T.LEADERBOARD_MAX, 500);
+  assert.equal(T.RUN_BODY_MAX, 4096);
+  assert.deepEqual(T.parseRunBody('x'.repeat(4097), 0), { error: 'too_large', status: 413 });
+  const wide = JSON.stringify({ id: 'wide-run-1', name: 'é'.repeat(2100) });
+  assert.ok(wide.length < 4096 && new TextEncoder().encode(wide).length > 4096);
+  assert.deepEqual(T.parseRunBody(wide, 0), { error: 'too_large', status: 413 });
+  assert.deepEqual(T.parseRunBody('{', 0), { error: 'bad_json', status: 400 });
+  assert.deepEqual(T.parseRunBody(123, 0), { error: 'bad_body', status: 400 });
+  for (const bad of ['null', '[]', '"run"', '{}', '{"id":"abc"}', '{"id":"has space"}', '{"id":"../bad"}']) {
+    assert.deepEqual(T.parseRunBody(bad, 0), { error: 'bad_run', status: 400 }, bad);
+  }
+  const ok = T.parseRunBody(JSON.stringify({
+    id: 'clean-run-1', name: '  RUNE \n THE RED ', cls: 'sigrun', cycle: 1, diff: 'easy',
+    score: 1234.6, bosses: 4, party: [], at: 5000
+  }), 10000);
+  assert.equal(ok.run.name, 'RUNE THE RED');
+  assert.equal(ok.run.score, 1235);
+  assert.equal(ok.run.cls, 'sigrun');
+  assert.equal(ok.run.at, 5000);
+
+  const row = T.rowToRun({ id: 'row-run-1', name: 'SIGNE', cls: 'halvar', cycle: 3, diff: 'hard', score: 777, bosses: 8, party: '{bad json', at: 4000 });
+  assert.equal(row.name, 'SIGNE');
+  assert.deepEqual(row.party, [], 'bad stored party JSON falls back to an empty party');
+  assert.equal(row.score, 777);
+  assert.equal(T.rowToRun(null), null);
+  assert.equal(T.rowToRun({ id: 'bad' }), null);
+  assert.equal(T.sanitizeRun(null, 0), null);
+  assert.equal(T.sanitizeRun([], 0), null);
+  const fallbacks = T.sanitizeRun({ id: 'fallback-1', name: null, cycle: 'x', diff: null, cls: null, score: 'x', bosses: 'x', party: 'nope', at: 'x' }, 50000);
+  assert.equal(fallbacks.name, 'VIKING');
+  assert.equal(fallbacks.cycle, 1);
+  assert.equal(fallbacks.diff, 'normal');
+  assert.equal(fallbacks.cls, 'bjorn');
+  assert.equal(fallbacks.score, 0);
+  assert.equal(fallbacks.bosses, 0);
+  assert.deepEqual(fallbacks.party, []);
+  assert.equal(fallbacks.at, 50000);
 });

@@ -641,6 +641,7 @@ const boonHintEl = document.getElementById('boonHint');
 const endBoardRowsEl = document.getElementById('endBoardRows');
 const endBoardTotalEl = document.getElementById('endBoardTotal');
 const lbEl = document.getElementById('leaderboard');
+const lbSyncEl = document.getElementById('lbSync');
 const lbVictoryEl = document.getElementById('lbVictory');
 const lbRowsEl = document.getElementById('lbRows');
 const lbBackBtn = document.getElementById('lbBackBtn');
@@ -815,9 +816,10 @@ function clearPartyRunState() {
   hideBoonHud();
 }
 
-/* ---- run history: the leaderboard of past runs, kept on this device ----
-   The site has no server, so finished runs live in this browser's localStorage,
-   next to the save and the best score. No other device sees them. */
+/* ---- run history: past runs saved on this device, merged with the shared board
+   Finished runs live in this browser's localStorage next to the save and the
+   best score, and are also posted to the shared online leaderboard service so
+   every online player can see them. */
 const RUNS_KEY = 'ironblood.runs.v1';
 const RUNS_MAX = 50;
 function cleanRun(r) {
@@ -857,6 +859,7 @@ function recordRun(entry) {
   const list = loadRuns();
   list.push(run);
   saveRuns(list);
+  submitSharedRun(run);
   return run;
 }
 // Save the local player's finished run. Practice runs are not recorded.
@@ -873,6 +876,73 @@ function recordEndRun(info, cycle) {
     party: cleanParty(info.party, CLASS_IDS),
     at: Date.now()
   });
+}
+
+/* ---- shared online leaderboard: every player device reads the same list ----
+   Finished runs are saved on this device first and then posted to the
+   leaderboard service in presence/. When the service answers, all shared runs
+   are merged with the local list by run id. If it is unreachable the screen
+   keeps showing the local runs and says so; the game stays playable. */
+let sharedRuns = [];
+let sharedBoardState = 'idle';
+let sharedFetchSeq = 0;
+function cleanSharedRuns(list) {
+  return Array.isArray(list) ? list.map(cleanRun).filter(Boolean) : [];
+}
+function sharedBoardRows() {
+  const local = loadRuns();
+  return (IB.Leaderboard && typeof IB.Leaderboard.mergeRuns === 'function')
+    ? IB.Leaderboard.mergeRuns(local, sharedRuns) : local;
+}
+function updateLeaderboardSync() {
+  if (!lbSyncEl) return;
+  if (sharedBoardState === 'checking') lbSyncEl.textContent = 'LOADING SHARED LEDGER...';
+  else if (sharedBoardState === 'online') {
+    const n = sharedBoardRows().length;
+    lbSyncEl.textContent = 'SHARED ONLINE · ' + n + (n === 1 ? ' RUN' : ' RUNS');
+  } else lbSyncEl.textContent = 'SHARED LEDGER UNAVAILABLE — SHOWING SAVED RUNS ON THIS DEVICE';
+}
+function paintSharedBoard() {
+  if (game.boardOpen) renderRunBoard(game.boardHighlight);
+  updateLeaderboardSync();
+}
+function refreshSharedBoard() {
+  const api = IB.Leaderboard;
+  if (!api || typeof api.fetchRuns !== 'function') {
+    sharedBoardState = 'offline'; updateLeaderboardSync(); return;
+  }
+  const seq = ++sharedFetchSeq;
+  sharedBoardState = 'checking';
+  updateLeaderboardSync();
+  let pending;
+  try { pending = api.fetchRuns(); } catch (err) { sharedBoardState = 'offline'; updateLeaderboardSync(); return; }
+  if (!pending || typeof pending.then !== 'function') { sharedBoardState = 'offline'; updateLeaderboardSync(); return; }
+  pending.then(function (list) {
+    if (seq !== sharedFetchSeq) return;
+    sharedRuns = cleanSharedRuns(list);
+    sharedBoardState = 'online';
+    paintSharedBoard();
+  }).catch(function () {
+    if (seq !== sharedFetchSeq) return;
+    sharedBoardState = 'offline';
+    paintSharedBoard();
+  });
+}
+function addSharedRun(run) {
+  const clean = cleanRun(run);
+  if (!clean) return;
+  sharedRuns = (IB.Leaderboard && typeof IB.Leaderboard.mergeRuns === 'function')
+    ? IB.Leaderboard.mergeRuns([clean], sharedRuns) : [clean].concat(sharedRuns);
+  if (sharedBoardState !== 'online') sharedBoardState = 'online';
+  paintSharedBoard();
+}
+function submitSharedRun(run) {
+  const api = IB.Leaderboard;
+  if (!api || typeof api.submitRun !== 'function') return;
+  let pending;
+  try { pending = api.submitRun(run); } catch (err) { return; }
+  if (!pending || typeof pending.then !== 'function') return;
+  pending.then(function (saved) { addSharedRun(saved || run); }).catch(function () {});
 }
 
 const game = {
@@ -1096,6 +1166,7 @@ function createPlayer(netId, slot, isLocal, classId) {
     walkT: 0, moving: false, slideX: 0, slideY: 0,
     attack: null, comboIndex: 0, lastAttackEnd: -10, queued: false,
     stam: STAM_MAX, stamDelay: 0, charging: false, chargeT: 0, chargeHoldT: 0, chargeReadyT: 0, chargeExpiredHold: false, tapQueued: 0,
+    chargeReadyFired: false, chargeReadyFlashAt: -1,
     blocking: false, blockT: 0, blockHitT: 0, blockBroken: false,
     dashT: 0, dashCd: 0, dashDir: { x: 0, y: -1 }, ghostT: 0,
     hurtInvuln: 0, dead: false, deathT: 0, flashT: 0,
@@ -4548,6 +4619,17 @@ function chargeWindowFor() {
 function chargeWarnFor() {
   return Math.max(0, Math.min(chargeWindowFor(), tuneNum('charge.flashStart', CHARGE_WARN_TIME)));
 }
+function markChargeReady(p) {
+  p.chargeReadyFired = true;
+  p.chargeReadyFlashAt = game.time;
+}
+function advanceChargeReadyWindow(p, dt) {
+  const wasReadyT = p.chargeReadyT || 0;
+  const ready = Core.chargeReadyStep(wasReadyT, dt, chargeWindowFor(), chargeWarnFor());
+  p.chargeReadyT = ready.readyT;
+  if (Core.chargeReadyFlashStart(!!p.chargeReadyFired, wasReadyT, ready.readyT, ready.expired)) markChargeReady(p);
+  return ready;
+}
 function chargeParticleSpec(chg) {
   if (!chg || !chg.ready) return null;
   if (!tuneOn('charge.particles', true)) return null;
@@ -4672,8 +4754,7 @@ function advanceHeldCharge(p, dt) {
     if (p.stam <= 0) cancelExhaustedCharge(p);
     return;
   }
-  const ready = Core.chargeReadyStep(p.chargeReadyT || 0, dt, chargeWindowFor(), chargeWarnFor());
-  p.chargeReadyT = ready.readyT;
+  const ready = advanceChargeReadyWindow(p, dt);
   if (ready.expired) expireFullCharge(p);
 }
 
@@ -4686,7 +4767,7 @@ function updateHeldCharge(p, dt) {
     } else {
       const hold = Core.chargeHoldStep(p.chargeHoldT || 0, dt, CHARGE_HOLD_DELAY);
       p.chargeHoldT = hold.holdT;
-      if (hold.started) { p.charging = true; p.chargeT = 0; p.chargeReadyT = 0; }
+      if (hold.started) { p.charging = true; p.chargeT = 0; p.chargeReadyT = 0; p.chargeReadyFired = false; p.chargeReadyFlashAt = -1; }
     }
   }
   if (p.charging) advanceHeldCharge(p, dt);
@@ -5554,7 +5635,7 @@ function renderEndBoard(board) {
   if (endBoardTotalEl) endBoardTotalEl.textContent = 'TOTAL ' + formatScore(board ? board.total : 0);
 }
 
-/* ---- leaderboard screen: past runs, kept on this device ---- */
+/* ---- leaderboard screen: shared online runs plus this device's runs ---- */
 function leaderboardDate(at) {
   try {
     return new Date(at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
@@ -5614,7 +5695,7 @@ function runRowHtml(r, i, highlightId) {
 }
 function renderRunBoard(highlightId) {
   if (!lbRowsEl) return [];
-  const rows = loadRuns();
+  const rows = sharedBoardRows();
   if (!rows.length) {
     lbRowsEl.innerHTML = '<div class="lb-empty">NO RUNS YET. FINISH A RUN TO WRITE YOUR NAME IN THE LEDGER.</div>';
     return rows;
@@ -5649,6 +5730,8 @@ function openLeaderboard(highlightId, mode) {
   if (lbRowsEl) lbRowsEl.scrollTop = 0;
   const lbScroll = document.querySelector('#leaderboard .board-scroll');
   if (lbScroll) lbScroll.scrollTop = 0;
+  updateLeaderboardSync();
+  refreshSharedBoard();
 }
 function closeLeaderboard() {
   goToMenu('', '');
@@ -6759,6 +6842,8 @@ function applySnapshotPlayers(s, myId) {
     p.hurtInvuln = o.hi; p.dead = !!o.de; p.deathT = o.det; p.flashT = o.fl;
     p.queued = false; p.tapQueued = 0;
     p.charging = !!o.cg; p.chargeT = o.cgt || 0; p.chargeHoldT = o.chd || 0; p.chargeReadyT = o.crt || 0; p.chargeExpiredHold = !!o.cex;
+    if (!p.charging) { p.chargeReadyFired = false; p.chargeReadyFlashAt = -1; }
+    else if (p.chargeReadyT > 0 && !p.chargeReadyFired) markChargeReady(p);
     p.blocking = !!o.bl; p.blockBroken = !!o.bb; p.blockHitT = o.bh || 0;
     if (typeof o.stm === 'number') p.stam = o.stm;
     if (o.pk !== undefined) {
@@ -7191,7 +7276,7 @@ function guestLocalUpdate(dt) {
         else {
           const hold = Core.chargeHoldStep(p.chargeHoldT || 0, dt, CHARGE_HOLD_DELAY);
           p.chargeHoldT = hold.holdT;
-          if (hold.started) { p.charging = true; p.chargeT = 0; p.chargeReadyT = 0; }
+          if (hold.started) { p.charging = true; p.chargeT = 0; p.chargeReadyT = 0; p.chargeReadyFired = false; p.chargeReadyFlashAt = -1; }
         }
       } else if (!held) {
         p.chargeHoldT = 0; p.chargeReadyT = 0; p.chargeExpiredHold = false;
@@ -7207,8 +7292,7 @@ function guestLocalUpdate(dt) {
         p.chargeReadyT = 0;
         p.stam = Math.max(0, (p.stam == null ? STAM_MAX : p.stam) - STAM_DRAIN * dt);
       } else {
-        const ready = Core.chargeReadyStep(p.chargeReadyT || 0, dt, chargeWindowFor(), chargeWarnFor());
-        p.chargeReadyT = ready.readyT;
+        const ready = advanceChargeReadyWindow(p, dt);
         if (ready.expired) {
           p.charging = false; p.chargeT = 0; p.chargeHoldT = 0; p.chargeReadyT = 0; p.chargeExpiredHold = true;
         }
@@ -8109,6 +8193,7 @@ function prewarmCaches() {
   applyFxPlan(0);
 }
 function boot() {
+  refreshSharedBoard();
   sizeCanvas();
   if (IB.Settings && typeof IB.Settings.beginSession === 'function') IB.Settings.beginSession();
   if (Art.build) Art.build();
