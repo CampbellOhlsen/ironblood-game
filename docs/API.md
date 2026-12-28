@@ -236,7 +236,8 @@ the last 2 s warn flash is hard 5 Hz: lit beat `colA 1`, `hotA .78`, rim `1`
 at `3.2` source px, dark beat `colA .06`, `hotA .01`, rim `.02` at `.5`
 source px. Developer settings `charge.glowOpacity`, `charge.glowStrength`,
 `charge.edgeBrightness`, `charge.flashStrength` and `charge.tintColor` scale
-these values live. Full-charge particles are spawned from the player in the
+these values live; `flashStrength` spans 0–2 and scales the lit/dark flash
+weights, rim thickness and fallback glow radius (0 turns the flash off). Full-charge particles are spawned from the player in the
 weapon colour (`charge.particles`, size, speed, count, lifetime, colour) by
 `game.js`. It never replaces the sprite with a flat silhouette and never
 changes pose, scale or position.
@@ -503,13 +504,18 @@ Snapshot versioning: fields are only added, never renamed without updating
 
 ## 13. `IB.Settings`, `IB.Tune` and `IB.DevPanel` (`js/settings.js`, `js/devpanel.js`)
 
-`js/settings.js` defines the 52-key developer settings registry in `IB.Settings`:
+`js/settings.js` defines the 53-key developer settings registry in `IB.Settings`:
 `storageKey`, `devName`, `groups`, `defs` (each `{ group, key, label, type,
 default, min?, max?, step?, unit?, auto?, autoNote?, onLabel? }`), `tune`,
 `isDevName(name)` (true only for `'Cam'`), `get(key)`, `set(key, raw)`
 (clamped and rounded range, `#rrggbb` colour, boolean toggle), `reset()`,
 `beginSession()`, `validate(key, raw)`, `exportObject()`, `exportJson()`,
-`formatValue(def, value)`, `onChange(fn)` and `changedKeys()`.
+`formatValue(def, value)`, `onChange(fn)` and `changedKeys()`. `set()` keeps
+`charge.flashStart` within `charge.fullWindow` (lowering `fullWindow` pulls a
+later `flashStart` down and notifies listeners with `null`);
+`markers.shadowOpacity` is capped at 1. `markers.aimColor` colours the
+local player's ground aim reticle (`auto` = weapon colour); `fx.levelUp*`
+drives the boon-pick burst while `fx.deathBurst*` drives boss deaths.
 `beginSession()` restores every default and clears stored overrides at page
 load, so changes last until reload. `IB.Tune` holds live key values read by
 `game.js`, `art.js`, `sprites.js`, `fxart.js` and `enemyart.js`
@@ -521,13 +527,19 @@ pretty-prints that object with two-space indentation (or `{}` when nothing
 changed).
 
 `js/devpanel.js` exposes `IB.DevPanel` with `toggle()`, `open()`, `close()`,
-`isOpen()`, `isBuilt()`, `refresh()`. The DOM (`#devPanel`) is built lazily on
-the first `open()`, which only the gated F4 handler calls after
-`isDevName(enteredName)`. It contains 52 controls with `#devSet_<key>` ids,
+`isOpen()`, `isBuilt()`, `refresh()`. `open()` and `toggle()` return `false`
+and build no DOM unless the entered name passes `isDevName()` (exactly
+`Cam`); `toggle()` returns whether the panel is open after the call. The DOM
+(`#devPanel`) is built lazily on the first allowed `open()`. If the entered
+name is edited away from `Cam` while the panel is open, `frame()`'s
+`closeDevPanelIfGated()` closes it and resets input, and F4 stops working.
+It contains 53 controls with `#devSet_<key>` ids,
 current-value `<span data-val-for="key">` readouts, Reset / Copy / Download
 buttons, the read-only `#devJson` box, and a scrolling group list. Panel
 events stop propagation so game input never sees them, while F4 keydown is
 allowed to bubble so F4 closes the panel from a focused control. While open,
 `frame()` in `game.js` pauses the simulation (only `netTick`, reset
 accumulator, one `render()`), and game key/pointer handlers return early
-through `devPanelOpen()`.
+through `devPanelOpen()`. In co-op a guest's panel pauses only that guest's
+local simulation and input; the host continues the shared fight (wire format
+unchanged).

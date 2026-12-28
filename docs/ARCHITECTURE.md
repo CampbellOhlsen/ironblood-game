@@ -106,7 +106,7 @@ Rules:
   weapon-colour ring with a bright front arc at the player's feet
   (`Art.drawBlockRing` in the `drawPlayer` path); the old shield sprite is
   removed. Both read the developer tuning values through `IB.Tune`.
-- **Developer settings:** `js/settings.js` holds the 52-key registry and
+- **Developer settings:** `js/settings.js` holds the 53-key registry and
   initialises every `IB.Tune` entry to its default at load. `IB.Settings.set`
   clamps ranges, validates `#rrggbb` colours and toggles, writes only changed
   keys to `localStorage['ironblood.devSettings']` as `{ key: { default, value } }`
@@ -386,10 +386,10 @@ free of browser globals so Node can test them with no dependencies.
 Everything that needs a DOM, canvas, audio context or RTCPeerConnection is
 verified in the browser.
 
-Current suite: 156 tests pass; `js/core.js` coverage is 100 % lines, 94.80 %
+Current suite: 159 tests pass; `js/core.js` coverage is 100 % lines, 94.80 %
 branches and 100 % functions (`tests/core.test.cjs` 73, `tests/ui.test.cjs`
 49, `tests/presence.test.cjs` 12, `tests/perf.test.cjs` 6,
-`tests/refactor.test.cjs` 8, `tests/settings.test.cjs` 8).
+`tests/refactor.test.cjs` 8, `tests/settings.test.cjs` 11).
 `tests/presence.test.cjs` checks the count text, fallback words,
 heartbeat/leave/error handling, HTTP/JSON/network/timeout failures, in-flight
 refresh collapsing, late replies after stop, hidden-menu cadence, no repeat
@@ -411,10 +411,14 @@ the axe boon icon variants, the Skarn sheet feet anchor,
 connection/audio/accessibility hardening, and static security checks (no
 inline handlers, external scripts, `eval`, `new Function`, `document.write`
 or webhook URLs). `tests/settings.test.cjs` covers the strict `Cam` gate
-(including that no panel DOM or settings code runs for other names), the
-52-key registry defaults/ranges/colours and consumer wiring, changed-only
-JSON export and localStorage shape, reset/reload behaviour and the lazy panel
-controls, isolation and F4 handling. See `docs/CODE-REVIEW.md` Part B for the
+(including that no panel DOM or settings code runs for other names, that
+`IB.DevPanel.open()`/`toggle()` refuse non-`Cam` names, and that editing the
+entered name away from `Cam` closes an open panel and gates F4 again), the
+53-key registry defaults/ranges/colours and consumer wiring (including the
+real aim-marker reticle, separated level-up and death bursts, the 0–2 charge
+flash strength, zero trail size and the `flashStart`/`fullWindow` clamp),
+changed-only JSON export and localStorage shape, reset/reload behaviour and
+the lazy panel controls, isolation and F4 handling. See `docs/CODE-REVIEW.md` Part B for the
 2026-12-27 stage log and Part C for the 2026-12-28 quality pass.
 
 ## 9. Where to make common changes

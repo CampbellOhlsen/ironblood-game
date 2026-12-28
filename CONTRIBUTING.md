@@ -42,7 +42,7 @@ Both call Node's built-in test runner and need no network.
   escaped leaderboard rows, no inline handlers, no external scripts, no
   `eval` / `new Function` / `document.write`, no webhook URLs). Keep them in
   sync when you move a helper or rename a constant.
-- The suite currently has 156 tests; `js/core.js` coverage is 100 % lines,
+- The suite currently has 159 tests; `js/core.js` coverage is 100 % lines,
   94.80 % branches and 100 % functions. `presence/worker.js` reaches 73/73 V8
   coverage ranges and 11/11 functions in the presence tests (measured with
   `NODE_V8_COVERAGE`). The deployed Worker was not redeployed: the new code

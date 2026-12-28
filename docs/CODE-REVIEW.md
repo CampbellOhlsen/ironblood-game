@@ -1044,7 +1044,7 @@ presence worker test now uses `https://ironblood-game.github.io`).
    playable class; block mechanics, right-click/touch input and 75% front
    damage reduction are unchanged. The ring colour is tunable with
    `markers.blockColor`.
-4. **F4 developer settings.** New `js/settings.js` (52-key registry, defaults,
+4. **F4 developer settings.** New `js/settings.js` (53-key registry, defaults,
    ranges/colours/toggles, `IB.Settings`, `IB.Tune`, changed-only JSON
    localStorage `ironblood.devSettings`) and `js/devpanel.js` (lazy
    `#devPanel` with value readouts, Reset, Copy changed JSON, Download JSON,
@@ -1057,15 +1057,34 @@ presence worker test now uses `https://ironblood-game.github.io`).
    markers/shadows, effects, projectiles, camera/scene brightness, speeds and
    spawn timing. The panel fits 844×390 phone landscape and scrolls.
 
+Audit follow-up hardening (single audit pass, no second audit): added the real
+weapon-colour ground aim reticle and `markers.aimColor`; moved the boon-pick
+level-up burst to its own `spawnLevelUpBurst`/`fx.levelUp*` keys so boss deaths
+only use `fx.deathBurst*`; made `IB.DevPanel.open()`/`toggle()` refuse non-`Cam`
+names without building DOM and closed an open panel when the entered name
+leaves `Cam`; made `charge.flashStrength` (0–2) scale the flash in both render
+paths; made `fx.trailSize` 0 hide the trail; capped `markers.shadowOpacity` at
+1; clamped `charge.flashStart` to `charge.fullWindow`; let co-op guests emit
+full-charge particles for every synced player; checked the block ring on all
+five arena floors at desktop and phone. Not changed: a co-op guest's F4 panel
+still pauses only that guest locally (host simulation continues; wire format
+kept), and the bullet-helper copies (`tuneNum` etc.) stay per module. Docs,
+CREDITS and SOURCES now describe the axe boon icons accurately as original axe
+drawings that reuse the pack palettes and Fury's lightning pixels, and the
+README no longer claims online smoke checks were rerun in this pass.
+
 ### Tests and coverage
 
-- `node --test tests/*.test.cjs`: **156 tests, 156 pass, 0 fail** — core 73,
-  perf 6, presence 12, UI 49, refactor 8, settings 8.
-- `tests/settings.test.cjs` (new, 8 tests): strict `Cam` gate (other names get
-  no panel, no reload, no hints), 52-key registry defaults/ranges/colours and
-  every key wired to its consumer, changed-only JSON export/storage shape,
-  reset and no auto-load, F4 handler/static guards, lazy panel controls,
-  copy/download/reset, event isolation and F4 bubbling.
+- `node --test tests/*.test.cjs`: **159 tests, 159 pass, 0 fail** — core 73,
+  perf 6, presence 12, UI 49, refactor 8, settings 11.
+- `tests/settings.test.cjs` (new, 11 tests): strict `Cam` gate (other names get
+  no panel, no reload, no hints, and `IB.DevPanel.open()`/`toggle()` refuse
+  them without building DOM), a name edit away from `Cam` closing the open
+  panel and gating F4 again, 53-key registry defaults/ranges/colours and every
+  key wired to its consumer, `flashStart` clamped to `fullWindow`, real aim
+  marker / level-up burst / flash strength / zero trail consumers, changed-only
+  JSON export/storage shape, reset and no auto-load, F4 handler/static guards,
+  lazy panel controls, copy/download/reset, event isolation and F4 bubbling.
 - `tests/ui.test.cjs` (49 tests) adds the live double-bit sheet hash, an
   every-frame axe diff check, the axe boon icon variants and updated charge,
   block-ring, particle and projectile-shadow checks. `js/core.js` coverage is
@@ -1073,4 +1092,40 @@ presence worker test now uses `https://ironblood-game.github.io`).
 
 ### Live verification
 
-_Pending final deployment: filled in after the GitHub Pages deploy._
+GitHub Pages main deploy `98e5874` (tree `31206b1`) built cleanly. With a
+cache-busting query, live SHA-256 matched local files for all 17 checked game
+files: `index.html`, `style.css`, `js/settings.js`, `js/devpanel.js`,
+`js/game.js`, `js/core.js`, `js/art.js`, `js/sprites.js`, `js/fxart.js`,
+`js/enemyart.js`, `js/presence.js`, `assets/sprites/sigrun.png` (double-bit
+`1147a1e6...`), `assets/classes/sigrun.png`, the three axe boon icons and
+`assets/sprites/sigrun_sword_base.png`. Zero console or page errors on
+`https://campbellohlsen.github.io/ironblood-game/` at 1280×720 desktop and
+844×390 phone landscape/touch:
+
+- Entered name `RUNE`, F4: `IB.DevPanel.isBuilt() === false`, `isOpen() ===
+  false`, no `#devPanel` DOM, no hint, no reload.
+- Entered name `Cam`: Sigrún selected and started; hold J reached full charge
+  (`k: 1`, `ready: true`, `charge.orbSize: 0`, particles active,
+  `IB.Art.drawPlayerShield` undefined); release produced the charged hit
+  (`charge: 2`). Right mouse (desktop) and BLOCK button (phone) set
+  `blocking: true` and released to `false`. F4 opened 52 rows without reload
+  (panel 430×720 desktop, 420×390 phone; scrollHeight 3596 / 3236); dragging
+  `charge.orbSize` to `1.25` updated `IB.Tune` and the exact changed-only JSON
+  in storage and `#devJson`; F4 closed the panel, resumed play and kept the
+  setting.
+- Local preview checks in the same build covered the full F4 panel flow
+  (live tint/slider changes, pause freeze during W/J hold, slider drag not
+  attacking, reset, clipboard, 143-byte download JSON), the full-charge
+  particles on desktop/phone, every Sigrún frame, and blocking with the ring
+  on Bjorn, Halvar, Astrið and Sigrún on both desktop and phone with zero
+  errors. Screenshots: `shots/20-sigrun-class-menu-desktop.png`,
+  `shots/23-sigrun-upgrade-desktop.png`, `shots/24-sigrun-battle-desktop.png`,
+  `shots/sigrun-double-axe-contact-sheet.png`,
+  `shots/31-charge-part-desktop.png`, `shots/32-charge-full-desktop.png`,
+  `shots/51-charge-part-phone.png`, `shots/52-charge-full-phone.png`,
+  `shots/33-block-before-desktop.png`, `shots/34-block-after-desktop.png`,
+  `shots/53-block-before-phone.png`, `shots/54-block-after-phone.png`,
+  `shots/block-all-classes-review.png`, `shots/41-dev-panel-desktop.png`,
+  `shots/42-dev-panel-top-desktop.png`, `shots/55-dev-panel-phone.png`,
+  `shots/56-dev-panel-phone-bottom.png`, `shots/62-live-dev-desktop.png`,
+  `shots/63-live-dev-phone.png`.

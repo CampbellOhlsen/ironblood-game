@@ -228,13 +228,15 @@
     var colA, hotA, rimA, rimPx, orbA, orbR;
     if (chg.warn) {
       // Last seconds of the ready window: hard 5 Hz flash between white-hot and dim.
-      var fk = Math.min(1, flashS);
-      colA = chg.flash ? fk : .06;
-      hotA = chg.flash ? .78 * fk : .01;
-      rimA = chg.flash ? fk : .02;
-      rimPx = chg.flash ? 3.2 : .5;
-      orbA = (chg.flash ? .9 : .05) * fk;
-      orbR = (chg.flash ? .55 : .32) * strength;
+      // flashStrength is 0..2: 1 is the original flash, 2 doubles rim grow
+      // and orb reach, 0 removes the flash.
+      var fk = Math.max(0, flashS), fkBase = Math.min(1, fk);
+      colA = chg.flash ? fk : .06 * fkBase;
+      hotA = chg.flash ? .78 * fk : .01 * fkBase;
+      rimA = chg.flash ? fk : .02 * fkBase;
+      rimPx = chg.flash ? 3.2 * fk : .5;
+      orbA = (chg.flash ? .9 : .05) * fkBase;
+      orbR = (chg.flash ? .55 : .32) * strength * (fk > 0 ? .75 + .25 * fk : 1);
     } else if (chg.ready) {
       var pu = chg.pulse || 0;
       colA = .55 + .10 * pu;

@@ -32,6 +32,8 @@ function loadSettings(storage) {
 
 function loadDevPanel(storage) {
   const ctx = loadSettings(storage);
+  ctx.__gateName = 'Cam';
+  ctx.devGateName = function () { return ctx.__gateName; };
   const made = { texts: [], anchors: [], clips: [] };
   class FakeClassList {
     constructor() { this.set = new Set(); }
@@ -126,13 +128,13 @@ test('settings registry has unique keys, valid defaults, ranges and colours for 
   const { S } = loadSettings();
   const ids = S.defs.map((d) => d.key);
   assert.equal(new Set(ids).size, ids.length, 'keys are unique');
-  assert.equal(S.defs.length, 52);
+  assert.equal(S.defs.length, 53);
   assert.deepEqual(Array.from(S.groups, (g) => g.id), ['charge', 'markers', 'fx', 'projectile', 'camera', 'speed', 'spawn']);
   const required = [
     'charge.orbSize', 'charge.glowStrength', 'charge.glowOpacity', 'charge.tintColor', 'charge.edgeBrightness',
     'charge.flashStrength', 'charge.particles', 'charge.particleSize', 'charge.particleSpeed', 'charge.particleCount',
     'charge.particleLife', 'charge.particleColor', 'charge.time', 'charge.fullWindow', 'charge.flashStart',
-    'markers.hitColor', 'markers.telegraphColor', 'markers.dangerColor', 'markers.blockColor',
+    'markers.hitColor', 'markers.telegraphColor', 'markers.dangerColor', 'markers.aimColor', 'markers.blockColor',
     'markers.shadowOpacity', 'markers.shadowSize',
     'fx.trailColor', 'fx.trailSize', 'fx.hitSparkColor', 'fx.hitSparkSize', 'fx.deathBurstColor', 'fx.deathBurstSize',
     'fx.bloodColor', 'fx.bloodSize', 'fx.dustColor', 'fx.dustSize', 'fx.dustOpacity', 'fx.pickupColor', 'fx.pickupSize',
@@ -145,7 +147,6 @@ test('settings registry has unique keys, valid defaults, ranges and colours for 
   const groupIds = new Set(S.groups.map((g) => g.id));
   for (const d of S.defs) {
     assert.ok(groupIds.has(d.group), d.key + ' group');
-    if (d.group === 'scene') assert.ok(groupIds.has('camera'));
     assert.ok(typeof d.label === 'string' && d.label.length > 0, d.key + ' label');
     assert.equal(S.get(d.key), d.default, d.key + ' starts at default');
     if (d.type === 'range') {
@@ -195,7 +196,7 @@ test('every registry key is wired to a real production consumer and applies thro
     assert.ok(hits.length > 0, d.key + ' is read by a production consumer');
     // Pick an in-range value different from the default and apply it.
     let next;
-    if (d.type === 'range') next = d.default > (d.min + d.max) / 2 ? d.min : d.max;
+    if (d.type === 'range') next = d.key === 'charge.flashStart' ? Math.min(d.max, S.get('charge.fullWindow')) : (d.default > (d.min + d.max) / 2 ? d.min : d.max);
     else if (d.type === 'color') next = d.auto ? '#00ff88' : '#123abc';
     else next = !d.default;
     const got = S.set(d.key, next);
@@ -290,7 +291,7 @@ test('F4 handler checks the exact name before any panel call, toggles without re
   const start = gameSrc.indexOf('function devGateName()');
   const end = gameSrc.indexOf('const KEY_GUARDS =', start);
   assert.ok(start > 0 && end > start);
-  const calls = { toggle: 0, reads: 0 };
+  const calls = { toggle: 0, reads: 0, close: 0, resets: 0 };
   let open = false;
   Object.assign(ctx, {
     menuNameEl: { value: 'RUNE' },
@@ -299,14 +300,15 @@ test('F4 handler checks the exact name before any panel call, toggles without re
     getLocalPlayer: () => null,
     game: { state: 'menu' },
     save: { name: 'RUNE' },
-    resetInput: () => {},
+    resetInput: () => { calls.resets++; },
     IB: ctx.window.IB
   });
   ctx.IB.DevPanel = {
     toggle() { calls.toggle++; open = !open; },
+    close() { calls.close++; open = false; },
     isOpen() { calls.reads++; return open; }
   };
-  vm.runInContext(gameSrc.slice(start, end) + '\nglobalThis.__dev = { devGateName, devPanelOpen, handleDevPanelKey, devKeyGuard };', ctx);
+  vm.runInContext(gameSrc.slice(start, end) + '\nglobalThis.__dev = { devGateName, devPanelOpen, handleDevPanelKey, devKeyGuard, closeDevPanelIfGated };', ctx);
   const D = ctx.__dev;
   const f4 = (repeat) => ({ code: 'F4', repeat: !!repeat, prevented: 0, preventDefault() { this.prevented++; } });
   // Non-Cam names: no preventDefault, no toggle, no isOpen call, no hint.
@@ -333,7 +335,9 @@ test('F4 handler checks the exact name before any panel call, toggles without re
   assert.equal(e.prevented, 1);
   assert.equal(calls.toggle, 1);
   assert.equal(D.devPanelOpen(), true);
-  assert.equal(calls.reads, 1);
+  assert.equal(calls.reads, 2, 'handleDevPanelKey tracks the gated session, then this read');
+  D.closeDevPanelIfGated();
+  assert.equal(open, true, 'a Cam name keeps the open panel');
   e = f4(true);
   assert.equal(D.handleDevPanelKey(e), true);
   assert.equal(e.prevented, 1);
@@ -342,6 +346,20 @@ test('F4 handler checks the exact name before any panel call, toggles without re
   assert.equal(D.handleDevPanelKey(e), true);
   assert.equal(calls.toggle, 2);
   assert.equal(D.devPanelOpen(), false);
+  // Open again as Cam, then change the entered name away from Cam: the panel
+  // closes and game input is reset instead of leaving a visible ungated panel.
+  e = f4();
+  assert.equal(D.handleDevPanelKey(e), true);
+  assert.equal(open, true);
+  ctx.menuNameEl.value = 'RUNE'; ctx.save.name = 'RUNE'; ctx.document.activeElement = ctx.menuNameEl;
+  const resetsBefore = calls.resets;
+  D.closeDevPanelIfGated();
+  assert.equal(open, false, 'a name change closes the open panel');
+  assert.equal(calls.close, 1);
+  assert.ok(calls.resets > resetsBefore, 'closing resets game input');
+  assert.equal(calls.toggle, 3, 'closing on a name change does not toggle again');
+  assert.equal(D.handleDevPanelKey(f4()), false, 'F4 is gated again after the name change');
+  ctx.document.activeElement = null;
   assert.equal(/location\.reload|location\.href\s*=/.test(gameSrc.slice(start, end)), false, 'F4 never reloads the page');
   // Source checks: the gate runs before the panel, onKeyDown uses the combined guard, and
   // gameplay/touch handlers stay closed while the panel is open.
@@ -376,6 +394,86 @@ test('F4 handler checks the exact name before any panel call, toggles without re
   ctx.menuNameEl = null;
   ctx.save.name = 'Cam';
   assert.equal(D.devGateName(), 'Cam', 'saved name fallback');
+});
+
+test('panel open and toggle refuse every name except exactly Cam and build no DOM', () => {
+  const ctx = loadDevPanel(new FakeStorage());
+  const IB = ctx.window.IB;
+  const { doc, body } = ctx.__dom;
+  for (const bad of ['RUNE', 'cam', 'CAM', 'Cam ', 'Cameron', '', ' Cam']) {
+    ctx.__gateName = bad;
+    assert.equal(IB.DevPanel.open(), false, 'open refuses ' + JSON.stringify(bad));
+    assert.equal(IB.DevPanel.toggle(), false, 'toggle refuses ' + JSON.stringify(bad));
+    assert.equal(IB.DevPanel.isOpen(), false);
+    assert.equal(IB.DevPanel.isBuilt(), false, 'no panel DOM for ' + JSON.stringify(bad));
+    assert.equal(doc.getElementById('devPanel'), null);
+    assert.equal(body.children.length, 0);
+  }
+  ctx.__gateName = 'Cam';
+  assert.equal(IB.DevPanel.open(), true);
+  assert.equal(IB.DevPanel.isBuilt(), true);
+  assert.equal(IB.DevPanel.isOpen(), true);
+  assert.equal(IB.DevPanel.toggle(), true, 'toggle closes an open panel');
+  assert.equal(IB.DevPanel.isOpen(), false);
+  IB.DevPanel.close();
+});
+
+test('charge flash start stays inside the full-charge window with real exported values', () => {
+  const { S, window } = loadSettings();
+  assert.equal(S.get('charge.fullWindow'), 4);
+  assert.equal(S.get('charge.flashStart'), 2);
+  // A flash start past the current window clamps to the window and reports it.
+  assert.equal(S.set('charge.flashStart', 5), 4);
+  assert.equal(S.get('charge.flashStart'), 4);
+  assert.deepEqual(JSON.parse(JSON.stringify(S.exportObject()['charge.flashStart'])), { default: 2, value: 4 });
+  // Lowering the window pulls a later flash start down with it and refreshes all listeners.
+  let events = [];
+  S.onChange((key) => events.push(key));
+  assert.equal(S.set('charge.fullWindow', 2.5), 2.5);
+  assert.equal(S.get('charge.flashStart'), 2.5);
+  assert.deepEqual(JSON.parse(JSON.stringify(S.exportObject()['charge.fullWindow'])), { default: 4, value: 2.5 });
+  assert.deepEqual(JSON.parse(JSON.stringify(S.exportObject()['charge.flashStart'])), { default: 2, value: 2.5 });
+  assert.deepEqual(events, [null], 'related clamp refreshes the panel');
+  // Raising the window again leaves the explicit flash value unchanged.
+  S.set('charge.fullWindow', 4);
+  assert.equal(S.get('charge.flashStart'), 2.5);
+  assert.equal(window.IB.Tune['charge.flashStart'], 2.5);
+  S.reset();
+  assert.equal(S.get('charge.flashStart'), 2);
+});
+
+test('new tuning hooks drive real consumers: aim marker, level-up burst, flash strength and trail zero', () => {
+  const art = read('js/art.js');
+  const sprites = read('js/sprites.js');
+  const game = read('js/game.js');
+  // Aim marker: local-player floor reticle uses markers.aimColor (auto = weapon colour).
+  assert.match(art, /function aimMarkerPalette\(p\) \{[\s\S]*?tuneAuto\('markers\.aimColor', ''\)/);
+  assert.match(art, /if \(p\.isLocal && !p\.dead\) drawAimMarker\(c, p, t\);/);
+  assert.match(art, /function drawAimMarker\(c, p, t\) \{[\s\S]*?c\.arc\(0, 0, 10, 0, TAU\)/);
+  // Level-up burst is its own boon-pick effect, separate from the boss death burst.
+  const lvl = game.match(/function spawnLevelUpBurst\(p\) \{[\s\S]*?\n\}/);
+  assert.ok(lvl, 'spawnLevelUpBurst found');
+  assert.match(lvl[0], /tuneAuto\('fx\.levelUpColor', ''\)/);
+  assert.match(lvl[0], /tuneNum\('fx\.levelUpSize', 1\)/);
+  assert.match(game, /if \(fromDeath\) for \(const p of players\) spawnLevelUpBurst\(p\);/);
+  const death = game.match(/function spawnDeathBurst\(b\) \{[\s\S]*?\n\}/);
+  assert.ok(death, 'spawnDeathBurst found');
+  assert.match(death[0], /tuneAuto\('fx\.deathBurstColor', ''\)/);
+  assert.match(death[0], /tuneNum\('fx\.deathBurstSize', 1\)/);
+  assert.equal(/levelUp/.test(death[0]), false, 'boss death burst no longer reads level-up keys');
+  // Charge flash strength 0..2 scales instead of clamping at 1 in both render paths.
+  assert.equal(/Math\.min\(1, flashS\)/.test(sprites), false);
+  assert.match(sprites, /var fk = Math\.max\(0, flashS\), fkBase = Math\.min\(1, fk\);/);
+  assert.match(sprites, /rimPx = chg\.flash \? 3\.2 \* fk : \.5;/);
+  assert.match(art, /const fk = clamp\(flashS, 0, 2\), fkBase = Math\.min\(1, fk\);/);
+  assert.match(art, /rad = \(chg\.flash \? 40 \+ 18 \* fk : 40\) \* Math\.max\(\.2, gSt\);/);
+  // Trail size 0 hides the trail instead of sending lineWidth 0 to canvas.
+  assert.match(art, /const tsm = Math\.max\(0, tuneNum\('fx\.trailSize', 1\)\);/);
+  assert.match(art, /if \(tsm <= 0\) return; \/\/ size 0 hides the weapon trail/);
+  // Guests also emit full-charge particles for every synced player, like the host.
+  assert.equal((game.match(/for \(const p of players\) spawnChargeParticlesFor\(p, dt\);/g) || []).length, 3);
+  // Name change lifecycle guard runs every frame before the panel pause check.
+  assert.match(game, /closeDevPanelIfGated\(\);\n  netTick\(\);/);
 });
 
 test('panel DOM is built lazily only when opened and has live controls, JSON box and buttons', async () => {

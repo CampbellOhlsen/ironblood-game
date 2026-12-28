@@ -1887,16 +1887,29 @@ function spawnBreathParticles(b, dt) {
 
 function spawnDeathBurst(b) {
   const cx = b.x + rand(-44, 44), cy = b.y - rand(20, 150);
-  const lvCol = tuneAuto('fx.levelUpColor', '');
-  const lvSz = Math.max(.05, tuneNum('fx.levelUpSize', 1));
-  const col = lvCol || b.color || (b.key === 'fafnir' ? FAF.color : (b.key === 'syldr' ? SYL.color : '#ffb04d'));
-  sparkBurst(cx, cy, col, 9, 520, lvSz);
-  emberBurst(cx, cy, col, 8, 320, undefined, undefined, lvSz);
-  if (Math.random() < .5) smokePuff(cx, cy + 20, '#4d3d32', 2, 44 * lvSz);
+  const dbCol = tuneAuto('fx.deathBurstColor', '');
+  const dbSz = Math.max(.05, tuneNum('fx.deathBurstSize', 1));
+  const col = dbCol || b.color || (b.key === 'fafnir' ? FAF.color : (b.key === 'syldr' ? SYL.color : '#ffb04d'));
+  sparkBurst(cx, cy, col, 9, 520, dbSz);
+  emberBurst(cx, cy, col, 8, 320, undefined, undefined, dbSz);
+  if (Math.random() < .5) smokePuff(cx, cy + 20, '#4d3d32', 2, 44 * dbSz);
   if (Math.random() < .35) addParticle({
-    x: cx, y: cy, vx: rand(-150, 150), vy: rand(-300, -120), life: rand(.5, .9), size: rand(5, 10) * lvSz,
+    x: cx, y: cy, vx: rand(-150, 150), vy: rand(-300, -120), life: rand(.5, .9), size: rand(5, 10) * dbSz,
     color: '#3a2c23', shape: 'shard', grav: 700, drag: .6, rot: rand(0, TAU), vr: rand(-8, 8)
   });
+}
+
+// Level-up burst: plays around each Viking when a boss boon is picked and the
+// next round begins, in the weapon colour unless fx.levelUpColor overrides it.
+function spawnLevelUpBurst(p) {
+  if (!p) return;
+  const lvCol = tuneAuto('fx.levelUpColor', '');
+  const lvSz = Math.max(.05, tuneNum('fx.levelUpSize', 1));
+  const wid = (p.weapon && p.weapon.id) || 'sword';
+  const wcol = wid === 'axe' ? '#ff9a4a' : (wid === 'spear' ? '#ffd86b' : (wid === 'unarmed' ? '#ff6a55' : '#9fd8ff'));
+  const col = lvCol || wcol;
+  sparkBurst(p.x, p.y - 44, col, 18, 470, lvSz);
+  emberBurst(p.x, p.y - 30, col, 16, 300, undefined, undefined, lvSz);
 }
 
 /* ---- blood: a fixed pool of drops, reused on every hit (no new objects) ----
@@ -2808,6 +2821,7 @@ function startRound(index, fromDeath) {
     resetPlayerAtSpawn(p);
     p.hurtInvuln = 1.0;
   }
+  if (fromDeath) for (const p of players) spawnLevelUpBurst(p);
   boardEnsure(game.damage, 'enemies', 'stage', 'STAGE FOES', '#c65a3a');
   boardEnsure(game.fightDamage, 'enemies', 'stage', 'STAGE FOES', '#c65a3a');
   // Every boss is preceded by two waves of smaller foes: the normal wave,
@@ -7223,7 +7237,7 @@ function guestLocalUpdate(dt) {
   }
   }
   const lp = getLocalPlayer();
-  if (lp && game.state === 'playing') spawnChargeParticlesFor(lp, dt);
+  if (game.state === 'playing') for (const p of players) spawnChargeParticlesFor(p, dt);
   if (lp && !lp.dead && game.state === 'playing' && lp.dashT <= 0) {
     const mv = getMoveInput();
     const sp = PLAYER_SPEED * Math.max(.05, tuneNum('speed.player', 1)) * (lp.stats ? lp.stats.speed : 1) * (lp.attack ? (lp.attack.slow != null ? lp.attack.slow : (lp.attack.type === 2 ? .22 : .48)) : 1);
@@ -7647,10 +7661,26 @@ function devGateName() {
   if ((game.state === 'lobby' || game.state === 'joining') && lobbyNameEl) return lobbyNameEl.value;
   return (save && save.name) || '';
 }
+let devSessionOpen = false;
 function devPanelOpen() {
   if (!IB.Settings || typeof IB.Settings.isDevName !== 'function') return false;
   if (!IB.Settings.isDevName(devGateName())) return false;
   return !!(IB.DevPanel && typeof IB.DevPanel.isOpen === 'function' && IB.DevPanel.isOpen());
+}
+// The panel belongs to the exact Cam name only. If the entered name stops
+// matching while the panel is open, close it and reset input before the next
+// frame so F4 cannot leave a visible, ungated panel behind. devSessionOpen is
+// only set after a gated F4 toggle, so other names never touch panel code.
+function closeDevPanelIfGated() {
+  if (!devSessionOpen) return;
+  const stillOpen = devPanelOpen();
+  if (stillOpen) return;
+  if (IB.DevPanel && typeof IB.DevPanel.isOpen === 'function' && IB.DevPanel.isOpen()
+      && typeof IB.DevPanel.close === 'function') {
+    IB.DevPanel.close();
+    resetInput();
+  }
+  devSessionOpen = false;
 }
 function handleDevPanelKey(e) {
   if (e.code !== 'F4') return false;
@@ -7660,6 +7690,7 @@ function handleDevPanelKey(e) {
   if (e.repeat) return true;
   if (IB.DevPanel && typeof IB.DevPanel.toggle === 'function') IB.DevPanel.toggle();
   resetInput();
+  devSessionOpen = devPanelOpen();
   return true;
 }
 
@@ -8002,6 +8033,7 @@ function frame(now) {
   if (dt > .1) dt = .1;
   if (dt < 0) dt = 0;
 
+  closeDevPanelIfGated();
   netTick();
 
   // F4 dev panel: keep rendering live previews, but freeze attacks and movement.

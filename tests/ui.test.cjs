@@ -78,10 +78,11 @@ test('charged attacks wait for the hold delay and the model shows charging and r
   // Toned-down build-up tint and edge, with the hard 5 Hz warning flash kept.
   assert.match(sprites, /var orb = Math\.max\(0, tn\('charge\.orbSize', 0\)\);/);
   assert.match(sprites, /if \(orb > 0 && orbA > 0 && strength > 0\) \{/);
-  assert.match(sprites, /colA = chg\.flash \? fk : \.06;/);
-  assert.match(sprites, /hotA = chg\.flash \? \.78 \* fk : \.01;/);
-  assert.match(sprites, /rimA = chg\.flash \? fk : \.02;/);
-  assert.match(sprites, /rimPx = chg\.flash \? 3\.2 : \.5;/);
+  assert.match(sprites, /var fk = Math\.max\(0, flashS\), fkBase = Math\.min\(1, fk\);/);
+  assert.match(sprites, /colA = chg\.flash \? fk : \.06 \* fkBase;/);
+  assert.match(sprites, /hotA = chg\.flash \? \.78 \* fk : \.01 \* fkBase;/);
+  assert.match(sprites, /rimA = chg\.flash \? fk : \.02 \* fkBase;/);
+  assert.match(sprites, /rimPx = chg\.flash \? 3\.2 \* fk : \.5;/);
   assert.match(sprites, /colA = \.14 \+ \.34 \* k;/);
   assert.match(sprites, /hotA = \.03 \+ \.13 \* k \* k;/);
   assert.match(sprites, /rimA = \.30 \+ \.32 \* k;/);
@@ -95,8 +96,9 @@ test('charged attacks wait for the hold delay and the model shows charging and r
   assert.match(sprites, /g\.globalCompositeOperation = 'destination-out';/);
   assert.match(sprites, /for \(var e = 0; e < 8; e\+\+\)/);
   assert.match(art, /if \(orb > 0\) \{/);
-  assert.match(art, /a = chg\.flash \? Math\.min\(1, fk\) : \.06; halo = chg\.flash \? Math\.min\(1, \.85 \* fk\) : \.02;/);
-  assert.match(art, /rad = \(chg\.flash \? 58 : 40\) \* Math\.max\(\.2, gSt\);/);
+  assert.match(art, /const fk = clamp\(flashS, 0, 2\), fkBase = Math\.min\(1, fk\);/);
+  assert.match(art, /a = chg\.flash \? Math\.min\(1, fk\) : \.06 \* fkBase; halo = chg\.flash \? Math\.min\(1, \.85 \* fk\) : \.02 \* fkBase;/);
+  assert.match(art, /rad = \(chg\.flash \? 40 \+ 18 \* fk : 40\) \* Math\.max\(\.2, gSt\);/);
   assert.match(art, /hg\.addColorStop\(0, rgba\(hot, oa \* \.9\)\);/);
   // Full-charge particles are spawned from the player in the weapon colour.
   assert.match(game, /function spawnChargeParticlesFor\(p, dt\)/);
