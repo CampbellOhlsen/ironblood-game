@@ -17,6 +17,7 @@ function loadBoard(api) {
   assert.ok(start > 0 && end > start, 'shared board block found');
   const ctx = {
     IB: { Leaderboard: api },
+    SHARED_RUNS_MAX: 500,
     game: { boardOpen: null, boardHighlight: null },
     lbSyncEl: { textContent: '' },
     loadRuns: () => [],

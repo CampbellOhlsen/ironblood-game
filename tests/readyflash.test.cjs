@@ -127,7 +127,7 @@ test('chargeStateFor adds a short weapon-coloured ready pulse that is off at str
   assert.match(src, /axe:\s*\{ col: '#ff7a33', hot: '#fff0c8'/);
   assert.match(src, /spear:\s*\{ col: '#ffd76a', hot: '#fffbe0'/);
   assert.match(src, /unarmed:\s*\{ col: '#ff6a5a', hot: '#fff0e8'/);
-  function stateFor(tune) {
+  function stateFor(tune, calm) {
     const t = tune || {};
     const ctx = {
       IB: { Core, CHARGE_CFG: { sword: { full: .74 }, axe: { full: .96 }, spear: { full: .58 }, unarmed: { full: .42 } } },
@@ -135,7 +135,7 @@ test('chargeStateFor adds a short weapon-coloured ready pulse that is off at str
       tuneNum(key, def) { const v = t[key]; return typeof v === 'number' && isFinite(v) ? v : def; },
       tuneAuto(key, def) { return def; },
       mixHex(a, b, k) { return a; },
-      reducedMotion() { return false; }
+      reducedMotion() { return !!calm; }
     };
     vm.createContext(ctx);
     vm.runInContext(src + '\nglobalThis.__stateFor = chargeStateFor;', ctx);
@@ -158,6 +158,12 @@ test('chargeStateFor adds a short weapon-coloured ready pulse that is off at str
   assert.equal(cs(Object.assign({}, player, { charging: false }), 10), null);
   assert.equal(cs(Object.assign({}, player, { dead: true }), 10), null);
   assert.equal(cs(Object.assign({}, player, { chargeT: .3, chargeReadyT: 0 }), 10).readyFlash, 0, 'no pulse while still charging');
+
+  // Reduced motion turns the ready pulse off while keeping the ready state and warning shape.
+  const calm = stateFor({}, true);
+  assert.equal(calm(player, 10).readyFlash, 0, 'no ready pulse under reduced motion');
+  assert.equal(calm(player, 10.05).readyFlash, 0);
+  assert.equal(calm(player, 10).ready, true, 'ready state still reports true');
 
   // charge.readyFlash 0 turns the sprite pulse off completely.
   const off = stateFor({ 'charge.readyFlash': 0 });

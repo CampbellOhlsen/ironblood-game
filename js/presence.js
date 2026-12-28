@@ -16,11 +16,12 @@
   const TEXT_UNAVAILABLE = 'player count unavailable';
   const TEXT_PLAYING = 'playing now';
   const ID_RE = /^[A-Za-z0-9_-]{8,64}$/;
+  const MAX_PRESENCE_COUNT = 1000000;
   let idCounter = 0;
 
   /** Plain words for the menu badge for each connection state. */
   function formatPresence(state, count) {
-    if (state === 'online' && typeof count === 'number' && isFinite(count) && count >= 0) {
+    if (state === 'online' && typeof count === 'number' && isFinite(count) && count >= 0 && count <= MAX_PRESENCE_COUNT) {
       return Math.floor(count) + ' ' + TEXT_PLAYING;
     }
     if (state === 'checking') return TEXT_CHECKING;
@@ -31,7 +32,7 @@
   function parsePresenceResponse(data) {
     if (!data || typeof data !== 'object') return null;
     const n = data.count;
-    if (typeof n !== 'number' || !isFinite(n) || n < 0) return null;
+    if (typeof n !== 'number' || !isFinite(n) || n < 0 || n > MAX_PRESENCE_COUNT) return null;
     return Math.floor(n);
   }
 

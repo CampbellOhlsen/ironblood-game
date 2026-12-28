@@ -597,6 +597,7 @@ const stamFill = document.getElementById('stamFill');
 const stamBar = stamFill ? stamFill.parentElement : null;
 const hudPlayerName = document.getElementById('hudPlayerName');
 const hudSub = document.getElementById('hudSub');
+const combatStateEl = document.getElementById('combatState');
 const partyList = document.getElementById('partyList');
 const bossNameEl = document.getElementById('bossName');
 const bossTitleEl = document.getElementById('bossTitle');
@@ -729,7 +730,10 @@ if (isTouch) document.body.classList.add('touch');
    STATE
    ------------------------------------------------------------ */
 function loadBest() {
-  try { return parseInt(localStorage.getItem('ironblood.best') || '0', 10) || 0; } catch (e) { return 0; }
+  try {
+    const n = parseInt(localStorage.getItem('ironblood.best') || '0', 10);
+    return Number.isFinite(n) ? Math.max(0, Math.min(1e9, n)) : 0;
+  } catch (e) { return 0; }
 }
 function saveBest(v) {
   try { localStorage.setItem('ironblood.best', String(v)); return true; } catch (e) { noteSaveFailure(); return false; }
@@ -870,6 +874,7 @@ function clearPartyRunState() {
    every online player can see them. */
 const RUNS_KEY = 'ironblood.runs.v1';
 const RUNS_MAX = 50;
+const SHARED_RUNS_MAX = 500;
 function cleanRunScore(raw) {
   const n = Number(raw);
   return Number.isFinite(n) ? Math.max(0, Math.min(1e9, Math.round(n))) : 0;
@@ -951,12 +956,15 @@ let sharedRuns = [];
 let sharedBoardState = 'idle';
 let sharedFetchSeq = 0;
 function cleanSharedRuns(list) {
-  return Array.isArray(list) ? list.map(cleanRun).filter(Boolean) : [];
+  if (!Array.isArray(list)) return [];
+  const src = list.length > SHARED_RUNS_MAX ? list.slice(0, SHARED_RUNS_MAX) : list;
+  return src.map(cleanRun).filter(Boolean);
 }
 function sharedBoardRows() {
   const local = loadRuns();
-  return (IB.Leaderboard && typeof IB.Leaderboard.mergeRuns === 'function')
+  const rows = (IB.Leaderboard && typeof IB.Leaderboard.mergeRuns === 'function')
     ? IB.Leaderboard.mergeRuns(local, sharedRuns) : local;
+  return rows.length > SHARED_RUNS_MAX ? rows.slice(0, SHARED_RUNS_MAX) : rows;
 }
 function updateLeaderboardSync() {
   if (!lbSyncEl) return;
@@ -999,8 +1007,9 @@ function refreshSharedBoard() {
 function addSharedRun(run) {
   const clean = cleanRun(run);
   if (!clean) return;
-  sharedRuns = (IB.Leaderboard && typeof IB.Leaderboard.mergeRuns === 'function')
+  const merged = (IB.Leaderboard && typeof IB.Leaderboard.mergeRuns === 'function')
     ? IB.Leaderboard.mergeRuns([clean], sharedRuns) : [clean].concat(sharedRuns);
+  sharedRuns = merged.length > SHARED_RUNS_MAX ? merged.slice(0, SHARED_RUNS_MAX) : merged;
   if (sharedBoardState !== 'online') sharedBoardState = 'online';
   paintSharedBoard();
 }
@@ -1070,7 +1079,7 @@ const input = {
 };
 const touchPointerIds = { axe: null, block: null };
 
-const hudCache = { hp: -1, boss: -1, score: -1, best: -1, combo: -1, mult: -1, name: '', low: null, party: '', trial: '', boons: '', bossName: '', cycle: '', boonHint: '', diff: '' };
+const hudCache = { hp: -1, boss: -1, score: -1, best: -1, combo: -1, mult: -1, name: '', low: null, party: '', trial: '', boons: '', bossName: '', cycle: '', boonHint: '', diff: '', combat: '' };
 
 /* ------------------------------------------------------------
    HELPERS
@@ -1759,7 +1768,7 @@ function attackHeldLocal() {
   return input.mouseDown || input.touchAttack || input.keys.has('KeyJ') || input.keys.has('KeyK');
 }
 function blockHeldLocal() {
-  return input.mouseBlock || input.touchBlock;
+  return input.mouseBlock || input.touchBlock || input.keys.has('KeyB');
 }
 function blockHeldFor(p) { return p.netIsRemote ? p.netBlk : blockHeldLocal(); }
 // True when the hit source is inside the guarded front arc around the aim.
@@ -2111,12 +2120,14 @@ const GUEST_FX_HANDLERS = {
   rage: guestFxRage,
   block: guestFxBlock
 };
+function guestFxHandler(type) {
+  return Object.prototype.hasOwnProperty.call(GUEST_FX_HANDLERS, type) ? GUEST_FX_HANDLERS[type] : null;
+}
 function applyGuestFx(list) {
-  if (!Array.isArray(list)) return;
-  for (const f of list) {
-    if (!f) continue;
-    const handler = GUEST_FX_HANDLERS[f.t];
-    if (handler) handler(f);
+  for (const f of snapList(list, SNAP_FX_MAX)) {
+    if (!f || typeof f !== 'object') continue;
+    const handler = guestFxHandler(f.t);
+    if (typeof handler === 'function') handler(f);
   }
 }
 
@@ -5111,7 +5122,7 @@ function startPlayerBlock(p) {
 }
 
 function updatePlayerBlock(p, dt, blockHeld) {
-  // block: guard the front while the right mouse button or touch BLOCK is
+  // block: guard the front while B, the right mouse button or touch BLOCK is
   // held. Blocking cancels a charge and holds off a new charge until dropped.
   if (!blockHeld) p.blockBroken = false;
   if (playerCanGuard(p, blockHeld)) startPlayerBlock(p);
@@ -6181,6 +6192,26 @@ function syncHudScores() {
   }
   if (hudCache.mult !== mult) { hudCache.mult = mult; comboMultEl.textContent = 'x' + mult; }
 }
+function localChargeCombatText(lp) {
+  const chg = IB.Draw && typeof IB.Draw.chargeStateFor === 'function' ? IB.Draw.chargeStateFor(lp, game.time) : null;
+  return chg && chg.ready ? 'CHARGE READY · RELEASE' : 'CHARGING';
+}
+function localCombatStateText(lp) {
+  if (!lp) return '';
+  if (lp.dead) return 'DOWN';
+  if (lp.blockBroken) return 'GUARD BROKEN';
+  if (lp.blocking) return 'GUARDING FRONT';
+  if (lp.charging) return localChargeCombatText(lp);
+  return '';
+}
+function syncHudCombat(lp) {
+  if (!combatStateEl) return;
+  const text = localCombatStateText(lp);
+  if (hudCache.combat === text) return;
+  hudCache.combat = text;
+  combatStateEl.textContent = text;
+  combatStateEl.classList.toggle('show', !!text);
+}
 function syncHud() {
   const lp = getLocalPlayer();
   if (!lp) return;
@@ -6188,6 +6219,7 @@ function syncHud() {
   syncHudHealth(lp);
   syncHudStamina(lp);
   syncHudIdentity(lp);
+  syncHudCombat(lp);
   syncHudParty();
   const diff = difficultyFor(game.difficulty);
   syncHudDifficulty(diff);
@@ -6884,6 +6916,20 @@ function hostHandleRematch(conn, p, data) {
   startPvpMatch();
 }
 
+/* Per-connection message budget: a flooding peer cannot drive unbounded
+   snapshots, input handling or effect spawns on the other side. */
+const NET_MSG_WINDOW_MS = 1000, HOST_MSG_MAX = 120, GUEST_MSG_MAX = 240;
+const netMsgBudget = new WeakMap();
+function allowNetMessage(conn, limit) {
+  if (!conn || typeof conn !== 'object') return true;
+  const now = performance.now();
+  let rec = netMsgBudget.get(conn);
+  if (!rec || now - rec.start >= NET_MSG_WINDOW_MS) { rec = { start: now, count: 0 }; netMsgBudget.set(conn, rec); }
+  if (rec.count >= limit) return false;
+  rec.count++;
+  return true;
+}
+
 /** Post-join guest message handlers, keyed by message type. */
 const HOST_HANDLERS = {
   in: hostHandleInput, pick: hostHandlePick, name: hostHandleName, class: hostHandleClass, bye: hostHandleBye, rematch: hostHandleRematch
@@ -6893,8 +6939,12 @@ function guestMessageHandler(type) {
   return Object.prototype.hasOwnProperty.call(HOST_HANDLERS, type) ? HOST_HANDLERS[type] : null;
 }
 /** Route one message from a guest connection (host side). */
+function acceptHostMessage(conn, data) {
+  if (!data || typeof data !== 'object') return false;
+  return allowNetMessage(conn, HOST_MSG_MAX);
+}
 function onHostData(conn, data) {
-  if (!data || typeof data !== 'object') return;
+  if (!acceptHostMessage(conn, data)) return;
   const entry = net.conns.get(conn.peer);
   if (entry) entry.lastSeen = performance.now();
   if (data.t === 'join') { hostHandleJoin(conn, data, entry); return; }
@@ -7406,22 +7456,23 @@ function clearGuestJoinTimers() {
   if (net.retryTimer) { clearTimeout(net.retryTimer); net.retryTimer = null; }
 }
 function guestWelcomeRoster(data) {
-  const slot = typeof data.slot === 'number' ? data.slot : 0;
+  const slot = Math.max(0, Math.floor(finiteOr(data.slot, 0)));
   const wcls = classFor(data.cl || net.pickClass || save.class);
   const wpal = PALETTES[wcls.palette] || PALETTES[0];
-  const wel = [{ id: net.myId, slot, name: data.name || wcls.name, color: wpal.accent, cl: wcls.id }];
+  const nm = cleanPlayerName(typeof data.name === 'string' ? data.name : '', 32) || wcls.name;
+  const wel = [{ id: net.myId, slot, name: nm, color: wpal.accent, cl: wcls.id }];
   game.lobbyRoster = wel;
   return wel;
 }
 function guestHandleWelcome(data) {
   if (net.welcome) return;
   net.pvp = !!data.pv;
-  net.welcome = true; net.myId = data.id; net.status = 'joined';
+  net.welcome = true; net.myId = finiteOr(data.id, 0); net.status = 'joined';
   net.lastSnapSeq = 0; net.inputSeq = 0;
   net.lastHostSeenAt = performance.now();
   applyGuestWelcomeSaga();
   clearGuestJoinTimers();
-  if (data.code) net.code = data.code;
+  if (data.code) net.code = normalizeRoomCode(data.code);
   resetInput();
   restoreMenuButtons();
   game.state = 'lobby';
@@ -7446,11 +7497,15 @@ const GUEST_DATA_HANDLERS = {
   welcome: guestHandleWelcome,
   snap: guestHandleSnap
 };
+function guestDataHandler(type) {
+  return Object.prototype.hasOwnProperty.call(GUEST_DATA_HANDLERS, type) ? GUEST_DATA_HANDLERS[type] : null;
+}
 function handleGuestData(data, conn) {
   if (!data || typeof data !== 'object') return;
+  if (!allowNetMessage(conn, GUEST_MSG_MAX)) return;
   net.lastHostSeenAt = performance.now();
-  const handler = GUEST_DATA_HANDLERS[data.t];
-  if (handler) handler(data, conn);
+  const handler = guestDataHandler(data.t);
+  if (typeof handler === 'function') handler(data, conn);
 }
 
 function showGuestPause(show) {
@@ -7484,8 +7539,17 @@ let snapPlayerBufIdx = 0, snapEnemyBufIdx = 0;
 let snapPickupBufIdx = 0, snapTelegraphBufIdx = 0, snapRingBufIdx = 0;
 let snapProjectileBufIdx = 0, snapBurstBufIdx = 0, snapTextBufIdx = 0;
 
-/** Treat a missing or non-array snapshot list as empty. */
-function snapList(v) { return Array.isArray(v) ? v : []; }
+/* Hard caps on wire snapshot lists and effects: a hostile host cannot make a
+   guest allocate or draw an unbounded crowd. Caps sit far above real fights. */
+const SNAP_PLAYERS_MAX = 4, SNAP_ENEMIES_MAX = 64, SNAP_PICKUPS_MAX = 24,
+  SNAP_TELEGRAPHS_MAX = 64, SNAP_RINGS_MAX = 48, SNAP_PROJECTILES_MAX = 160,
+  SNAP_BURSTS_MAX = 96, SNAP_TEXTS_MAX = 96, SNAP_FX_MAX = 32, SNAP_TRAIL_MAX = 12;
+/** Treat a missing or non-array snapshot list as empty and cap its length. */
+function snapList(v, cap) {
+  if (!Array.isArray(v)) return [];
+  if (cap == null) return v;
+  return v.length > cap ? v.slice(0, cap) : v;
+}
 
 /** Finite number or a fallback; keeps NaN/objects from a malformed message out of state. */
 function finiteOr(v, fb) {
@@ -7620,46 +7684,53 @@ function applySnapshotMeta(s) {
 
 /** Rebuild the guest player list, reusing player objects and the dashDir object. */
 function applySnapPlayerIdentity(p, o, cls, pal, myId) {
-  p.classId = cls.id; p.slot = o.sl; p.name = o.nm || cls.name; p.title = cls.role; p.color = pal.accent; p.palette = pal.art;
+  const nm = cleanPlayerName(typeof o.nm === 'string' ? o.nm : '', 14);
+  p.classId = cls.id; p.slot = Math.max(0, Math.floor(finiteOr(o.sl, p.slot || 0)));
+  p.name = nm || cls.name; p.title = cls.role; p.color = pal.accent; p.palette = pal.art;
   p.weapon = WEAPONS[cls.weapon] || WEAPONS.unarmed;
-  if (Array.isArray(o.up)) { p.upgrades = o.up.slice(); p.stats = statsFor(p.upgrades, p.classId); }
+  if (Array.isArray(o.up)) { p.upgrades = Core.cleanBoonList(o.up, UPGRADE_IDS); p.stats = statsFor(p.upgrades, p.classId); }
   else if (!Array.isArray(p.upgrades)) { p.upgrades = []; p.stats = statsFor(p.upgrades, p.classId); }
   p.isLocal = (o.i === myId); p.netIsRemote = false;
 }
+function snapFallback(v, fb) { return v == null ? fb : v; }
 function applySnapPlayerMotion(p, o) {
-  p.x = o.x; p.y = o.y; p.knockX = o.kx; p.knockY = o.ky; p.hp = o.hp; p.maxHp = o.mhp;
-  p.aimAngle = o.aa; p.aimX = o.ax; p.aimY = o.ay; p.faceX = o.fx;
-  if (o.fa != null) p.faceAng = o.fa;
-  p.walkT = o.wt; p.moving = !!o.mv;
-  p.comboIndex = o.ci; p.lastAttackEnd = o.la; p.dashT = o.dt; p.dashCd = o.dc;
+  p.x = clamp(finiteOr(o.x, snapFallback(p.x, 0)), 0, W); p.y = clamp(finiteOr(o.y, snapFallback(p.y, 0)), 0, H);
+  p.knockX = finiteOr(o.kx, 0); p.knockY = finiteOr(o.ky, 0);
+  p.hp = finiteOr(o.hp, p.hp); p.maxHp = Math.max(1, finiteOr(o.mhp, snapFallback(p.maxHp, 1)));
+  p.aimAngle = finiteOr(o.aa, snapFallback(p.aimAngle, 0)); p.aimX = finiteOr(o.ax, snapFallback(p.aimX, 1)); p.aimY = finiteOr(o.ay, snapFallback(p.aimY, 0));
+  p.faceX = finiteOr(o.fx, snapFallback(p.faceX, 1));
+  if (o.fa != null) p.faceAng = finiteOr(o.fa, snapFallback(p.faceAng, 0));
+  p.walkT = finiteOr(o.wt, snapFallback(p.walkT, 0)); p.moving = !!o.mv;
+  p.comboIndex = finiteOr(o.ci, 0); p.lastAttackEnd = finiteOr(o.la, -10);
+  p.dashT = finiteOr(o.dt, 0); p.dashCd = finiteOr(o.dc, 0);
 }
 function applySnapPlayerDash(p, o) {
-  const dd = Array.isArray(o.dd) ? o.dd : [0, 0];
-  const dx = dd[0] || 0, dy = dd[1] || 0;
+  const dd = snapList(o.dd, 2);
+  const dx = finiteOr(dd[0], 0), dy = finiteOr(dd[1], 0);
   if (p.dashDir && typeof p.dashDir === 'object') { p.dashDir.x = dx; p.dashDir.y = dy; }
   else p.dashDir = { x: dx, y: dy };
-  p.hurtInvuln = o.hi; p.dead = !!o.de; p.deathT = o.det; p.flashT = o.fl;
+  p.hurtInvuln = finiteOr(o.hi, 0); p.dead = !!o.de; p.deathT = finiteOr(o.det, 0); p.flashT = finiteOr(o.fl, 0);
   p.queued = false; p.tapQueued = 0;
 }
 function applySnapPlayerCharge(p, o) {
-  p.charging = !!o.cg; p.chargeT = o.cgt || 0; p.chargeHoldT = o.chd || 0; p.chargeReadyT = o.crt || 0; p.chargeExpiredHold = !!o.cex;
+  p.charging = !!o.cg; p.chargeT = finiteOr(o.cgt, 0); p.chargeHoldT = finiteOr(o.chd, 0); p.chargeReadyT = finiteOr(o.crt, 0); p.chargeExpiredHold = !!o.cex;
   if (!p.charging) { p.chargeReadyFired = false; p.chargeReadyFlashAt = -1; }
-    else if (p.chargeReadyT > 0 && !p.chargeReadyFired) markChargeReady(p);
+  else if (p.chargeReadyT > 0 && !p.chargeReadyFired) markChargeReady(p);
 }
 function applySnapPlayerBlock(p, o) {
-  p.blocking = !!o.bl; p.blockBroken = !!o.bb; p.blockHitT = o.bh || 0;
-  if (typeof o.stm === 'number') p.stam = o.stm;
+  p.blocking = !!o.bl; p.blockBroken = !!o.bb; p.blockHitT = finiteOr(o.bh, 0);
+  if (typeof o.stm === 'number') p.stam = finiteOr(o.stm, p.stam);
 }
 function localSnapPickOverride(p, old, o, s) {
   return !!(p.isLocal && old && old.upgradePick && !o.pk && s.st === 'upgrade');
 }
 function resolveSnapUpgradePick(p, old, o, s) {
   if (localSnapPickOverride(p, old, o, s)) return old.upgradePick; // keep the local pick until the host confirms it
-  return o.pk || null;
+  return typeof o.pk === 'string' && UPGRADE_IDS.indexOf(o.pk) !== -1 ? o.pk : null;
 }
 function resolveSnapUpgradeChoices(old, o) {
   // uc is sent only on full snapshots; an explicit null clears leftover choices.
-  if (Object.prototype.hasOwnProperty.call(o, 'uc')) return Array.isArray(o.uc) ? o.uc.slice() : null;
+  if (Object.prototype.hasOwnProperty.call(o, 'uc')) return Array.isArray(o.uc) ? Core.cleanBoonList(o.uc, UPGRADE_IDS, 3) : null;
   return old ? old.upgradeChoices : null;
 }
 function applySnapPlayerUpgrades(p, o, old, s) {
@@ -7679,11 +7750,12 @@ function snapPlayerAttackStats(p, atk, cgTier) {
   return attackStats(p, atk.ty);
 }
 function applySnapPlayerAttack(p, o) {
-  if (!o.atk) { p.attack = null; return; }
-  const cgTier = o.atk.cg || 0;
-  const ck = o.atk.ck || 0;
-  const ast = snapPlayerAttackStats(p, o.atk, cgTier);
-  p.attack = { type: o.atk.ty, t: o.atk.t, dur: o.atk.dur, hitAt: o.atk.hitAt, damage: ast.damage, range: ast.range, arc: ast.arc, width: ast.width, shape: ast.shape, heavy: ast.heavy, slow: ast.slow, lunge: ast.lunge, angle: o.atk.angle, hitDone: !!o.atk.h, lunged: true, charge: cgTier, chargeK: ck };
+  if (!o.atk || typeof o.atk !== 'object') { p.attack = null; return; }
+  const cgTier = finiteOr(o.atk.cg, 0);
+  const ck = finiteOr(o.atk.ck, 0);
+  const ty = finiteOr(o.atk.ty, 1);
+  const ast = snapPlayerAttackStats(p, { ty, ck }, cgTier);
+  p.attack = { type: ty, t: finiteOr(o.atk.t, 0), dur: Math.max(.05, finiteOr(o.atk.dur, .3)), hitAt: Math.max(0, finiteOr(o.atk.hitAt, .1)), damage: ast.damage, range: ast.range, arc: ast.arc, width: ast.width, shape: ast.shape, heavy: ast.heavy, slow: ast.slow, lunge: ast.lunge, angle: finiteOr(o.atk.angle, 0), hitDone: !!o.atk.h, lunged: true, charge: cgTier, chargeK: ck };
 }
 function snapEaseFactor(dist) {
   if (dist < 120) return .78;
@@ -7725,8 +7797,8 @@ function applySnapshotPlayers(s, myId) {
   const prevPlayers = Array.isArray(players) ? players : [];
   const nextPlayers = snapPlayerBufs[snapPlayerBufIdx ^= 1];
   nextPlayers.length = 0;
-  for (const o of snapList(s.ps)) {
-    if (!o) continue;
+  for (const o of snapList(s.ps, SNAP_PLAYERS_MAX)) {
+    if (!o || typeof o !== 'object') continue;
     const old = prevPlayers.find(x => x.netId === o.i);
     nextPlayers.push(applySnapshotPlayer(o, old, s, myId));
   }
@@ -7750,7 +7822,7 @@ function applySnapshotBossFields(b, sb) {
 }
 /** Sync the guest boss, reusing the boss object while key, cycle, party and difficulty match. */
 function applySnapshotBoss(sb) {
-  if (!sb) { boss = null; return; }
+  if (!sb || typeof sb !== 'object') { boss = null; return; }
   const b = reusableSnapBoss(sb);
   applySnapshotBossFields(b, sb);
   boss = b;
@@ -7783,8 +7855,8 @@ function applySnapshotEnemies(fo) {
   const prevEnemies = Array.isArray(enemies) ? enemies : [];
   const nextEnemies = snapEnemyBufs[snapEnemyBufIdx ^= 1];
   nextEnemies.length = 0;
-  for (const o of fo) {
-    if (!o) continue;
+  for (const o of snapList(fo, SNAP_ENEMIES_MAX)) {
+    if (!o || typeof o !== 'object') continue;
     nextEnemies.push(buildSnapEnemy(prevEnemies, o));
   }
   enemies = nextEnemies;
@@ -7813,8 +7885,8 @@ function applySnapshotPickups(pk) {
   const next = snapPickupBufs[snapPickupBufIdx ^= 1];
   next.length = 0;
   let n = 0;
-  for (const o of snapList(pk)) {
-    if (!o) continue;
+  for (const o of snapList(pk, SNAP_PICKUPS_MAX)) {
+    if (!o || typeof o !== 'object') continue;
     const k = takeSnapItem(prev, n, snapPickupFree);
     n++;
     k.id = o.i; k.x = o.x; k.y = o.y; k.heal = PICKUP_HEAL; k.t = o.t || 0;
@@ -7841,8 +7913,8 @@ function applySnapshotTelegraphs(tg) {
   const next = snapTelegraphBufs[snapTelegraphBufIdx ^= 1];
   next.length = 0;
   let n = 0;
-  for (const g of snapList(tg)) {
-    if (!g) continue;
+  for (const g of snapList(tg, SNAP_TELEGRAPHS_MAX)) {
+    if (!g || typeof g !== 'object') continue;
     const t = takeSnapItem(prev, n, snapTelegraphFree);
     n++;
     fillSnapshotTelegraphCore(t, g);
@@ -7869,8 +7941,8 @@ function applySnapshotRings(rg) {
   const next = snapRingBufs[snapRingBufIdx ^= 1];
   next.length = 0;
   let n = 0;
-  for (const r of snapList(rg)) {
-    if (!r) continue;
+  for (const r of snapList(rg, SNAP_RINGS_MAX)) {
+    if (!r || typeof r !== 'object') continue;
     const k = takeSnapItem(prev, n, snapRingFree);
     n++;
     fillSnapshotRing(k, r);
@@ -7883,7 +7955,7 @@ function applySnapshotRings(rg) {
 function copySnapshotTrail(p, out) {
   const trail = Array.isArray(out.trail) ? out.trail : [];
   let tn = 0;
-  if (Array.isArray(p.tr)) for (const q of p.tr) {
+  for (const q of snapList(p.tr, SNAP_TRAIL_MAX)) {
     if (!Array.isArray(q)) continue;
     const pt = trail[tn] || snapTrailPointFree.pop() || {};
     pt.x = q[0]; pt.y = q[1]; trail[tn] = pt; tn++;
@@ -7898,8 +7970,8 @@ function applySnapshotProjectiles(pj) {
   const next = snapProjectileBufs[snapProjectileBufIdx ^= 1];
   next.length = 0;
   let n = 0;
-  for (const p of snapList(pj)) {
-    if (!p) continue;
+  for (const p of snapList(pj, SNAP_PROJECTILES_MAX)) {
+    if (!p || typeof p !== 'object') continue;
     const k = takeSnapItem(prev, n, snapProjectileFree);
     n++;
     k.kind = 'ember'; k.fx = p.f || 'fireball'; k.x = p.x; k.y = p.y; k.vx = p.vx; k.vy = p.vy;
@@ -7916,8 +7988,8 @@ function applySnapshotBursts(bs) {
   const next = snapBurstBufs[snapBurstBufIdx ^= 1];
   next.length = 0;
   let n = 0;
-  for (const b of snapList(bs)) {
-    if (!b) continue;
+  for (const b of snapList(bs, SNAP_BURSTS_MAX)) {
+    if (!b || typeof b !== 'object') continue;
     const k = takeSnapItem(prev, n, snapBurstFree);
     n++;
     k.id = b.i; k.x = b.x; k.y = b.y; k.age = b.a; k.dur = b.d; k.scale = b.s; k.rot = b.r || 0; k.color = b.c || null;
@@ -7932,8 +8004,8 @@ function applySnapshotTexts(tx) {
   const next = snapTextBufs[snapTextBufIdx ^= 1];
   next.length = 0;
   let n = 0;
-  for (const t of snapList(tx)) {
-    if (!t) continue;
+  for (const t of snapList(tx, SNAP_TEXTS_MAX)) {
+    if (!t || typeof t !== 'object') continue;
     const k = takeSnapItem(prev, n, snapTextFree);
     n++;
     k.x = t.x; k.y = t.y; k.vx = t.vx; k.vy = t.vy; k.text = t.tx; k.color = t.c;
@@ -8318,7 +8390,17 @@ function showQuitConfirm(on) {
       : 'You will return to the main menu and this run ends. Progress resets: cycle 1, boons cleared. Your name, class and difficulty stay.');
   quitConfirmEl.classList.toggle('hidden', !on);
   if (quitBtn) quitBtn.classList.toggle('hidden', !!on);
-  if (on) { try { quitNoBtn.focus(); } catch (err) { /* ignore */ } }
+  if (on) focusQuitConfirmDefault();
+  else restorePauseFocusFromConfirm();
+}
+function focusQuitConfirmDefault() {
+  try { quitNoBtn.focus(); } catch (err) { /* ignore */ }
+}
+function restorePauseFocusFromConfirm() {
+  if (!quitConfirmEl || !quitConfirmEl.contains(document.activeElement)) return;
+  const showQuit = quitBtn && !quitBtn.classList.contains('hidden');
+  const target = showQuit ? quitBtn : resumeBtn;
+  try { target.focus(); } catch (err) { /* ignore */ }
 }
 function confirmQuitRun() {
   if (game.state !== 'paused') return;
@@ -8327,9 +8409,16 @@ function confirmQuitRun() {
   goToMenu('', '');
 }
 
+function releasePauseFocus() {
+  const active = document.activeElement;
+  if (active && pauseEl && pauseEl.contains(active)) {
+    try { active.blur(); } catch (err) { /* ignore */ }
+  }
+}
 function closeGuestLocalPause(card) {
   card.classList.remove('guest', 'local-pause');
   pauseEl.classList.add('hidden');
+  releasePauseFocus();
   if (quitBtn) setBtnText(quitBtn, quitBtnLabel, 'QUIT RUN');
   resetInput();
   setTouchVisible(true);
@@ -8342,6 +8431,7 @@ function openGuestLocalPause(card) {
   if (quitBtn) setBtnText(quitBtn, quitBtnLabel, net.pvp ? 'LEAVE THE DUEL' : 'LEAVE THE RAID');
   syncNameInputs();
   setTouchVisible(false);
+  try { resumeBtn.focus(); } catch (err) { /* ignore */ }
 }
 function toggleGuestPause() {
   // A guest cannot pause the host's raid. The pause button opens a local
@@ -8363,10 +8453,12 @@ function pauseHostGame() {
   syncNameInputs();
   setTouchVisible(false);
   if (net.mode === 'host') hostSendSnapshot();
+  try { resumeBtn.focus(); } catch (err) { /* ignore */ }
 }
 function resumeHostGame() {
   game.state = 'playing';
   pauseEl.classList.add('hidden');
+  releasePauseFocus();
   showQuitConfirm(false);
   resetInput();
   setTouchVisible(true);
@@ -8505,7 +8597,7 @@ function drawOverlayLayer(c) {
 function drawWeatherOverlay(c) {
   const lp = getLocalPlayer();
   weatherOpts.lowHp = !!(lp && !lp.dead && lp.hp <= lp.maxHp * .3);
-  const flashK = Math.max(0, tuneNum('fx.screenFlash', 1));
+  const flashK = reducedMotion() ? 0 : Math.max(0, tuneNum('fx.screenFlash', 1));
   weatherOpts.redFlash = Math.min(1.25, game.redFlash * flashK);
   weatherOpts.blockFlash = Math.min(1, (game.blockFlash || 0) * flashK);
   weatherOpts.arena = game.arena;
@@ -8517,7 +8609,7 @@ function render() {
   const cam = cameraView();
   const floorB = Math.max(.1, tuneNum('scene.floorBrightness', 1));
   ctx.save();
-  if (game.shake > 0 && cam.shake > 0) {
+  if (game.shake > 0 && cam.shake > 0 && !reducedMotion()) {
     const sh = game.shake * cam.shake;
     ctx.translate(rand(-sh, sh), rand(-sh, sh) * .75);
   }
@@ -8722,13 +8814,27 @@ function devKeyGuard(e) {
 
 const KEY_GUARDS = [handleQuitConfirmKey, handleEndRunConfirmKey, handleJoiningKey, handleLeaderboardKey, handleDuelEndKey];
 
+function handleButtonPauseKey(e) {
+  if (!isPauseKey(e.code)) return false;
+  if (game.state === 'playing') {
+    e.preventDefault();
+    togglePause();
+    return true;
+  }
+  if (game.state === 'paused') {
+    e.preventDefault();
+    if (!handleGuestPauseKey(e)) handleNonPlayingPauseKey(e);
+    return true;
+  }
+  return false;
+}
 function onKeyDown(e) {
   if (isModifiedKey(e)) return;
   if (devKeyGuard(e)) return;
   const tag = activeKeyTag(e);
   if (isTextFieldTag(tag)) { handleTextFieldKey(e, tag); return; }
   for (const guard of KEY_GUARDS) if (guard(e, tag)) return;
-  if (tag === 'button') return;
+  if (tag === 'button') { handleButtonPauseKey(e); return; }
   if (handleGuestPauseKey(e)) return;
   if (game.state !== 'playing') { handleNonPlayingKey(e); return; }
   handlePlayingKey(e);
@@ -8811,6 +8917,8 @@ function bindPrimaryMenuButtons() {
   if (leaderboardBtn) leaderboardBtn.addEventListener('click', openLeaderboardFromMenu);
   joinBtn.addEventListener('click', () => openJoinPick(joinCodeEl.value));
   if (diffButtonsEl) diffButtonsEl.addEventListener('click', onDiffButtonsClick);
+  bindRadioGroupArrows(classCardsEl, selectClassCard);
+  bindRadioGroupArrows(diffButtonsEl, selectDiffCard);
   if (practiceChipsEl) practiceChipsEl.addEventListener('click', onPracticeChipsClick);
 }
 
@@ -8873,6 +8981,38 @@ function onClassCardsClick(e) {
   setSavedClass(card.getAttribute('data-class'));
 }
 
+const RADIO_STEP_KEYS = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 };
+function radioNextIndex(key, idx, len) {
+  if (key === 'Home') return 0;
+  if (key === 'End') return len - 1;
+  const step = RADIO_STEP_KEYS[key];
+  if (!step) return -1;
+  return (idx + step + len) % len;
+}
+function onRadioGroupKey(e) {
+  const el = e.currentTarget;
+  const select = el && el._radioSelect;
+  if (typeof select !== 'function') return;
+  const items = Array.from(el.querySelectorAll('[role="radio"]:not([disabled])'));
+  const idx = items.indexOf(document.activeElement);
+  if (idx < 0) return;
+  const next = radioNextIndex(e.key, idx, items.length);
+  if (next < 0) return;
+  e.preventDefault();
+  const item = items[next];
+  try { item.focus(); } catch (err) { /* ignore */ }
+  select(item);
+}
+function bindRadioGroupArrows(el, select) {
+  if (!el) return;
+  el._radioSelect = select;
+  el.addEventListener('keydown', onRadioGroupKey);
+}
+function selectClassCard(card) { setSavedClass(card.getAttribute('data-class')); }
+function selectDiffCard(card) { setSavedDifficulty(card.getAttribute('data-diff')); }
+function selectJoinCard(card) { chooseJoinClass(card.getAttribute('data-class')); }
+function selectLobbyCard(card) { pickLobbyClass(card.getAttribute('data-class')); }
+
 function onAgainButtonClick() { if (game.state === 'ended' && !isGuest()) onAgain(); }
 function onEndMenuButtonClick() { if (game.state === 'ended') goToMenu('', ''); }
 
@@ -8892,6 +9032,8 @@ function onPracticeChipsClick(e) {
 function bindLobbyScreenButtons() {
   if (lobbyClassCardsEl) lobbyClassCardsEl.addEventListener('click', onLobbyClassClick);
   if (joinClassCardsEl) joinClassCardsEl.addEventListener('click', onJoinClassClick);
+  bindRadioGroupArrows(lobbyClassCardsEl, selectLobbyCard);
+  bindRadioGroupArrows(joinClassCardsEl, selectJoinCard);
   if (joinPickConfirm) joinPickConfirm.addEventListener('click', confirmJoinPick);
   if (joinPickCancel) joinPickCancel.addEventListener('click', cancelJoinPick);
   joinCodeEl.addEventListener('input', onJoinCodeInput);

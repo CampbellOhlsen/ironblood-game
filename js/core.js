@@ -108,7 +108,11 @@
   function cleanPlayerName(raw, maxLen) {
     const n = maxLen == null ? NAME_MAX : Math.floor(Number(maxLen));
     const cap = Number.isFinite(n) && n > 0 ? n : 0;
-    return String(raw == null ? '' : raw).replace(/[\u0000-\u001f\u007f<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, cap);
+    const s = String(raw == null ? '' : raw);
+    // A huge stored/wire string is scanned only up to a bounded prefix so a
+    // malformed name cannot burn the main thread in regex passes.
+    const scan = cap > 0 && s.length > cap * 16 + 64 ? s.slice(0, cap * 16 + 64) : s;
+    return scan.replace(/[\u0000-\u001f\u007f<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, cap);
   }
 
   /**
@@ -178,8 +182,10 @@
     const ids = partyClassIds(classIds);
     const cap = cleanPartyCap(maxPlayers);
     if (!cap) return out;
-    for (const m of list) {
+    const scanLimit = Math.min(list.length, cap * 16 + 64);
+    for (let i = 0; i < scanLimit; i++) {
       if (out.length >= cap) break;
+      const m = list[i];
       if (!m || typeof m !== 'object') continue;
       out.push(cleanPartyMember(m, ids));
     }
@@ -538,8 +544,12 @@
     const valid = cleanBoonValidSet(validIds);
     const limit = cleanBoonLimit(cap);
     const seen = new Set(), out = [];
-    for (const id of raw) {
+    // Bound the scan as well as the result: a giant hostile array of invalid
+    // entries must not keep the main thread busy.
+    const scanLimit = Math.min(raw.length, limit * 4 + 64);
+    for (let i = 0; i < scanLimit; i++) {
       if (out.length >= limit) break;
+      const id = raw[i];
       if (!boonIdUsable(id, valid, seen)) continue;
       seen.add(id); out.push(id);
     }
@@ -1061,8 +1071,10 @@
   function parseSaveUpgrades(raw, validUpgrades) {
     const out = [];
     if (!Array.isArray(raw)) return out;
-    for (const id of raw) {
-      if (validUpgrades.has(id) && out.length < SAVE_UPGRADES_MAX) out.push(id);
+    const scanLimit = Math.min(raw.length, SAVE_UPGRADES_MAX * 4 + 64);
+    for (let i = 0; i < scanLimit && out.length < SAVE_UPGRADES_MAX; i++) {
+      const id = raw[i];
+      if (validUpgrades.has(id)) out.push(id);
     }
     return out;
   }
@@ -1086,7 +1098,8 @@
     return ids.indexOf(value) !== -1 ? value : fallback;
   }
   function parseSaveBestScore(raw) {
-    return Math.max(0, parseInt(raw, 10) || 0);
+    const n = parseInt(raw, 10);
+    return Number.isFinite(n) ? clamp(n, 0, 1e9) : 0;
   }
   function parseSave(raw, opts) {
     const o = parseSaveOptions(opts);

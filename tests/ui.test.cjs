@@ -573,7 +573,7 @@ test('player attacks, aim, dash, lunge, block and weapon pose use the floor plan
   assert.ok(!/tintedFrame|ATTACK_TINT/.test(sprites), 'old fixed-angle slash tint path is gone');
   // Co-op wire keeps floor aimAngle and projected screen aimX/aimY; guest input sends floor a.
   assert.match(game, /hp: r1\(p\.hp\), mhp: p\.maxHp, aa: r2\(p\.aimAngle\), ax: r2\(p\.aimX\), ay: r2\(p\.aimY\),/);
-  assert.match(game, /p\.aimAngle = o\.aa; p\.aimX = o\.ax; p\.aimY = o\.ay;/);
+  assert.match(game, /p\.aimAngle = finiteOr\(o\.aa, snapFallback\(p\.aimAngle, 0\)\); p\.aimX = finiteOr\(o\.ax, snapFallback\(p\.aimX, 1\)\); p\.aimY = finiteOr\(o\.ay, snapFallback\(p\.aimY, 0\)\);/);
   assert.match(game, /a: Math\.round\(\(lp \? lp\.aimAngle : -Math\.PI \/ 2\) \* 100\) \/ 100,/);
 });
 
@@ -1289,8 +1289,8 @@ test('every co-op snapshot carries the full charge tint state', () => {
   assert.ok(snap, 'snapPlayer found');
   assert.match(snap[1], /cg: p\.charging \? 1 : 0, cgt: r2\(p\.chargeT \|\| 0\), chd: r2\(p\.chargeHoldT \|\| 0\),/);
   assert.match(snap[1], /crt: r2\(p\.chargeReadyT \|\| 0\), cex: p\.chargeExpiredHold \? 1 : 0,/);
-  assert.match(game, /p\.charging = !!o\.cg; p\.chargeT = o\.cgt \|\| 0; p\.chargeHoldT = o\.chd \|\| 0; p\.chargeReadyT = o\.crt \|\| 0; p\.chargeExpiredHold = !!o\.cex;/);
-  assert.match(game, /if \(!p\.charging\) \{ p\.chargeReadyFired = false; p\.chargeReadyFlashAt = -1; \}\n    else if \(p\.chargeReadyT > 0 && !p\.chargeReadyFired\) markChargeReady\(p\);/);
+  assert.match(game, /p\.charging = !!o\.cg; p\.chargeT = finiteOr\(o\.cgt, 0\); p\.chargeHoldT = finiteOr\(o\.chd, 0\); p\.chargeReadyT = finiteOr\(o\.crt, 0\); p\.chargeExpiredHold = !!o\.cex;/);
+  assert.match(game, /if \(!p\.charging\) \{ p\.chargeReadyFired = false; p\.chargeReadyFlashAt = -1; \}\n  else if \(p\.chargeReadyT > 0 && !p\.chargeReadyFired\) markChargeReady\(p\);/);
   // The guest's local prediction uses the same ready timer, pulse trigger and expired-hold rule.
   const guest = game.slice(game.indexOf('function guestLocalUpdate'), game.indexOf('const lp = getLocalPlayer();', game.indexOf('function guestLocalUpdate')));
   assert.match(guest, /const ready = advanceChargeReadyWindow\(p, dt\);/);

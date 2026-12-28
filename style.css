@@ -792,7 +792,13 @@ body.touch .touch-ui:not(.hidden) { display: block; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .menu-inner, .end-card, .pause-card, .press-hint, .new-best, .logo { animation: none !important; }
+  *, *::before, *::after {
+    animation: none !important;
+    transition-duration: .001ms !important;
+    scroll-behavior: auto !important;
+  }
+  .bar.hp.low i, .new-best, .menu-best { filter: none !important; }
+  .rotate-sigil { transform: none !important; }
 }
 
 /* ============================================================
@@ -2674,6 +2680,32 @@ body.touch .touch-ui:not(.hidden) { display: block; }
   font-size: 10.5px;
   letter-spacing: .12em;
 }
+/* Accessible helpers: one clear keyboard focus ring and screen-reader-only text. */
+.sr-only {
+  position: absolute !important;
+  width: 1px; height: 1px;
+  padding: 0; margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+.hud-state {
+  margin-top: calc(var(--s) * .28);
+  font-family: var(--cond);
+  font-weight: 800;
+  font-size: clamp(10px, calc(var(--s) * .84), 14px);
+  line-height: 1.2;
+  letter-spacing: .1em;
+  color: #ffe6b0;
+  text-shadow: 0 1px 0 #000, 0 0 calc(var(--s) * .8) rgba(224, 168, 74, .25);
+}
+.hud-state:empty { display: none; }
+:where(button, input, textarea, select, [tabindex]):focus-visible {
+  outline: 3px solid #ffe6b0 !important;
+  outline-offset: 2px !important;
+}
+
 textarea.dev-json {
   display: block;
   width: 100%;

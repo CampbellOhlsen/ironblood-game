@@ -282,25 +282,31 @@ function nameCooldownKey(name) {
   return cleanRunName(name).toLowerCase();
 }
 
-/** Existing window state, or a fresh window when absent, expired or malformed. */
-function quotaState(row, now) {
-  const start = row ? Number(row.window_start) : NaN;
-  if (!Number.isFinite(start) || now - start >= IP_WINDOW_MS) return { start: now, count: 0 };
-  const raw = row ? Number(row.count) : 0;
-  const count = Number.isFinite(raw) && raw >= 0 ? Math.floor(raw) : 0;
-  return { start, count };
-}
-
+/**
+ * Consume one IP slot atomically. Every state change is a single guarded D1
+ * statement, so parallel posts from one IP cannot all read the same count and
+ * bypass the limit. The first statement increments a live window; the second
+ * resets only an expired, out-of-range or malformed row (never a live row at
+ * the limit). `meta.changes` tells us whether this request won the slot.
+ */
 async function consumeIpQuota(env, ip, now) {
   const db = env.PRESENCE_DB;
-  const row = await db.prepare('SELECT window_start, count FROM leaderboard_ips WHERE ip = ?').bind(ip).first();
-  const q = quotaState(row, now);
-  if (q.count >= IP_LIMIT) return false;
-  await db.prepare(
-    'INSERT INTO leaderboard_ips (ip, window_start, count) VALUES (?, ?, ?) ' +
-    'ON CONFLICT(ip) DO UPDATE SET window_start = excluded.window_start, count = excluded.count'
-  ).bind(ip, q.start, q.count + 1).run();
-  return true;
+  const floor = now - IP_WINDOW_MS;
+  const inc = await db.prepare(
+    'INSERT INTO leaderboard_ips (ip, window_start, count) VALUES (?, ?, 1) ' +
+    'ON CONFLICT(ip) DO UPDATE SET count = leaderboard_ips.count + 1 ' +
+    'WHERE typeof(leaderboard_ips.window_start) = \'integer\' AND typeof(leaderboard_ips.count) = \'integer\' ' +
+    'AND leaderboard_ips.window_start >= ? AND leaderboard_ips.window_start <= ? ' +
+    'AND leaderboard_ips.count >= 0 AND leaderboard_ips.count < ?'
+  ).bind(ip, now, floor, now, IP_LIMIT).run();
+  if (inc && inc.meta && inc.meta.changes > 0) return true;
+  const reset = await db.prepare(
+    'INSERT INTO leaderboard_ips (ip, window_start, count) VALUES (?, ?, 1) ' +
+    'ON CONFLICT(ip) DO UPDATE SET window_start = excluded.window_start, count = 1 ' +
+    'WHERE typeof(leaderboard_ips.window_start) != \'integer\' OR typeof(leaderboard_ips.count) != \'integer\' ' +
+    'OR leaderboard_ips.window_start < ? OR leaderboard_ips.window_start > ? OR leaderboard_ips.count < 0'
+  ).bind(ip, now, floor, now).run();
+  return !!(reset && reset.meta && reset.meta.changes > 0);
 }
 
 async function existingRunFor(env, id) {
@@ -406,7 +412,7 @@ async function handlePresence(request, env) {
 
 export const __test = {
   originAllowed, cleanupInterval, readBodyLimited, parsePresenceBody, parseRunBody, sanitizeRun, rowToRun,
-  declaredTooLarge, countRuns, clientIp, quotaState, leaderboardLimitError, cleanupRateTables,
+  declaredTooLarge, countRuns, clientIp, leaderboardLimitError, cleanupRateTables,
   LEADERBOARD_MAX, RUN_BODY_MAX, IP_LIMIT, IP_WINDOW_MS, NAME_COOLDOWN_MS, RATE_CLEANUP_MS
 };
 

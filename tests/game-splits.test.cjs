@@ -130,7 +130,9 @@ test('snapshot helpers keep local picks, swing carry, easing and full fields', (
   const ctx = load(['localSnapPickOverride', 'resolveSnapUpgradePick', 'resolveSnapUpgradeChoices', 'canEaseLocalSnap', 'shouldKeepLocalSwing', 'snapEaseFactor', 'snapFlag', 'snapR2', 'snapStam'], {
     r2: (v) => Math.round(v * 100) / 100,
     r1: (v) => Math.round(v * 10) / 10,
-    STAM_MAX: 100
+    STAM_MAX: 100,
+    Core: { cleanBoonList: (list, valid, cap) => (Array.isArray(list) ? list.filter((x) => valid.indexOf(x) !== -1).slice(0, cap || list.length) : []) },
+    UPGRADE_IDS: ['a', 'b', 'sweep', 'vigor', 'x']
   });
   const p = { isLocal: true };
   const old = { upgradePick: 'vigor', attack: { t: .1, dur: .34 } };

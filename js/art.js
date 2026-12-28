@@ -3025,6 +3025,8 @@
   }
 
   function chargeWarningFlash(warn, t) {
+    // Reduced motion keeps a steady warning instead of the 5 Hz on/off flash.
+    if (reducedMotion()) return warn;
     // 2.5 flashes a second (5 Hz on/off) through the warning window.
     return warn && (Math.floor((t || 0) * 10) % 2 === 0);
   }
@@ -3044,6 +3046,7 @@
     // the ready window opens; charge.readyFlash 0 turns it off live.
     const flashMs = Math.max(0, tuneNum('charge.readyFlashMs', 220));
     const flashS = Math.max(0, tuneNum('charge.readyFlash', 1));
+    if (reducedMotion()) return 0;
     const flashAt = p.chargeReadyFlashAt;
     const flashAge = ready && typeof flashAt === 'number' && flashAt >= 0 ? (t || 0) - flashAt : -1;
     return flashAge >= 0 && IB.Core && typeof IB.Core.chargeReadyFlashAlpha === 'function'
@@ -3094,12 +3097,35 @@
     if (!custom) return base;
     return { col: custom, hot: mixHex(custom, '#ffffff', .6), edge: mixHex(custom, '#ffffff', .38), glow: custom };
   }
+  function blockArcGeometry(p) {
+    const calm = reducedMotion();
+    const raise = calm ? 1 : easeOut(clamp((p.blockT || 0) / .14, 0, 1));
+    const hit = clamp((p.blockHitT || 0) / .3, 0, 1);
+    return { calm, hit, raise, R: 47 + 10 * raise + (calm ? 0 : 5 * hit) };
+  }
+  function drawBlockCue(c, R, aim) {
+    // Non-colour guard cue: a dashed inner ring and a bone-white chevron at the
+    // guarded front, so the ring does not rely on the weapon colour alone.
+    c.save();
+    if (typeof c.setLineDash === 'function') c.setLineDash([6, 6]);
+    c.strokeStyle = 'rgba(255,244,218,.92)'; c.lineWidth = 2.2;
+    c.beginPath(); c.arc(0, 0, R - 7.5, 0, TAU); c.stroke();
+    c.restore();
+    const ax = Math.cos(aim), ay = Math.sin(aim);
+    const bx = ax * (R + 3), by = ay * (R + 3);
+    const tx = ax * (R + 15), ty = ay * (R + 15);
+    const px = -ay * 9, py = ax * 9;
+    c.lineJoin = 'round';
+    c.strokeStyle = 'rgba(5,5,5,.9)'; c.lineWidth = 6;
+    c.beginPath(); c.moveTo(bx + px, by + py); c.lineTo(tx, ty); c.lineTo(bx - px, by - py); c.stroke();
+    c.strokeStyle = '#fff4da'; c.lineWidth = 3;
+    c.beginPath(); c.moveTo(bx + px, by + py); c.lineTo(tx, ty); c.lineTo(bx - px, by - py); c.stroke();
+  }
   function drawPlayerBlockArc(c, p, t) {
     if (!p || !p.blocking || p.dead) return;
     const aim = blockAim(p);
-    const raise = easeOut(clamp((p.blockT || 0) / .14, 0, 1));
-    const hit = clamp((p.blockHitT || 0) / .3, 0, 1);
-    const R = 47 + 10 * raise + 5 * hit;
+    const geo = blockArcGeometry(p);
+    const R = geo.R, hit = geo.hit, calm = geo.calm, raise = geo.raise;
     const half = 1.05;
     const pal = blockRingPalette(p);
     c.save();
@@ -3129,7 +3155,8 @@
       c.strokeStyle = rgba(pal.hot, .95); c.lineWidth = 3;
       line(c, Math.cos(a) * (R - 7), Math.sin(a) * (R - 7), Math.cos(a) * (R + 11), Math.sin(a) * (R + 11));
     }
-    if (hit > .05) {
+    drawBlockCue(c, R, aim);
+    if (hit > .05 && !calm) {
       c.strokeStyle = `rgba(255,246,220,${hit * .9})`; c.lineWidth = 2.5 + 3.5 * hit;
       c.beginPath(); c.arc(0, 0, R + 5, 0, TAU); c.stroke();
     }
@@ -3263,6 +3290,35 @@
     c.restore();
   }
 
+  function drawChargeReadyMark(c, p, chg) {
+    // Non-colour ready cue above the fighter: two bone chevrons at full charge,
+    // a hollow diamond while the warning window is closing. Shape, not hue,
+    // tells the player the charged strike is ready or about to fade.
+    if (!p || !chg || !chg.ready || p.dead) return;
+    c.save();
+    c.translate(p.x, p.y - 180);
+    c.lineJoin = 'round'; c.lineCap = 'round';
+    if (chg.warn) {
+      c.fillStyle = '#fff4da'; c.strokeStyle = '#050505'; c.lineWidth = 4;
+      c.beginPath(); c.moveTo(0, -11); c.lineTo(11, 0); c.lineTo(0, 11); c.lineTo(-11, 0); c.closePath(); c.fill(); c.stroke();
+      c.fillStyle = '#1b1208'; c.beginPath(); c.arc(0, 0, 3.2, 0, TAU); c.fill();
+    } else {
+      for (let i = 0; i < 2; i++) {
+        const y = 3 + i * 8;
+        c.strokeStyle = '#050505'; c.lineWidth = 5.5;
+        c.beginPath(); c.moveTo(-11, y); c.lineTo(0, y - 8); c.lineTo(11, y); c.stroke();
+        c.strokeStyle = '#fff4da'; c.lineWidth = 2.6;
+        c.beginPath(); c.moveTo(-11, y); c.lineTo(0, y - 8); c.lineTo(11, y); c.stroke();
+      }
+    }
+    c.restore();
+  }
+
+  function drawPlayerReadyCue(c, p, chg) {
+    if (!chg || !chg.ready) return;
+    drawChargeReadyMark(c, p, chg);
+  }
+
   function drawPlayer(c, p, t, opts) {
     // the weapon's hit area and strike trail lie on the battlefield plane under the fighter
     if (p.attack && !p.dead) drawPlayerAttack(c, p);
@@ -3276,6 +3332,7 @@
     if (!(IB.Sprites && IB.Sprites.drawPlayer(c, p, t, chg))) drawPlayerVector(c, p, t, chg);
     c.restore();
     drawPlayerLabel(c, p, opts);
+    drawPlayerReadyCue(c, p, chg);
   }
 
   function drawGhost(c, g) {

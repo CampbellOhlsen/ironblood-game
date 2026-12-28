@@ -13,10 +13,11 @@
 </head>
 <body>
   <main class="stage" id="stage">
-    <canvas id="game" width="1280" height="720" aria-label="Ironblood boss fight arena"></canvas>
+    <canvas id="game" width="1280" height="720" role="img" aria-label="Ironblood boss fight arena" aria-describedby="arenaHelp">Ironblood boss fight arena. The fight is drawn on a canvas; the boss, health, score and combat state are shown as HUD text.</canvas>
+    <p id="arenaHelp" class="sr-only">Arena controls: move with W A S D or the arrow keys. Strike with J, hold to charge and release to attack. Hold B or the right mouse button to block. Dash with Space or Shift. Pause or resume with P or Escape. Class and difficulty choices are radio groups: use Tab and Enter, or the arrow keys.</p>
 
     <!-- Combat HUD -->
-    <div class="hud" id="hud" aria-hidden="true">
+    <div class="hud" id="hud" aria-hidden="true" role="group" aria-label="Combat HUD">
       <div class="hud-left">
         <div class="hud-plate">
           <div class="hud-row">
@@ -26,6 +27,7 @@
           <div class="bar hp"><i id="hpFill"></i></div>
           <div class="bar stam" aria-label="Stamina"><i id="stamFill"></i></div>
           <div class="hud-sub" id="hudSub">SHIELD-BROTHER OF THE FJORD</div>
+          <div class="hud-state" id="combatState" role="status" aria-live="polite" aria-atomic="true"></div>
         </div>
         <div class="party hidden" id="partyList" aria-label="Warband health"></div>
         <div class="boons hidden" id="boons" aria-label="Boons"></div>
@@ -115,7 +117,7 @@
         <div class="controls">
           <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><span>MOVE</span></div>
           <div><kbd>J</kbd><span>or</span><kbd>LMB</kbd><span>STRIKE · HOLD TO CHARGE</span></div>
-          <div><kbd>RMB</kbd><span>BLOCK · HOLD TO GUARD THE FRONT</span></div>
+          <div><kbd>B</kbd><span>or</span><kbd>RMB</kbd><span>BLOCK · HOLD TO GUARD THE FRONT</span></div>
           <div><kbd>SHIFT</kbd><span>DASH</span></div>
         </div>
         <div class="menu-save" aria-live="polite">
@@ -289,7 +291,7 @@
         <div class="pause-keys">
           <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><span>MOVE</span></div>
           <div><kbd>J</kbd><span>or</span><kbd>LMB</kbd><span>STRIKE · HOLD TO CHARGE</span></div>
-          <div><kbd>RMB</kbd><span>BLOCK · HOLD TO GUARD THE FRONT</span></div>
+          <div><kbd>B</kbd><span>or</span><kbd>RMB</kbd><span>BLOCK · HOLD TO GUARD THE FRONT</span></div>
           <div><kbd>SHIFT</kbd><span>or</span><kbd>SPACE</kbd><span>DASH THROUGH DANGER</span></div>
         </div>
         <div class="pause-actions">

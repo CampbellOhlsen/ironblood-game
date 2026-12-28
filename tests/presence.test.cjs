@@ -571,10 +571,25 @@ function makeFakeBoardD1() {
             rows.set(row.id, row);
             return {};
           }
-          if (/^INSERT INTO leaderboard_ips \(ip, window_start, count\) VALUES \(\?, \?, \?\) ON CONFLICT/.test(sql)) {
-            assert.equal(/ON CONFLICT\(ip\) DO UPDATE SET window_start = excluded\.window_start, count = excluded\.count/.test(sql), true);
-            ips.set(args[0], { window_start: args[1], count: args[2] });
-            return {};
+          if (/^INSERT INTO leaderboard_ips \(ip, window_start, count\) VALUES \(\?, \?, 1\) ON CONFLICT\(ip\) DO UPDATE SET count = leaderboard_ips\.count \+ 1 WHERE /.test(sql)) {
+            const ip = args[0], now = args[1], floor = args[2], top = args[3], limit = args[4];
+            const cur = ips.get(ip);
+            if (!cur) { ips.set(ip, { window_start: now, count: 1 }); return { meta: { changes: 1 } }; }
+            const live = Number.isInteger(cur.window_start) && Number.isInteger(cur.count) &&
+              cur.window_start >= floor && cur.window_start <= top && cur.count >= 0 && cur.count < limit;
+            if (!live) return { meta: { changes: 0 } };
+            cur.count += 1;
+            return { meta: { changes: 1 } };
+          }
+          if (/^INSERT INTO leaderboard_ips \(ip, window_start, count\) VALUES \(\?, \?, 1\) ON CONFLICT\(ip\) DO UPDATE SET window_start = excluded\.window_start, count = 1 WHERE /.test(sql)) {
+            const ip = args[0], now = args[1], floor = args[2], top = args[3];
+            const cur = ips.get(ip);
+            if (!cur) { ips.set(ip, { window_start: now, count: 1 }); return { meta: { changes: 1 } }; }
+            const malformed = !Number.isInteger(cur.window_start) || !Number.isInteger(cur.count);
+            const reset = malformed || cur.window_start < floor || cur.window_start > top || cur.count < 0;
+            if (!reset) return { meta: { changes: 0 } };
+            ips.set(ip, { window_start: now, count: 1 });
+            return { meta: { changes: 1 } };
           }
           if (/^INSERT INTO leaderboard_names \(name, last_at\) VALUES \(\?, \?\) ON CONFLICT/.test(sql)) {
             assert.equal(/ON CONFLICT\(name\) DO UPDATE SET last_at = excluded\.last_at/.test(sql), true);
@@ -729,11 +744,6 @@ test('leaderboard worker caps posts per IP and enforces a per-name cooldown with
   });
   assert.equal(T.clientIp({ headers: new Headers({ 'cf-connecting-ip': '203.0.113.5' }) }), '203.0.113.5');
   assert.equal(T.clientIp({ headers: new Headers() }), 'unknown');
-  assert.deepEqual(T.quotaState(null, 1000), { start: 1000, count: 0 });
-  assert.deepEqual(T.quotaState({ window_start: 'bad', count: 'bad' }, 1000), { start: 1000, count: 0 });
-  assert.deepEqual(T.quotaState({ window_start: 900, count: 3 }, 1000), { start: 900, count: 3 });
-  assert.deepEqual(T.quotaState({ window_start: 900, count: -2 }, 1000), { start: 900, count: 0 });
-
   const first = await call('POST', '/leaderboard', run('limit-name-1', 'RUNE'), undefined, '203.0.113.1');
   assert.equal(first.status, 200);
   // The same name from another IP is in cooldown, and the key is case-insensitive.
@@ -770,6 +780,43 @@ test('leaderboard worker caps posts per IP and enforces a per-name cooldown with
   assert.equal(malformed.status, 200);
   assert.equal(db.ips.get('203.0.113.11').count, 1);
   assert.equal(typeof db.ips.get('203.0.113.11').window_start, 'number');
+});
+
+test('leaderboard IP quota is atomic under parallel posts from the same IP', async () => {
+  const mod = await loadWorker();
+  const worker = mod.default;
+  const T = mod.__test;
+  const db = makeFakeBoardD1();
+  const env = { PRESENCE_DB: db, PRESENCE_CLEANUP_MS: 60000 };
+  const headers = (ip) => ({
+    'content-type': 'text/plain;charset=UTF-8', origin: 'https://campbellohlsen.github.io', 'cf-connecting-ip': ip
+  });
+  const post = async (id, name) => {
+    const body = JSON.stringify({ id, name, cls: 'bjorn', cycle: 1, diff: 'normal', score: 100, bosses: 1, party: [], at: Date.now() });
+    const res = await worker.fetch(new Request('https://presence.test/leaderboard', {
+      method: 'POST', headers: headers('203.0.113.77'), body
+    }), env);
+    return { status: res.status, data: await res.json() };
+  };
+  // Twenty simultaneous posts race for ten slots; exactly ten may win.
+  const results = await Promise.all(Array.from({ length: T.IP_LIMIT * 2 }, (_, i) => post('race-' + i, 'RACER' + i)));
+  const ok = results.filter((r) => r.status === 200);
+  const limited = results.filter((r) => r.status === 429 && r.data && r.data.error === 'rate_limited');
+  assert.equal(ok.length, T.IP_LIMIT, 'exactly ten parallel posts are accepted');
+  assert.equal(limited.length, T.IP_LIMIT, 'the rest are rate limited');
+  assert.equal(db.ips.get('203.0.113.77').count, T.IP_LIMIT);
+
+  // A malformed live quota row is reset atomically instead of blocking or allowing extra posts.
+  db.ips.set('203.0.113.78', { window_start: Date.now(), count: 'bad' });
+  const fixed = await (async () => {
+    const body = JSON.stringify({ id: 'race-bad', name: 'BADCOUNT', cls: 'bjorn', cycle: 1, diff: 'normal', score: 100, bosses: 1, party: [], at: Date.now() });
+    const res = await worker.fetch(new Request('https://presence.test/leaderboard', {
+      method: 'POST', headers: headers('203.0.113.78'), body
+    }), env);
+    return { status: res.status, data: await res.json() };
+  })();
+  assert.equal(fixed.status, 200);
+  assert.equal(db.ips.get('203.0.113.78').count, 1);
 });
 
 test('leaderboard origin, size and shape checks run before limits and stale limit rows are cleaned', async () => {
