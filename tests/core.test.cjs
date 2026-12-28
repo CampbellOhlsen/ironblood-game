@@ -312,6 +312,93 @@ test('rollUpgradesFor follows the documented rules at boundaries', () => {
   assert.equal(C.rollUpgradesFor('sigrun', 3).length, 3);
 });
 
+/* ---------------- floor-plane aim and hit tests ---------------- */
+
+test('aimScreenDir projects a floor azimuth onto the squashed arena plane', () => {
+  const d0 = C.aimScreenDir(0);
+  assert.ok(Math.abs(d0.x - 1) < 1e-12 && Math.abs(d0.y) < 1e-12);
+  const dUp = C.aimScreenDir(-Math.PI / 2), dDown = C.aimScreenDir(Math.PI / 2);
+  assert.ok(Math.abs(dUp.x) < 1e-12 && Math.abs(dUp.y + 1) < 1e-12);
+  assert.ok(Math.abs(dDown.x) < 1e-12 && Math.abs(dDown.y - 1) < 1e-12);
+  const dLeft = C.aimScreenDir(Math.PI);
+  assert.ok(Math.abs(dLeft.x + 1) < 1e-12 && Math.abs(dLeft.y) < 1e-12);
+  const d45 = C.aimScreenDir(Math.PI / 4);
+  assert.ok(Math.abs(Math.hypot(d45.x, d45.y) - 1) < 1e-12, 'screen dir is a unit vector');
+  assert.ok(Math.abs(d45.x - Math.cos(Math.PI / 4) / Math.hypot(Math.cos(Math.PI / 4), Math.sin(Math.PI / 4) * C.GYS)) < 1e-12);
+  assert.ok(d45.y < d45.x && d45.y > 0, '45 degree floor diagonal is flatter on screen');
+  assert.ok(Math.abs(d45.y / d45.x - Math.tan(Math.PI / 4) * C.GYS) < 1e-12);
+  assert.deepEqual(C.aimScreenDir(Infinity), { x: 1, y: 0 });
+  assert.deepEqual(C.aimScreenDir(undefined), { x: 1, y: 0 });
+});
+
+test('screenToFloorAngle and floorToScreenAngle round-trip through the GYS squash', () => {
+  assert.ok(Math.abs(C.screenToFloorAngle(100, 100 * C.GYS) - Math.PI / 4) < 1e-12);
+  assert.ok(Math.abs(C.screenToFloorAngle(100, 0)) < 1e-12);
+  for (const a of [-2.8, -Math.PI / 2, -0.4, 0, 0.4, Math.PI / 2, 2.2, Math.PI]) {
+    const sa = C.floorToScreenAngle(a);
+    const sd = C.aimScreenDir(a);
+    assert.ok(Math.abs(Math.sin(sa) - sd.y) < 1e-9 && Math.abs(Math.cos(sa) - sd.x) < 1e-9, 'screen angle matches screen dir');
+    const back = C.screenToFloorAngle(Math.cos(sa) * 100, Math.sin(sa) * 100);
+    assert.ok(Math.abs(C.angDiff(back, a)) < 1e-9, 'round trip ' + a);
+  }
+  assert.ok(Math.abs(C.floorToScreenAngle(Math.PI / 4) - Math.atan(Math.tan(Math.PI / 4) * C.GYS)) < 1e-12);
+});
+
+test('floorMeleeHits tests cones and lines on the floor plane, matching the drawn swing', () => {
+  const cone = { shape: 'cone', angle: Math.PI / 4, range: 150, arc: 0.5 };
+  // A 45 degree floor ray reaches screen (100, 62), so a target there is on the center line.
+  assert.equal(C.floorMeleeHits(cone, 0, 0, 100, 100 * C.GYS, 0), true);
+  // Raw screen angle of that point is ~31.8 deg, outside a +-0.5 rad cone around 45? No: check edge geometry.
+  const narrow = { shape: 'cone', angle: Math.PI / 4, range: 150, arc: 0.2 };
+  assert.equal(C.floorMeleeHits(narrow, 0, 0, 100, 100 * C.GYS, 0), true);
+  // Screen point (100, 0) is 45 degrees away on the floor, outside the cone, even though raw screen angle
+  // would only differ by 45 deg too here; test a point that raw screen geometry would wrongly include.
+  const floorTargetX = 100, floorTargetY = 55; // floor angle atan2(55, 100) = 28.8 deg; screen angle atan2(55*.62,100) = 18.8 deg
+  const wide = { shape: 'cone', angle: 0, range: 200, arc: 0.36 }; // 20.6 deg half-angle
+  // On the true floor plane this target is at 28.8 deg: outside. A raw screen test would put it at 18.8 deg: inside.
+  assert.equal(C.floorMeleeHits(wide, 0, 0, floorTargetX, floorTargetY * C.GYS, 0), false);
+  assert.equal(C.inCone(floorTargetX, floorTargetY * C.GYS, 0, 0, 0, 0.36, 200), true, 'raw screen cone would have hit it');
+  // Straight down the floor: range is measured in floor units, so screen y is squashed by GYS.
+  const lineDown = { shape: 'line', angle: Math.PI / 2, range: 120, width: 40 };
+  assert.equal(C.floorMeleeHits(lineDown, 0, 0, 0, 119.99 * C.GYS, 0), true);
+  assert.equal(C.floorMeleeHits(lineDown, 0, 0, 0, 120.01 * C.GYS, 0), false);
+  assert.equal(C.floorMeleeHits(lineDown, 0, 0, 0, 160, 0), false, 'screen y=160 is beyond the squashed + wrong');
+  assert.equal(C.floorMeleeHits(lineDown, 0, 0, 20, 60 * C.GYS, 0), true);
+  assert.equal(C.floorMeleeHits(lineDown, 0, 0, 20.01, 60 * C.GYS, 0), false);
+  assert.equal(C.floorMeleeHits(lineDown, 0, 0, 0, 60 * C.GYS, 25), true, 'body radius reaches the edge');
+  // A target behind the attacker is never hit.
+  assert.equal(C.floorMeleeHits(cone, 0, 0, -100, -100 * C.GYS, 0), false);
+  assert.equal(C.floorMeleeHits(lineDown, 0, 0, 0, -30, 0), false);
+  // Radius / arc / invalid shapes stay safe.
+  assert.equal(C.floorMeleeHits(null, 0, 0, 10, 10, 10), false);
+  assert.equal(C.floorMeleeHits({ shape: 'cone', angle: 0, range: 0, arc: 1 }, 0, 0, 10, 0, 0), false);
+  assert.equal(C.floorMeleeHits({ shape: 'line', angle: 0, range: 50, width: 0 }, 0, 0, 10, 0, 0), false);
+  assert.equal(C.floorMeleeHits(cone, 0, 0, 0, 0, 20), true, 'inside target radius is hit');
+  assert.equal(C.floorMeleeHits(cone, 0, 0, 100, 100 * C.GYS, 0), C.floorMeleeHits(cone, 50, 50, 150, 50 + 100 * C.GYS, 0));
+});
+
+test('floorBlockFaces guards the drawn front arc on the floor plane', () => {
+  const half = Math.PI / 4;
+  assert.equal(C.floorBlockFaces(0, half, 0, 0, 0, 0), true, 'point blank');
+  assert.equal(C.floorBlockFaces(0, half, 0, 0, 100, 0), true);
+  assert.equal(C.floorBlockFaces(0, half, 0, 0, -100, 0), false, 'rear hit');
+  // Boundary on the floor plane: dy = dx * GYS * tan(angle).
+  assert.equal(C.floorBlockFaces(0, half, 0, 0, 100, 100 * C.GYS * Math.tan(half - 0.01)), true);
+  assert.equal(C.floorBlockFaces(0, half, 0, 0, 100, 100 * C.GYS * Math.tan(half + 0.01)), false);
+  // The screen point at raw 30 degrees is a floor angle of atan(tan30 / GYS) ~ 43 deg (inside);
+  // raw 40 degrees is a floor angle of ~54 deg (outside) though a screen test would have blocked it.
+  const raw40 = 100 * Math.tan(40 * Math.PI / 180);
+  assert.equal(C.floorBlockFaces(0, half, 0, 0, 100, raw40), false);
+  assert.equal(C.inCone(100, raw40, 0, 0, 0, half, 1e9), true, 'raw screen test would have blocked it');
+  // Blocking down the floor diagonal turns with the aim.
+  assert.equal(C.floorBlockFaces(Math.PI / 2, half, 0, 0, 0, 100), true);
+  assert.equal(C.floorBlockFaces(Math.PI / 2, half, 0, 0, 100, 0), false, '90 deg side is outside a 45 deg arc');
+  assert.equal(C.floorBlockFaces(Math.PI / 2, Math.PI * .55, 0, 0, 100, 0), true, 'default wide guard blocks the side');
+  assert.equal(C.floorBlockFaces(Math.PI / 2, half, 10, 20, 10 + 99.9, 20 + 100 * C.GYS), true, 'uses relative offset');
+  assert.equal(C.floorBlockFaces(Math.PI / 2, half, 10, 20, 10 + 100.1, 20 + 100 * C.GYS), false, 'uses relative offset outside');
+  assert.equal(C.floorBlockFaces(undefined, half, 0, 0, 100, 0), true);
+});
+
 /* ---------------- ground hit shapes ---------------- */
 
 test('inCircle covers the squashed ellipse exactly', () => {

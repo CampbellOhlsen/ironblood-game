@@ -39,24 +39,26 @@
     c.drawImage(img, 0, sy, d.cw, d.ch, -d.ax * d.s, -d.ay * d.s, d.cw * d.s, d.ch * d.s);
   }
   // Some attack frames of Halvar and Sigrun have a plain white slash arc baked
-  // into the sheet. Tint those light slash pixels to the class colour (and make
-  // them a bit see-through) so each swing reads in its class colour, keeps the
-  // arena and enemy ground markers visible, and the charge still scales it.
-  var ATTACK_TINT = {
-    halvar: { rgb: [176, 210, 242], minWhite: 150, alpha: .72 }, // pale steel
-    sigrun: { rgb: [255, 134, 58], minWhite: 250, alpha: .72 }   // ember orange
+  // into the sheet at a fixed screen angle. The real swing now lives on the
+  // arena floor plane (Art.drawPlayerAttack along the aim angle), so the baked
+  // arc would point the wrong way. Clear those slash pixels from the frame so
+  // the body pose remains and the visible swing is the floor-aligned one that
+  // matches the hit shape.
+  var ATTACK_SLASH = {
+    halvar: { minWhite: 150 },
+    sigrun: { minWhite: 250 }
   };
-  var tintedFrames = {};
+  var cleanedFrames = {};
   function isSlashPixel(r, g, b) {
     var mx = Math.max(r, g, b), mn = Math.min(r, g, b);
     return mn > 140 && mx - mn < 80;
   }
-  function tintedFrame(id, a, idx) {
-    var cfg = ATTACK_TINT[id];
+  function cleanedAttackFrame(id, a, idx) {
+    var cfg = ATTACK_SLASH[id];
     if (!cfg || !ok(id)) return null;
     var d = DATA[id], f = frameAt(a, idx), key = id + ':' + f;
-    if (key in tintedFrames) return tintedFrames[key];
-    tintedFrames[key] = null;
+    if (key in cleanedFrames) return cleanedFrames[key];
+    cleanedFrames[key] = null;
     var cv = document.createElement('canvas'); cv.width = d.cw; cv.height = d.ch;
     var g = cv.getContext('2d');
     if (!g) return null;
@@ -70,13 +72,10 @@
     if (n < cfg.minWhite) return null;
     for (i = 0; i < px.length; i += 4) {
       if (px[i + 3] <= 100 || !isSlashPixel(px[i], px[i + 1], px[i + 2])) continue;
-      px[i] = Math.round(px[i] * cfg.rgb[0] / 255);
-      px[i + 1] = Math.round(px[i + 1] * cfg.rgb[1] / 255);
-      px[i + 2] = Math.round(px[i + 2] * cfg.rgb[2] / 255);
-      px[i + 3] = Math.round(px[i + 3] * cfg.alpha);
+      px[i + 3] = 0;
     }
     try { g.putImageData(data, 0, 0); } catch (err) { return null; }
-    tintedFrames[key] = cv;
+    cleanedFrames[key] = cv;
     return cv;
   }
   // Fafnir's attack frames have an orange breath flame baked into the sheet.
@@ -163,7 +162,7 @@
     var lean = -0.10 * Math.abs(fdx) * Math.abs(fdy);
     c.scale(p.faceX || 1, 1);
     c.transform(wid, 0, lean, hgt, 0, 0);
-    var tint = p.attack ? tintedFrame(id, a, idx) : null;
+    var tint = p.attack ? cleanedAttackFrame(id, a, idx) : null;
     blit(c, id, a, idx, tint);
     if (p.flashT > 0.03) flash(c, id, a, idx, Math.min(1, p.flashT / 0.12) * 0.3);
     c.restore();

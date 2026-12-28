@@ -2059,7 +2059,8 @@
         // straight thrust or jab: the hand drives forward along the aim line
         const prog = a.t < a.hitAt ? easeOut(clamp(a.t / Math.max(.001, a.hitAt), 0, 1))
           : 1 - .35 * clamp((a.t - a.hitAt) / Math.max(.001, a.dur - a.hitAt), 0, 1);
-        sw = Math.atan2(Math.sin(a.angle) * GYS, Math.cos(a.angle));
+        // a.angle is a floor azimuth; sw stays on that plane (y squashed once below)
+        sw = a.angle;
         armR = (kind === 'spear' ? 30 : 34) + (kind === 'spear' ? 34 : 25) * prog;
         heavy = !!a.heavy;
       } else {
@@ -2073,8 +2074,10 @@
         armR = heavy ? 46 : 41;
       }
     } else {
-      // rest the weapon on the near side, raised toward the aim, so the arm never crosses the face
-      const aim = Math.atan2(p.aimY, p.aimX);
+      // rest the weapon on the near side, raised toward the floor aim, so the arm never crosses the face
+      const aim = (typeof p.aimAngle === 'number' && isFinite(p.aimAngle))
+        ? p.aimAngle
+        : Math.atan2((p.aimY == null ? 0 : p.aimY) / GYS, p.aimX == null ? 1 : p.aimX);
       const rest = .55 + .3 * (Math.sin(aim) + 1) / 2;
       sw = (Math.cos(aim) < 0 ? Math.PI + rest : -rest) + Math.sin(t * 2.1) * .045;
     }
@@ -2350,6 +2353,9 @@
     if (len <= 0 || (a.shape === 'line' ? hw <= 0 : half <= 0)) return;
     c.save();
     c.translate(p.x, p.y);
+    // Draw the attack on the arena floor plane: the y axis is squashed by GYS,
+    // so a floor azimuth a.angle lands on the same line the hit test uses.
+    c.scale(1, GYS);
     c.lineCap = 'round'; c.lineJoin = 'round';
     // faint ground outline of the exact hit area (same size at every charge level)
     const outlineA = clamp((struck ? .78 - .45 * rec : .24 + .44 * wind) * (1 + .18 * ck), 0, 1);
@@ -2654,10 +2660,13 @@
   /* Block guard: a round shield raised in front, plus a pale steel arc on the
      ground that shows the guarded front. The arc and shield pop up when the
      block starts and flash brighter when a hit is blocked. */
+  // Floor-plane azimuth of the guard. aimAngle is a floor angle; older
+  // player-like objects without it fall back to converting their screen dir.
   function blockAim(p) {
-    const ax = p.aimX == null ? Math.cos(p.aimAngle || 0) : p.aimX;
-    const ay = p.aimY == null ? Math.sin(p.aimAngle || 0) : p.aimY;
-    return Math.atan2(ay, ax);
+    if (typeof p.aimAngle === 'number' && isFinite(p.aimAngle)) return p.aimAngle;
+    const ax = p.aimX == null ? 1 : p.aimX;
+    const ay = p.aimY == null ? 0 : p.aimY;
+    return Math.atan2(ay / GYS, ax);
   }
   function drawPlayerBlockArc(c, p, t) {
     if (!p || !p.blocking || p.dead) return;
@@ -2668,6 +2677,7 @@
     const half = 1.05;
     c.save();
     c.translate(p.x, p.y);
+    c.scale(1, GYS);
     c.lineCap = 'round';
     // guarded front band on the ground under the fighter
     const g = c.createRadialGradient(0, 0, Math.max(1, R - 14), 0, 0, R + 10);
@@ -2689,7 +2699,8 @@
   }
   function drawPlayerShield(c, p, t) {
     if (!p || !p.blocking || p.dead) return;
-    const aim = blockAim(p);
+    // The shield is held up in screen space at the floor aim's screen angle.
+    const aim = Math.atan2(Math.sin(blockAim(p)) * GYS, Math.cos(blockAim(p)));
     const raise = easeOut(clamp((p.blockT || 0) / .14, 0, 1));
     const hit = clamp((p.blockHitT || 0) / .3, 0, 1);
     const dx = Math.cos(aim), dy = Math.sin(aim);

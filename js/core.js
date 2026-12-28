@@ -531,6 +531,109 @@
   }
 
   /* ------------------------------------------------------------
+     FLOOR-PLANE AIM — player attacks follow the arena floor axes
+     ------------------------------------------------------------
+     An aim angle is an azimuth on the floor plane. On screen the same
+     direction is squashed by GYS (the arena's floor perspective), so the
+     attack arcs, lunges, blocks and hit tests all use that one plane. */
+
+  /**
+   * Unit screen direction of a floor-plane aim angle. The y axis is squashed
+   * by GYS, so e.g. straight down the floor is (0, 1) on screen after
+   * normalising, and a 45 degree floor diagonal is flatter than 45 on screen.
+   * @param {number} angle floor azimuth in radians
+   * @returns {{x: number, y: number}}
+   */
+  function aimScreenDir(angle) {
+    const a = isFinite(angle) ? Number(angle) : 0;
+    const x = Math.cos(a), y = Math.sin(a) * GYS;
+    const l = Math.hypot(x, y) || 1;
+    return { x: x / l, y: y / l };
+  }
+
+  /**
+   * Floor azimuth from a screen-space offset (dx, dy): undo the GYS squash.
+   * @param {number} dx screen x offset
+   * @param {number} dy screen y offset
+   * @returns {number} floor azimuth in radians
+   */
+  function screenToFloorAngle(dx, dy) {
+    const x = Number(dx) || 0, y = Number(dy) || 0;
+    return Math.atan2(y / GYS, x);
+  }
+
+  /**
+   * Screen-space angle of a floor azimuth (for sprite facing, 8-way turns).
+   * @param {number} angle floor azimuth in radians
+   * @returns {number} screen angle in radians
+   */
+  function floorToScreenAngle(angle) {
+    const a = isFinite(angle) ? Number(angle) : 0;
+    return Math.atan2(Math.sin(a) * GYS, Math.cos(a));
+  }
+
+  /**
+   * Melee hit test in floor coordinates, matching the attack shape drawn on
+   * the squashed floor plane by Art.drawPlayerAttack. The target offset is
+   * un-squashed by GYS, and the target's ground circle radius is a floor
+   * radius, so what the visible swing covers is exactly what it hits.
+   * @param {{shape: string, angle: number, range: number, arc?: number, width?: number}} a attack
+   * @param {number} px attacker foot x
+   * @param {number} py attacker foot y
+   * @param {number} tx target foot x
+   * @param {number} ty target foot y
+   * @param {number} tr target ground radius
+   * @returns {boolean}
+   */
+  function floorMeleeHits(a, px, py, tx, ty, tr) {
+    if (!a) return false;
+    const dx = tx - px, dy = (ty - py) / GYS, d = Math.hypot(dx, dy);
+    const R = Math.max(0, tr || 0);
+    const angle = Number(a.angle) || 0;
+    const ux = Math.cos(angle), uy = Math.sin(angle);
+    if (a.shape === 'line') {
+      const L = a.range || 0, hw = (a.width || 0) * .5;
+      if (L <= 0 || hw <= 0) return false;
+      const along = dx * ux + dy * uy, perp = Math.abs(-dx * uy + dy * ux);
+      const ca = clamp(along, 0, L), cp = Math.min(perp, hw);
+      return Math.hypot(along - ca, perp - cp) <= R;
+    }
+    const L = a.range || 0, half = Math.min(Math.PI, a.arc || 0);
+    if (L <= 0 || half <= 0) return false;
+    if (d <= R) return true;
+    if (d > L + R) return false;
+    const phi = angDiff(Math.atan2(dy, dx), angle);
+    if (Math.abs(phi) <= half) return true;
+    // The target centre is outside the arc: its body circle can still reach an edge.
+    for (const s of [-1, 1]) {
+      const ea = angle + s * half;
+      const ex = Math.cos(ea) * L, ey = Math.sin(ea) * L;
+      const t = clamp((dx * ex + dy * ey) / (L * L), 0, 1);
+      if (Math.hypot(dx - ex * t, dy - ey * t) <= R) return true;
+    }
+    return false;
+  }
+
+  /**
+   * Does a block facing this floor azimuth guard a hit coming from (sx, sy)?
+   * The hit offset is un-squashed by GYS so the tested front arc matches the
+   * ground arc drawn around the guard.
+   * @param {number} angle floor facing azimuth
+   * @param {number} halfArc half-width of the guarded front arc in radians
+   * @param {number} px blocker foot x
+   * @param {number} py blocker foot y
+   * @param {number} sx hit source x
+   * @param {number} sy hit source y
+   * @returns {boolean}
+   */
+  function floorBlockFaces(angle, halfArc, px, py, sx, sy) {
+    const dx = sx - px, dy = (sy - py) / GYS, d = Math.hypot(dx, dy);
+    if (d < 2) return true;
+    const a = Number(angle) || 0;
+    return (dx * Math.cos(a) + dy * Math.sin(a)) / d >= Math.cos(halfArc);
+  }
+
+  /* ------------------------------------------------------------
      GROUND HIT SHAPES — must match the drawn ground markers exactly
      ------------------------------------------------------------ */
 
@@ -827,6 +930,7 @@
     boonPowerOf, boonScaleFor, boonScalePct, hasBoonScale,
     weightedPick, rollPool, rollUpgradesFor, boonSet, cleanBoonList,
     inCircle, inLine, inCone, inRing,
+    aimScreenDir, screenToFloorAngle, floorToScreenAngle, floorMeleeHits, floorBlockFaces,
     sortRuns, parseSave, parseVolume
   };
 });

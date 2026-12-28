@@ -1418,13 +1418,12 @@ function blockHeldLocal() {
 }
 function blockHeldFor(p) { return p.netIsRemote ? p.netBlk : blockHeldLocal(); }
 // True when the hit source is inside the guarded front arc around the aim.
+// Tested on the floor plane (offset y un-squashed) to match the drawn arc.
 function blockFacesHit(p, sx, sy) {
-  const ax = p.aimX == null ? Math.cos(p.aimAngle || 0) : p.aimX;
-  const ay = p.aimY == null ? Math.sin(p.aimAngle || 0) : p.aimY;
-  const al = Math.hypot(ax, ay) || 1;
-  const dx = sx - p.x, dy = sy - p.y, d = Math.hypot(dx, dy);
-  if (d < 2) return true;
-  return (dx * ax + dy * ay) / (d * al) >= Math.cos(BLOCK_ARC);
+  const ang = typeof p.aimAngle === 'number' && isFinite(p.aimAngle)
+    ? p.aimAngle
+    : Core.screenToFloorAngle(p.aimX == null ? 1 : p.aimX, p.aimY == null ? 0 : p.aimY);
+  return Core.floorBlockFaces(ang, BLOCK_ARC, p.x, p.y, sx, sy);
 }
 function moveFor(p) { return p.netIsRemote ? p.netMove : getMoveInput(); }
 function attackHeldFor(p) { return p.netIsRemote ? p.netAtk : attackHeldLocal(); }
@@ -1438,7 +1437,14 @@ function aimAtTargetFrom(p) {
     const d = Math.hypot(e.x - p.x, e.y - p.y);
     if (d < bd) { bd = d; tx = e.x; ty = e.y; }
   }
-  return tx == null ? null : Math.atan2(ty - p.y, tx - p.x);
+  // Auto-aim returns a floor azimuth, the same kind of angle as mouse aim.
+  return tx == null ? null : Core.screenToFloorAngle(tx - p.x, ty - p.y);
+}
+/** Store a floor aim angle and its matching squashed screen direction. */
+function setPlayerAim(p, ang) {
+  p.aimAngle = ang;
+  const sd = Core.aimScreenDir(ang);
+  p.aimX = sd.x; p.aimY = sd.y;
 }
 
 /* Facing: the player model turns to the 8-way direction of its last walk, dash
@@ -1457,14 +1463,17 @@ function setPlayerFacing(p, ang) {
 function updateAimFor(p) {
   if (!p || p.dead) return;
   let ang = null;
+  // Mouse aim: the floor azimuth from the feet to the cursor, un-squashing y.
+  // An attack drawn on the floor then points straight at the cursor spot.
   if (!p.netIsRemote && performance.now() - input.mouseMovedAt < 2600) {
-    const dx = input.mx - p.x, dy = input.my - (p.y - 46);
-    if (Math.hypot(dx, dy) > 5) ang = Math.atan2(dy, dx);
+    const dx = input.mx - p.x, dy = input.my - p.y;
+    if (Math.hypot(dx, dy) > 5) ang = Core.screenToFloorAngle(dx, dy);
   }
   if (ang === null && p.netIsRemote) ang = p.netAim;
   if (ang === null) ang = aimAtTargetFrom(p);
   if (ang === null) ang = p.aimAngle;
-  p.aimAngle = ang; p.aimX = Math.cos(ang); p.aimY = Math.sin(ang);
+  if (!isFinite(ang)) ang = p.aimAngle;
+  setPlayerAim(p, ang);
 }
 
 function resetInput() {
@@ -1841,7 +1850,12 @@ function tryDashFor(p, mv) {
   if (!p || p.dead || game.state !== 'playing' || p.dashCd > 0 || p.dashT > 0) return false;
   if (!mv) mv = STILL;
   let dx = mv.x, dy = mv.y;
-  if (Math.hypot(dx, dy) < .15) { dx = Math.cos(p.aimAngle); dy = Math.sin(p.aimAngle); }
+  if (Math.hypot(dx, dy) < .15) {
+    // Idle dash follows the floor aim: projected onto the screen plane so it
+    // travels along the same arena line as the attack.
+    const sd = Core.aimScreenDir(p.aimAngle);
+    dx = sd.x; dy = sd.y;
+  }
   const l = Math.hypot(dx, dy) || 1;
   p.dashDir = { x: dx / l, y: dy / l };
   p.dashT = .2; p.dashCd = 1.05 * (p.stats ? p.stats.dashCd : 1); p.ghostT = 0;
@@ -1876,7 +1890,8 @@ function startAttackFor(p, charge) {
     shape: ast.shape, heavy: ast.heavy, slow: ast.slow, lunge: ast.lunge,
     angle: p.aimAngle, hitDone: false, lunged: false, charge: tier, chargeK: k
   };
-  setPlayerFacing(p, p.attack.angle);
+  // faceAng stays a screen-space direction for the 8-way sprite/model turn.
+  setPlayerFacing(p, Core.floorToScreenAngle(p.attack.angle));
   p.queued = false;
   if (p.isLocal) {
     const wid = (p.weapon && p.weapon.id) || 'sword';
@@ -1986,31 +2001,10 @@ function killEnemy(e) {
    by Art.drawPlayerAttack, from the player's feet along a.angle) and the
    target's ground circle of radius tr. A cone is a circular sector; a line is
    a forward rectangle. Nothing outside the drawn area can be hit. */
+// The melee hit area is tested on the floor plane by Core.floorMeleeHits,
+// matching the squashed attack shape drawn by Art.drawPlayerAttack.
 function meleeShapeHits(a, px, py, tx, ty, tr) {
-  const dx = tx - px, dy = ty - py, d = Math.hypot(dx, dy);
-  const R = Math.max(0, tr || 0);
-  const ux = Math.cos(a.angle), uy = Math.sin(a.angle);
-  if (a.shape === 'line') {
-    const L = a.range || 0, hw = (a.width || 0) * .5;
-    if (L <= 0 || hw <= 0) return false;
-    const along = dx * ux + dy * uy, perp = Math.abs(-dx * uy + dy * ux);
-    const ca = clamp(along, 0, L), cp = Math.min(perp, hw);
-    return Math.hypot(along - ca, perp - cp) <= R;
-  }
-  const L = a.range || 0, half = Math.min(Math.PI, a.arc || 0);
-  if (L <= 0 || half <= 0) return false;
-  if (d <= R) return true;
-  if (d > L + R) return false;
-  const phi = angDiff(Math.atan2(dy, dx), a.angle);
-  if (Math.abs(phi) <= half) return true;
-  // The target centre is outside the arc: its body circle can still reach an edge.
-  for (const s of [-1, 1]) {
-    const ea = a.angle + s * half;
-    const ex = Math.cos(ea) * L, ey = Math.sin(ea) * L;
-    const t = clamp((dx * ex + dy * ey) / (L * L), 0, 1);
-    if (Math.hypot(dx - ex * t, dy - ey * t) <= R) return true;
-  }
-  return false;
+  return Core.floorMeleeHits(a, px, py, tx, ty, tr);
 }
 function doMeleeHit(p, a) {
   if (game.state !== 'playing') return;
@@ -3913,7 +3907,7 @@ function updatePlayer(p, dt) {
   if (p.dead) { p.deathT += dt; return; }
 
   if (p.netIsRemote) {
-    p.aimAngle = p.netAim; p.aimX = Math.cos(p.aimAngle); p.aimY = Math.sin(p.aimAngle);
+    setPlayerAim(p, p.netAim);
     if (p.netDash) { p.netDash = false; tryDashFor(p, p.netMove); }
   } else {
     updateAimFor(p);
@@ -3937,7 +3931,9 @@ function updatePlayer(p, dt) {
     if (!a.lunged && a.t >= .02) {
       a.lunged = true;
       const l = a.lunge != null ? a.lunge : (a.type === 2 ? 20 : 12);
-      p.x += Math.cos(a.angle) * l; p.y += Math.sin(a.angle) * l;
+      // Step along the same floor line the swing is drawn on.
+      const sd = Core.aimScreenDir(a.angle);
+      p.x += sd.x * l; p.y += sd.y * l;
     }
     if (!a.hitDone && a.t >= a.hitAt) { a.hitDone = true; doMeleeHit(p, a); }
     if (p.attack && a.t >= a.dur) {
@@ -5840,13 +5836,14 @@ function guestCanSend() { return net.mode === 'guest' && !!net.conn && net.conn.
 function guestUpdateAim(lp, now) {
   let ang = lp.aimAngle;
   if (now - input.mouseMovedAt < 2600) {
-    const dx = input.mx - lp.x, dy = input.my - (lp.y - 46);
-    if (Math.hypot(dx, dy) > 5) ang = Math.atan2(dy, dx);
+    const dx = input.mx - lp.x, dy = input.my - lp.y;
+    if (Math.hypot(dx, dy) > 5) ang = Core.screenToFloorAngle(dx, dy);
   } else {
     const auto = aimAtTargetFrom(lp);
     if (auto != null) ang = auto;
   }
-  lp.aimAngle = ang; lp.aimX = Math.cos(ang); lp.aimY = Math.sin(ang);
+  if (!isFinite(ang)) ang = lp.aimAngle;
+  setPlayerAim(lp, ang);
 }
 /** Build the guest input packet; booleans are normalised by Core.inputSignature. */
 function buildGuestInput(lp, mv, tap, dash) {

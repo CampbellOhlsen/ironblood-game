@@ -308,6 +308,66 @@ test('BossFx prewarm releases tints outside the new plan and leaves on-demand fa
   assert.equal(st.offPlan, 1);
 });
 
+test('player attacks, aim, dash, lunge, block and weapon pose use the floor plane', () => {
+  const game = read('js/game.js'), art = read('js/art.js'), core = read('js/core.js');
+  // Pure helpers exported and tested.
+  assert.match(core, /function aimScreenDir\(angle\)/);
+  assert.match(core, /function screenToFloorAngle\(dx, dy\)/);
+  assert.match(core, /function floorToScreenAngle\(angle\)/);
+  assert.match(core, /function floorMeleeHits\(a, px, py, tx, ty, tr\)/);
+  assert.match(core, /function floorBlockFaces\(angle, halfArc, px, py, sx, sy\)/);
+  assert.match(core, /const dx = tx - px, dy = \(ty - py\) \/ GYS, d = Math\.hypot\(dx, dy\);/);
+  assert.match(core, /const dx = sx - px, dy = \(sy - py\) \/ GYS, d = Math\.hypot\(dx, dy\);/);
+  // Mouse aim and auto-aim convert the target into a floor azimuth from the feet.
+  const updateAim = game.match(/function updateAimFor\(p\)\s*\{([\s\S]*?)\n\}/);
+  assert.ok(updateAim, 'updateAimFor found');
+  assert.match(updateAim[1], /const dx = input\.mx - p\.x, dy = input\.my - p\.y;/);
+  assert.match(updateAim[1], /ang = Core\.screenToFloorAngle\(dx, dy\);/);
+  assert.match(updateAim[1], /setPlayerAim\(p, ang\);/);
+  assert.ok(!/Math\.atan2\(dy, dx\)/.test(updateAim[1]), 'no raw screen atan2 aim');
+  assert.match(game, /return tx == null \? null : Core\.screenToFloorAngle\(tx - p\.x, ty - p\.y\);/);
+  assert.match(game, /function setPlayerAim\(p, ang\) \{\n\s*p\.aimAngle = ang;\n\s*const sd = Core\.aimScreenDir\(ang\);\n\s*p\.aimX = sd\.x; p\.aimY = sd\.y;\n\}/);
+  const guestAim = game.match(/function guestUpdateAim\(lp, now\)\s*\{([\s\S]*?)\n\}/);
+  assert.ok(guestAim && /Core\.screenToFloorAngle\(dx, dy\)/.test(guestAim[1]) && /setPlayerAim\(lp, ang\)/.test(guestAim[1]));
+  assert.match(game, /setPlayerAim\(p, p\.netAim\);/);
+  // Hit tests and block facing use the floor helpers.
+  assert.match(game, /function meleeShapeHits\(a, px, py, tx, ty, tr\) \{\n\s*return Core\.floorMeleeHits\(a, px, py, tx, ty, tr\);\n\}/);
+  assert.match(game, /return Core\.floorBlockFaces\(ang, BLOCK_ARC, p\.x, p\.y, sx, sy\);/);
+  // Lunge and idle dash follow the projected floor aim; facing stays screen space.
+  assert.match(game, /const sd = Core\.aimScreenDir\(a\.angle\);\n\s*p\.x \+= sd\.x \* l; p\.y \+= sd\.y \* l;/);
+  assert.match(game, /const sd = Core\.aimScreenDir\(p\.aimAngle\);\n\s*dx = sd\.x; dy = sd\.y;/);
+  assert.match(game, /setPlayerFacing\(p, Core\.floorToScreenAngle\(p\.attack\.angle\)\);/);
+  // Art draws attacks and the block arc squashed on the floor plane.
+  const atk = art.match(/function drawPlayerAttack\(c, p\)\s*\{([\s\S]*?)\n  \}/);
+  assert.ok(atk, 'drawPlayerAttack found');
+  assert.match(atk[1], /c\.translate\(p\.x, p\.y\);\n\s*\/\/ Draw the attack on the arena floor plane[\s\S]{0,160}c\.scale\(1, GYS\);/);
+  const blk = art.match(/function drawPlayerBlockArc\(c, p, t\)\s*\{([\s\S]*?)\n  \}/);
+  assert.ok(blk && /c\.translate\(p\.x, p\.y\);\n\s*c\.scale\(1, GYS\);/.test(blk[1]));
+  const blockAim = art.match(/function blockAim\(p\)\s*\{([\s\S]*?)\n  \}/);
+  assert.ok(blockAim && /if \(typeof p\.aimAngle === 'number' && isFinite\(p\.aimAngle\)\) return p\.aimAngle;/.test(blockAim[1]));
+  assert.match(art, /const aim = Math\.atan2\(Math\.sin\(blockAim\(p\)\) \* GYS, Math\.cos\(blockAim\(p\)\)\);/);
+  // Weapon pose keeps floor angles (y squashed once), for thrusts and the resting arm.
+  const pose = art.match(/function weaponPose\(p, t\)\s*\{([\s\S]*?)\n  \}/);
+  assert.ok(pose, 'weaponPose found');
+  assert.match(pose[1], /\/\/ a\.angle is a floor azimuth; sw stays on that plane \(y squashed once below\)\n\s*sw = a\.angle;/);
+  assert.ok(!/Math\.atan2\(Math\.sin\(a\.angle\) \* GYS, Math\.cos\(a\.angle\)\)/.test(pose[1]), 'no double squash on thrust');
+  assert.match(pose[1], /const aim = \(typeof p\.aimAngle === 'number' && isFinite\(p\.aimAngle\)\)/);
+  assert.match(pose[1], /const hy = HAND_CY \+ Math\.sin\(sw\) \* armR \* GYS;/);
+  // Halvar and Sigrun sprite frames had a fixed-angle baked slash arc; it is cleared so only the floor swing shows.
+  const sprites = read('js/sprites.js');
+  assert.match(sprites, /var ATTACK_SLASH = \{\n\s*halvar: \{ minWhite: 150 \},\n\s*sigrun: \{ minWhite: 250 \}\n\s*\};/);
+  const cleanFrame = sprites.match(/function cleanedAttackFrame\(id, a, idx\)\s*\{([\s\S]*?)\n  \}/);
+  assert.ok(cleanFrame, 'cleanedAttackFrame found');
+  assert.match(cleanFrame[1], /px\[i \+ 3\] = 0;/);
+  assert.ok(!/px\[i\] = Math\.round\(px\[i\] \* cfg\.rgb/.test(cleanFrame[1]), 'baked arc is removed, not tinted at the old angle');
+  assert.match(sprites, /var tint = p\.attack \? cleanedAttackFrame\(id, a, idx\) : null;/);
+  assert.ok(!/tintedFrame|ATTACK_TINT/.test(sprites), 'old fixed-angle slash tint path is gone');
+  // Co-op wire keeps floor aimAngle and projected screen aimX/aimY; guest input sends floor a.
+  assert.match(game, /hp: r1\(p\.hp\), mhp: p\.maxHp, aa: r2\(p\.aimAngle\), ax: r2\(p\.aimX\), ay: r2\(p\.aimY\),/);
+  assert.match(game, /p\.aimAngle = o\.aa; p\.aimX = o\.ax; p\.aimY = o\.ay;/);
+  assert.match(game, /a: Math\.round\(\(lp \? lp\.aimAngle : -Math\.PI \/ 2\) \* 100\) \/ 100,/);
+});
+
 test('unseen boon history is weighted per player, saved locally and synced in co-op', () => {
   const game = read('js/game.js'), core = read('js/core.js');
   assert.match(core, /const BOON_UNSEEN_MULT = 2;/);
