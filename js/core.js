@@ -270,18 +270,16 @@
   }
 
   /**
-   * Banner note for the automatic leaderboard after a victory. The run can
-   * miss the board when 50 higher runs are already saved on this device.
+   * Banner note for the automatic leaderboard after a victory. Every saved
+   * run is listed, so a finished run is either marked below or was not saved
+   * (for example when browser storage refused the write).
    * @param {Array<{id?: string}>|null|undefined} rows runs shown on the board
    * @param {string|null|undefined} highlightId id of the run just finished
-   * @param {number} [maxRuns=50] board size
    * @returns {string}
    */
-  function leaderboardRunNote(rows, highlightId, maxRuns) {
+  function leaderboardRunNote(rows, highlightId) {
     const list = Array.isArray(rows) ? rows : [];
-    const cap = Math.max(1, parseInt(maxRuns, 10) || 50);
     if (highlightId && list.some(r => r && r.id === highlightId)) return 'YOUR RUN IS MARKED BELOW';
-    if (list.length >= cap) return `THIS RUN DID NOT REACH THE TOP ${cap}`;
     return 'THIS RUN COULD NOT BE SAVED ON THIS DEVICE';
   }
 

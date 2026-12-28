@@ -49,7 +49,7 @@ browser as `IB.Core` and in Node with `require('./js/core.js')`.
 | `cycleUpText(cycle)` | string | Banner text that announces the next cycle's gains. |
 | `coopVictoryCopy(total)` | object | Host co-op victory copy: `{ text, next, again }`. `total` is the boss count (default 10, non-positive or non-finite falls back to 10) and appears in "All N cursed lords lie broken in the mud". States that the next raid starts fresh at Cycle 1 with no boons carried. |
 | `partyKey(list)` | string | Co-op party HUD cache key; changes with member, name, class, HP, max HP, down state and local marker. |
-| `leaderboardRunNote(rows, highlightId, maxRuns)` | string | Victory banner note: run marked, missed the top 50, or could not be saved on this device. |
+| `leaderboardRunNote(rows, highlightId)` | string | Victory banner note: `'YOUR RUN IS MARKED BELOW'` when the highlighted run is in `rows`, otherwise `'THIS RUN COULD NOT BE SAVED ON THIS DEVICE'`. Every saved run is listed, so there is no top-N branch; an old third argument is ignored. |
 | `fxPrewarmPlan(styleColors, pal)` | array | Complete diagnostic plan: unique `[sheetId, color]` pairs across every boss/foe marker, projectile, burst, aura, stage shot and hazard (includes the ten real `spell_*` shot strips). |
 | `fxFightPlan(styleColors, pal, info)` | array | Per-round plan (8–17 unique pairs) for `info = { key, aura, arena, stageColor }`: active boss markers and attacks, stage-foe bursts and the current arena's hazard tints. Invalid or sparse inputs return an empty or reduced list safely. |
 
@@ -496,7 +496,18 @@ Sending rates and omission rules:
 - Run records in `ironblood.runs.v1` carry an optional `party` array of
   `{ name, cls, dmg }` (host co-op runs with two or more players only). Old
   records without `party` are solo entries and render the same as before.
-  `cleanRun()` rebuilds `party` with `IB.Core.cleanParty()`.
+  `cleanRun()` rebuilds `party` with `IB.Core.cleanParty()`. Every finished
+  run is kept: there is no cap or top-N cut in `loadRuns()` or `saveRuns()`.
+  Storage is browser localStorage only (no server, API or Worker leaderboard),
+  one row per finished run across all names. Browser quota is the only limit;
+  a refused write leaves the old list intact and `saveRuns()` returns `false`.
+  The board renders a virtual window: `LB_ROWS_OVERSCAN` (16) rows around the
+  visible range, `LB_ROWS_KEEP` (4) edge threshold before repainting,
+  `rowHeightProbe()`/`buildRunOffsets()`/`runRowIndexAt()` offsets, top and
+  bottom padding for the full scroll height, sticky `.lb-head`, `.lb-entry.odd`
+  parity and passive scroll plus resize listeners. `renderRunBoard()` still
+  returns the full sorted row list, and `stopRunBoardRender()` clears the
+  window state and padding.
 
 Snapshot versioning: fields are only added, never renamed without updating
 `applySnapshot()`, `buildSnapshot()` and this table.

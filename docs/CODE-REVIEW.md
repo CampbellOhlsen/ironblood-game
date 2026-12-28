@@ -4,9 +4,10 @@ Review date: 2026-12-27 (follow-up changes 2026-12-28 are listed in
 [CHANGELOG.md](../CHANGELOG.md): charge tint and ready window, real enemy shot
 sprites, head-first sky rain, dash attack rule, button icons, Skarn spawn
 sprites, scrollable Saga Complete/ledger cards with Quit, guest snapshot list
-pooling, six legacy function rewrites, the presence Worker tests, and Part E:
-charge glow rework, Sigrún double-bit axe, block ring and F4 developer panel).
-Part D at the end of this file records the latest state; earlier Part A/B/C
+pooling, six legacy function rewrites, the presence Worker tests, Part E:
+charge glow rework, Sigrún double-bit axe, block ring and F4 developer panel,
+and Part F: the leaderboard keeps every finished run with a virtualized board).
+Part F at the end of this file records the latest state; earlier Part A/B/C/D/E
 tables are kept as their original baselines.
 Baseline: commit `655848d` (tree identical to `7f66d8b`)
 Scope: every project file (HTML, CSS, JavaScript, Python build tools, docs).
@@ -121,7 +122,7 @@ imports `game.js`. Every module publishes on the global `window.IB` namespace
 |---|---|
 | `ironblood.save.v2` | `{cycle, upgrades[], highestBoss, bestScore, name, class, difficulty, blood}` |
 | `ironblood.best` | all-time best score (separate so resets keep it) |
-| `ironblood.runs.v1` | last 50 finished runs for the local leaderboard |
+| `ironblood.runs.v1` | finished runs for the local leaderboard (the Part A baseline stored the last 50; uncapped since 2026-12-28, see Part F) |
 | `ironblood.muted` | sound toggle |
 
 ## 4. Findings
@@ -855,3 +856,112 @@ at 1280×720 desktop and 844×390 phone landscape/touch:
   `shots/62-live-dev-desktop.png`, `shots/63-live-dev-phone.png`,
   `shots/63b-live-dev-phone-bottom.png`, `shots/64-live-aim-marker.png`,
   `shots/66-live-block-phone.png`, `shots/67-live-charge-full-phone.png`.
+
+
+---
+
+## Part F. 2026-12-28 leaderboard: every score of every player
+
+Baseline: `b663147` (after Part E docs). Code commits: `bf2a4f8` (uncapped
+store and virtualized board) and `fe31189` (first-paint fix and regression
+tests after the single audit pass).
+
+### Limit trace (client, API/Worker, store, per-player)
+
+| Layer | Finding | Action |
+|---|---|---|
+| Client display (`js/game.js`) | `openLeaderboard` passed `RUNS_MAX` to `leaderboardRunNote`; the note had a `THIS RUN DID NOT REACH THE TOP 50` branch | Removed; the board receives all sorted rows and the note is `Core.leaderboardRunNote(rows, highlightId)` |
+| Client storage (`js/game.js`) | `const RUNS_MAX = 50`; `loadRuns()` and `saveRuns()` both ended with `.slice(0, RUNS_MAX)` | Removed the constant and both slices; `loadRuns()` returns `sortRuns(out)` and `saveRuns()` writes `JSON.stringify(sortRuns(list))` |
+| Data store / per-player | `ironblood.runs.v1` in browser localStorage; `recordRun()` appends one cleaned row per finished run across all player names (not one best row per player); host co-op raids are one row with optional `party`; guests do not write | Kept every run. No per-player best-only store exists. Browser localStorage quota is the only remaining limit; a refused write keeps the old list and returns `false` |
+| API / Worker | No leaderboard endpoint or server storage. `presence/worker.js` + D1 count live players only; PvP duels never write runs | No change |
+| Unrelated damage board | `sanitizeBoard()` in `js/game.js` bounds co-op end-of-run damage-board rows to 64 for the SAGA SUMMARY wire data; it is not the leaderboard | Left unchanged |
+
+### Changes
+
+- `js/core.js`: `leaderboardRunNote(rows, highlightId)` checks only whether the
+  highlighted run is in `rows` (`YOUR RUN IS MARKED BELOW`) and otherwise says
+  `THIS RUN COULD NOT BE SAVED ON THIS DEVICE`; a third argument is ignored.
+- `js/game.js`: removed `RUNS_MAX`; long boards paint a virtual window in
+  `renderRunBoard()` / `paintRunBoardWindow()`. `LB_ROWS_OVERSCAN = 16` rows
+  sit around the visible range, `LB_ROWS_KEEP = 4` rows near an edge trigger
+  a recenter, and `rowHeightProbe()` measures solo and party shapes (2–4
+  members) offscreen. `buildRunOffsets()` + `runRowIndexAt()` give exact
+  top/bottom padding for the full scroll height. Scroll, window resize and
+  `document.fonts.ready` callbacks run once per animation frame; `stopRunBoardRender()`
+  clears state and padding on close. `openLeaderboard()` resets the scroll
+  position before rendering. The first paint repeats until the grown scroll
+  port is covered (large desktop viewports). `runRowHtml()` adds `.odd` from
+  whole-list rank parity plus `aria-posinset`/`aria-setsize`.
+- `style.css`: `.lb-entry.odd` replaces `:nth-child(odd)`; `.lb-head` stays
+  sticky at the scroll-port top (desktop and phone max-height 470 rule).
+- `index.html`: the note reads “Saved in this browser only. Every finished run
+  is listed; the board is not shared between devices.”
+- Tests/docs: `tests/leaderboard.test.cjs` (new, 5 tests) with real store
+  snippets, virtual-window renderer tests, growing-port first paint and resize
+  cancellation; `tests/core.test.cjs` long-list note test; `tests/ui.test.cjs`
+  static checks for no cap/top-50 text, virtual-window helpers, listeners,
+  sticky header and parity class; README, CHANGELOG, CONTRIBUTING, API,
+  ARCHITECTURE and this Part F.
+
+### Tests and coverage
+
+- `npm test`: **165 tests pass, 0 fail** — core 73, perf 6, presence 12,
+  UI 50, refactor 8, settings 11, leaderboard 5.
+- `npm run test:coverage`: `js/core.js` 100 % lines, 94.76 % branches,
+  100 % functions.
+- Static security/style scan: no `RUNS_MAX`, `TOP 50` or `nth-child(odd)` left
+  in `js/`, `index.html`, `style.css` or tests except the negative assertions;
+  no `Campbell` or `Ohlsen` in `index.html`, `style.css`, `js/` or `tests/`.
+
+### Local browser verification (Chromium, clean console)
+
+- **Desktop 1280×720, 160 runs / 7 player names:** initial window 21 rows
+  (later windows 15–50 rows in the DOM), every rank 1–160 reachable, order and
+  scores unchanged, co-op WARBAND party rows and member damage shown, lowest
+  score `8,212` at rank 160 visible at the bottom, sticky header `top = 0`,
+  header/row column alignment diff 0 for all 8 columns, action buttons visible,
+  no document or scroll-port overflow.
+- **Real save flow:** `recordRun` with a low score added run 161 (stored 161,
+  rank 161 marked, visible at the bottom, note `YOUR RUN IS MARKED BELOW`, no
+  top-50 text). With `Storage.prototype.setItem` throwing, `recordRun` still
+  returned the run, the old 161 rows stayed intact (top score 30,000), and the
+  victory note read `THIS RUN COULD NOT BE SAVED ON THIS DEVICE`.
+- **Desktop 3000 runs:** first paint 0 long tasks, initial DOM 21 rows after
+  the first-paint loop, total height 96,565.19 px for 3000 mixed rows; wheel
+  scroll 70 steps stayed smooth (median 16.7 ms, p95 33.4 ms, 0 long tasks),
+  DOM 21–56 rows; jumps to 50 %, bottom and top painted covered windows;
+  bottom showed rank 3000 (`267,202`) visible with `paddingBottom: 0px`.
+  Resize 1280→960 recomputed offsets with diff 0, alignment 0 for all
+  columns, and rank 3000 still visible at the bottom.
+- **Large viewports (after the audit fix):** 2560×1440 with 30 runs painted
+  all 30 rows with `paddingBottom: 0px` and no scroll needed; 31 runs painted
+  all 31; 3000 runs painted 56 rows covering visible ranks 1–40; 160 runs
+  painted 54 rows covering visible ranks 1–38 and reached rank 160 at the
+  bottom. 1920×1080 with 3000 runs painted 46 rows covering visible ranks
+  1–30. Header/row alignment 0, sticky header `top = 0`, no overflow.
+- **Phone 844×390 touch, 160 runs:** card 666×374 at (89, 8); initial window
+  19 rows; real touch swipes (touchStart/touchMove/touchEnd) moved the board
+  to `scrollTop 153` with visible rank 5, then `scrollTop 768`; bottom showed
+  rank 160 visible, sticky header `top = 0`, alignment 0, no horizontal or
+  document overflow, zero errors. (Playwright `Input.synthesizeScrollGesture`
+  did not scroll in this headless setup, so touch events were sent directly.)
+
+### Single audit pass and fixes
+
+One audit pass reviewed `bf2a4f8`. It found one correctness bug: the first
+paint read the empty board's collapsed scroll-port height, so on 2560×1440
+with 26–31 runs the lowest rows were never painted and could not be reached
+(no scroll existed), and taller lists left a blank area under row 25 until
+the first scroll. Fixed in `fe31189` by repainting until the grown scroll port
+is covered; a regression test simulates a port growing 124→1223 px (30-row
+board all painted, 600-row window covers the grown viewport plus overscan)
+and tests resize repaint/cancellation and party-size 3/4 probe heights. The
+audit also noted missing Part F docs and the historical “last 50” line; both
+are addressed here. Suggested refactors (extracting the virtualizer into its
+own module, reducing fake-DOM test scaffolding) were left as follow-ups to
+keep this pass scoped; the existing helpers are single-purpose and tested.
+
+### Deployment and live verification
+
+Live rollout, hash checks and live desktop/phone results are recorded in the
+follow-up docs commit once the deploy has propagated.

@@ -819,7 +819,6 @@ function clearPartyRunState() {
    The site has no server, so finished runs live in this browser's localStorage,
    next to the save and the best score. No other device sees them. */
 const RUNS_KEY = 'ironblood.runs.v1';
-const RUNS_MAX = 50;
 function cleanRun(r) {
   if (!r || typeof r !== 'object') return null;
   const at = Number(r.at);
@@ -845,10 +844,16 @@ function loadRuns() {
       if (Array.isArray(arr)) out = arr.map(cleanRun).filter(Boolean);
     }
   } catch (e) { out = []; }
-  return sortRuns(out).slice(0, RUNS_MAX);
+  return sortRuns(out);
 }
+// Keep every finished run. Browser storage quota is the only remaining limit;
+// when a write is refused the old list stays intact and the victory note says
+// the run could not be saved.
 function saveRuns(list) {
-  try { localStorage.setItem(RUNS_KEY, JSON.stringify(sortRuns(list).slice(0, RUNS_MAX))); } catch (e) { /* private mode */ }
+  try {
+    localStorage.setItem(RUNS_KEY, JSON.stringify(sortRuns(list)));
+    return true;
+  } catch (e) { return false; }
 }
 function recordRun(entry) {
   const run = cleanRun(entry);
@@ -5601,9 +5606,139 @@ function runPartyHtml(party) {
     }).join('') +
     '</div>';
 }
+// Long lists use a virtual window: only the visible rows plus a small
+// overscan sit in the DOM, with top/bottom padding preserving the full scroll
+// height. Every saved run stays reachable without building a huge DOM.
+const LB_ROWS_OVERSCAN = 16;
+const LB_ROWS_KEEP = 4;
+let lbState = null;
+let lbResizePending = false;
+function stopRunBoardRender() {
+  lbState = null;
+  lbResizePending = false;
+  if (!lbRowsEl) return;
+  lbRowsEl.removeAttribute('aria-busy');
+  lbRowsEl.style.paddingTop = '';
+  lbRowsEl.style.paddingBottom = '';
+}
+function runRowsHtml(rows, start, end, highlightId) {
+  let html = '';
+  const total = rows.length;
+  for (let i = start; i < end; i++) html += runRowHtml(rows[i], i, highlightId, total);
+  return html;
+}
+function scheduleRunRows(fn) {
+  if (typeof requestAnimationFrame === 'function') requestAnimationFrame(fn);
+  else setTimeout(fn, 0);
+}
+function rowHeightProbe(rows, width) {
+  // Row height depends only on solo vs party size and current CSS, so measure
+  // one probe row per shape offscreen. Every row then gets an exact offset.
+  const sizes = new Set();
+  for (const r of rows) {
+    const n = Array.isArray(r.party) ? Math.min(4, r.party.length) : 0;
+    if (n > 1) sizes.add(n);
+  }
+  const base = { id: 'probe', name: 'VIKING', cls: 'bjorn', cycle: 1, diff: 'normal', score: 1, bosses: 1, party: [], at: 1 };
+  const samples = [runRowHtml(base, 0, null, 0)];
+  for (const n of sizes) {
+    const party = [];
+    for (let i = 0; i < n; i++) party.push({ name: 'VIKING' + i, cls: 'bjorn', dmg: 1 });
+    samples.push(runRowHtml(Object.assign({}, base, { party }), 1, null, 0));
+  }
+  const probe = document.createElement('div');
+  probe.setAttribute('aria-hidden', 'true');
+  probe.style.cssText = 'position:fixed;left:-10000px;top:0;visibility:hidden;pointer-events:none;width:' + width + 'px;';
+  probe.innerHTML = samples.join('');
+  document.body.appendChild(probe);
+  const nodes = probe.children;
+  const soloH = nodes[0] ? nodes[0].getBoundingClientRect().height : 0;
+  const heights = {};
+  let k = 1;
+  for (const n of sizes) {
+    const h = nodes[k] ? nodes[k].getBoundingClientRect().height : 0;
+    heights[n] = h > 0 ? h : soloH;
+    k++;
+  }
+  if (probe.parentNode) probe.parentNode.removeChild(probe);
+  return { solo: soloH > 0 ? soloH : 31, party: heights };
+}
+function buildRunOffsets(rows, metrics) {
+  const ends = new Array(rows.length);
+  let total = 0;
+  for (let i = 0; i < rows.length; i++) {
+    const party = Array.isArray(rows[i].party) ? rows[i].party : [];
+    const n = Math.min(4, party.length);
+    total += n > 1 ? (metrics.party[n] || metrics.solo) : metrics.solo;
+    ends[i] = total;
+  }
+  return { ends: ends, total: total };
+}
+function runRowIndexAt(ends, y) {
+  let lo = 0, hi = ends.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (ends[mid] <= y) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
+}
+function paintRunBoardWindow(force) {
+  const st = lbState;
+  if (!st || !lbRowsEl) return;
+  const sc = st.scrollEl;
+  const n = st.rows.length;
+  const vh = sc ? sc.clientHeight : 620;
+  const top = sc ? Math.max(0, sc.scrollTop) : 0;
+  const needFirst = runRowIndexAt(st.ends, top);
+  const needLast = Math.min(n, runRowIndexAt(st.ends, top + vh));
+  // Keep the painted window until the visible range nears an edge, so a
+  // smooth scroll does not rebuild the rows on every animation frame.
+  const nearTop = st.first > 0 && needFirst - st.first < LB_ROWS_KEEP;
+  const nearBottom = st.last < n && st.last - needLast < LB_ROWS_KEEP;
+  if (!force && st.first >= 0 && needFirst >= st.first && needLast <= st.last && !nearTop && !nearBottom) return;
+  const first = Math.max(0, needFirst - LB_ROWS_OVERSCAN);
+  let last = Math.min(n, needLast + LB_ROWS_OVERSCAN);
+  if (last <= first) last = Math.min(n, first + 1);
+  st.first = first; st.last = last;
+  const topPad = first > 0 ? st.ends[first - 1] : 0;
+  const bottomPad = Math.max(0, st.total - (last > 0 ? st.ends[last - 1] : 0));
+  lbRowsEl.style.paddingTop = topPad + 'px';
+  lbRowsEl.style.paddingBottom = bottomPad + 'px';
+  lbRowsEl.innerHTML = runRowsHtml(st.rows, first, last, st.highlightId);
+  lbRowsEl.removeAttribute('aria-busy');
+}
+function refreshRunBoardLayout() {
+  if (!lbState || !lbRowsEl || !game.boardOpen) return;
+  const metrics = rowHeightProbe(lbState.rows, lbRowsEl.getBoundingClientRect().width || 900);
+  const off = buildRunOffsets(lbState.rows, metrics);
+  lbState.ends = off.ends;
+  lbState.total = off.total;
+  lbState.first = -1;
+  lbState.last = -1;
+  paintRunBoardWindow(true);
+}
+function onRunBoardScroll() {
+  const st = lbState;
+  if (!st || st.scrollRaf) return;
+  st.scrollRaf = 1;
+  scheduleRunRows(function () {
+    if (lbState !== st) return;
+    st.scrollRaf = 0;
+    paintRunBoardWindow(false);
+  });
+}
+function onRunBoardResize() {
+  if (!lbState || !game.boardOpen || lbResizePending) return;
+  lbResizePending = true;
+  scheduleRunRows(function () {
+    lbResizePending = false;
+    refreshRunBoardLayout();
+  });
+}
 // Solo rows keep the original single line. A co-op row shows the party on
 // its own line and lists each Viking with class and own damage below it.
-function runRowHtml(r, i, highlightId) {
+function runRowHtml(r, i, highlightId, total) {
   const mine = !!highlightId && r.id === highlightId;
   const cls = classFor(r.cls);
   const diff = difficultyFor(r.diff);
@@ -5613,8 +5748,10 @@ function runRowHtml(r, i, highlightId) {
   const clsCell = isParty ? runPartyClasses(party) : cls.name;
   const partyHtml = isParty ? runPartyHtml(party) : '';
   const mineCls = mine ? ' mine' : '';
+  const altCls = i % 2 === 0 ? ' odd' : '';
   const mineAria = mine ? ' aria-current="true"' : '';
-  return `<div class="lb-entry${mineCls}" role="listitem"${mineAria}>` +
+  const sizeAria = total ? ` aria-setsize="${total}"` : '';
+  return `<div class="lb-entry${mineCls}${altCls}" role="listitem" aria-posinset="${i + 1}"${sizeAria}${mineAria}>` +
     `<div class="lb-row">` +
     `<span class="lb-rank">${i + 1}</span>` +
     nameCell +
@@ -5629,11 +5766,39 @@ function runRowHtml(r, i, highlightId) {
 function renderRunBoard(highlightId) {
   if (!lbRowsEl) return [];
   const rows = loadRuns();
+  lbState = null;
+  lbRowsEl.removeAttribute('aria-busy');
+  lbRowsEl.style.paddingTop = '';
+  lbRowsEl.style.paddingBottom = '';
   if (!rows.length) {
     lbRowsEl.innerHTML = '<div class="lb-empty">NO RUNS YET. FINISH A RUN TO WRITE YOUR NAME IN THE LEDGER.</div>';
     return rows;
   }
-  lbRowsEl.innerHTML = rows.map((r, i) => runRowHtml(r, i, highlightId)).join('');
+  const metrics = rowHeightProbe(rows, lbRowsEl.getBoundingClientRect().width || 900);
+  const off = buildRunOffsets(rows, metrics);
+  lbState = {
+    rows: rows,
+    highlightId: highlightId || null,
+    ends: off.ends,
+    total: off.total,
+    first: -1,
+    last: -1,
+    scrollRaf: 0,
+    scrollEl: document.querySelector('#leaderboard .board-scroll')
+  };
+  paintRunBoardWindow(true);
+  // The first rows grow the card from its empty height to its full height.
+  // Re-read the scroll port until the painted window covers everything it
+  // now shows: a large desktop viewport can reveal more rows than the empty
+  // board's height suggested, and those rows must be reachable at once.
+  for (let pass = 0; pass < 4; pass++) {
+    const sc = lbState.scrollEl;
+    const vh = sc ? sc.clientHeight : 620;
+    const top = sc ? Math.max(0, sc.scrollTop) : 0;
+    const needLast = Math.min(rows.length, runRowIndexAt(lbState.ends, top + vh));
+    if (needLast <= lbState.last) break;
+    paintRunBoardWindow(true);
+  }
   return rows;
 }
 function openLeaderboard(highlightId, mode) {
@@ -5645,12 +5810,14 @@ function openLeaderboard(highlightId, mode) {
   hud.classList.remove('show');
   hud.setAttribute('aria-hidden', 'true');
   touchUI.classList.add('hidden');
+  const lbScroll = document.querySelector('#leaderboard .board-scroll');
+  if (lbScroll) lbScroll.scrollTop = 0;
   const rows = renderRunBoard(game.boardHighlight);
   if (lbVictoryEl) {
     lbVictoryEl.classList.toggle('hidden', !victory);
     if (victory) {
       const info = game.endInfo || {};
-      const note = Core.leaderboardRunNote(rows, game.boardHighlight, RUNS_MAX);
+      const note = Core.leaderboardRunNote(rows, game.boardHighlight);
       const cyc = Math.max(1, Math.floor(finiteOr(info.cycle, finiteOr(save.cycle, 1))));
       lbVictoryEl.innerHTML = `<b>SAGA COMPLETE</b><span>CYCLE ${cyc} CONQUERED · ALL ${BOSS_COUNT} LORDS BROKEN · FINAL SCORE ${formatScore(info.score || 0)} · ${escapeHtml(note)}</span>`;
     } else {
@@ -5661,8 +5828,6 @@ function openLeaderboard(highlightId, mode) {
   // The victory ledger's main button is a clear quit option back to the menu.
   if (lbBackBtn) setBtnText(lbBackBtn, lbBackLabel, victory ? 'QUIT TO MAIN MENU' : 'BACK TO MAIN MENU');
   if (lbRowsEl) lbRowsEl.scrollTop = 0;
-  const lbScroll = document.querySelector('#leaderboard .board-scroll');
-  if (lbScroll) lbScroll.scrollTop = 0;
 }
 function closeLeaderboard() {
   goToMenu('', '');
@@ -5867,6 +6032,7 @@ function goToMenu(message, kind) {
   // when the host actually starts the raid.
   if ((wasHost || wasGuest) && !wasPvp && !coopUnstarted) resetSagaProgress();
   if (copyLinkTimer) { clearTimeout(copyLinkTimer); copyLinkTimer = 0; }
+  stopRunBoardRender();
   clearRaidVisuals();
   resetInput();
   if (wasGuest) game.best = loadBest();
@@ -7787,6 +7953,10 @@ function bindPrimaryMenuButtons() {
   hostBtn.addEventListener('click', hostOpen);
   if (pvpBtn) pvpBtn.addEventListener('click', pvpOpen);
   if (leaderboardBtn) leaderboardBtn.addEventListener('click', openLeaderboardFromMenu);
+  const lbScroll = document.querySelector('#leaderboard .board-scroll');
+  if (lbScroll) lbScroll.addEventListener('scroll', onRunBoardScroll, { passive: true });
+  window.addEventListener('resize', onRunBoardResize);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(onRunBoardResize);
   joinBtn.addEventListener('click', () => openJoinPick(joinCodeEl.value));
   if (diffButtonsEl) diffButtonsEl.addEventListener('click', onDiffButtonsClick);
   if (practiceChipsEl) practiceChipsEl.addEventListener('click', onPracticeChipsClick);

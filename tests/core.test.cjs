@@ -1037,16 +1037,18 @@ test('co-op victory copy promises a fresh Cycle 1 raid and no carried boons', ()
   assert.deepEqual(copy, copy2);
 });
 
-test('leaderboardRunNote says when a finished run is marked, missed the top 50, or could not be saved', () => {
+test('leaderboardRunNote marks every saved run, including low ranks, and reports only a run that could not be saved', () => {
   const rows = [{ id: 'new-run' }, { id: 'old-run' }];
-  assert.equal(C.leaderboardRunNote(rows, 'new-run', 50), 'YOUR RUN IS MARKED BELOW');
-  const full = Array.from({ length: 50 }, (_, i) => ({ id: 'r' + i }));
-  assert.equal(C.leaderboardRunNote(full, 'new-run', 50), 'THIS RUN DID NOT REACH THE TOP 50');
-  assert.equal(C.leaderboardRunNote([], 'new-run', 50), 'THIS RUN COULD NOT BE SAVED ON THIS DEVICE');
-  assert.equal(C.leaderboardRunNote(rows, null, 50), 'THIS RUN COULD NOT BE SAVED ON THIS DEVICE');
+  assert.equal(C.leaderboardRunNote(rows, 'new-run'), 'YOUR RUN IS MARKED BELOW');
+  // Every saved run is listed, so even the lowest of a long board is marked.
+  const long = Array.from({ length: 250 }, (_, i) => ({ id: 'r' + i }));
+  assert.equal(C.leaderboardRunNote(long, 'r249'), 'YOUR RUN IS MARKED BELOW');
+  assert.equal(C.leaderboardRunNote(long, 'missing'), 'THIS RUN COULD NOT BE SAVED ON THIS DEVICE');
+  assert.equal(C.leaderboardRunNote([], 'new-run'), 'THIS RUN COULD NOT BE SAVED ON THIS DEVICE');
+  assert.equal(C.leaderboardRunNote(rows, null), 'THIS RUN COULD NOT BE SAVED ON THIS DEVICE');
   assert.equal(C.leaderboardRunNote(null, 'x'), 'THIS RUN COULD NOT BE SAVED ON THIS DEVICE');
-  assert.equal(C.leaderboardRunNote(full, 'r0', 'bad'), 'YOUR RUN IS MARKED BELOW');
-  assert.equal(C.leaderboardRunNote([{ id: '__proto__' }], '__proto__', 50), 'YOUR RUN IS MARKED BELOW');
+  assert.equal(C.leaderboardRunNote(long, 'r0', 50), 'YOUR RUN IS MARKED BELOW', 'an old cap argument is ignored');
+  assert.equal(C.leaderboardRunNote([{ id: '__proto__' }], '__proto__'), 'YOUR RUN IS MARKED BELOW');
 });
 
 test('fxPrewarmPlan lists unique tint keys for every boss marker and projectile', () => {

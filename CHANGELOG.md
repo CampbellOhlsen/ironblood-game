@@ -8,6 +8,23 @@ All notable changes to IRONBLOOD are listed here. The format follows
 
 ### Added
 
+- 2026-12-28 leaderboard: every finished run from every player name is listed.
+  **Removed cap:** the hidden `RUNS_MAX = 50` cut and the "THIS RUN DID NOT
+  REACH THE TOP 50" note are gone; `loadRuns()`, `saveRuns()` and the board
+  keep all saved runs. **Store:** `ironblood.runs.v1` is browser localStorage
+  only (there is no server, API or Worker leaderboard), keeps one row per
+  finished run (not one best row per player), and host-recorded co-op raids
+  keep their party entries. **Long lists:** the board paints a virtual window
+  (visible rows plus a small buffer, exact row offsets from offscreen probes,
+  top/bottom padding for the full scroll height), keeps the column header
+  sticky, and refreshes offsets on resize; scroll and resize callbacks run
+  once per animation frame. Rows keep the same names, classes, damage,
+  ordering, look and font; `.lb-entry.odd` keeps stripe parity across virtual
+  windows. **Only remaining limit:** browser storage quota; a refused write
+  leaves the old list intact and the victory note reads "THIS RUN COULD NOT
+  BE SAVED ON THIS DEVICE". `leaderboardRunNote` is now `(rows, highlightId)`.
+  Tests grow to 165 (73 core, 6 perf, 12 presence, 50 UI, 8 refactor,
+  11 settings, 5 leaderboard).
 - 2026-12-28: charge glow rework, Sigrún double-bit axe, block ring and F4
   developer settings. **Charge:** the giant charge orb is gone by default (kept
   as optional `charge.orbSize`, default 0) and the weapon-colour tint and bright
