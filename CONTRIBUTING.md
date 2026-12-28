@@ -30,8 +30,7 @@ Both call Node's built-in test runner and need no network.
   `tests/ui.test.cjs`; the live Sigrún double-bit axe sheet, axe boon icons,
   PNG feet anchors and wire sanitising helpers are covered there. Developer
   settings gate, registry, JSON export and reset tests live in
-  `tests/settings.test.cjs`. Leaderboard store and virtual-window tests live
-  in `tests/leaderboard.test.cjs`.
+  `tests/settings.test.cjs`.
 - Never put the project owner's real name in game text, placeholders, tests
   or new documentation prose. Keep names in-world (Vikings, gods and places).
 - Performance budgets live in `tests/perf.test.cjs`. If a change makes one
@@ -43,8 +42,8 @@ Both call Node's built-in test runner and need no network.
   escaped leaderboard rows, no inline handlers, no external scripts, no
   `eval` / `new Function` / `document.write`, no webhook URLs). Keep them in
   sync when you move a helper or rename a constant.
-- The suite currently has 165 tests; `js/core.js` coverage is 100 % lines,
-  94.76 % branches and 100 % functions. `presence/worker.js` reaches 73/73 V8
+- The suite currently has 156 tests; `js/core.js` coverage is 100 % lines,
+  94.80 % branches and 100 % functions. `presence/worker.js` reaches 73/73 V8
   coverage ranges and 11/11 functions in the presence tests (measured with
   `NODE_V8_COVERAGE`). The deployed Worker was not redeployed: the new code
   can only be live-tested after a redeploy, so its deployment was left alone.

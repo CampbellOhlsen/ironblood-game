@@ -59,9 +59,8 @@
   add('markers', 'markers.hitColor', 'Hit-area marker colour', 'color', '#ffffff', { auto: true, autoNote: 'White = weapon colour' });
   add('markers', 'markers.telegraphColor', 'Telegraph marker colour', 'color', '#ffffff', { auto: true, autoNote: 'White = boss palette' });
   add('markers', 'markers.dangerColor', 'Danger ring colour', 'color', '#ffffff', { auto: true, autoNote: 'White = boss palette' });
-  add('markers', 'markers.aimColor', 'Aim marker colour', 'color', '#ffffff', { auto: true, autoNote: 'White = weapon colour' });
   add('markers', 'markers.blockColor', 'Block ring colour', 'color', '#ffffff', { auto: true, autoNote: 'White = weapon colour' });
-  add('markers', 'markers.shadowOpacity', 'Shadow opacity', 'range', 1, { min: 0, max: 1, step: .05, unit: '×' });
+  add('markers', 'markers.shadowOpacity', 'Shadow opacity', 'range', 1, { min: 0, max: 2, step: .05, unit: '×' });
   add('markers', 'markers.shadowSize', 'Shadow size', 'range', 1, { min: .3, max: 2.5, step: .05, unit: '×' });
 
   // Effect colours and sizes.
@@ -78,7 +77,7 @@
   add('fx', 'fx.dustOpacity', 'Dust opacity', 'range', .38, { min: 0, max: 1, step: .01, unit: '' });
   add('fx', 'fx.pickupColor', 'Pickup glow colour', 'color', '#b7ff5a');
   add('fx', 'fx.pickupSize', 'Pickup size', 'range', 1, { min: .5, max: 2.5, step: .05, unit: '×' });
-  add('fx', 'fx.levelUpColor', 'Level-up burst colour', 'color', '#ffffff', { auto: true, autoNote: 'White = weapon colour' });
+  add('fx', 'fx.levelUpColor', 'Level-up burst colour', 'color', '#ffffff', { auto: true, autoNote: 'White = boss palette' });
   add('fx', 'fx.levelUpSize', 'Level-up burst size', 'range', 1, { min: .3, max: 2.5, step: .05, unit: '×' });
   add('fx', 'fx.screenFlash', 'Screen flash strength', 'range', 1, { min: 0, max: 2, step: .05, unit: '×' });
 
@@ -175,34 +174,16 @@
     delete changed[d.key];
   }
 
-  function rememberChange(d, v) {
-    if (v === d.default) delete changed[d.key];
-    else changed[d.key] = { default: d.default, value: v };
-  }
-
-  // flashStart can never sit past the full-charge window: both values stay
-  // real and displayed, so the warning always has the meaning shown.
-  function clampFlashStartToWindow() {
-    const d = byKey['charge.flashStart'];
-    if (!d) return false;
-    const cap = tune['charge.fullWindow'];
-    if (tune[d.key] <= cap) return false;
-    tune[d.key] = cap;
-    rememberChange(d, cap);
-    return true;
-  }
-
   function set(key, raw) {
     const d = byKey[key];
     if (!d) return null;
-    let v = normalize(d, raw);
+    const v = normalize(d, raw);
     if (v === null) return null;
-    if (key === 'charge.flashStart' && v > tune['charge.fullWindow']) v = tune['charge.fullWindow'];
     tune[key] = v;
-    rememberChange(d, v);
-    const related = key === 'charge.fullWindow' ? clampFlashStartToWindow() : false;
+    if (v === d.default) delete changed[key];
+    else changed[key] = { default: d.default, value: v };
     persist();
-    notify(related ? null : key);
+    notify(key);
     return v;
   }
 

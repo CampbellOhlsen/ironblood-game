@@ -8,23 +8,6 @@ All notable changes to IRONBLOOD are listed here. The format follows
 
 ### Added
 
-- 2026-12-28 leaderboard: every finished run from every player name is listed.
-  **Removed cap:** the hidden `RUNS_MAX = 50` cut and the "THIS RUN DID NOT
-  REACH THE TOP 50" note are gone; `loadRuns()`, `saveRuns()` and the board
-  keep all saved runs. **Store:** `ironblood.runs.v1` is browser localStorage
-  only (there is no server, API or Worker leaderboard), keeps one row per
-  finished run (not one best row per player), and host-recorded co-op raids
-  keep their party entries. **Long lists:** the board paints a virtual window
-  (visible rows plus a small buffer, exact row offsets from offscreen probes,
-  top/bottom padding for the full scroll height), keeps the column header
-  sticky, and refreshes offsets on resize; scroll and resize callbacks run
-  once per animation frame. Rows keep the same names, classes, damage,
-  ordering, look and font; `.lb-entry.odd` keeps stripe parity across virtual
-  windows. **Only remaining limit:** browser storage quota; a refused write
-  leaves the old list intact and the victory note reads "THIS RUN COULD NOT
-  BE SAVED ON THIS DEVICE". `leaderboardRunNote` is now `(rows, highlightId)`.
-  Tests grow to 165 (73 core, 6 perf, 12 presence, 50 UI, 8 refactor,
-  11 settings, 5 leaderboard).
 - 2026-12-28: charge glow rework, Sigrún double-bit axe, block ring and F4
   developer settings. **Charge:** the giant charge orb is gone by default (kept
   as optional `charge.orbSize`, default 0) and the weapon-colour tint and bright
@@ -44,29 +27,16 @@ All notable changes to IRONBLOOD are listed here. The format follows
   panel:** F4 opens/closes a lazy `IB.DevPanel` without reload, gated strictly
   on the entered name being exactly `Cam` (other names get no panel DOM, hint
   or panel code); the fight pauses and game input is blocked while open.
-  `js/settings.js` defines 53 live settings (`IB.Settings`/`IB.Tune`) covering
-  charge effects, marker colours/shadows (including the aim marker), effect
-  colours/sizes (including the level-up burst), projectile
+  `js/settings.js` defines 52 live settings (`IB.Settings`/`IB.Tune`) covering
+  charge effects, marker colours/shadows, effect colours/sizes, projectile
   height/shadow/speed/size, camera/scene, and player/dash/attack/enemy/boss/
   projectile speeds plus spawn timing, each with a value readout. Reset, Copy
   changed JSON, Download JSON (`ironblood-dev-settings.json`) and a read-only
   JSON box are included; only changed keys are saved in `localStorage`
   (`ironblood.devSettings`) as `{ "key": { "default": ..., "value": ... } }`.
-  The panel fits and scrolls in phone landscape. Tests grow to 159 (73 core,
-  6 perf, 12 presence, 49 UI, 8 refactor, 11 settings); the Cloudflare
+  The panel fits and scrolls in phone landscape. Tests grow to 156 (73 core,
+  6 perf, 12 presence, 49 UI, 8 refactor, 8 new settings); the Cloudflare
   Worker, wire format and game balance are untouched.
-- 2026-12-28 audit follow-up: the aim marker now renders a real weapon-colour
-  ground reticle and `markers.aimColor` tints it; the boon-pick level-up burst
-  uses its own `fx.levelUpColor`/`fx.levelUpSize` (the boss death burst no
-  longer reads those keys); `IB.DevPanel.open()`/`toggle()` refuse non-`Cam`
-  names without building DOM and an open panel closes if the entered name
-  leaves `Cam`; `charge.flashStrength` (0–2) now scales the warning flash in
-  both render paths; `charge.flashStart` is clamped inside `charge.fullWindow`;
-  `fx.trailSize` 0 hides the weapon trail; `markers.shadowOpacity` is capped at
-  1; co-op guests emit full-charge particles for every synced player. The
-  block ring was checked on all five arena floors at desktop and phone, and
-  the settings tests grew to 11 (159 total). A co-op guest's F4 panel still
-  pauses only that guest locally (host simulation continues; wire unchanged).
 - 2026-12-28: legacy gameplay refactor, guest snapshot object pooling and
   presence Worker hardening. Six documented exception functions —
   `bindEvents`, `onKeyDown`, `updatePlayer`, `updateBoss`, `updateEnemies`

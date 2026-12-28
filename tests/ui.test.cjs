@@ -78,11 +78,10 @@ test('charged attacks wait for the hold delay and the model shows charging and r
   // Toned-down build-up tint and edge, with the hard 5 Hz warning flash kept.
   assert.match(sprites, /var orb = Math\.max\(0, tn\('charge\.orbSize', 0\)\);/);
   assert.match(sprites, /if \(orb > 0 && orbA > 0 && strength > 0\) \{/);
-  assert.match(sprites, /var fk = Math\.max\(0, flashS\), fkBase = Math\.min\(1, fk\);/);
-  assert.match(sprites, /colA = chg\.flash \? fk : \.06 \* fkBase;/);
-  assert.match(sprites, /hotA = chg\.flash \? \.78 \* fk : \.01 \* fkBase;/);
-  assert.match(sprites, /rimA = chg\.flash \? fk : \.02 \* fkBase;/);
-  assert.match(sprites, /rimPx = chg\.flash \? 3\.2 \* fk : \.5;/);
+  assert.match(sprites, /colA = chg\.flash \? fk : \.06;/);
+  assert.match(sprites, /hotA = chg\.flash \? \.78 \* fk : \.01;/);
+  assert.match(sprites, /rimA = chg\.flash \? fk : \.02;/);
+  assert.match(sprites, /rimPx = chg\.flash \? 3\.2 : \.5;/);
   assert.match(sprites, /colA = \.14 \+ \.34 \* k;/);
   assert.match(sprites, /hotA = \.03 \+ \.13 \* k \* k;/);
   assert.match(sprites, /rimA = \.30 \+ \.32 \* k;/);
@@ -96,9 +95,8 @@ test('charged attacks wait for the hold delay and the model shows charging and r
   assert.match(sprites, /g\.globalCompositeOperation = 'destination-out';/);
   assert.match(sprites, /for \(var e = 0; e < 8; e\+\+\)/);
   assert.match(art, /if \(orb > 0\) \{/);
-  assert.match(art, /const fk = clamp\(flashS, 0, 2\), fkBase = Math\.min\(1, fk\);/);
-  assert.match(art, /a = chg\.flash \? Math\.min\(1, fk\) : \.06 \* fkBase; halo = chg\.flash \? Math\.min\(1, \.85 \* fk\) : \.02 \* fkBase;/);
-  assert.match(art, /rad = \(chg\.flash \? 40 \+ 18 \* fk : 40\) \* Math\.max\(\.2, gSt\);/);
+  assert.match(art, /a = chg\.flash \? Math\.min\(1, fk\) : \.06; halo = chg\.flash \? Math\.min\(1, \.85 \* fk\) : \.02;/);
+  assert.match(art, /rad = \(chg\.flash \? 58 : 40\) \* Math\.max\(\.2, gSt\);/);
   assert.match(art, /hg\.addColorStop\(0, rgba\(hot, oa \* \.9\)\);/);
   // Full-charge particles are spawned from the player in the weapon colour.
   assert.match(game, /function spawnChargeParticlesFor\(p, dt\)/);
@@ -329,60 +327,11 @@ test('party HUD cache uses the tested Core.partyKey key and the victory note use
   const open = game.match(/function openLeaderboard\(highlightId, mode\)\s*\{([\s\S]*?)\n\}/);
   assert.ok(open, 'openLeaderboard found');
   assert.match(open[1], /const rows = renderRunBoard\(game\.boardHighlight\);\s*\n\s*if \(lbVictoryEl\)/);
-  assert.match(open[1], /Core\.leaderboardRunNote\(rows, game\.boardHighlight\)/);
+  assert.match(open[1], /Core\.leaderboardRunNote\(rows, game\.boardHighlight, RUNS_MAX\)/);
   assert.equal(/YOUR RUN IS MARKED BELOW/.test(open[1]), false, 'banner text comes from the helper');
   const render = game.match(/function renderRunBoard\(highlightId\)\s*\{([\s\S]*?)\n\}/);
   assert.ok(render, 'renderRunBoard found');
   assert.match(render[1], /return rows;/);
-});
-
-test('leaderboard keeps every saved run: no top-50 cap, chunked rows and a sticky column header', () => {
-  const html = read('index.html'), css = read('style.css'), game = read('js/game.js'), core = read('js/core.js');
-  assert.equal(/\bRUNS_MAX\b/.test(game + core), false, 'no global run cap constant remains');
-  assert.equal(/DID NOT REACH THE TOP|TOP 50|top 50/i.test(html + game + core), false, 'no top-N cut message remains');
-  const load = game.match(/function loadRuns\(\) \{([\s\S]*?)\n\}/);
-  assert.ok(load, 'loadRuns found');
-  assert.match(load[1], /return sortRuns\(out\);/);
-  assert.equal(/slice\(|RUNS_MAX/.test(load[1]), false, 'loading does not cut the list');
-  const save = game.match(/function saveRuns\(list\) \{([\s\S]*?)\n\}/);
-  assert.ok(save, 'saveRuns found');
-  assert.match(save[1], /localStorage\.setItem\(RUNS_KEY, JSON\.stringify\(sortRuns\(list\)\)\)/);
-  assert.equal(/slice\(|RUNS_MAX/.test(save[1]), false, 'saving does not cut the list');
-  const render = game.match(/function renderRunBoard\(highlightId\) \{([\s\S]*?)\n\}/);
-  assert.ok(render, 'renderRunBoard found');
-  assert.match(render[1], /rowHeightProbe\(rows,/);
-  assert.match(render[1], /buildRunOffsets\(rows, metrics\)/);
-  assert.match(render[1], /paintRunBoardWindow\(true\)/);
-  assert.equal(/slice\(/.test(render[1]), false, 'the render does not trim rows');
-  assert.match(game, /const LB_ROWS_OVERSCAN = \d+;/);
-  assert.match(game, /const LB_ROWS_KEEP = \d+;/);
-  const paint = game.match(/function paintRunBoardWindow\(force\) \{([\s\S]*?)\n\}/);
-  assert.ok(paint, 'paintRunBoardWindow found');
-  assert.match(paint[1], /const needFirst = runRowIndexAt\(st\.ends, top\);/);
-  assert.match(paint[1], /const needLast = Math\.min\(n, runRowIndexAt\(st\.ends, top \+ vh\)\);/);
-  assert.match(paint[1], /needFirst - st\.first < LB_ROWS_KEEP/);
-  assert.match(paint[1], /st\.last - needLast < LB_ROWS_KEEP/);
-  assert.match(paint[1], /Math\.max\(0, needFirst - LB_ROWS_OVERSCAN\)/);
-  assert.match(paint[1], /Math\.min\(n, needLast \+ LB_ROWS_OVERSCAN\)/);
-  assert.match(paint[1], /lbRowsEl\.style\.paddingTop = topPad \+ 'px'/);
-  assert.match(paint[1], /lbRowsEl\.style\.paddingBottom = bottomPad \+ 'px'/);
-  assert.match(paint[1], /lbRowsEl\.innerHTML = runRowsHtml\(st\.rows, first, last, st\.highlightId\)/);
-  assert.match(game, /function onRunBoardScroll\(\) \{[\s\S]*?paintRunBoardWindow\(false\)/);
-  assert.match(game, /lbScroll\.addEventListener\('scroll', onRunBoardScroll, \{ passive: true \}\);/);
-  assert.match(game, /window\.addEventListener\('resize', onRunBoardResize\);/);
-  assert.match(game, /const lbScroll = document\.querySelector\('#leaderboard \.board-scroll'\);\n  if \(lbScroll\) lbScroll\.scrollTop = 0;\n  const rows = renderRunBoard\(game\.boardHighlight\);/);
-  assert.match(game, /function stopRunBoardRender\(\) \{\n  lbState = null;\n  lbResizePending = false;[\s\S]*?lbRowsEl\.style\.paddingTop = '';/);
-  assert.match(game, /function goToMenu\(message, kind\) \{[\s\S]*?stopRunBoardRender\(\);/);
-  assert.match(css, /\.lb-entry\.odd \{ background:/);
-  assert.equal(/nth-child\(odd\)/.test(css), false, 'row stripes use rank parity so virtual windows keep them');
-  assert.match(html, /Every finished run is listed; the board is not shared between devices\./);
-  assert.match(css, /\.board-scroll \{[^}]*overflow-y: auto;[^}]*touch-action: pan-y;/);
-  assert.match(css, /\.lb-head \{\n  position: sticky;\n  top: calc\(var\(--s\) \* -1\.7\);\n  z-index: 2;/);
-  assert.match(css, /\.lb-head \{ top: calc\(var\(--s\) \* -1\.2\); min-height: 22px;/);
-  assert.match(css, /\.lb-rows \{ overflow: visible; touch-action: pan-y; \}/);
-  const note = core.match(/function leaderboardRunNote\(rows, highlightId\) \{([\s\S]*?)\n  \}/);
-  assert.ok(note, 'leaderboardRunNote takes rows and highlight id only');
-  assert.equal(/TOP|maxRuns|cap/.test(note[1]), false, 'the note has no top-N branch');
 });
 
 test('co-op victory screens describe a fresh Cycle 1 raid, not a harder cycle with carried boons', () => {

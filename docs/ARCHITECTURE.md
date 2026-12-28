@@ -106,7 +106,7 @@ Rules:
   weapon-colour ring with a bright front arc at the player's feet
   (`Art.drawBlockRing` in the `drawPlayer` path); the old shield sprite is
   removed. Both read the developer tuning values through `IB.Tune`.
-- **Developer settings:** `js/settings.js` holds the 53-key registry and
+- **Developer settings:** `js/settings.js` holds the 52-key registry and
   initialises every `IB.Tune` entry to its default at load. `IB.Settings.set`
   clamps ranges, validates `#rrggbb` colours and toggles, writes only changed
   keys to `localStorage['ironblood.devSettings']` as `{ key: { default, value } }`
@@ -336,12 +336,8 @@ Timeline and teardown rules:
   including per-player boon history `boonsSeen` / `boonsPicked` and the
   active-run flag `runActive`, set on solo run start and cleared on death,
   Saga Complete, quit/end run and co-op reset),
-  `ironblood.best` (best score) and `ironblood.runs.v1` (leaderboard, every
-  finished run kept across all names and sorted by `IB.Core.sortRuns`: score
-  desc, newest first, id). The board is local to this browser (no server
-  leaderboard); browser quota is the only limit. Long lists paint a virtual
-  window (visible rows + `LB_ROWS_OVERSCAN`/`LB_ROWS_KEEP`, height offsets
-  from offscreen probes, top/bottom padding, sticky header). PvP never
+  `ironblood.best` (best score) and `ironblood.runs.v1` (leaderboard, capped
+  and sorted by `IB.Core.sortRuns`: score desc, newest first, id). PvP never
   writes run, best or saga data.
 - **Audio** nodes are short-lived Web Audio nodes created per sound; music
   tracks cross-fade and the outgoing source is stopped.
@@ -390,11 +386,10 @@ free of browser globals so Node can test them with no dependencies.
 Everything that needs a DOM, canvas, audio context or RTCPeerConnection is
 verified in the browser.
 
-Current suite: 165 tests pass; `js/core.js` coverage is 100 % lines, 94.76 %
+Current suite: 156 tests pass; `js/core.js` coverage is 100 % lines, 94.80 %
 branches and 100 % functions (`tests/core.test.cjs` 73, `tests/ui.test.cjs`
-50, `tests/presence.test.cjs` 12, `tests/perf.test.cjs` 6,
-`tests/refactor.test.cjs` 8, `tests/settings.test.cjs` 11,
-`tests/leaderboard.test.cjs` 5).
+49, `tests/presence.test.cjs` 12, `tests/perf.test.cjs` 6,
+`tests/refactor.test.cjs` 8, `tests/settings.test.cjs` 8).
 `tests/presence.test.cjs` checks the count text, fallback words,
 heartbeat/leave/error handling, HTTP/JSON/network/timeout failures, in-flight
 refresh collapsing, late replies after stop, hidden-menu cadence, no repeat
@@ -416,19 +411,11 @@ the axe boon icon variants, the Skarn sheet feet anchor,
 connection/audio/accessibility hardening, and static security checks (no
 inline handlers, external scripts, `eval`, `new Function`, `document.write`
 or webhook URLs). `tests/settings.test.cjs` covers the strict `Cam` gate
-(including that no panel DOM or settings code runs for other names, that
-`IB.DevPanel.open()`/`toggle()` refuse non-`Cam` names, and that editing the
-entered name away from `Cam` closes an open panel and gates F4 again), the
-53-key registry defaults/ranges/colours and consumer wiring (including the
-real aim-marker reticle, separated level-up and death bursts, the 0–2 charge
-flash strength, zero trail size and the `flashStart`/`fullWindow` clamp),
-changed-only JSON export and localStorage shape, reset/reload behaviour and
-the lazy panel controls, isolation and F4 handling. `tests/leaderboard.test.cjs`
-covers the uncapped run store and virtual leaderboard window (every saved
-run 1..500 reachable, party probe heights, stale scroll frames, quota
-failure). See `docs/CODE-REVIEW.md` Part B for the 2026-12-27 stage log,
-Part C for the 2026-12-28 quality pass and Part F for the 2026-12-28
-leaderboard pass.
+(including that no panel DOM or settings code runs for other names), the
+52-key registry defaults/ranges/colours and consumer wiring, changed-only
+JSON export and localStorage shape, reset/reload behaviour and the lazy panel
+controls, isolation and F4 handling. See `docs/CODE-REVIEW.md` Part B for the
+2026-12-27 stage log and Part C for the 2026-12-28 quality pass.
 
 ## 9. Where to make common changes
 

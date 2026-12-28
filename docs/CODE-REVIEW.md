@@ -4,10 +4,9 @@ Review date: 2026-12-27 (follow-up changes 2026-12-28 are listed in
 [CHANGELOG.md](../CHANGELOG.md): charge tint and ready window, real enemy shot
 sprites, head-first sky rain, dash attack rule, button icons, Skarn spawn
 sprites, scrollable Saga Complete/ledger cards with Quit, guest snapshot list
-pooling, six legacy function rewrites, the presence Worker tests, Part E:
-charge glow rework, Sigrún double-bit axe, block ring and F4 developer panel,
-and Part F: the leaderboard keeps every finished run with a virtualized board).
-Part F at the end of this file records the latest state; earlier Part A/B/C/D/E
+pooling, six legacy function rewrites, the presence Worker tests, and Part E:
+charge glow rework, Sigrún double-bit axe, block ring and F4 developer panel).
+Part D at the end of this file records the latest state; earlier Part A/B/C
 tables are kept as their original baselines.
 Baseline: commit `655848d` (tree identical to `7f66d8b`)
 Scope: every project file (HTML, CSS, JavaScript, Python build tools, docs).
@@ -122,7 +121,7 @@ imports `game.js`. Every module publishes on the global `window.IB` namespace
 |---|---|
 | `ironblood.save.v2` | `{cycle, upgrades[], highestBoss, bestScore, name, class, difficulty, blood}` |
 | `ironblood.best` | all-time best score (separate so resets keep it) |
-| `ironblood.runs.v1` | finished runs for the local leaderboard (the Part A baseline stored the last 50; uncapped since 2026-12-28, see Part F) |
+| `ironblood.runs.v1` | last 50 finished runs for the local leaderboard |
 | `ironblood.muted` | sound toggle |
 
 ## 4. Findings
@@ -778,236 +777,300 @@ frame by frame. Its worthwhile findings were fixed in a follow-up commit:
   `js/game.js` shell; splitting HUD/transport modules is the recommended next
   structural pass.
 
-### Live verification
+### Live verification (GitHub Pages)
 
-The first GitHub Pages deploy was `98e5874` (tree `31206b1`); live SHA-256
-matched local files for all 17 checked game files (`index.html`, `style.css`,
-`js/settings.js`, `js/devpanel.js`, `js/game.js`, `js/core.js`, `js/art.js`,
-`js/sprites.js`, `js/fxart.js`, `js/enemyart.js`, `js/presence.js`,
-`assets/sprites/sigrun.png` double-bit `1147a1e6...`, `assets/classes/sigrun.png`,
-the three axe boon icons and `assets/sprites/sigrun_sword_base.png`).
+Game code deployed in `3053765`; docs/screenshot notes and the Discord
+`payload_json` fix followed in `c0edcd5`, `076bede` and `a54139d`, and the
+audit fixes above in the final main commit. GitHub Pages reported `built` for
+each deployed commit; live hashes were checked again after the final deploy.
+SHA-256 of the live `index.html`, `style.css`, `js/core.js`, `js/game.js`,
+`js/art.js`, `js/fxart.js`, `js/enemyart.js`, `js/audio.js`, `js/sprites.js`,
+`assets/sprites/skarn.png`, `assets/sprites/sigrun.png` (unchanged
+`5a982b6...`), `assets/sprites/candidates/sigrun_axe_dane.png` and
+`js/vendor/peerjs.LICENSE.txt` all matched local files. Zero console errors or
+page errors in every desktop, phone, co-op and PvP live check. Live
+screenshots are in `shots/live-01…09-*.png`.
 
-After the single audit pass and its fixes, the final code deploy is
-`1da44d0` (tree `da7d1a3`, identical to local commit `fc05b0f`'s tree). With a
-cache-busting query, live SHA-256 matched local files for all 15 files changed
-since the first deploy: `js/art.js`, `js/devpanel.js`, `js/game.js`,
-`js/settings.js`, `js/sprites.js`, `tests/settings.test.cjs`, `tests/ui.test.cjs`,
-`README.md`, `CHANGELOG.md`, `CONTRIBUTING.md`, `CREDITS.md`, `docs/API.md`,
-`docs/ARCHITECTURE.md`, `docs/CODE-REVIEW.md` and
-`assets/icons/licenses/SOURCES.md`; the other 17 game files are unchanged. Zero
-console or page errors on `https://campbellohlsen.github.io/ironblood-game/`
-at 1280×720 desktop and 844×390 phone landscape/touch:
+Desktop 1280×720 live checks:
 
-- Entered name `RUNE`, F4: `IB.DevPanel.isBuilt() === false`, `isOpen() ===
-  false`, no `#devPanel` DOM, no hint, no reload. With name `Cam` on the menu,
-  F4 opened the panel; editing the name field to `RUNE` closed it
-  (`hidden: true`, `isOpen() === false`) and F4 afterwards stayed closed; with
-  the name back at `Cam`, Sigrún was selected and started.
-- Sigrún live: `weapon: "axe"`, `charge.orbSize: 0`, 53 settings definitions,
-  `IB.Art.drawPlayerShield` undefined, goal aim reticle at `#ffffff` (auto =
-  weapon colour); hold J reached part charge (`k: 0.57`) and full charge
-  (`ready: true`, `k: 1`), release produced the charged hit (`charge: 2`).
-  Right mouse (desktop) and BLOCK (phone) set `blocking: true` then `false`.
-- Phone live: full charge via STRIKE showed `orb: 0` and 5 weapon-colour ember
-  particles, release produced the charged hit (`charge: 2`).
-- Final F4 panel live: 53 controls and 53 value readouts on desktop and phone;
-  desktop panel 430×720, scrollHeight 3656; phone panel 420×390 inside the
-  844×390 viewport, scrollHeight 3291, scrolled to the bottom (`scrollTop`
-  2901 = max). Changing `markers.aimColor` to `#ff33aa` updated `IB.Tune`,
-  `#devJson` and localStorage to the exact changed-only JSON; Reset restored
-  `#ffffff`, readout `#ffffff · auto` and `{}` in storage/JSON. Changing
-  `charge.orbSize` to `1.25` on phone updated Tune and the exact JSON
-  (`{ "charge.orbSize": { "default": 0, "value": 1.25 } }`), Reset restored 0.
-  F4 closed the panel, hid it and resumed play; navigation entries stayed 1
-  (no reload).
-- Audit-fix runtime checks live: `startRound(0, true)` with
-  `fx.levelUpColor: #ff00ff` emitted 34 particles including `#ff00ff`;
-  `spawnDeathBurst` with `fx.deathBurstColor: #00ff00` emitted `#00ff00`
-  particles (separate from level-up keys). At a frozen warning flash, canvas
-  mean luminance around the player was 50.07 / 54.61 / 55.64 for
-  `charge.flashStrength` 0 / 1 / 2 on live. Local browser checks in the same
-  committed files confirmed: `fx.trailSize` 1 draws the attack trail and 0
-  hides it (large pixel difference, no canvas error); the aim reticle ring is
-  visible ahead of the player and changes to cyan with `markers.aimColor:
-  #00e5ff`; the block ring is clear on Sigrún at desktop and phone on all five
-  arena floors (Ashen Pit, Frostfjord, Drowned Deep, Doomspire, Storm-Howe);
-  the raise to `dist = 150` keeps the reticle off the player's body.
-- Earlier local preview checks (same code paths, before the audit fixes):
-  full F4 panel flow (live tint/slider changes, pause freeze during W/J hold,
-  slider drag not attacking, reset, clipboard, 143-byte download JSON),
-  full-charge particles on desktop/phone, every Sigrún frame, and blocking
-  with the ring on Bjorn, Halvar, Astrið and Sigrún on both desktop and phone
-  with zero errors. No online co-op/PvP smoke was rerun in this follow-up;
-  those checks remain from the previous pass and the wire format is unchanged.
-- Screenshots: `shots/20-sigrun-class-menu-desktop.png`,
-  `shots/23-sigrun-upgrade-desktop.png`, `shots/24-sigrun-battle-desktop.png`,
-  `shots/sigrun-double-axe-contact-sheet.png`,
-  `shots/31-charge-part-desktop.png`, `shots/32-charge-full-desktop.png`,
-  `shots/51-charge-part-phone.png`, `shots/52-charge-full-phone.png`,
-  `shots/33-block-before-desktop.png`, `shots/34-block-after-desktop.png`,
-  `shots/53-block-before-phone.png`, `shots/54-block-after-phone.png`,
-  `shots/block-all-classes-review.png`, `shots/block-all-arenas-review.png`,
-  `shots/block-arena-desktop-0..4.png`, `shots/block-arena-phone-0..4.png`,
-  `shots/70-aim-marker-default.png`, `shots/71-aim-marker-cyan.png`,
-  `shots/72-flash-0.png`, `shots/72-flash-1.png`, `shots/72-flash-2.png`,
-  `shots/75-trail-1.png`, `shots/75-trail-0.png`,
-  `shots/41-dev-panel-desktop.png`, `shots/42-dev-panel-top-desktop.png`,
-  `shots/55-dev-panel-phone.png`, `shots/56-dev-panel-phone-bottom.png`,
-  `shots/62-live-dev-desktop.png`, `shots/63-live-dev-phone.png`,
-  `shots/63b-live-dev-phone-bottom.png`, `shots/64-live-aim-marker.png`,
-  `shots/66-live-block-phone.png`, `shots/67-live-charge-full-phone.png`.
+- Pre-boss stage: `state: playing`, `stageActive: true`, `stageWave: 0`, 3
+  foes, `centerHidden: true`, no banner, no boss -> `live-02`.
+- Projectiles: 3 real sprite sheets loaded and drawn, shadows and lift visible
+  -> `live-01`.
+- Boss arrival: centre HUD visible, `SKARN THE BONECRUSHER`, title
+  `SPAWNING · IMMUNE TO DAMAGE`, banner `THE ASHEN PIT` -> `live-03`.
+- Skarn death at fixed `(640, 480)`: pixel-diff bounding boxes over dieT
+  0, 0.2, 0.45, 0.7, 0.9 all end on the same ground row `y1 = 505`, X centre
+  634–647 (falling pose shift only), never jumping away -> `live-04`.
+- Class lock after reload: `runActive: true`, all 4 class cards disabled,
+  Sigrún marked on/LOCKED IN, END CURRENT RUN visible -> `live-06`.
+- END CURRENT RUN confirm opens `END CURRENT RUN?` -> `live-07`; confirming
+  clears `runActive`, cycle to 1, bosses and boons to 0, hides the button and
+  unlocks all 4 cards while seeded best (`777`) and leaderboard (1 run) stay.
+- Charge glow on a fresh run after ending: `charging: true`, `chargeT: 0.96`
+  (full), `chargeReadyT: 0.12`, stamina 75; release gives `attack.charge: 2`
+  -> `live-05`.
 
+Phone 844×390 (landscape, touch) live checks:
 
----
+- Stage: `.touch`, touch UI visible, centre HUD hidden, `scrollY 0`, scroll
+  height 390; tap AXE gives light hit (`type: 0, charge: 0`); hold 1.12 s
+  reaches `chargeT: 0.96`, release gives `charge: 2`; screenshot `live-08`.
+- Reload with active run: all 4 cards disabled, END CURRENT RUN visible
+  (`live-09`), confirm opens and clears/unlocks with scroll still 0.
 
-## Part F. 2026-12-28 leaderboard: every score of every player
+Online live smoke (separate browser contexts, public PeerJS broker):
 
-Baseline: `b663147` (after Part E docs). Code commits: `bf2a4f8` (uncapped
-store and virtualized board) and `fe31189` (first-paint fix and regression
-tests after the single audit pass).
+- Co-op: host room created, guest joined by code, lobby showed both classes,
+  host started raid, both screens `playing` with 2 players, pre-boss centre HUD
+  hidden on both; host moved x 640 → 810 and guest saw host at 810; zero
+  errors.
+- PvP: host created duel room, guest joined, lobby showed `PVP DUEL 1V1` /
+  `START THE DUEL`, match started with 2 players in arena 0, both centre HUDs
+  showed `PVP DUEL · 125 / 125 HP`, `pvp: true` on both, solo `runActive`
+  stayed false; zero errors.
 
-### Limit trace (client, API/Worker, store, per-player)
+### Remaining trade-offs after Part D
 
-| Layer | Finding | Action |
-|---|---|---|
-| Client display (`js/game.js`) | `openLeaderboard` passed `RUNS_MAX` to `leaderboardRunNote`; the note had a `THIS RUN DID NOT REACH THE TOP 50` branch | Removed; the board receives all sorted rows and the note is `Core.leaderboardRunNote(rows, highlightId)` |
-| Client storage (`js/game.js`) | `const RUNS_MAX = 50`; `loadRuns()` and `saveRuns()` both ended with `.slice(0, RUNS_MAX)` | Removed the constant and both slices; `loadRuns()` returns `sortRuns(out)` and `saveRuns()` writes `JSON.stringify(sortRuns(list))` |
-| Data store / per-player | `ironblood.runs.v1` in browser localStorage; `recordRun()` appends one cleaned row per finished run across all player names (not one best row per player); host co-op raids are one row with optional `party`; guests do not write | Kept every run. No per-player best-only store exists. Browser localStorage quota is the only remaining limit; a refused write keeps the old list and returns `false` |
-| API / Worker | No leaderboard endpoint or server storage. `presence/worker.js` + D1 count live players only; PvP duels never write runs | No change |
-| Unrelated damage board | `sanitizeBoard()` in `js/game.js` bounds co-op end-of-run damage-board rows to 64 for the SAGA SUMMARY wire data; it is not the leaderboard | Left unchanged |
+- The six legacy dispatch/gameplay exceptions named in Part C were split into
+  helpers under 10 decisions in Part D; the current remaining list (61 of
+  545 functions above 10) and why are in Part D.
+- Guest snapshot wrapper objects for pickups/telegraphs/rings/projectiles/
+  bursts/texts are now pooled and reused in Part D (double buffers plus free
+  pools), so the 20 Hz snapshot no longer allocates new wrappers per item.
+- The presence Worker was hardened and covered by tests in Part D; its
+  deployed copy was left alone because a live test or redeploy is outside
+  this workspace.
+- Still open: all ten arena canvases are prebuilt at boot (bounded, prevents a
+  first-frame hitch), and `js/game.js` remains one shell. See Part D.
+- The live Sigrún sprite now uses the double-bit axe (see Part E); the bearded
+  and dane candidate sheets stay previews only.
 
-### Changes
+## Part D. 2026-12-28 legacy refactor, snapshot pooling and Worker pass
 
-- `js/core.js`: `leaderboardRunNote(rows, highlightId)` checks only whether the
-  highlighted run is in `rows` (`YOUR RUN IS MARKED BELOW`) and otherwise says
-  `THIS RUN COULD NOT BE SAVED ON THIS DEVICE`; a third argument is ignored.
-- `js/game.js`: removed `RUNS_MAX`; long boards paint a virtual window in
-  `renderRunBoard()` / `paintRunBoardWindow()`. `LB_ROWS_OVERSCAN = 16` rows
-  sit around the visible range, `LB_ROWS_KEEP = 4` rows near an edge trigger
-  a recenter, and `rowHeightProbe()` measures solo and party shapes (2–4
-  members) offscreen. `buildRunOffsets()` + `runRowIndexAt()` give exact
-  top/bottom padding for the full scroll height. Scroll, window resize and
-  `document.fonts.ready` callbacks run once per animation frame; `stopRunBoardRender()`
-  clears state and padding on close. `openLeaderboard()` resets the scroll
-  position before rendering. The first paint repeats until the grown scroll
-  port is covered (large desktop viewports). `runRowHtml()` adds `.odd` from
-  whole-list rank parity plus `aria-posinset`/`aria-setsize`.
-- `style.css`: `.lb-entry.odd` replaces `:nth-child(odd)`; `.lb-head` stays
-  sticky at the scroll-port top (desktop and phone max-height 470 rule).
-- `index.html`: the note reads “Saved in this browser only. Every finished run
-  is listed; the board is not shared between devices.”
-- Tests/docs: `tests/leaderboard.test.cjs` (new, 5 tests) with real store
-  snippets, virtual-window renderer tests, growing-port first paint and resize
-  cancellation; `tests/core.test.cjs` long-list note test; `tests/ui.test.cjs`
-  static checks for no cap/top-50 text, virtual-window helpers, listeners,
-  sticky header and parity class; README, CHANGELOG, CONTRIBUTING, API,
-  ARCHITECTURE and this Part F.
+Baseline: Part C final state. This pass keeps all features, balance, art,
+audio, save format and wire format the same. The live Sigrún sprite and the
+three axe candidate sheets in `assets/sprites/candidates/` were untouched in
+Part D (the double-bit swap followed in Part E).
+
+### Legacy functions rewritten (exception list updated)
+
+- `bindEvents`: 1 decision (was 98). Listener wiring is split into named
+  binders (`bindKeyboardAndMouse`, `bindPrimaryMenuButtons`,
+  `bindDuelResultButtons`, `bindEndRunButtons`, `bindLobbyScreenButtons`,
+  `bindPauseAndEndButtons`, `bindDocumentClickBlur`, `bindPageHide`,
+  `bindTouchJoystick`, `bindTouchAttackButtons`, `bindNameInputs`).
+- `onKeyDown`: 8 decisions (was 89). Key handling is split into guard and
+  screen helpers (`handleTextFieldKey`, `handleLeaderboardKey`,
+  `handleDuelEndKey`, `handleGuestPauseKey`, `handleUpgradeChoiceKey`,
+  `handleNonPlayingKey`, `handlePlayingRepeat`, `handlePlayingKey`).
+- `updatePlayer`: 5 decisions (was 70). Simulation is split into
+  `tickPlayerTimers`, `updatePlayerAim`, `updatePlayerBlock`,
+  `advancePlayerAttack`, `stepPlayerChargeInput`, `regenPlayerStamina`,
+  `updateDashMotion`, `updateWalkMotion` and their small helpers.
+- `updateBoss`: 5 decisions (was 42). State machine steps are
+  `tickBossTimers`, `updateBossIntro`, `updateBossIdle`, `updateBossCast`,
+  `updateBossRecover`, `updateBossBreath`, `updateBossDying`,
+  `tryStartPendingRage`.
+- `updateEnemies`: 2 decisions (was 38). Per-foe work is split into
+  `updateEnemy`, `tickEnemyTimers`, `advanceEnemySpawn`,
+  `updateEnemyCombat`, `steerMeleeEnemy`, `steerRangedEnemy`,
+  `moveEnemyBySteer`, `separateEnemy`, `enemyStartMelee`, `enemyStartShot`,
+  `enemyFireShot`.
+- `renderUpgradeScreen`: 5 decisions (was 40). Markup is built by
+  `upgradeRenderStateKey`, `renderUpgradeHeader`, `renderUpgradeOptions`,
+  `renderUpgradePicks`, `renderUpgradeBoard`, `renderUpgradeHint`.
+- All six names are removed from the exception lists. A new structural test
+  in `tests/refactor.test.cjs` asserts every rewritten function and every
+  extracted helper has fewer than 10 decisions.
+
+The current heuristic count (same measure as Part A) is **61 of 545 named
+functions above 10**. Reasons the rest remain: this pass was scoped to the six
+documented exceptions; the largest untouched functions are legacy monoliths
+whose rules are already covered and whose split would add regression risk
+without a measured problem — `guestLocalUpdate` 61 (guest prediction loop),
+`applySnapshotPlayers` 55 (wire field copy with inline defaults),
+`endGame` 42, `startGame` 37, `applyGuestFx` 34, `syncHud` 32,
+`handleGuestData` 31, `syncHudCentre` 31, `hurtPlayer` 30,
+`hitBossWithMelee` 29, `hitEnemyWithMelee` 28, `updateArena` 28. The other 49
+are 11–24 decision single-purpose handlers, HUD builders, net setup and
+snapshot mappers; they are readable and covered by the browser/static tests,
+so they are left for a future pass that changes them.
+
+### Guest snapshot object reuse
+
+- Pickups, telegraphs, rings, projectiles, bursts and texts now use double
+  buffers plus free pools: `snapPickupBufs`/`snapPickupFree`,
+  `snapTelegraphBufs`/`snapTelegraphFree`, `snapRingBufs`/`snapRingFree`,
+  `snapProjectileBufs`/`snapProjectileFree`, `snapBurstBufs`/`snapBurstFree`,
+  `snapTextBufs`/`snapTextFree`, and `snapTrailPointFree` for trail points.
+- `takeSnapItem` reuses a pooled object (or allocates only on first use) and
+  `releaseSnapTail` returns the unused tail after a shorter snapshot. Live
+  lists hold only live objects, both buffers hold only live references, and
+  rings clear `hitIds` in place. `snapDirForTelegraph` keeps one reusable
+  `lineDir` vector per telegraph across line/cone shape flips.
+- `tests/refactor.test.cjs` runs 120 snapshots with counts cycling through
+  5/2/0/4/1/3 plus null entries and non-array inputs, asserting live lengths,
+  buffer totals and that the distinct wrapper/trail-point object sets stay
+  bounded by the largest live count; a reset to five proves every wrapper is
+  reused from the existing set.
 
 ### Tests and coverage
 
-- `npm test`: **165 tests pass, 0 fail** — core 73, perf 6, presence 12,
-  UI 50, refactor 8, settings 11, leaderboard 5.
-- `npm run test:coverage`: `js/core.js` 100 % lines, 94.76 % branches,
-  100 % functions.
-- Static security/style scan: no `RUNS_MAX`, `TOP 50` or `nth-child(odd)` left
-  in `js/`, `index.html`, `style.css` or tests except the negative assertions;
-  no `Campbell` or `Ohlsen` in `index.html`, `style.css`, `js/` or `tests/`.
+- `node --test tests/*.test.cjs`: **147 tests, 147 pass, 0 fail** (at the end
+  of Part D) — core 73, perf 6, presence 12, UI 48, refactor 8.
+- `npm run test:coverage`: 73 core tests; `js/core.js` 100 % lines, 94.80 %
+  branches, 100 % functions (unchanged).
+- `tests/refactor.test.cjs` (new) proves the refactors keep behaviour: class
+  attack shapes/damage/timing/charge tiers/counters, charging hold/release/
+  fade/out-of-breath/stamina/block/dash, boss intro/idle/cast/recover/rage/
+  breath/dying timing and anchored position, enemy spawn order/hard wave/
+  timers/melee and ranged steering/shots/separation, upgrade buying/
+  co-op sync/guest refusal/solo save/practice no-save/auto-pick rules, and
+  keyboard repeat/action guard `preventDefault` rules (`handlePlayingRepeat`
+  no longer swallows held Shift, matching the pre-refactor rule).
+- Presence Worker V8 coverage through `tests/presence.test.cjs`: **73/73
+  ranges and 11/11 functions** (`NODE_V8_COVERAGE` on the exact worker source
+  loaded as a temporary `.mjs`). All tests use one imported worker module;
+  per-database `WeakSet`/`WeakMap` state keeps separate fake D1 databases
+  isolated. New cases cover malformed/negative/fractional count rows and the
+  worker hardening (early `content-length` 413 before reading the body, body
+  stream failure -> 400, 256 UTF-8 byte cap enforced with `TextEncoder` so
+  multi-byte bodies cannot slip under the code-unit check, method/path
+  separation, per-database schema/cleanup, `nosniff`, `__test` helpers, odd
+  cleanup intervals).
+- Worker deployment: the deployed Worker was **not** redeployed. The live
+  endpoint is reachable, but the hardened code can only be live-tested after
+  a redeploy, so per the request its deployment was left alone; hardening and
+  coverage are local-only. The browser client continues to be tested for
+  HTTP, JSON, network, timeout and late replies.
 
-### Local browser verification (Chromium, clean console)
+### Live verification (GitHub Pages)
 
-- **Desktop 1280×720, 160 runs / 7 player names:** initial window 21 rows
-  (later windows 15–50 rows in the DOM), every rank 1–160 reachable, order and
-  scores unchanged, co-op WARBAND party rows and member damage shown, lowest
-  score `8,212` at rank 160 visible at the bottom, sticky header `top = 0`,
-  header/row column alignment diff 0 for all 8 columns, action buttons visible,
-  no document or scroll-port overflow.
-- **Real save flow:** `recordRun` with a low score added run 161 (stored 161,
-  rank 161 marked, visible at the bottom, note `YOUR RUN IS MARKED BELOW`, no
-  top-50 text). With `Storage.prototype.setItem` throwing, `recordRun` still
-  returned the run, the old 161 rows stayed intact (top score 30,000), and the
-  victory note read `THIS RUN COULD NOT BE SAVED ON THIS DEVICE`.
-- **Desktop 3000 runs:** first paint 0 long tasks, initial DOM 21 rows after
-  the first-paint loop, total height 96,565.19 px for 3000 mixed rows; wheel
-  scroll 70 steps stayed smooth (median 16.7 ms, p95 33.4 ms, 0 long tasks),
-  DOM 21–56 rows; jumps to 50 %, bottom and top painted covered windows;
-  bottom showed rank 3000 (`267,202`) visible with `paddingBottom: 0px`.
-  Resize 1280→960 recomputed offsets with diff 0, alignment 0 for all
-  columns, and rank 3000 still visible at the bottom.
-- **Large viewports (after the audit fix):** 2560×1440 with 30 runs painted
-  all 30 rows with `paddingBottom: 0px` and no scroll needed; 31 runs painted
-  all 31; 3000 runs painted 56 rows covering visible ranks 1–40; 160 runs
-  painted 54 rows covering visible ranks 1–38 and reached rank 160 at the
-  bottom. 1920×1080 with 3000 runs painted 46 rows covering visible ranks
-  1–30. Header/row alignment 0, sticky header `top = 0`, no overflow.
-- **Phone 844×390 touch, 160 runs:** card 666×374 at (89, 8); initial window
-  19 rows; real touch swipes (touchStart/touchMove/touchEnd) moved the board
-  to `scrollTop 153` with visible rank 5, then `scrollTop 768`; bottom showed
-  rank 160 visible, sticky header `top = 0`, alignment 0, no horizontal or
-  document overflow, zero errors. (Playwright `Input.synthesizeScrollGesture`
-  did not scroll in this headless setup, so touch events were sent directly.)
+Deployed build checked on `https://campbellohlsen.github.io/ironblood-game/`
+with cache-busting query. Live SHA-256 matched local files for `index.html`,
+`style.css`, `js/game.js`, `js/core.js`, `js/presence.js`, `js/art.js`,
+`assets/sprites/sigrun.png` (unchanged `5a982b67...` at the end of Part D;
+swapped to the double-bit sheet in Part E) and the three axe candidate sheets
+(unchanged `13837e42...`, `faeb3652...`, `1147a1e6...`); zero console or page
+errors in every check.
 
-### Single audit pass and fixes
+**All ten boss deaths, desktop 1280×720 and phone 844×390 touch.** On the live
+page each boss was created with `makeBoss`, placed at a fixed death point
+`(640, 455)`, killed with `killBoss()` and advanced through the live
+`updateBossDying` animation to `dieT = 0.85` (before the finisher); `b.x` and
+`b.y` were checked every 1/60 s step and never changed (`moved: false` for all
+ten). The live `Art.drawBoss` path was rendered on a transparent probe canvas
+at `dieT` 0, 0.2, 0.45, 0.7 and 0.9 and the opaque bounding box measured:
+every boss kept a constant ground row across all samples, and the horizontal
+centre stayed within the death pose (largest shift 40.5 px, Níðhöggr).
 
-One audit pass reviewed `bf2a4f8`. It found one correctness bug: the first
-paint read the empty board's collapsed scroll-port height, so on 2560×1440
-with 26–31 runs the lowest rows were never painted and could not be reached
-(no scroll existed), and taller lists left a blank area under row 25 until
-the first scroll. Fixed in `fe31189` by repainting until the grown scroll port
-is covered; a regression test simulates a port growing 124→1223 px (30-row
-board all painted, 600-row window covers the grown viewport plus overscan)
-and tests resize repaint/cancellation and party-size 3/4 probe heights. The
-audit also noted missing Part F docs and the historical “last 50” line; both
-are addressed here. Suggested refactors (extracting the virtualizer into its
-own module, reducing fake-DOM test scaffolding) were left as follow-ups to
-keep this pass scoped; the existing helpers are single-purpose and tested.
+| Boss | Ground row (all samples) | Centre range (px) | Desktop shot | Phone shot |
+|---|---:|---:|---|---|
+| Skarn | 481 | 633.5–647 | `live-death-01-skarn.png` | `live-death-phone-01-skarn.png` |
+| Syldr | 471 | 628–646 | `live-death-02-syldr.png` | `live-death-phone-02-syldr.png` |
+| Vargr | 483 | 651.5–670 | `live-death-03-vargr.png` | `live-death-phone-03-vargr.png` |
+| Fáfnir | 488 | 639.5–642 | `live-death-04-fafnir.png` | `live-death-phone-04-fafnir.png` |
+| Mordred | 477 | 600–639.5 | `live-death-05-mordred.png` | `live-death-phone-05-mordred.png` |
+| Rán | 473 | 637.5–653 | `live-death-06-ran.png` | `live-death-phone-06-ran.png` |
+| Eirvíg | 477 | 639.5–640 | `live-death-07-eirvig.png` | `live-death-phone-07-eirvig.png` |
+| The Ironblood | 488 | 639.5–646.5 | `live-death-08-ironblood.png` | `live-death-phone-08-ironblood.png` |
+| Hrímgrim | 486 | 639.5–649.5 | `live-death-09-hrimgrim.png` | `live-death-phone-09-hrimgrim.png` |
+| Níðhöggr | 490 | 646–686.5 | `live-death-10-nidhogg.png` | `live-death-phone-10-nidhogg.png` |
 
-### Deployment and live verification
+Phone checks also confirmed the `.touch` layout, touch controls visible,
+`scrollY 0`, scroll height 390, viewport 844×390 and canvas box 693.3×390.
+The desktop and phone pixel ranges were identical. Sheets:
+`shots/live-death-desktop-sheet.png`, `shots/live-death-phone-sheet.png`.
+Separately, each boss was advanced through the full live death clock until
+`finishBossDeath` fired at 1.55 s: `finisher` became true, the game moved to
+`upgrade` for bosses 1–9 and `ended` for boss 10, and `b.x`/`b.y` stayed at
+`(640, 455)` on every step; zero console errors.
 
-- Local commits: `bf2a4f8`, `fe31189` and `995db68` (docs); local HEAD tree
-  `797542ee695ab14d8560bb06a76fc83eff05d597`.
-- GitHub Pages deploy: remote `main` commit
-  `3944ff694da41497b06460b8c379a79c5ac76a37` (tree identical to local HEAD,
-  parent `5cefe71fc84ea672e7b08f3f9c45492525e7e9e8`), built at
-  2026-12-28T14:37:55Z. The remote tree has 188 files and 24 directories with
-  all base blobs present (no missing assets). Cache-busted live SHA-256 matched
-  local files for `js/game.js`, `js/core.js`, `style.css`, `index.html`,
-  `tests/leaderboard.test.cjs`, `tests/ui.test.cjs`, `docs/CODE-REVIEW.md` and
-  `README.md`; spot checks of `js/audio.js`, `js/settings.js`,
-  `js/devpanel.js`, `js/vendor/peerjs.min.js`, `assets/classes/sigrun.png`
-  and `presence/worker.js` were 200 with matching hashes.
-- **Live desktop** `https://campbellohlsen.github.io/ironblood-game/`
-  1280×720, 160 runs / 7 names: `LB_ROWS_OVERSCAN === 16`,
-  `LB_ROWS_KEEP === 4`, new note text; initial window 21 rows (visible rank 1),
-  mid-scroll window 50 rows at `scrollTop 1200` (visible rank 34, sticky header
-  `top = 0`), bottom window 29 rows at `scrollTop 4997` with rank 160
-  (`8,212`) visible, `aria-posinset` 160, `aria-setsize` 160,
-  `paddingBottom: 0px`, order intact, no `TOP 50` text, alignment diff 0 for
-  all 8 columns, actions visible, no document or scroll-port overflow.
-  `recordRun` with score 5 added run 161: stored 161, rank 161 marked and
-  visible at the bottom, victory note `YOUR RUN IS MARKED BELOW`. Zero console
-  errors, zero page errors, zero failed requests.
-- **Live phone** 844×390 touch, 160 runs: top visible rank 1 with 19 DOM rows;
-  real touch swipes moved to `scrollTop 153` with visible rank 5 and sticky
-  header `top = 0`; bottom at `scrollTop 4852` (max) showed rank 160 (`8,212`)
-  visible, `paddingBottom: 0px`, alignment 0 on all 8 columns, actions visible,
-  no document or scroll-port overflow. Zero errors and zero failed requests.
-- **Live 3000 runs desktop:** stored 3000, total height 102,650.59 px (party
-  rows every 19 entries), first paint 23.8 ms synchronous, 21 DOM rows covering
-  the visible ranks, 0 long tasks; 50 wheel steps gave median 16.7 ms, p95
-  16.8 ms, max 50.1 ms, 23/500 frames over 25 ms, 0 long tasks, DOM 50 rows at
-  `scrollTop 15000` (ranks 417–466); bottom at max `scrollTop 102196` showed
-  rank 3000 visible with sticky header `top = 0` and `paddingBottom: 0px`.
-  Zero errors and zero failed requests.
-- **Live large viewports:** 2560×1440 with 30 runs painted all 30 rows
-  (ranks 1–30, `paddingBottom: 0px`); 31 runs painted all 31; 3000 runs
-  painted 54 DOM rows covering visible ranks 1–38 (`paddingBottom: 102941px`).
-  Zero page errors. This confirms the audit fix on the deployed site.
-- **Live screenshots:** `shots/87-live-leaderboard-desktop.png` (top),
-  `shots/88-live-leaderboard-sticky-desktop.png` (mid scroll),
-  `shots/89-live-leaderboard-desktop-bottom.png` (rank 160),
-  `shots/90-live-leaderboard-phone.png` (top),
-  `shots/91-live-leaderboard-phone-sticky.png` (touch scrolled),
-  `shots/92-live-leaderboard-phone-bottom.png` (rank 160),
-  `shots/93-live-leaderboard-3000-bottom.png` (rank 3000). All were viewed.
-- This Part F update was published in a docs-only follow-up commit after the
-  code deploy; its live SHA-256 was rechecked against the local file.
+**Fresh live co-op (host and guest, public PeerJS broker).** Host RAGNAR
+created a room, picked Halvar; guest FREYA joined by code, picked Astrið and
+saw the 2/4 lobby with `BEGIN THE RAID` disabled for the guest. Host started
+the raid; both entered `playing` with two players (`RAGNAR` local on host,
+`FREYA` slot 1) and the same stage wave/foes. Host moved right from x 640 to
+x 893.7; the guest saw the host at x 893.7 (difference 0). No errors.
+Screenshots: `shots/live-coop-host.png`, `shots/live-coop-guest.png`.
+
+**Fresh live PvP (host and guest).** Host RAGNAR created a duel room, guest
+FREYA joined by code; lobby showed `PVP DUEL 1V1`, `START THE DUEL` and
+`Your rival is here`. Host started the duel; both entered `playing` with
+`pvp: true`, two players in arena 0 (Ragnar Bjorn 135 HP, Freya Sigrún
+100 HP), `runActive: false`, and the centre HUD read `PVP DUEL 1V1 · BOTH BARS
+ABOVE · LAST VIKING STANDING WINS`. Guest moved left from x 830 to x 640.8;
+the host-authoritative simulation reported x 640.8 back (difference 0). No
+errors. Screenshots: `shots/live-pvp-host.png`, `shots/live-pvp-guest.png`.
+
+**Final deploy note.** All checks and screenshots above were repeated on the
+final GitHub Pages deploy after this pass's code, tests and docs commit. Live
+SHA-256 of the game files, worker source, tests, docs, Sigrún sprite and axe
+candidates matched the committed files; co-op and PvP were fresh rooms on
+that final deploy, and the `js/game.js` change since the earlier build was
+only the repeated-Shift keyboard guard fix (no visual change).
+
+## Part E. 2026-12-28 charge glow, Sigrún double-bit axe, block ring and F4 developer panel
+
+Baseline: Part D final state. Every other feature, class stat, attack, balance
+number, co-op wire field and the Cloudflare Worker are unchanged. No code or
+asset uses the project owner's name in game text, placeholders or tests (the
+presence worker test now uses `https://ironblood-game.github.io`).
+
+### Changes
+
+1. **Charge glow.** The giant orb is removed by default (`charge.orbSize`
+   default 0, kept as an optional developer setting). The normal-stance tint
+   and bright rim are toned down (new weights in `js/sprites.js`
+   `drawChargeTint`); the vector fallback in `js/art.js` matches. Once the
+   charge is full, `spawnChargeParticlesFor` emits small weapon-colour
+   particles (3.6–6.4 px, rising and fading) from the player. The 4 s ready
+   window and 5 Hz hard flash in the last 2 s are unchanged.
+2. **Sigrún double-bit axe.** `tools/make_sigrun_axes.py` now reads the
+   original sword sheet kept at `assets/sprites/sigrun_sword_base.png`, writes
+   the three candidates, the live `assets/sprites/sigrun.png` (double-bit,
+   sha256 `1147a1e6...`) and the class portrait crop
+   `assets/classes/sigrun.png` (34×41). All 50 frames have the axe in hand;
+   frame 38 is the white hit-flash silhouette built from frame 39. New
+   `tools/make_axe_boon_icons.py` builds `assets/icons/boons/axe/
+   {whetstone,fury,thirst}.png` (32×32, CC BY 4.0 pixel edits of the pack
+   icons); `AXE_BOON_ICONS`/`boonIconSrc`/`boonIconHtml` in `js/game.js`
+   select them for Sigrún's axe upgrades/boons only. Class, stats and attacks
+   are unchanged.
+3. **Blocking.** `Art.drawPlayerShield` and its shield asset path are removed.
+   `drawBlockRing` draws a clear ring with a bright front arc at the feet in
+   the player's weapon colour (with a dark backing for contrast) for every
+   playable class; block mechanics, right-click/touch input and 75% front
+   damage reduction are unchanged. The ring colour is tunable with
+   `markers.blockColor`.
+4. **F4 developer settings.** New `js/settings.js` (52-key registry, defaults,
+   ranges/colours/toggles, `IB.Settings`, `IB.Tune`, changed-only JSON
+   localStorage `ironblood.devSettings`) and `js/devpanel.js` (lazy
+   `#devPanel` with value readouts, Reset, Copy changed JSON, Download JSON,
+   read-only JSON box). `js/game.js` gates F4 strictly on
+   `devGateName() === 'Cam'` (no panel DOM built, no panel code, no hint for
+   any other name), lets F4 bubble from focused controls so it closes, pauses
+   the simulation and input while open, and keeps `onKeyDown` under 10
+   decisions via `devKeyGuard`. `js/art.js`, `js/sprites.js`, `js/fxart.js`,
+   `js/enemyart.js` and `js/game.js` read the live tuning values for charge,
+   markers/shadows, effects, projectiles, camera/scene brightness, speeds and
+   spawn timing. The panel fits 844×390 phone landscape and scrolls.
+
+### Tests and coverage
+
+- `node --test tests/*.test.cjs`: **156 tests, 156 pass, 0 fail** — core 73,
+  perf 6, presence 12, UI 49, refactor 8, settings 8.
+- `tests/settings.test.cjs` (new, 8 tests): strict `Cam` gate (other names get
+  no panel, no reload, no hints), 52-key registry defaults/ranges/colours and
+  every key wired to its consumer, changed-only JSON export/storage shape,
+  reset and no auto-load, F4 handler/static guards, lazy panel controls,
+  copy/download/reset, event isolation and F4 bubbling.
+- `tests/ui.test.cjs` (49 tests) adds the live double-bit sheet hash, an
+  every-frame axe diff check, the axe boon icon variants and updated charge,
+  block-ring, particle and projectile-shadow checks. `js/core.js` coverage is
+  unchanged at 100 % lines, 94.80 % branches and 100 % functions.
+
+### Live verification
+
+_Pending final deployment: filled in after the GitHub Pages deploy._

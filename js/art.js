@@ -2448,7 +2448,6 @@
     const struck = a.t >= a.hitAt;
     const len = a.range || 0, half = Math.min(Math.PI, a.arc || 0), hw = (a.width || 0) * .5;
     if (len <= 0 || (a.shape === 'line' ? hw <= 0 : half <= 0)) return;
-    if (tsm <= 0) return; // size 0 hides the weapon trail and its outline (lineWidth 0 would be ignored)
     c.save();
     c.translate(p.x, p.y);
     // Draw the attack on the arena floor plane: the y axis is squashed by GYS,
@@ -2734,6 +2733,9 @@
     return { wid: wid, k: k, ready: ready, pal: pal, weaponCol: weaponPal.col, pulse: pulse, readyT: readyT, remaining: remaining, warn: warn, flash: flash };
   }
 
+  /* Block guard: a round shield raised in front, plus a pale steel arc on the
+     ground that shows the guarded front. The arc and shield pop up when the
+     block starts and flash brighter when a hit is blocked. */
   /* Block guard: no shield asset. A clear ring with a bright front arc sits
      under the fighter in the weapon colour, with a dark backing so every
      arena floor keeps it readable. It pops on block start and flashes on a
@@ -2795,45 +2797,7 @@
     c.restore();
   }
 
-  function aimMarkerPalette(p) {
-    const wid = (p.weapon && p.weapon.id) || 'sword';
-    const base = CHARGE_WEAPON[wid] || CHARGE_WEAPON.sword;
-    const custom = tuneAuto('markers.aimColor', '');
-    if (!custom) return base;
-    return { col: custom, hot: mixHex(custom, '#ffffff', .6), edge: mixHex(custom, '#ffffff', .38), glow: custom };
-  }
-  function drawAimMarker(c, p, t) {
-    if (!p || p.dead) return;
-    const ang = blockAim(p);
-    const dist = 150;
-    const mx = p.x + Math.cos(ang) * dist, my = p.y + Math.sin(ang) * dist * GYS;
-    const pal = aimMarkerPalette(p);
-    const pulse = .8 + .2 * Math.sin((t || 0) * 4.2);
-    c.save();
-    c.translate(mx, my);
-    c.scale(1, GYS);
-    c.lineCap = 'round';
-    // Dark backing keeps the floor reticle readable on every arena.
-    c.strokeStyle = 'rgba(3,5,7,.5)'; c.lineWidth = 5.5;
-    c.beginPath(); c.arc(0, 0, 10, 0, TAU); c.stroke();
-    c.save();
-    c.globalCompositeOperation = 'lighter';
-    c.strokeStyle = rgba(pal.glow, .22 * pulse); c.lineWidth = 9;
-    c.beginPath(); c.arc(0, 0, 10, 0, TAU); c.stroke();
-    c.restore();
-    c.strokeStyle = rgba(pal.edge, .92 * pulse); c.lineWidth = 2.2;
-    c.beginPath(); c.arc(0, 0, 10, 0, TAU); c.stroke();
-    c.fillStyle = rgba(pal.hot || pal.col, .95);
-    c.beginPath(); c.arc(0, 0, 2.2, 0, TAU); c.fill();
-    // Short forward tick on the aim line.
-    c.strokeStyle = rgba(pal.edge, .85 * pulse); c.lineWidth = 2;
-    c.beginPath(); c.moveTo(15, 0); c.lineTo(22, 0); c.stroke();
-    c.restore();
-  }
-
   function drawPlayer(c, p, t, opts) {
-    // local aim reticle on the floor, then the weapon/guard markers under the fighter
-    if (p.isLocal && !p.dead) drawAimMarker(c, p, t);
     // the weapon's hit area and strike trail lie on the battlefield plane under the fighter
     if (p.attack && !p.dead) drawPlayerAttack(c, p);
     if (p.blocking && !p.dead && !p.attack) drawPlayerBlockArc(c, p, t);
@@ -2896,11 +2860,11 @@
       const gOp = tuneNum('charge.glowOpacity', 1), gSt = tuneNum('charge.glowStrength', 1);
       const edge = tuneNum('charge.edgeBrightness', 1), flashS = tuneNum('charge.flashStrength', 1);
       const orb = tuneNum('charge.orbSize', 0);
-      const fk = clamp(flashS, 0, 2), fkBase = Math.min(1, fk);
       let a, halo, rad;
       if (chg.warn) {
-        a = chg.flash ? Math.min(1, fk) : .06 * fkBase; halo = chg.flash ? Math.min(1, .85 * fk) : .02 * fkBase;
-        rad = (chg.flash ? 40 + 18 * fk : 40) * Math.max(.2, gSt);
+        const fk = clamp(flashS, 0, 2);
+        a = chg.flash ? Math.min(1, fk) : .06; halo = chg.flash ? Math.min(1, .85 * fk) : .02;
+        rad = (chg.flash ? 58 : 40) * Math.max(.2, gSt);
       } else if (chg.ready) {
         const pu = chg.pulse || 0; a = .55 + .10 * pu; halo = .18 + .10 * pu; rad = 46 + 8 * pu;
       } else {
@@ -2909,7 +2873,7 @@
       c.save(); c.globalCompositeOperation = 'lighter';
       if (orb > 0) {
         const rr = rad * orb * Math.max(.15, gSt);
-        const oa = clamp((chg.warn ? (chg.flash ? .9 : .05) * fkBase : (chg.ready ? .55 + .1 * (chg.pulse || 0) : .2 + .35 * (chg.k || 0))) * gOp, 0, 1);
+        const oa = clamp((chg.warn ? (chg.flash ? .9 : .05) : (chg.ready ? .55 + .1 * (chg.pulse || 0) : .2 + .35 * (chg.k || 0))) * gOp, 0, 1);
         const hg = c.createRadialGradient(0, -68, 4, 0, -68, rr);
         hg.addColorStop(0, rgba(hot, oa * .9));
         hg.addColorStop(.45, rgba(glow, oa * .55));

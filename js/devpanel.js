@@ -14,6 +14,7 @@
   let statusEl = null;
   let valueEls = null;
   let inputs = null;
+  let unsub = null;
 
   function el(tag, cls, text) {
     const node = document.createElement(tag);
@@ -251,28 +252,19 @@
     panel.appendChild(foot);
 
     document.body.appendChild(panel);
-    S.onChange(function (key) {
+    unsub = S.onChange(function (key) {
       if (key == null) refreshAll();
       else refreshOne(key);
     });
   }
 
-  function gateAllows() {
-    if (!S || typeof S.isDevName !== 'function') return false;
-    let name = null;
-    if (typeof devGateName === 'function') name = devGateName();
-    else if (window && typeof window.devGateName === 'function') name = window.devGateName();
-    return S.isDevName(name);
-  }
-
   function openPanel() {
-    if (!gateAllows()) return false;
+    if (!S) return;
     build();
     open = true;
     panel.hidden = false;
     panel.classList.add('open');
     refreshAll();
-    return true;
   }
 
   function close() {
@@ -284,8 +276,8 @@
   }
 
   function toggle() {
-    if (open) { close(); return true; }
-    return openPanel();
+    if (open) close();
+    else openPanel();
   }
 
   IB.DevPanel = {
