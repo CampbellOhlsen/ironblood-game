@@ -281,14 +281,21 @@ Timeline and teardown rules:
   wire value in `hostHandleInput`; the guest renders names through
   `escapeHtml` / `textContent`.
 - Guest input: `guestSendInput(force)` calls `guestUpdateAim()`, builds the
-  packet with `buildGuestInput()`, and sends when `guestInputDue()` is true
-  (urgent tap/dash, 200 ms heartbeat, or a changed `IB.Core.inputSignature(msg)`).
-  Held input is capped by `INPUT_MS = 50 ms` (20 Hz).
+  packet with `buildGuestInput()`, stamps the monotonic `sq` field (`net.inputSeq`)
+  and sends when `guestInputDue()` is true (urgent tap/dash, 200 ms heartbeat,
+  or a changed `IB.Core.inputSignature(msg)`, which ignores `sq`). Held input
+  is capped by `INPUT_MS = 50 ms` (20 Hz). `hostHandleInput` calls
+  `inputSeqStale(p, data)` (added round 3) and drops a duplicate or older
+  `sq` for that player; packets without a finite numeric `sq` are accepted.
 - Host snapshots: `hostSendSnapshot()` returns early when `hasOpenGuest()` is
   false, uses `IB.Core.needsFullSnapshot(structSigNow(), net.structSig, now,
   net.lastFullSnapAt, FULL_SNAP_MS)` (`FULL_SNAP_MS = 1000 ms`) to choose a
   full snapshot (state, players, boons, picks, upgrade choices) or a compact
-  one, and sends at most once per `SNAP_MS = 50 ms` (20 Hz).
+  one, stamps `q: ++net.snapSeq`, and sends at most once per `SNAP_MS = 50 ms`
+  (20 Hz). `guestHandleSnap` drops a snapshot whose finite `q` is at or below
+  `net.lastSnapSeq`, so a delayed or duplicated snapshot cannot rewind newer
+  state; packets without `q` are accepted. Both counters reset on welcome,
+  new host/guest peer, restart and rejoin.
 - Name, class and lobby rules: the lobby name row is `#lobbyName`;
   `setSavedName()` validates raw and cleaned drafts (`nameDraftAllowed`),
   updates local fields (`syncNameFields`), the local player (`applyLocalName`)
@@ -306,8 +313,9 @@ Timeline and teardown rules:
   does no DOM lookups.
 - Snapshot format is defined by `buildSnapshot()` via `snapEnemy`,
   `snapPlayer`, `snapBoss`, `snapTelegraph`, `snapRing`, `snapProjectile`,
-  `snapPickup`, `snapBurst`, `snapText` (see `docs/API.md`). No wire fields
-  changed in the 2026-12-27 pass.
+  `snapPickup`, `snapBurst`, `snapText` (see `docs/API.md`). The 2026-12-27
+  pass kept the wire fields unchanged; 2026-12-28 audit round 3 adds only the
+  optional monotonic sequence fields `sq` (guest input) and `q` (host snapshot).
 
 Shared leaderboard limits: `POST /leaderboard` checks the allowed Origin, the
 4096-byte body cap and the run shape before it touches the limit tables. Each
@@ -336,10 +344,21 @@ in `presence/schema.sql`). Leaderboard reads never touch the limit tables.
 - **Rule tables** are constants: `BOON_POOLS`, `BOON_SCALE`, `UPGRADES`,
   `BOSSES`, `ARENAS`, `DIFFICULTIES`, `ENEMY_BASE`.
 - **Scratch objects** are reused between frames: `drawList`, `labelOptsOn`,
-  `labelOptsOff`, `PARTICLE_DEFAULTS`, `BLOOD_POOL`.
+  `labelOptsOff`, `PARTICLE_DEFAULTS`, `BLOOD_POOL`, and round 3's
+  `cameraView()` view object used by both the screen transform and pointer
+  projection.
 - **HUD** is cached behind `hudCache` string/number keys (`partyKeyOf()` builds
   the party key without allocating an array). A frame with no changes performs
-  zero DOM writes.
+  zero DOM writes. Round 3 adds fast paths for the HUD cycle/difficulty text
+  (`syncHudCycle`, `updateDiffText`, `updateCycleText`) so unchanged values do
+  no formatting or DOM work.
+- **Round-3 allocation cuts**: `Art` caches parsed hex colours (`rgbaRgbCache`)
+  and marker colour parts (`colorPartsCache`, capped at 512), reuses marker
+  `baseColor` and `globalAlpha` instead of per-draw parse/reset, and draws
+  smoke particles from a bounded `smokeSpriteCache` (64 colour sprites) instead
+  of creating a radial gradient per particle per frame. The arena background
+  draw operations are deliberately unchanged so the golden draw-count/hash
+  test (`tests/boss-arena-splits.test.cjs`) stays valid.
 - **Guest snapshot buffers and object pools**: `snapPlayerBufs` and
   `snapEnemyBufs` swap each snapshot so the previous list stays readable while
   the next is built. The six entity lists (pickups, telegraphs, rings,
@@ -379,7 +398,13 @@ in `presence/schema.sql`). Leaderboard reads never touch the limit tables.
   `ironblood.best` (best score) and `ironblood.runs.v1` (local run history,
   capped at 50 and sorted by `IB.Core.sortRuns`: score desc, newest first, id;
   merged with shared online runs on the leaderboard). PvP never writes run,
-  best or saga data.
+  best or saga data. A failed save write (throwing storage or a false return)
+  marks `saveWriteFailed`; the title screen shows `SAVE_FAIL_NOTE` (`SAVE
+  UNAVAILABLE — STORAGE IS FULL OR BLOCKED. PROGRESS IS NOT SAVED ON THIS
+  DEVICE.`) and a later successful write clears it. `bindStorageSync()` listens
+  for cross-tab `storage` events on `ironblood.save.v2`, parses the new raw
+  value with `applyExternalSave()` and applies it (including the local name)
+  without a reload.
 - **Audio** nodes are short-lived Web Audio nodes created per sound; music
   tracks cross-fade and the outgoing source is stopped.
 
@@ -417,6 +442,7 @@ loops. The cached layers keep the same shapes, colours and animation.
   shared board state ──► tests/leaderboard-state.test.cjs (offline clear, submit refresh)
   charge-ready helpers + sprite ready pulse ──► tests/readyflash.test.cjs
   refactor helpers ──► tests/refactor.test.cjs (structure, VM behaviour)
+  save failure/recovery, multi-tab sync, stale co-op input/snapshot, touch ownership ──► tests/round3-integration.test.cjs
   js/settings.js + js/devpanel.js ──► tests/settings.test.cjs (gate, registry, JSON, reset)
   split helpers ──► tests/art-splits, boss-arena-splits, game-splits, small-splits, sprite-fx-splits
   all shipped JS + Worker ──► tests/complexity.test.cjs (every named function < 10 decisions)
@@ -433,15 +459,18 @@ free of browser globals so Node can test them with no dependencies.
 Everything that needs a DOM, canvas, audio context or RTCPeerConnection is
 verified in the browser.
 
-Current suite: 197 tests pass; `js/core.js` coverage is 100 % lines, 95.93 %
-branches and 100 % functions (`tests/core.test.cjs` 76, `tests/ui.test.cjs`
+Current suite: 202 tests pass; `js/core.js` coverage is 100 % lines, 99.81 %
+branches and 100 % functions (`tests/core.test.cjs` 77, `tests/ui.test.cjs`
 50, `tests/presence.test.cjs` 18, `tests/perf.test.cjs` 6,
 `tests/refactor.test.cjs` 8, `tests/settings.test.cjs` 8,
 `tests/leaderboard.test.cjs` 4, `tests/leaderboard-state.test.cjs` 2,
 `tests/readyflash.test.cjs` 3, `tests/art-splits.test.cjs` 4,
 `tests/boss-arena-splits.test.cjs` 3, `tests/game-splits.test.cjs` 7,
 `tests/small-splits.test.cjs` 3, `tests/sprite-fx-splits.test.cjs` 4,
-`tests/complexity.test.cjs` 1).
+`tests/round3-integration.test.cjs` 4, `tests/complexity.test.cjs` 1).
+`tests/round3-integration.test.cjs` covers save failure and recovery, cross-tab
+save syncing, stale guest input and snapshot rejection, and touch pointer
+ownership/release including window blur.
 `tests/presence.test.cjs` checks the count text, fallback words,
 heartbeat/leave/error handling, HTTP/JSON/network/timeout failures, in-flight
 refresh collapsing, late replies after stop, hidden-menu cadence, no repeat
@@ -472,7 +501,8 @@ or webhook URLs). `tests/settings.test.cjs` covers the strict `Cam` gate
 54-key registry defaults/ranges/colours and consumer wiring, changed-only
 JSON export and localStorage shape, reset/reload behaviour and the lazy panel
 controls, isolation and F4 handling. See `docs/CODE-REVIEW.md` Part B for the
-2026-12-27 stage log and Part C for the 2026-12-28 quality pass.
+2026-12-27 stage log, Part C for the 2026-12-28 quality pass, and Part I for
+the 2026-12-28 audit round 3.
 
 ## 9. Where to make common changes
 

@@ -8,6 +8,29 @@ All notable changes to IRONBLOOD are listed here. The format follows
 
 ### Added
 
+- 2026-12-28: audit round 3 fixes. **Save reliability:** a failed save write
+  (storage full, blocked or throwing) now sets a failure flag and shows
+  `SAVE UNAVAILABLE — STORAGE IS FULL OR BLOCKED. PROGRESS IS NOT SAVED ON
+  THIS DEVICE.` on the title screen while the game stays playable; a later
+  successful save clears the note. Open tabs now sync `ironblood.save.v2` via
+  the `storage` event and apply another tab's save without a reload (the
+  local name is preserved). **Touch and input:** each on-screen axe/block
+  pointer is owned by the finger that started it, so extra fingers and other
+  fingers' releases cannot cancel a held action; window blur releases
+  pointer capture and clears the joystick pointer id so the stick cannot
+  stick after focus returns. **Co-op ordering:** guest input carries a
+  monotonic `sq` and host snapshots carry `q`; the host ignores stale/duplicate
+  input and the guest ignores stale/duplicate snapshots. **Allocations:**
+  cached parsed colours and marker colour parts, marker `baseColor`/alpha
+  reuse, a bounded smoke sprite cache, a reused camera view object and HUD
+  text fast paths cut per-frame allocations without changing arena draw
+  operations. `js/core.js` dead branches were removed. New
+  `tests/round3-integration.test.cjs` covers save failure/recovery, multi-tab
+  sync, stale input/snapshot rejection and touch pointer ownership. Tests grow
+  to 202 (core 77, round-3 integration 4); `js/core.js` coverage is 100 %
+  lines, 99.81 % branches and 100 % functions. Audit round 3 also verified all
+  ten bosses on desktop and phone landscape, long-session stability, network
+  error/drop paths, co-op/PvP disconnect screens and 4x CPU throttling.
 - 2026-12-28: audit round 2: function splits, complexity guard and Worker
   leaderboard limits. **Complexity:** every named function in `js/*.js` and
   `presence/worker.js` now stays under 10 decisions by the Part A heuristic

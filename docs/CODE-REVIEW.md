@@ -1448,3 +1448,176 @@ boss under-50 % transformation work was not started.
   publish item was deliberately left unchanged for this round. The boss
   under-50% transformation work was also left unstarted as requested. No new
   functional defect remains from this round's checks.
+
+## Part I. 2026-12-28 audit round 3: long sessions, all bosses, save/input/network edges and allocation cuts
+
+### Findings and fixes
+
+- **Save failure was silent and multi-tab saves could lose the name.**
+  `writeSave()` now returns a boolean, tracks `saveWriteFailed` and shows a
+  visible title-screen warning
+  (`SAVE UNAVAILABLE — STORAGE IS FULL OR BLOCKED. PROGRESS IS NOT SAVED ON
+  THIS DEVICE.`) while keeping the game playable. A later successful write
+  clears the warning. `bindStorageSync()` listens for `storage` events on
+  `ironblood.save.v2` and applies another tab's save through the raw
+  parse/apply helpers without a reload, preserving the name entered locally.
+  The fix was verified live: a patched `Storage.prototype.setItem` quota throw
+  left memory at `QUOTA`, disk unchanged and the exact warning on screen;
+  restoring `setItem` and saving cleared the note. Two live tabs shared
+  `highestBoss`/upgrades and kept `SKADI` when either tab wrote. Screenshot:
+  `shots/_r3-save-warning.png`.
+- **Touch input had no finger ownership and blur could leave the joystick
+  stuck.** Each axe/block touch now records its `pointerId` in
+  `touchPointerIds`; a second finger is ignored and a non-owner release cannot
+  clear a held action. `resetInput()` releases joystick pointer capture and
+  clears `joyState.id`. Live checks confirmed second-finger and other-finger
+  releases are ignored, the owner release clears the action, and window blur
+  clears the stick so a new pointer works while the old pointer's release does
+  nothing.
+- **Stale network input and snapshots were accepted.** Guest input now carries
+  a monotonic `sq` (`net.inputSeq`) and host snapshots carry `q`
+  (`net.snapSeq`). `hostHandleInput` drops stale input through
+  `inputSeqStale(p, data)`; `guestHandleSnap` drops stale/duplicate snapshots
+  through `lastSnapSeq`. Packets without these fields (older peers) are still
+  accepted, and counters reset on welcome/new peer/restart/rejoin. Live co-op
+  room `26SUZA` confirmed stale `sq:1` ignored and newer input accepted, stale
+  snapshot `q:1` ignored, newer applied and a duplicate ignored.
+- **Per-frame allocation cuts (no arena draw-operation changes).** `rgbaRgb`
+  and `colorParts` caches, marker `baseColor`/`globalAlpha` reuse, a bounded
+  smoke sprite cache (no radial gradient per smoke particle per frame), a
+  reused `cameraView` object, and HUD text fast paths (`syncHudCycle`,
+  `updateDiffText`, `updateCycleText`). `js/core.js` dead branches were removed
+  in `boonTakeLastCard` and `aimScreenDir`. `js/arenaart.js` live draw
+  operations were left unchanged so `tests/boss-arena-splits.test.cjs` keeps
+  its exact golden count/hash (`3531`, `b82df4d4`).
+- **Tests.** `tests/core.test.cjs` grew to 77 tests and new
+  `tests/round3-integration.test.cjs` (4 tests) covers save failure/recovery,
+  multi-tab sync, stale co-op input/snapshot rejection and touch pointer
+  ownership/blur. Full suite: **202 tests, 202 pass, 0 fail** (core 77,
+  leaderboard 4, leaderboard state 2, ready flash 3, perf 6, presence 18,
+  UI 50, refactor 8, settings 8, art splits 4, boss/arena splits 3, game
+  splits 7, small-module splits 3, sprite/fx splits 4, round-3 integration 4,
+  complexity 1). `npm run test:coverage`: `js/core.js` **100 % lines, 99.81 %
+  branches, 100 % functions**.
+
+### All-ten-boss check (fixed build, 1280×720 and 844×390 phone landscape)
+
+Every boss from Skarn through Níðhöggr was spawned with `intro`, `hudSpawn`
+and `idle` active on both viewports. Every expected attack pattern was seen:
+Skarn slam/charge, Syldr fan/meteor/nova, Vargr pounce/howl/spikes/breath,
+Fáfnir breath/sweep/eruption/flamewave, Mordred cleave/anchor/tidewave/graves,
+Rán trident/tidal/volley/tentacles, Eirvíg dive/spears/sweep/gust, The
+Ironblood cleave/rings/rain/charge/barrage, Hrímgrim smite/gale/sparks/
+stormline, Níðhöggr rootburst/gnaw/darkbolts/sinkring. Hit shake was 13, kill
+shake 26, the `dying` state ran and `stayed`/`spotSame` were true. Samples
+were about 0.267 s, 0.75 s, 1.133 s (finisher) and 1.183 s. Each non-last boss
+saved `highestBoss = index + 1` with `index + 1` upgrades; the last boss ended
+the run with the victory board (`highestBoss: 10`, `runActive: false`, 9
+upgrades, saved run `SKADI`, 10 bosses, posted once, `SHARED ONLINE · 1 RUN`,
+row `SKADI / YOUR RUN / 1 / 1,000,000,000 / 10 / 10`, title `SAGA COMPLETE`).
+The board's 1e9 score is the harness's clamped test value. Page errors: none.
+Screenshots: `shots/_r3-boss-victory-desktop.png` and
+`shots/_r3-boss-victory-phone.png`.
+
+### Long-session numbers (old `f4e8f15` vs fixed build, same harness)
+
+Harness: Níðhöggr arena 4, invulnerable player, 4 chunks × 18,000
+`updateGame(1/60)` steps (about 1,205 s game time) and 1,500 `render()` calls
+per chunk, plus real idle menu measurement. Old and new ran in the same cloud
+browser session with old JS files served by route interception.
+
+- Boot: old heap 13,852 KB, 76 listeners, 1 timeout `[5000]`, 1 canvas, 15
+  cached FX; new heap 15,424 KB, 77 listeners (one additional permanent
+  `storage` listener), 1 timeout `[5000]`, 1 canvas, 15 cached FX.
+- After 20 minutes of simulated play, heap per chunk: old **10,703 / 10,957 /
+  10,772 / 10,351 KB**; new **10,487 / 10,390 / 12,982 / 12,948 KB**. Both
+  stayed bounded with no monotonic growth (variation follows GC timing).
+- Listeners: old **76 every chunk** (76 added / 0 removed); new **77 every
+  chunk** (77 added / 0 removed) — the extra listener is the intentional
+  storage sync listener.
+- Timers: after play old left `[7000, 0]` then `[15000, 0]` / `[15000]`
+  (including a lingering 0 ms pending timer); new left `[7000]` then
+  `[15000, 15000, 15000]` with no 0 ms timer and one interval set.
+- Effects cache/particles: old FX settled 15 and churned 13→15 during chunks;
+  new stayed **15 every chunk** (no eviction churn). Maximum particles per
+  chunk: old 184 / 157 / 161 / 156; new 190 / 170 / 154 / 158. Max
+  telegraphs 10 / 10 / 8 / 8 on both; max projectiles 11 on both; canvases 1
+  throughout.
+- Real idle menu (8 s): old heap 10,963 → 12,248 KB (one 5000 ms timer, 76
+  listeners, 1 canvas); new heap 10,107 → 11,279 KB (one 5000 ms timer, 77
+  listeners, 1 canvas). No page errors in either run.
+
+### 4× CPU throttled frame time (old vs new, 1280×720, 8 s sample)
+
+Run through CDP `Emulation.setCPUThrottlingRate { rate: 4 }` during a live
+Níðhöggr fight with the same harness. Draw-call counts wrap the common
+`CanvasRenderingContext2D` draw methods.
+
+| Build | FPS | Avg ms | p95 ms | Max ms | Draw calls/frame | Long tasks (max/avg ms) | Heap KB |
+|---|---:|---:|---:|---:|---:|---|---:|
+| Old `f4e8f15` | 17.8 | 56.1 | 83.4 | 133.4 | 325.1 | 91 (133 / 65.2) | 10,527 |
+| Fixed build | 17.0 | 58.7 | 99.9 | 116.8 | 331.5 | 89 (121 / 68.7) | 10,691 |
+
+This run did **not** show a measurable frame-time speedup from the allocation
+cuts; old and new are close within run-to-run noise at 4× CPU throttle. The
+allocation reductions are verified by the cache/sprite code, the steady FX
+cache and the long-session numbers above, not by an FPS claim. The earlier
+baseline in this round measured 13.6 fps on the same old code in a different
+VM sample, which shows the VM noise; the table above is the apples-to-apples
+same-session comparison.
+
+### Save, input and network edge verification (live fixed build)
+
+- **Save/data:** corrupt raw save fell back to default menu/save; an old
+  partial save with junk fields normalized and dropped junk, loading
+  `highestBoss: 3` and `runActive: true`; reloading mid-run restored the
+  active run and END CURRENT RUN control; pause/quit ended the run, reset the
+  saga but kept `SKADI`, and persisted after reload. Quota failure left the
+  menu warning visible after `setMenuStatus('')` and cleared on a successful
+  save.
+- **Input edges:** holding attack charged, dash cancelled charging during the
+  dash and resumed after, release fired a charged attack with `tapQueued: 0`;
+  right-mouse block cancelled charge; releasing attack while blocking produced
+  no attack or tap; blur cleared charge and keys; resizing 900×600, 390×844
+  and 1280×720 kept the 1280×720 backing store and finite aim while
+  `playing`; CDP zoom 1.5 kept finite aim; 120 touch events and 80 key events
+  stayed bounded with no NaN in active fields (`vx`/`vy` are `undefined` in
+  JSON, not NaN).
+- **Network errors:** mocked presence/leaderboard HTTP 500, offline abort and
+  a slow >7 s timeout all recovered: presence showed `player count
+  unavailable` / offline state, the board showed `SHARED LEDGER UNAVAILABLE —
+  SHOWING SAVED RUNS ON THIS DEVICE` with saved rows, and the game could
+  start. Slow calls moved through checking/loading to unavailable with no
+  page errors.
+- **Co-op and PvP drops:** co-op `26SUZA` handshake and gameplay worked
+  (roster HOSTA/SKADI, host remote seq 63, guest `inputSeq: 69`,
+  `lastSnapSeq: 3`); closing the guest left the host with 1 player and 0
+  connections, and a drop run showed floating `SKADI LEFT`. PvP `3PRA7M`:
+  closing the host gave the guest `ended`, title `THE HOST LEFT`, kicker
+  `PVP DUEL · ABANDONED`, text `The host left the duel.`; closing the guest
+  gave the host `OPPONENT LEFT`, same kicker, text `SKADI left the duel.`
+- **Rendering/visual check:** both victory screenshots and the save-warning
+  screenshot were viewed and show the stated UI text. No console/page errors
+  were seen in the checked runs.
+
+### Deploy and live verification
+
+- **Code deploy:** local commit
+  `d93706bc994cb7446da20370b6946f8763b99600` was published as GitHub Pages
+  `main`; the Pages build for that commit reported `built` at 19:46:10Z.
+  Cache-busted live SHA-256 matched local for all changed code files plus
+  `index.html`: `js/core.js` `4aca2ab59d0b…`, `js/art.js` `8713c0d3082f…`,
+  `js/game.js` `ad194c4e550c…`, `js/arenaart.js`, `js/fxart.js` and
+  `index.html`.
+- **Documentation follow-up:** README, CONTRIBUTING, CHANGELOG, API,
+  architecture and this review are published in a separate docs commit so the
+  already-verified code build is not mixed with doc-only changes.
+- **What is left:** a full 20-minute *real-time* solo play session was not run
+  end to end in this round (20 minutes was simulated at fixed 1/60 steps with
+  1,500 renders per chunk, and the real idle menu was measured for 8 s only);
+  real low-end phones and real flaky mobile networks were not available (the
+  checks used desktop Chromium, phone viewport/touch emulation and mocked
+  network failures); `js/arenaart.js` hot-path gradient allocations were left
+  untouched to preserve its golden test; Worker/D1 production publish and
+  boss under-50% work remain out of scope as requested. No new functional
+  defect remains from this round's checks.

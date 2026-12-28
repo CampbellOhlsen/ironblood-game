@@ -38,6 +38,7 @@ The fifth arena, **The Storm-Howe**, holds the last two lords. Its ward stones c
 - **Charged attack:** hold the attack button (left mouse, J/K, or the phone STRIKE button) for 0.18 s before charging begins; a tap shorter than that is a normal light attack with no charge and no stamina drain. After the hold delay the character stays in the normal stance and a colour/brightness tint builds in the weapon's colours; at full charge the tint pulses bright and stays ready for 4 s (`CHARGE_READY_WINDOW`), and the sprite gives one quick weapon-colour ready pulse as that window opens. The last 2 s (`CHARGE_WARN_TIME`, 5 Hz) flash as a warning. If the window expires the tint drops to normal, CHARGE FADED shows, and the held button does nothing more until it is released; a fresh light tap then gives a normal light hit. Release before expiry returns the sprite to normal and fires the charged hit. Charging drains stamina slowly; if it reaches zero, the charge cancels into a normal light attack. Charged hits use the weapon's heavy shape and add damage, reach and a bigger hit reaction (a full charged hit always staggers a stage foe). The same hold-delay and ready rules apply to every class with its own charge time. In co-op the host simulates the charge and the released hit, and the snapshot sends each player's charge tint state, ready-window timer (`crt`), expired-hold flag (`cex`), stamina and hit so every screen shows them.
 - **Stamina bar:** your stamina is shown as a green bar directly under the health bar at top left, matching its width and style. It drains smoothly while charging and refills after a short pause; below 25% it turns red. It is readable on desktop and phone and works in solo, co-op and PvP, where it always shows your own stamina. Other players keep their own party health bars as before. There is no stamina circle on the player model.
 - **Blood and sound toggles:** the BLOOD and SOUND buttons (top right on the title screen, beside Pause in a fight) turn hit blood and sound on or off. SOUND stays the mute. On the title screen and the pause screen, two sliders below SOUND set the MUSIC level and the EFFECTS (sound effects) level from 0 to 100 %; changes apply at once, also while you drag, and both levels are saved with your saga. The sliders show only while SOUND is on: when SOUND is off they hide and the layout closes up, and the saved levels come back when SOUND is turned on again. On a phone each slider is a 44 px tall strip with a large thumb for a finger. The blood setting is saved with your saga. Blood drops are pooled and short-lived, and they draw under the fighters, attack markers and HUD.
+- **Saved progress:** your saga, name, class, difficulty, volumes and blood setting save on this device. If storage is full or blocked, the title screen shows `SAVE UNAVAILABLE — STORAGE IS FULL OR BLOCKED. PROGRESS IS NOT SAVED ON THIS DEVICE.` and the game stays playable without saving; a later successful save clears the note. Open tabs share save changes as they happen.
 - Beat all 10 bosses to finish the cycle, then start a harder New Cycle.
 
 ## Bosses
@@ -105,11 +106,11 @@ render.yaml           Render Blueprint (static site named "ironblood")
 The test suite uses Node's built-in runner (Node 20+) and needs no install:
 
 ```sh
-npm test                # 197 tests: unit, edge, integration, leaderboard, ready flash, presence, UI wiring/security, refactor, settings, split helpers, complexity and perf budgets
+npm test                # 202 tests: unit, edge, integration, leaderboard, ready flash, presence, UI wiring/security, refactor, settings, split helpers, round-3 regressions, complexity and perf budgets
 npm run test:coverage   # line/branch coverage for js/core.js
 ```
 
-`tests/core.test.cjs` (76 tests) covers every `IB.Core` helper: cycle
+`tests/core.test.cjs` (77 tests) covers every `IB.Core` helper: cycle
 scaling, boon power and boss scaling, weighted boon rolls (all four classes,
 fixed RNG), ground hit shapes at centre/edge/outside points, run sorting,
 save parsing, name/HTML/colour sanitising, co-op name resolution, party run
@@ -162,11 +163,11 @@ Part A heuristic (1 + `if`/`for`/`while`/`case`/`catch` + `&&`/`||`/`?`).
 
 The suite also covers the extra hard wave rules, unseen-boon weighting and saved history, floor-plane aim/hit/block helpers, the new 0.18 s charge hold delay, `inFloorLine`/`inFloorCone` floor-plane enemy markers, the stamina bar and pause-name rules, the ten-boss rotation/scaling/cycle and leaderboard counts, the two new lords and stages, the run-in-progress class lock and main-menu end-run confirm, and the PvP room, host-authoritative combat, HUD, rematch and disconnect wiring.
 
-Current result: 197 tests pass (core 76, leaderboard 4, leaderboard state 2,
+Current result: 202 tests pass (core 77, leaderboard 4, leaderboard state 2,
 ready flash 3, perf 6, presence 18, UI 50, refactor 8, settings 8, art splits 4,
 boss/arena splits 3, game splits 7, small-module splits 3, sprite/fx splits 4,
-complexity 1); `js/core.js` is at 100 % lines, 95.93 % branches and 100 %
-functions. The Worker and D1 schema are deployed on Freebuff Sites (preview)
+round-3 integration 4, complexity 1); `js/core.js` is at 100 % lines, 99.81 %
+branches and 100 % functions. The Worker and D1 schema are deployed on Freebuff Sites (preview)
 with `/presence` and `/leaderboard` live; every named function in the shipped
 JavaScript and Worker is under 10 decisions.
 
