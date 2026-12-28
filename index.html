@@ -99,7 +99,7 @@
         <div class="join-row">
           <span class="join-label">HAVE A CODE?</span>
           <input id="joinCode" type="text" maxlength="6" placeholder="ABC123" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Room code">
-          <button class="btn-mini" id="joinBtn" type="button">JOIN RAID</button>
+          <button class="btn-mini" id="joinBtn" type="button">JOIN ROOM</button>
         </div>
         <div class="menu-status" id="menuStatus" role="status"></div>
 
@@ -126,13 +126,13 @@
       </div>
     </section>
 
-    <!-- Join class picker (co-op guests choose before joining) -->
+    <!-- Join class picker (guests choose before joining a co-op raid or duel) -->
     <section class="screen hidden" id="joinPick" aria-label="Choose your class to join">
       <div class="end-card join-card">
-        <div class="end-kicker">THE WARBAND CALLS</div>
+        <div class="end-kicker">A ROOM AWAITS</div>
         <h2 class="end-title small">CHOOSE YOUR VIKING</h2>
-        <p class="end-text" id="joinPickText">Pick your class before you join the raid.</p>
-        <div class="class-cards compact" id="joinClassCards" role="radiogroup" aria-label="Class for co-op"></div>
+        <p class="end-text" id="joinPickText">Pick your class before you join the room.</p>
+        <div class="class-cards compact" id="joinClassCards" role="radiogroup" aria-label="Class for the room"></div>
         <div class="join-pick-actions">
           <button class="btn btn-primary btn-compact" id="joinPickConfirm" type="button" disabled>PICK A CLASS</button>
           <button class="btn btn-secondary btn-compact" id="joinPickCancel" type="button">CANCEL</button>
@@ -140,8 +140,8 @@
       </div>
     </section>
 
-    <!-- Co-op lobby -->
-    <section class="screen hidden" id="lobby" aria-label="Co-op lobby">
+    <!-- Online lobby (co-op raid or 1v1 duel) -->
+    <section class="screen hidden" id="lobby" aria-label="Online lobby">
       <div class="end-card lobby-card" id="lobbyCard">
         <div class="end-kicker" id="lobbyKicker">THE WARBAND GATHERS</div>
         <h2 class="end-title small" id="lobbyTitle">CO-OP RAID</h2>
@@ -159,7 +159,7 @@
         <div class="lobby-roster" id="lobbyRoster"></div>
         <div class="name-row lobby-name-row">
           <label class="name-label" for="lobbyName">VIKING NAME</label>
-          <input id="lobbyName" class="name-input" type="text" maxlength="14" placeholder="BJORN" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Your Viking name in the raid">
+          <input id="lobbyName" class="name-input" type="text" maxlength="14" placeholder="BJORN" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Your Viking name in the room">
         </div>
         <div class="name-error" id="lobbyNameError" role="alert" aria-live="assertive"></div>
         <div class="class-pick lobby-class-pick" id="lobbyClassPick" aria-label="Your class">

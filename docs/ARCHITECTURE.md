@@ -1,7 +1,7 @@
 # IRONBLOOD Architecture
 
 IRONBLOOD is a static HTML5 canvas game: one page, plain scripts, no build
-step, no runtime dependencies except the vendored PeerJS client for co-op.
+step, no runtime dependencies except the vendored PeerJS client for co-op and PvP duels.
 This document explains how the pieces fit together, where state lives, and
 which rules apply when you change the code.
 
@@ -48,7 +48,7 @@ expects `IB.Core` to exist.
                   (draw-only modules, no game state)
 
    IBNameFilter  ◄── used by game.js and core.js callers for name checks
-   PeerJS (vendor) ◄── used by game.js co-op section
+   PeerJS (vendor) ◄── used by game.js online co-op + PvP sections
 ```
 
 Rules:
@@ -92,9 +92,9 @@ never under 1.5 s).
 
 ```
           ┌──────────┐  start solo / host       ┌────────────┐
-          │  'menu'  ├─────────────────────────►│  'lobby'   │ (co-op host)
+          │  'menu'  ├─────────────────────────►│  'lobby'   │ (co-op or PvP host)
           └────┬─────┘                          └─────┬──────┘
-               │ guest joined / solo start            │ host starts
+               │ solo start / guest joins             │ host starts
                ▼                                       ▼
           ┌──────────────────────────────────────────────────┐
           │                    'playing'                     │
@@ -105,22 +105,56 @@ never under 1.5 s).
           ┌───────────────┐        ┌────────────┐
           │  'upgrade'    │        │  'ended'   │
           │ 3 boon cards  │        │ results    │
-          └───────┬───────┘        └─────┬──────┘
-                  │ pick              │ play again / menu
-                  ▼                   ▼
-          next stage/boss/cycle   'playing' or 'menu'
+          └───────┬───────┘        │ or #duelEnd│
+                  │ pick           └─────┬──────┘
+                  ▼                      │ play again / rematch / menu
+          next stage/boss/cycle          ▼
+                                    'playing' or 'menu'
 
   'paused' overlays 'playing' (Esc / P). Resuming returns to the same state.
+  PvP duels use the same states but skip 'upgrade': the host runs two fighters
+  in arena A, and 'ended' opens #duelEnd with VICTORY/DEFEAT/OPPONENT LEFT/
+  THE HOST LEFT and a rematch or safe menu exit.
 ```
 
 Pausing is a flag (`game.paused`) plus a `'paused'` state for input routing;
 the simulation does not advance while paused.
 
-## 5. Co-op model (host-authoritative)
+## 5. Online model (host-authoritative co-op and PvP)
 
 One player is the host and owns the whole simulation. Guests send input
 packets; the host sends snapshots. This removes lockstep drift and keeps one
-source of truth for damage, pickups and boss phases.
+source of truth for damage, pickups, boss phases and duel hits.
+
+PvP deltas on this model:
+- `PVP 1V1` opens a host room with `net.pvp = true`; `maxPlayers()` is 2 and
+  the lobby renders two slots with a duel title, hint and `START THE DUEL`.
+  `welcome` carries `pv: 1`; a third joiner gets `full` with `pv: 1`, and a
+  joiner during a match gets `busy`. `joinRoom()` no longer resets the saga:
+  a co-op guest resets on its welcome (`!net.pvp`), while a PvP guest keeps
+  the solo saga. `goToMenu()` only resets a saga when the room was not PvP.
+- `startPvpMatch()` resets both players to class base stats (no boons),
+  spawns them at `ARENA.cx ± 190` in arena A, and starts the normal
+  `updatePlayer` loop without stage, boss, pickups or hazards (`inMud` / `onIce`
+  return false in PvP). All player combat rules are the shared ones: class
+  attacks, charge, block, dash and the floor-plane tests in
+  `Core.floorMeleeHits` / `Core.floorBlockFaces`.
+- `pvpMeleeHit()` uses `meleeShapeHits` (floor plane) against the other
+  player and `hurtPlayer()` for front block, armor, parry, dash i-frames,
+  stamina and knockback; the post-hit invulnerability is shortened to 0.16 s
+  for duel exchanges. `endPvpRound()` sets `game.state = 'ended'` and sends
+  `en = { pvp, winnerId, winnerName, loserId, loserName }`; the guest
+  `applySnapshotEnded()` shows `#duelEnd` and never resets the saga.
+- `HOST_HANDLERS.rematch` calls `startPvpMatch()` on the host; a guest's
+  REMATCH sends `{ t: 'rematch' }`. `onPvpGuestLeft()` shows OPPONENT LEFT
+  and removes the rival; `onGuestConnClosed()` and a 7 s silent-peer timeout
+  show THE HOST LEFT. `#duelEnd` buttons and Enter/Escape call `duelRematch()`
+  or `goToMenu()`. Duel paths never call `recordEndRun`, `saveBest`,
+  `applyFreshSaga` or `resetSagaProgress`.
+- HUD in PvP: left bar is the local fighter, centre bar (`syncHudCentre`
+  PvP branch) shows the rival's name and HP, `renderPartyList()` lists both
+  rows, and the multiplayer label options tag both fighters. Host pause
+  snapshots pause the guest; guest local pause only offers LEAVE THE DUEL.
 
 ```
    GUEST                              HOST
@@ -188,8 +222,10 @@ Timeline and teardown rules:
 
 ## 6. Data structures and memory
 
-- **Players** (`players[]`, 1–4): plain objects with runtime fields plus
-  `upgrades[]` (ids), `slot`, `netId`, `isLocal`.
+- **Players** (`players[]`, 1–4 co-op, 2 in PvP): plain objects with runtime fields plus
+  `upgrades[]` (ids), `boonsSeen[]`, `boonsPicked[]`, `slot`, `netId`, `isLocal`.
+  `aimAngle` is a floor-plane azimuth; `aimX`/`aimY` are its projected screen
+  direction. Player attacks, blocks, dashes and lunge use the floor plane.
 - **Enemies** (`enemies[]`), **projectiles**, **telegraphs**, **rings**,
   **pickups**, **bursts**, **texts**, **afterimages**, **particles**: plain
   arrays of plain objects.
@@ -219,9 +255,11 @@ Timeline and teardown rules:
 - **Image caches**: `flameFrames` (one entry per Fafnir frame, `null` cached
   when no flame pixels), `tints` in `fxart.js` (keyed by sheet + colour) and
   `IB.Sprites` sheets are bounded and never re-created per frame.
-- **Save data** lives in `localStorage`: `ironblood.save.v2` (saga save),
+- **Save data** lives in `localStorage`: `ironblood.save.v2` (saga save,
+  including per-player boon history `boonsSeen` / `boonsPicked`),
   `ironblood.best` (best score) and `ironblood.runs.v1` (leaderboard, capped
-  and sorted by `IB.Core.sortRuns`: score desc, newest first, id).
+  and sorted by `IB.Core.sortRuns`: score desc, newest first, id). PvP never
+  writes run, best or saga data.
 - **Audio** nodes are short-lived Web Audio nodes created per sound; music
   tracks cross-fade and the outgoing source is stopped.
 

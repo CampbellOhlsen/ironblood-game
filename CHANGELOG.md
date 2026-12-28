@@ -8,6 +8,40 @@ All notable changes to IRONBLOOD are listed here. The format follows
 
 ### Added
 
+- 2026-12-28: extra HARD WAVE before every boss. `Core.STAGE_WAVES = 2` and
+  `Core.stageWaveSpec(cycle, partySize, wave)` keep wave 1 unchanged and make
+  wave 2 tougher (one more foe up to 6, 24% health, 12% damage, 8% speed,
+  faster attacks and gaps). The HUD wave marker (`#waveMarker`) shows
+  `WAVE 1 OF 2 · HARD WAVE NEXT` then `WAVE 2 OF 2 · HARD WAVE`, the banner
+  announces HARD WAVE, pickups carry across waves and boons stay once per
+  boss. Co-op syncs the wave through `sg.wv`.
+- 2026-12-28: unseen boons get double chance. `Core.BOON_UNSEEN_MULT = 2`,
+  `Core.boonSet()`, `Core.cleanBoonList()` and the optional `seen` argument to
+  `Core.rollUpgradesFor(classId, n, rng, seen)` weight unseen cards ×2 while
+  keeping base weights, class pools, the common-card rule, stacking and
+  uniqueness. Each save stores offered/picked history in `boonsSeen` and
+  `boonsPicked`; old saves default to empty lists. The history survives
+  reloads and is kept per player in co-op (`bs`/`bp` on join and full
+  snapshots).
+- 2026-12-28: arena floor-plane combat for players. `Core.aimScreenDir()`,
+  `Core.screenToFloorAngle()`, `Core.floorToScreenAngle()`,
+  `Core.floorMeleeHits()` and `Core.floorBlockFaces()` align all four classes'
+  swing arcs, charge/dash direction, block facing and shield arc, weapon pose,
+  attack effect and hit detection to the squashed arena floor. Mouse, auto-aim
+  and touch use the same floor angle. Boss attacks, enemy movement and their
+  markers are unchanged.
+- 2026-12-28: online PvP 1v1 duel mode. `PVP 1V1` on the title screen uses the
+  co-op room flow (host creates a room, rival joins by code or invite link and
+  picks a class/name; third joiners are refused; `welcome` carries `pv: 1`).
+  Two fighters use normal class attacks, charge, block and dash on the floor
+  plane with no boons or hazards. The HUD shows both names and health bars
+  (local bar, rival centre bar, both party rows and name tags). The host runs
+  the round; first to 0 HP ends it with VICTORY/DEFEAT, a REMATCH button and
+  RETURN TO MAIN MENU. Either fighter can request a rematch. Drops show
+  OPPONENT LEFT or THE HOST LEFT and a safe return to the menu; host pause
+  syncs, guest pause only offers LEAVE THE DUEL. Duels never write leaderboard
+  runs, best scores or reset the solo saga. Tests cover the room flow, match
+  rules, HUD, rematch and disconnect wiring (92 tests total).
 - Music and effects volume sliders, shown below the SOUND button on the title
   screen and the pause screen. The SOUND button stays the mute. Each level is
   0–100 % and applies at once, also while dragging; the music track moves
@@ -181,11 +215,16 @@ All notable changes to IRONBLOOD are listed here. The format follows
 
 ### Breaking changes
 
-- None for players. The co-op wire format, save keys (`ironblood.save.v2`,
-  `ironblood.runs.v1`, `ironblood.best`), controls, visuals, balance and the
-  pause / volume rules are unchanged. `IB.Core.inputSignature` and
-  `IB.Core.needsFullSnapshot` are additive exports; the split helpers in
-  `js/game.js` are internal.
+- None for players. Save keys (`ironblood.save.v2`, `ironblood.runs.v1`,
+  `ironblood.best`), controls, pause / volume rules and existing balance are
+  unchanged. The save gains additive `boonsSeen` / `boonsPicked` lists (old
+  saves load them as `[]`), and the co-op/PvP wire adds `sg.wv`, `welcome.pv`,
+  the `rematch` guest message and the `busy` refusal; no existing field was
+  renamed or removed. `IB.Core.inputSignature`,
+  `IB.Core.needsFullSnapshot`, `stageWaveSpec`, `aimScreenDir`,
+  `screenToFloorAngle`, `floorToScreenAngle`, `floorMeleeHits`,
+  `floorBlockFaces`, `boonSet` and `cleanBoonList` are additive exports; the
+  PvP helpers in `js/game.js` are internal.
 
 ## [1.0.0] - 2026-12-27
 

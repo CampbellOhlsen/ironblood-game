@@ -64,9 +64,23 @@ ids add 0; boons without a `power` field use `0.15`).
 |---|---|---|
 | `weightedPick(entries, rng)` | id or `null` | `entries` is `[id, weight]`; `rng()` returns `[0, 1)`. Returns `null` for empty or all-zero weights. |
 | `rollPool(ids, n, rng)` | string[] | Up to `n` distinct ids sampled uniformly (`rng` optional). |
-| `rollUpgradesFor(classId, n, rng)` | string[] | The first card is a weighted pick from the class's own pool; while at least two cards are still to draw the next card is own too; the last card is common 1 time in 4. Capped by the available ids. Unknown class → `halvar` pool. `rng` defaults to `Math.random`. |
+| `rollUpgradesFor(classId, n, rng, seen)` | string[] | The first card is a weighted pick from the class's own pool; while at least two cards are still to draw the next card is own too; the last card is common 1 time in 4. Capped by the available ids. `seen` is an optional list of boon ids already offered to this player: unseen entries get weight × `BOON_UNSEEN_MULT` (2), while base weights, pools, common odds and distinctness are unchanged. Unknown class → `halvar` pool. `rng` defaults to `Math.random`. |
+| `BOON_UNSEEN_MULT` | number | 2. Weight multiplier for a boon id not in the player's seen list. |
+| `boonSet(list)` | `Set` | Set of valid boon ids from a list. |
+| `cleanBoonList(raw, validIds, cap)` | string[] | Unique valid boon ids in first-seen order, capped (used for saved offered/picked history and guest history validation). |
 
-### Ground hit shapes
+### Stage waves
+
+| Function / value | Meaning |
+|---|---|
+| `STAGE_WAVES` | 2: every stage has a normal wave and a HARD WAVE before its boss. |
+| `stageWaveSpec(cycle, partySize, wave)` | Wave spec for a stage. Wave 0 is unchanged (the normal stage spawn). Wave 1 adds one foe up to 6, up to 2 ranged with 3+ players or cycle 4+, and applies `hpMul 1.24`, `dmgMul 1.12`, `speedMul 1.08`, `windupMul 0.88`, `recoverMul 0.92`, `gapMul 0.85`. |
+
+### Ground hit shapes and floor-plane combat
+
+Player aiming, attacks, charge/dash, blocks and hit tests use floor-plane
+azimuths. The arena floor is squashed vertically by `GYS`, so screen-space
+vectors differ from floor vectors.
 
 All coordinates are arena units. Shapes use the squashed ground ellipse
 (vertical scale `GYS`).
@@ -77,6 +91,11 @@ All coordinates are arena units. Shapes use the squashed ground ellipse
 | `inLine(px, py, x, y, dir, len, width)` | boolean | Inside a rectangle from `(x, y)` along unit vector `dir`, `len` long, `width` wide (half-width each side). |
 | `inCone(px, py, x, y, dir, half, range)` | boolean | Inside wedge from `(x, y)` with direction angle `dir`, half-angle `half` (rad), reach `range`. |
 | `inRing(px, py, x, y, r, thickness)` | boolean | Inside the band `r − thickness ≤ d ≤ r` of the squashed ellipse; `r <= 0` → `false`. |
+| `aimScreenDir(angle)` | `{ x, y }` | Unit floor azimuth projected to screen direction `(cos a, sin a · GYS)` (normalised). |
+| `screenToFloorAngle(dx, dy)` | number | Floor azimuth from a screen delta: `atan2(dy / GYS, dx)`. |
+| `floorToScreenAngle(angle)` | number | Screen angle for 8-way sprite facing: `atan2(sin a · GYS, cos a)`. |
+| `floorMeleeHits(attack, px, py, tx, ty, tr)` | boolean | Attack's drawn floor-plane cone or line against a target ground circle; un-squashes `(ty − py)` by `GYS`. |
+| `floorBlockFaces(angle, halfArc, px, py, sx, sy)` | boolean | True when the hit source is inside the guarded front arc around the floor aim angle. |
 
 ### Saves and records
 
@@ -84,7 +103,7 @@ All coordinates are arena units. Shapes use the squashed ground ellipse
 |---|---|---|
 | `sortRuns(list)` | new array | Sort by `score` desc, then `at` desc, then `id` asc. Input is not mutated. |
 | `parseVolume(v)` | number | Saved volume percent: whole number 0–100; missing or invalid input gives `VOLUME_DEFAULT` (100). |
-| `parseSave(raw, opts)` | object or `null` | Parse a save JSON string. `null` for missing/unreadable input. `opts`: `{ upgradeIds, classIds, difficultyIds, bossCount, nameAllowed }`. Output: `{ cycle, highestBoss, upgrades, name, nameRejected, class, difficulty, blood, bestScore, musicVol, sfxVol }`. Clamps `cycle` 1–999, `highestBoss` 0–`bossCount`, caps `upgrades` at 500, drops unknown ids, sets `nameRejected` and clears `name` if `nameAllowed(name)` is false. Missing volume fields load as 100. |
+| `parseSave(raw, opts)` | object or `null` | Parse a save JSON string. `null` for missing/unreadable input. `opts`: `{ upgradeIds, classIds, difficultyIds, bossCount, nameAllowed }`. Output: `{ cycle, highestBoss, upgrades, name, nameRejected, class, difficulty, blood, bestScore, musicVol, sfxVol, boonsSeen, boonsPicked }`. Clamps `cycle` 1–999, `highestBoss` 0–`bossCount`, caps `upgrades` at 500, drops unknown ids, sets `nameRejected` and clears `name` if `nameAllowed(name)` is false. Missing volume fields load as 100; missing boon history loads as `[]`. |
 | `resolvePlayerName(raw, fallback, isAllowed)` | `{ name, rejected }` | Lobby name rule. Cleans `raw`; an empty field returns the cleaned `fallback` (or `'VIKING'`). If `isAllowed` is given and refuses the raw or cleaned name, returns the fallback with `rejected: true`. |
 | `cleanParty(list, classIds, maxPlayers = 4)` | array | Copies co-op party members as `{ name, cls, dmg }` with a clean name (`'VIKING'` fallback), a valid class id (first id or `'bjorn'`) and whole damage ≥ 0 (non-finite damage becomes 0). Non-arrays give `[]`. A cap of `0`, a negative number or `NaN` gives `[]`; fractional caps round down; `Infinity` means no cap. |
 | `partyFromRun(playerList, board)` | array | Party list for a finished run from the players and the damage board. Fewer than two players gives `[]` (solo). A missing or malformed `board.players` (non-object) counts as zero damage for everyone; non-object player entries are skipped. Names are cleaned by `cleanParty()` when stored. |
@@ -236,8 +255,9 @@ and browser checks rely on:
 | `players`, `enemies`, `boss`, `telegraphs`, `rings`, `projectiles`, `pickups`, `particles`, `texts`, `bursts` | Active entity lists. |
 | `save`, `writeSave()`, `loadSave()` | Save data (keys: `ironblood.save.v2`, `ironblood.best`, `ironblood.runs.v1`). |
 | `beginUpgradePhase()` | Opens the boon pick screen (used by tests). |
-| `net` | Co-op transport state: `{ peer, conn, conns, mode, code, status, welcome, myId, retryTimer, timeoutTimer, closeTimers, lastSnapAt, lastFullSnapAt, structSig, lastInputAt, lastInputSig, lastInputSentAt, ... }`. `conns` is a `Map` keyed by peer id; `closeTimers` is a `Set` of pending delayed connection closes. |
-| `hostSendSnapshot()`, `guestSendInput(force)`, `applySnapshot(s)` | Co-op send/receive entry points; `hostSendSnapshot` runs at most every `SNAP_MS` (50 ms), `guestSendInput` at most every `INPUT_MS` (50 ms) plus urgent taps/dashes. |
+| `net` | Online transport state: `{ peer, conn, conns, mode, code, status, welcome, myId, retryTimer, timeoutTimer, closeTimers, lastSnapAt, lastFullSnapAt, structSig, lastInputAt, lastInputSig, lastInputSentAt, pvp, lastHostSeenAt, ... }`. `conns` is a `Map` keyed by peer id (entries also track `lastSeen` for the PvP drop timeout); `closeTimers` is a `Set` of pending delayed connection closes. `pvp` selects the 2-fighter duel room and match rules. |
+| `hostSendSnapshot()`, `guestSendInput(force)`, `applySnapshot(s)` | Online send/receive entry points; `hostSendSnapshot` runs at most every `SNAP_MS` (50 ms), `guestSendInput` at most every `INPUT_MS` (50 ms) plus urgent taps/dashes. |
+| `pvpOpen()`, `startPvpMatch()`, `duelRematch()`, `showDuelEnd(info, guest)` | PvP room creation, host round start, rematch request/start and the duel result overlay (`#duelEnd`). `showDuelEnd` never records runs or touches the save saga. |
 
 Internal helpers added in the 2026-12-27 pass (not exported, used by the
 globals above; stable for browser checks): `safeSend(conn, msg)` and
@@ -246,7 +266,7 @@ and `clearCloseTimers()`, `applyFreshSaga()`, `hideBoonHud()`, `hasOpenGuest()`,
 `guestCanSend()`, `guestUpdateAim()`, `buildGuestInput()`, `guestInputDue()`,
 `applySnapshotMeta/Players/Boss/Enemies/Pickups/Telegraphs/Rings/Projectiles/Bursts/Texts/Events/Screen`,
 `findReusableSnapEnemy()`, `snapList()`, `HOST_HANDLERS` (join is handled first;
-`in`, `pick`, `name`, `class`, `bye` map to `hostHandleInput/Pick/Name/Class/Bye`),
+`in`, `pick`, `name`, `class`, `bye`, `rematch` map to `hostHandleInput/Pick/Name/Class/Bye/Rematch`),
 `SNAPSHOT_SCREENS` (`lobby`, `playing`, `upgrade`, `paused`, `ended`),
 `refreshLobbyStatus()`, `runRowHtml()`, `runNameCell()`, `runPartyClasses()`,
 `runPartyHtml()`, `nameDraftAllowed()`, `syncNameFields()`, `applyLocalName()`,
@@ -263,7 +283,7 @@ Host → guest snapshot built by `buildSnapshot()`:
 | `st, t, ri, sc, be, nb, ki, co, ct, mc, rt` | state, time, round index, score, best, new-best flag, kills, combo, combo timer, max combo, run time |
 | `shake, rf, bf` | screen shake, red flash, block flash |
 | `cy, ar, pr, df` | cycle, arena, practice index (`-1` = none), difficulty id |
-| `sg` | stage block `{ a: active, tot, kil, cl: clear timer }` |
+| `sg` | stage block `{ a: active, tot, kil, cl: clear timer, wv: wave (0 normal, 1 hard wave) }` |
 | `fo, pk, ps` | stage foes (`snapEnemy`), pickups (`snapPickup`), players (`snapPlayer`) |
 | `b` | boss (`snapBoss`) or `null` |
 | `tg, rg, pj` | telegraphs (`snapTelegraph`), rings (`snapRing`), projectiles (`snapProjectile`) |
@@ -272,8 +292,22 @@ Host → guest snapshot built by `buildSnapshot()`:
 | `fb, ro, en` | leaderboard rows (upgrade phase), lobby roster, end-run info |
 | `fx` | queued guest→host→guest one-shot effects |
 
-Guest → host messages: input packets (movement, aim, attack/charge/block,
-dash) and one-shot effects. The host clamps and validates every value.
+Guest → host messages: `join` (name, class, boon history `bs`/`bp`), input packets
+(movement, aim, attack/charge/block, dash), `pick`, `name`, `class`, `bye`
+and PvP `rematch`, plus one-shot effects. The host clamps and validates every
+value. Host → guest control messages: `welcome` (`id`, `slot`, `code`, `name`,
+`cl`, `df`, `pv` where `pv: 1` marks a duel), `full` (`pv`), `busy` (duel in
+progress), `namebad` and `snap`.
+
+PvP deltas: the welcome's `pv: 1` switches the guest lobby to two slots and
+keeps the solo saga; `startPvpMatch()` resets both fighters to class base
+stats, spawns them apart in arena A with no boons/hazards, and the host runs
+`updatePlayer` for both. `pvpMeleeHit()` uses `Core.floorMeleeHits` and
+`hurtPlayer()` block/armor/parry rules; `endPvpRound()` sends `en` with
+`{ pvp: true, winnerId, winnerName, loserId, loserName }`. A dropped rival
+triggers the `abandoned` form of `en` on the host or the `THE HOST LEFT`
+overlay on the guest. Duel results never call `recordEndRun`, `saveBest`,
+`resetSagaProgress` or `applyFreshSaga`.
 
 Sending rates and omission rules:
 
