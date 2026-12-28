@@ -1283,6 +1283,46 @@ boss under-50 % transformation work was not started.
     252.1 draw calls/frame, JS heap 7 MB, 0 long tasks; `.touch` body class,
     touch UI visible with block/dash/attack buttons.
 
-### Live verification
+### Live verification (2026-12-28)
 
-_Pending final deployment: filled in after the GitHub Pages deploy._
+- **Deploy:** code commit `04cbd0a15c9b5a3afa2ceb56a0d82d8593c4e2fb` (tree
+  `ad255968a8010b727e2e37d761398220f295cea6`) was committed to GitHub Pages
+  `main`; the Pages build for that commit reported `built`. Cache-busted live
+  SHA-256 matched local for all 16 changed/new files plus `index.html`,
+  `style.css`, `js/leaderboard.js` and `js/presence.js` (20/20). The Worker was
+  redeployed on Freebuff Sites preview and checked live: `GET /presence`
+  answered with a real count, `GET /leaderboard` returned 5 runs with limit
+  500, and a 5000-byte POST from the game Origin returned 413 `too_large`.
+  A docs-only follow-up commit records this section; the live code and Worker
+  are the ones checked here.
+- **Live desktop 1280×720:** boot title, all four classes started with their
+  class/weapon (Björn unarmed, Astrið spear, Halvar sword, Sigrún axe), all ten
+  bosses spawned in all five arenas, the held charge lit the ready window once
+  (`chargeReadyFired` true, timestamp set), the shared board showed
+  `SHARED ONLINE · 5 RUNS` with 5 rows, name/class save survived a reload, F4
+  opened with 54 controls and closed again. Console errors and failed requests:
+  none.
+- **Live desktop 2560×1440:** same class/boss/arena coverage, ready charge,
+  shared board, save reload and F4 (54 controls, panel height 1440). During
+  the live Níðhöggr fight: 60.2 fps, avg 16.59 ms, p95 16.7 ms, max 16.8 ms,
+  282.5 draw calls/frame, JS heap 7 MB, 0 long tasks. Console errors and failed
+  requests: none.
+- **Live phone 844×390 touch:** `.touch` body class, touch UI visible for all
+  four classes, all ten bosses/arenas, shared board 5 rows online, touch hold
+  on the attack button lit the ready window once (`chargeReadyFired` true),
+  F4 opened with 54 controls in a 390 px tall panel that fits the viewport
+  and closed. Console errors and failed requests: none.
+- **Live co-op:** two isolated fresh contexts on the live URL created room
+  `V4P4G4`, reached the CO-OP RAID lobby with `HOST`/`GUEST`, started with
+  both pages in `playing`, 2 players, `stage` true and the guest welcomed.
+- **Live PvP:** two isolated fresh contexts created room `F5MW4X`, reached
+  `PVP DUEL 1V1` with `HOST`/`GUEST`, started with both pages `playing`,
+  2 players and `pvp` true. No console errors or failed requests in either
+  room.
+- **Screenshot:** `shots/102-live-audit1-leaderboard.png` (live URL,
+  cache-busted, 1280×720, `SHARED ONLINE · 5 RUNS`).
+- **What is left for round 2:** split the remaining legacy high-decision
+  functions listed above, add a rate limit or write key for the public
+  leaderboard if spam becomes a concern, and promote the Worker/D1 service
+  from the Freebuff Sites preview to a named production environment if
+  wanted. No new functional defect remains from this round's checks.
