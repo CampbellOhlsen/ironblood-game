@@ -599,13 +599,38 @@
   /* ============================================================
      AMBIENT WEATHER
      ============================================================ */
+  // Arena 0 (the menu and Ashen Pit backdrop) reuses one gradient per shape
+  // and context. Moving glows translate the context to their centre and
+  // animated brightness scales with globalAlpha, so live frames allocate no
+  // gradients. Build-time gradients stay uncached.
+  const hotGradCaches = new WeakMap();
+  function cachedGrad(c, key, make) {
+    let cache = hotGradCaches.get(c);
+    if (!cache) { cache = new Map(); hotGradCaches.set(c, cache); }
+    let g = cache.get(key);
+    if (!g) {
+      if (cache.size >= 32) cache.clear();
+      g = make(); cache.set(key, g);
+    }
+    return g;
+  }
+  function cachedRadial(c, key, r0, r1, stops) {
+    return cachedGrad(c, key, () => {
+      const g = c.createRadialGradient(0, 0, r0, 0, 0, r1);
+      for (const s of stops) g.addColorStop(s[0], s[1]);
+      return g;
+    });
+  }
+
   function drawTorchFlame(c, x, y, t, phase) {
     const sway = Math.sin(t * 7 + phase) * 5 + Math.sin(t * 13 + phase * 2.1) * 2.6;
     c.save();
     c.globalCompositeOperation = 'lighter';
-    const gl = c.createRadialGradient(x + sway * .4, y - 18, 4, x + sway * .4, y - 18, 150);
-    gl.addColorStop(0, 'rgba(255,150,60,.34)'); gl.addColorStop(.35, 'rgba(240,95,35,.15)'); gl.addColorStop(1, 'rgba(200,60,20,0)');
-    c.fillStyle = gl; c.beginPath(); c.arc(x + sway * .4, y - 18, 150, 0, TAU); c.fill();
+    const gl = cachedRadial(c, 'torchFlame', 4, 150, [
+      [0, 'rgba(255,150,60,.34)'], [.35, 'rgba(240,95,35,.15)'], [1, 'rgba(200,60,20,0)']
+    ]);
+    c.save(); c.translate(x + sway * .4, y - 18); c.fillStyle = gl;
+    c.beginPath(); c.arc(0, 0, 150, 0, TAU); c.fill(); c.restore();
     c.globalCompositeOperation = 'source-over';
 
     function flame(w, h, sw, fill, alpha) {
@@ -637,11 +662,13 @@
     // torch light spills onto the ground
     c.save();
     c.globalCompositeOperation = 'lighter';
+    const torchGlow = cachedRadial(c, 'torchGlow', 10, 260, [
+      [0, 'rgba(255,120,45,1)'], [.4, 'rgba(210,80,30,.4)'], [1, 'rgba(120,40,15,0)']
+    ]);
     for (const tk of TORCHES) {
       const fl = .82 + Math.sin(t * 9 + tk.x) * .08 + Math.sin(t * 17 + tk.x) * .05;
-      const g = c.createRadialGradient(tk.x, tk.y - 6, 10, tk.x, tk.y - 6, 260);
-      g.addColorStop(0, `rgba(255,120,45,${.2 * fl})`); g.addColorStop(.4, `rgba(210,80,30,${.08 * fl})`); g.addColorStop(1, 'rgba(120,40,15,0)');
-      c.fillStyle = g; c.beginPath(); c.ellipse(tk.x, tk.y, 300, 92, 0, 0, TAU); c.fill();
+      c.save(); c.globalAlpha = .2 * fl; c.translate(tk.x, tk.y - 6);
+      c.fillStyle = torchGlow; c.beginPath(); c.ellipse(0, 6, 300, 92, 0, 0, TAU); c.fill(); c.restore();
     }
     c.restore();
     drawTorchFlame(c, TORCHES[0].x, TORCHES[0].y - 82, t, .4);
@@ -659,11 +686,13 @@
     // tattered fog across the back of the wall
     c.save();
     c.globalCompositeOperation = 'lighter';
+    const fog = cachedRadial(c, 'fog', 10, 280, [
+      [0, 'rgba(120,84,62,.12)'], [1, 'rgba(120,84,62,0)']
+    ]);
     for (let i = 0; i < 3; i++) {
       const x = 250 + i * 380 + Math.sin(t * .12 + i) * 80;
-      const g = c.createRadialGradient(x, 330, 10, x, 330, 280);
-      g.addColorStop(0, 'rgba(120,84,62,.12)'); g.addColorStop(1, 'rgba(120,84,62,0)');
-      c.fillStyle = g; c.beginPath(); c.ellipse(x, 330, 300, 46, 0, 0, TAU); c.fill();
+      c.save(); c.translate(x, 330); c.fillStyle = fog;
+      c.beginPath(); c.ellipse(0, 0, 300, 46, 0, 0, TAU); c.fill(); c.restore();
     }
     c.restore();
   }
@@ -673,16 +702,28 @@
     const lowPulse = opts.lowHp ? (.14 + .1 * Math.sin(t * 6.5)) : 0;
     const red = Math.max(lowPulse, opts.redFlash || 0);
     if (red > 0.005) {
-      const g = c.createRadialGradient(W / 2, H / 2, H * .28, W / 2, H / 2, H * .82);
-      g.addColorStop(0, 'rgba(120,0,0,0)'); g.addColorStop(.65, `rgba(140,8,4,${red * .65})`); g.addColorStop(1, `rgba(160,10,6,${red})`);
-      c.fillStyle = g; c.fillRect(0, 0, W, H);
+      c.save();
+      if (red <= 1) {
+        // Unit-alpha stops scaled by globalAlpha; red > 1 has per-stop alpha
+        // clamping, so that rare case keeps a fresh gradient for exact output.
+        const g = cachedRadial(c, 'lowHpWash', H * .28, H * .82, [
+          [0, 'rgba(120,0,0,0)'], [.65, 'rgba(140,8,4,.65)'], [1, 'rgba(160,10,6,1)']
+        ]);
+        c.globalAlpha = red; c.fillStyle = g;
+      } else {
+        const g = c.createRadialGradient(W / 2, H / 2, H * .28, W / 2, H / 2, H * .82);
+        g.addColorStop(0, 'rgba(120,0,0,0)'); g.addColorStop(.65, `rgba(140,8,4,${red * .65})`); g.addColorStop(1, `rgba(160,10,6,${red})`);
+        c.fillStyle = g;
+      }
+      c.fillRect(0, 0, W, H); c.restore();
     }
     // light gold pulse from the screen edge when a hit is blocked
     const bfl = Math.min(1, opts.blockFlash || 0);
     if (bfl > 0.005) {
-      const g = c.createRadialGradient(W / 2, H / 2, H * .3, W / 2, H / 2, H * .86);
-      g.addColorStop(0, 'rgba(255,244,214,0)'); g.addColorStop(.7, `rgba(255,236,190,${bfl * .26})`); g.addColorStop(1, `rgba(255,246,220,${bfl * .55})`);
-      c.fillStyle = g; c.fillRect(0, 0, W, H);
+      const g = cachedRadial(c, 'blockWash', H * .3, H * .86, [
+        [0, 'rgba(255,244,214,0)'], [.7, 'rgba(255,236,190,.26)'], [1, 'rgba(255,246,220,.55)']
+      ]);
+      c.save(); c.globalAlpha = bfl; c.fillStyle = g; c.fillRect(0, 0, W, H); c.restore();
     }
   }
 
@@ -745,8 +786,11 @@
     c.save();
     for (const m of IB.ENV.mud) {
       c.save(); c.translate(m.x, m.y); c.scale(1, m.ry / m.rx);
-      const g = c.createRadialGradient(-m.rx * .2, -m.rx * .25, m.rx * .1, 0, 0, m.rx);
-      g.addColorStop(0, 'rgba(30,22,15,.78)'); g.addColorStop(.62, 'rgba(46,34,22,.62)'); g.addColorStop(.88, 'rgba(84,62,38,.4)'); g.addColorStop(1, 'rgba(60,44,28,0)');
+      const g = cachedGrad(c, 'mud:' + m.rx, () => {
+        const gg = c.createRadialGradient(-m.rx * .2, -m.rx * .25, m.rx * .1, 0, 0, m.rx);
+        gg.addColorStop(0, 'rgba(30,22,15,.78)'); gg.addColorStop(.62, 'rgba(46,34,22,.62)'); gg.addColorStop(.88, 'rgba(84,62,38,.4)'); gg.addColorStop(1, 'rgba(60,44,28,0)');
+        return gg;
+      });
       c.fillStyle = g; c.beginPath(); c.arc(0, 0, m.rx, 0, TAU); c.fill();
       // wet highlight and slow bubbles
       c.strokeStyle = 'rgba(214,186,140,.16)'; c.lineWidth = 5; c.lineCap = 'round';

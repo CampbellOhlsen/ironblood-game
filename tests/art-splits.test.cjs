@@ -126,6 +126,7 @@ function loadArt() {
     Object,
     Set,
     Map,
+    WeakMap,
     Uint8ClampedArray,
     setTimeout,
     clearTimeout
@@ -209,6 +210,51 @@ test('art build, backdrop weather, markers and particles draw without errors or 
   IB.Art.drawBanner(ctx, { type: 'title', title: 'WAVE 1', sub: 'TEST', age: .3, dur: 1.2 }, 0.4);
   assert.deepEqual(stats.bad, [], 'no NaN or Infinity reached the canvas');
   assert.ok(stats.calls > 5000, 'all marker styles and shapes painted paths');
+});
+
+test('arena 0 live frames reuse cached gradients after the first frame', () => {
+  const { IB, stats, ctx } = loadArt();
+  IB.Art.build();
+  const grads = () => (stats.methods.createRadialGradient || 0) + (stats.methods.createLinearGradient || 0);
+  const draw = (t, opts) => {
+    IB.Art.drawBackdrop(ctx, t, 0);
+    IB.Art.drawWeather(ctx, t, opts || { arena: 0 });
+    IB.Art.drawGroundFx(ctx, 0, t);
+  };
+  const base = grads();
+  draw(0.4);
+  const afterFirst = grads();
+  assert.equal(afterFirst - base, 5, 'first frame creates the torch, flame, fog and two mud gradients');
+  draw(1.1);
+  assert.equal(grads(), afterFirst, 'second arena 0 frame creates no gradients');
+  const wash = { arena: 0, lowHp: true, redFlash: .2, blockFlash: .3 };
+  draw(0.4, wash);
+  const afterWash = grads();
+  assert.equal(afterWash - afterFirst, 2, 'first wash frame creates the two screen washes');
+  draw(1.3, wash);
+  assert.equal(grads(), afterWash, 'later wash frames create no gradients');
+});
+
+test('arena 0 gradient cache clears instead of growing without bound', () => {
+  const { IB, stats, ctx } = loadArt();
+  const saved = IB.ENV.mud;
+  const grads = () => stats.methods.createRadialGradient || 0;
+  try {
+    const one = (rx) => {
+      IB.ENV.mud = [{ x: 400, y: 500, rx, ry: rx * .4 }];
+      IB.Art.drawGroundFx(ctx, 0, .4);
+    };
+    for (let i = 0; i < 40; i++) one(50 + i);
+    const afterFill = grads();
+    one(89);
+    assert.equal(grads(), afterFill, 'most recent key stays cached');
+    one(50);
+    assert.equal(grads(), afterFill + 1, 'old key was evicted when the cache filled');
+    one(50);
+    assert.equal(grads(), afterFill + 1, 'evicted key is cached again');
+  } finally {
+    IB.ENV.mud = saved;
+  }
 });
 
 test('all split player drawing paths run for every weapon, attack phase, charge state and death', () => {
