@@ -546,8 +546,10 @@ const lobbyRosterEl = document.getElementById('lobbyRoster');
 const lobbyStatusEl = document.getElementById('lobbyStatus');
 const lobbyStartBtn = document.getElementById('lobbyStartBtn');
 const lobbyLeaveBtn = document.getElementById('lobbyLeaveBtn');
+const lobbyHintEl = document.getElementById('lobbyHint');
 const startBtn = document.getElementById('startBtn');
 const hostBtn = document.getElementById('hostBtn');
+const pvpBtn = document.getElementById('pvpBtn');
 const joinCodeEl = document.getElementById('joinCode');
 const joinBtn = document.getElementById('joinBtn');
 const menuStatusEl = document.getElementById('menuStatus');
@@ -565,6 +567,14 @@ const menuBestEl = document.getElementById('menuBest');
 const pauseBtn = document.getElementById('pauseBtn');
 const againBtn = document.getElementById('againBtn');
 const endMenuBtn = document.getElementById('endMenuBtn');
+const duelEndEl = document.getElementById('duelEnd');
+const duelEndKicker = document.getElementById('duelEndKicker');
+const duelEndTitle = document.getElementById('duelEndTitle');
+const duelEndText = document.getElementById('duelEndText');
+const duelEndNames = document.getElementById('duelEndNames');
+const duelRematchBtn = document.getElementById('duelRematchBtn');
+const duelMenuBtn = document.getElementById('duelMenuBtn');
+const duelEndHint = document.getElementById('duelEndHint');
 const leaveEndBtn = document.getElementById('leaveEndBtn');
 const touchUI = document.getElementById('touchUI');
 const upgradeEl = document.getElementById('upgrade');
@@ -709,6 +719,7 @@ function resetPlayerRunState(p) {
   p.charging = false; p.chargeT = 0;
   p.blocking = false; p.blockT = 0; p.blockHitT = 0; p.blockBroken = false;
   p.dashT = 0; p.dashCd = 0; p.hurtInvuln = 0; p.flashT = 0; p.dead = false; p.deathT = 0;
+  p.comboIndex = 0; p.lastAttackEnd = -10; p.lastAttackAt = -10; p.ghostT = 0;
   p.knockX = 0; p.knockY = 0; p.slideX = 0; p.slideY = 0;
   p.netMove.x = 0; p.netMove.y = 0; p.netAtk = false; p.netPrevAtk = false; p.netBlk = false; p.netDash = false;
 }
@@ -816,8 +827,10 @@ const net = {
   myId: 0, hostId: null, status: 'offline', welcome: false,
   joinAttempts: 0, hostTries: 0, retryTimer: null, timeoutTimer: null, closeTimers: new Set(),
   lastSnapAt: 0, lastInputAt: 0, dashRequest: false,
-  structSig: '', lastFullSnapAt: 0, lastInputSig: '', lastInputSentAt: 0
+  structSig: '', lastFullSnapAt: 0, lastInputSig: '', lastInputSentAt: 0,
+  pvp: false, lastHostSeenAt: 0
 };
+function maxPlayers() { return net.pvp ? 2 : MAX_PLAYERS; }
 
 let players = [];
 let boss = null;
@@ -1371,7 +1384,7 @@ function rescaleBossForParty(oldN, newN) {
 
 // Mud pools (arena A) slow footwork; ice sheets (arena B) make you slide.
 function inMud(p) {
-  if (game.arena !== 0) return false;
+  if (net.pvp || game.arena !== 0) return false;
   for (const m of IB.ENV.mud) {
     const dx = (p.x - m.x) / (m.rx * .86), dy = (p.y - m.y) / (m.ry * .86);
     if (dx * dx + dy * dy < 1) return true;
@@ -1379,7 +1392,7 @@ function inMud(p) {
   return false;
 }
 function onIce(p) {
-  if (game.arena !== 1) return false;
+  if (net.pvp || game.arena !== 1) return false;
   for (const m of IB.ENV.ice) {
     const dx = (p.x - m.x) / (m.rx * .88), dy = (p.y - m.y) / (m.ry * .88);
     if (dx * dx + dy * dy < 1) return true;
@@ -1428,6 +1441,14 @@ function blockFacesHit(p, sx, sy) {
 function moveFor(p) { return p.netIsRemote ? p.netMove : getMoveInput(); }
 function attackHeldFor(p) { return p.netIsRemote ? p.netAtk : attackHeldLocal(); }
 function aimAtTargetFrom(p) {
+  if (net.pvp) {
+    // Duel auto-aim always points at the other fighter on the floor plane.
+    for (const t of players) {
+      if (t === p || t.dead) continue;
+      return Core.screenToFloorAngle(t.x - p.x, t.y - p.y);
+    }
+    return null;
+  }
   let tx = null, ty = null, bd = 1e9;
   if (boss && boss.state !== 'dying') {
     const d = Math.hypot(boss.x - p.x, boss.y - p.y);
@@ -2008,6 +2029,7 @@ function meleeShapeHits(a, px, py, tx, ty, tr) {
 }
 function doMeleeHit(p, a) {
   if (game.state !== 'playing') return;
+  if (net.pvp) { pvpMeleeHit(p, a); return; }
   const heavy = !!a.heavy || a.type === 2;
   const st = p.stats || emptyStats();
   const b = boss;
@@ -2039,6 +2061,52 @@ function doMeleeHit(p, a) {
     }
     if (meleeShapeHits(a, p.x, p.y, e.x, e.y, e.r || 20)) hitEnemyWithMelee(p, e, a, st, heavy);
   }
+}
+
+/* PvP duels use the same floor-plane swing test against the rival fighter.
+   A hit goes through the normal hurtPlayer guard: front block, armor, parry,
+   dash i-frames and stamina all behave like the rest of the game. The duel
+   only shortens the post-hit mercy window so back-and-forth exchanges land. */
+function pvpMeleeHit(p, a) {
+  if (game.state !== 'playing' || !p) return;
+  const target = players.find(t => t !== p && !t.dead);
+  if (!target) return;
+  if (!meleeShapeHits(a, p.x, p.y, target.x, target.y, target.r || 20)) return;
+  const heavy = !!a.heavy || a.type === 2;
+  const st = p.stats || emptyStats();
+  let dmg = Math.max(1, Math.round(a.damage || 10));
+  let crit = false;
+  if (st.crit > 0 && Math.random() < st.crit) { crit = true; dmg = Math.round(dmg * (st.critMult || 2)); }
+  const src = { cat: 'players', key: 'pvp' + p.netId, name: p.name, color: p.color };
+  const hit = hurtPlayer(target, dmg, p.x, p.y, heavy ? 1 : .6, src);
+  if (!hit) return;
+  const ang = Math.atan2(target.y - p.y, target.x - p.x);
+  const hx = target.x - Math.cos(ang) * 8, hy = target.y - 52 - Math.sin(ang) * 6;
+  hitSparks(hx, hy, ang + Math.PI, heavy);
+  if (crit) { sparkBurst(hx, hy, '#ffe6b0', 8, 400); addFloating(target.x + rand(-10, 10), target.y - 136, 'CRIT!', '#ffe27a', 24); }
+  spawnBlood(hx, hy, ang, { dmg, crit, heavy, kind: 'foe' });
+  fx('hit', { x: hx, y: hy, a: ang + Math.PI, h: heavy ? 1 : 0, d: dmg, c: crit ? 1 : 0, k: 'foe' });
+  Sound.sfx('enemyHit', { gain: heavy ? .9 : .8 });
+  if (target.dead) { endPvpRound(p, target); return; }
+  // Short block/back-to-back window: blocked hits keep no invulnerability.
+  if (target.hurtInvuln > .16) target.hurtInvuln = .16;
+}
+
+/** End one PvP round on the host and show the result on both screens. */
+function endPvpRound(winner, loser) {
+  if (net.mode !== 'host' || !net.pvp) return;
+  if (game.state !== 'playing') return;
+  game.state = 'ended';
+  resetInput();
+  setTouchVisible(false);
+  const info = {
+    pvp: true, abandoned: false,
+    winnerId: winner.netId, winnerName: winner.name,
+    loserId: loser.netId, loserName: loser.name
+  };
+  game.endInfo = info;
+  showDuelEnd(info, false);
+  hostSendSnapshot();
 }
 
 /* ------------------------------------------------------------
@@ -2595,6 +2663,7 @@ function startGame(practiceIndex) {
   if (game.state === 'playing' || game.state === 'paused') return;
   if (net.mode === 'guest') return;
   if (namePickNeeded()) { promptForName(); return; }
+  if (net.pvp) { startPvpMatch(); return; }
   const coopHost = net.mode === 'host';
   // A co-op run always starts clean: no carried boons, picks, boss progress,
   // score, kills or health, even if the host has a solo saga in progress.
@@ -4111,6 +4180,14 @@ function updateGame(dt) {
   updateParticles(dt);
   updateBlood(dt);
 
+  // PvP duels run only the two fighters: no stage, boss, pickups or hazards.
+  if (net.pvp) {
+    game.runTime += dt;
+    for (const p of players) updatePlayer(p, dt);
+    updateBursts(dt);
+    return;
+  }
+
   game.runTime += dt;
   if (game.combo > 0) {
     game.comboTimer -= dt;
@@ -4376,11 +4453,13 @@ function pickLobbyClass(id) {
 
 function restoreMenuButtons() {
   startBtn.disabled = false; hostBtn.disabled = false; joinBtn.disabled = false; joinCodeEl.disabled = false;
+  if (pvpBtn) pvpBtn.disabled = false;
 }
 
 function hideAllOverlays() {
   menuEl.classList.add('hidden');
   endEl.classList.add('hidden');
+  if (duelEndEl) duelEndEl.classList.add('hidden');
   pauseEl.classList.add('hidden');
   lobbyEl.classList.add('hidden');
   upgradeEl.classList.add('hidden');
@@ -4440,15 +4519,27 @@ function renderLobby(roster, isHost) {
   lobbyCodeEl.textContent = net.code || '------';
   if (net.code) shareLinkEl.value = shareLinkFor(net.code);
   lobbyCard.classList.toggle('guest', !isHost);
+  lobbyCard.classList.toggle('pvp', !!net.pvp);
   lobbyStartBtn.classList.toggle('hidden', !isHost);
-  lobbyStartBtn.disabled = !(isHost && net.status === 'ready');
+  lobbyStartBtn.textContent = net.pvp ? 'START THE DUEL' : 'BEGIN THE RAID';
+  lobbyStartBtn.disabled = !(isHost && net.status === 'ready' && (!net.pvp || list.length >= 2));
   if (lobbyDifficultyEl) {
-    const diff = difficultyFor(game.difficulty);
-    lobbyDifficultyEl.textContent = 'DIFFICULTY · ' + diff.label;
-    lobbyDifficultyEl.dataset.diff = diff.id;
+    if (net.pvp) {
+      lobbyDifficultyEl.textContent = 'DUEL · 1V1 · NO BOONS';
+      lobbyDifficultyEl.dataset.diff = 'normal';
+    } else {
+      const diff = difficultyFor(game.difficulty);
+      lobbyDifficultyEl.textContent = 'DIFFICULTY · ' + diff.label;
+      lobbyDifficultyEl.dataset.diff = diff.id;
+    }
+  }
+  if (lobbyHintEl) {
+    lobbyHintEl.innerHTML = net.pvp
+      ? 'Send this link to your rival. Two fighters enter, one walks away.<br><span>Normal class attacks, charge, block and dash. First to fall loses the round.</span>'
+      : 'Send this link to your friends. Up to 4 Vikings can raid together.<br><span>Each extra Viking adds 65% to boss health.</span>';
   }
   let html = '';
-  for (let i = 0; i < MAX_PLAYERS; i++) {
+  for (let i = 0; i < maxPlayers(); i++) {
     const r = list.find(x => x.slot === i);
     if (r) {
       let tag = '';
@@ -4471,8 +4562,8 @@ function showLobby(roster, isHost) {
   hud.classList.remove('show');
   hud.setAttribute('aria-hidden', 'true');
   touchUI.classList.add('hidden');
-  lobbyKicker.textContent = 'THE WARBAND GATHERS';
-  lobbyTitle.textContent = 'CO-OP RAID';
+  lobbyKicker.textContent = net.pvp ? 'TWO ENTER · ONE LEAVES' : 'THE WARBAND GATHERS';
+  lobbyTitle.textContent = net.pvp ? 'PVP DUEL 1V1' : 'CO-OP RAID';
   renderLobby(roster, isHost);
 }
 
@@ -4531,6 +4622,33 @@ function partyKeyOf() { return Core.partyKey(players); }
  * @param {object} diff current difficulty entry
  */
 function syncHudCentre(diff) {
+  if (net.pvp) {
+    // Centre bar shows the rival's health and name; the left bar is the local fighter.
+    if (waveMarkerEl && !waveMarkerEl.classList.contains('hidden')) { waveMarkerEl.classList.add('hidden'); waveMarkerEl.textContent = ''; }
+    hudCache.wave = '';
+    const lp = getLocalPlayer();
+    let foe = null;
+    for (const p of players) { if (p !== lp) { foe = p; break; } }
+    const bpct = foe ? Math.max(0, Math.min(100, Math.round(foe.hp / foe.maxHp * 100))) : 0;
+    if (hudCache.boss !== bpct) { hudCache.boss = bpct; bossFill.style.width = bpct + '%'; }
+    const foeKey = `pvp:${foe ? foe.netId + ':' + foe.name + ':' + foe.hp + ':' + foe.maxHp + ':' + (foe.dead ? 1 : 0) : 'none'}`;
+    if (hudCache.bossName !== foeKey) {
+      hudCache.bossName = foeKey; hudCache.bossPhase = 1;
+      bossNameEl.textContent = foe ? foe.name : 'WAITING FOR RIVAL';
+      bossTitleEl.textContent = foe ? `PVP DUEL · ${foe.dead ? 'DOWN' : Math.max(0, Math.ceil(foe.hp)) + ' / ' + foe.maxHp + ' HP'}` : 'PVP DUEL 1V1';
+      bossNameEl.classList.remove('rage');
+    }
+    const trialKey = `pvp:${players.length}`;
+    if (hudCache.trial !== trialKey) {
+      hudCache.trial = trialKey;
+      bossTrialEl.textContent = 'PVP DUEL 1V1 · BOTH BARS ABOVE · LAST VIKING STANDING WINS';
+    }
+    if (hudCache.boonHint !== '') {
+      hudCache.boonHint = '';
+      if (boonHintEl) { boonHintEl.classList.add('hidden'); boonHintEl.textContent = ''; }
+    }
+    return;
+  }
   if (game.stageActive) {
     const wave = game.stageWave || 0;
     const total = Math.max(1, game.stageTotal || 1), left = enemies.length;
@@ -4637,12 +4755,12 @@ function syncHud() {
   }
 
   const diff = difficultyFor(game.difficulty);
-  const diffKey = `${diff.id}|${game.practice != null ? 'p' : ''}|${game.stageActive ? 's' : 'b'}`;
+  const diffKey = `${diff.id}|${game.practice != null ? 'p' : ''}|${game.stageActive ? 's' : 'b'}|${net.pvp ? 'pvp' : 'pve'}`;
   if (hudCache.diff !== diffKey) {
     hudCache.diff = diffKey;
     if (hudDiffEl) {
-      hudDiffEl.textContent = diff.label + (game.practice != null ? ' · PRACTICE' : '');
-      hudDiffEl.dataset.diff = diff.id;
+      hudDiffEl.textContent = net.pvp ? 'PVP · 1V1' : (diff.label + (game.practice != null ? ' · PRACTICE' : ''));
+      hudDiffEl.dataset.diff = net.pvp ? 'normal' : diff.id;
     }
   }
 
@@ -4650,10 +4768,10 @@ function syncHud() {
 
   if (hudCache.score !== game.score) { hudCache.score = game.score; scoreNumEl.textContent = formatScore(game.score); }
   if (hudCache.best !== game.best) { hudCache.best = game.best; bestNumEl.textContent = formatScore(game.best); }
-  const cycKey = `${game.cycle}:${game.practice != null ? game.practice : ''}`;
+  const cycKey = `${game.cycle}:${game.practice != null ? game.practice : ''}:${net.pvp ? 'pvp' : ''}`;
   if (hudCache.cycle !== cycKey) {
     hudCache.cycle = cycKey;
-    hudCycleEl.textContent = game.practice != null ? 'PRACTICE' : `CYCLE ${game.cycle}`;
+    hudCycleEl.textContent = net.pvp ? 'PVP 1V1' : (game.practice != null ? 'PRACTICE' : `CYCLE ${game.cycle}`);
   }
   const mult = comboMult();
   if (hudCache.combo !== game.combo) {
@@ -4818,6 +4936,81 @@ function showEndScreen(info, guest) {
   refreshBestLabels();
 }
 
+/* PvP duel result screen: victory, defeat, opponent left / connection lost.
+   It never records a run, touches the best score or resets saga progress. */
+function showDuelEnd(info, guest) {
+  if (!info) return;
+  game.boardOpen = null; game.boardHighlight = null;
+  hudCache.boons = ''; hudCache.party = ''; hudCache.hp = -1; hudCache.name = '';
+  hideBoonHud();
+  hideAllOverlays();
+  duelEndEl.classList.remove('hidden');
+  hud.classList.remove('show');
+  hud.setAttribute('aria-hidden', 'true');
+  touchUI.classList.add('hidden');
+  const lp = getLocalPlayer();
+  const localId = lp ? lp.netId : -1;
+  const abandoned = !!info.abandoned;
+  const win = !abandoned && info.winnerId === localId;
+  duelEndKicker.textContent = abandoned ? 'PVP DUEL · ABANDONED' : 'PVP DUEL · ROUND OVER';
+  duelEndTitle.textContent = abandoned ? (info.title || 'DUEL ENDED') : (win ? 'VICTORY' : 'DEFEAT');
+  duelEndTitle.classList.toggle('victory', win);
+  duelEndTitle.classList.toggle('defeat', !win);
+  duelEndText.textContent = abandoned ? (info.text || '')
+    : (win ? `${info.loserName || 'Your rival'} falls. The pit is yours.`
+      : `${info.winnerName || 'Your rival'} stands alone. Take the next round.`);
+  duelEndNames.textContent = (!abandoned && info.winnerName && info.loserName) ? `${info.winnerName}  vs  ${info.loserName}` : '';
+  duelRematchBtn.classList.toggle('hidden', abandoned);
+  duelRematchBtn.disabled = abandoned;
+  duelEndHint.textContent = abandoned ? 'PRESS ESC FOR THE MAIN MENU' : 'PRESS ENTER FOR A REMATCH · ESC FOR THE MENU';
+  if (!info.silent) Sound.sfx(abandoned ? 'death' : (win ? 'win' : 'death'));
+}
+
+/* Start one PvP round on the host: both fighters reset to class base stats
+   with no boons, spawn apart, and the host runs the normal combat simulation. */
+function startPvpMatch() {
+  if (net.mode !== 'host' || !net.pvp) return;
+  if (game.state === 'playing' || game.state === 'paused') return;
+  if (players.length < 2 || !hasOpenGuest()) { setLobbyStatus('Waiting for a rival...', ''); return; }
+  resetInput();
+  game.state = 'playing';
+  game.time = 0; game.runTime = 0; game.score = 0; game.kills = 0; game.combo = 0; game.comboTimer = 0; game.maxCombo = 0;
+  game.hitstop = 0; game.shake = 0; game.redFlash = 0; game.blockFlash = 0; game.allDownT = 0;
+  game.endInfo = null; game.practice = null; game.cycle = 1; game.roundIndex = 0;
+  game.arena = 0; game.arenaT = 0; game.arenaNext = 0; game.fissureFlip = 0;
+  game.difficulty = 'normal';
+  game.stageActive = false; game.stageTotal = 0; game.stageKilled = 0; game.stageClearT = 0; game.stageWave = 0;
+  game.banner = null; game.bannerQueue = [];
+  enemies = []; boss = null; pickups = []; particles = []; projectiles = []; telegraphs = []; rings = []; texts = []; afterimages = []; netFx = []; bursts = []; clearBlood();
+  game.damage = emptyBoard(); game.fightDamage = emptyBoard(); game.fightBoard = null;
+  const order = players.slice().sort((a, b) => a.netId - b.netId);
+  const xs = [ARENA.cx - 190, ARENA.cx + 190];
+  for (let i = 0; i < order.length; i++) {
+    const p = order[i];
+    resetPlayerRunState(p);
+    const aim = i === 0 ? 0 : Math.PI;
+    p.x = xs[i] != null ? xs[i] : ARENA.cx; p.y = ARENA.cy;
+    setPlayerAim(p, aim);
+    p.netAim = aim;
+    p.faceX = i === 0 ? 1 : -1;
+    setPlayerFacing(p, aim);
+    p.hurtInvuln = .6;
+  }
+  const ar = ARENAS[0] || { accent: '#ffb066' };
+  game.banner = {
+    type: 'intro', kicker: 'PVP DUEL · 1V1', title: 'FIGHT',
+    sub: 'DROP YOUR RIVAL TO WIN THE ROUND', accent: ar.accent, age: 0, dur: 1.3
+  };
+  hudCache.hp = -1; hudCache.name = ''; hudCache.boss = -1; hudCache.bossName = ''; hudCache.bossPhase = -1;
+  hudCache.party = ''; hudCache.trial = ''; hudCache.boons = ''; hudCache.boonHint = ''; hudCache.cycle = ''; hudCache.diff = '';
+  hudCache.stagePct = -1; hudCache.wave = ''; hudCache.score = -1; hudCache.combo = -1; hudCache.mult = -1;
+  hideAllOverlays();
+  hud.classList.add('show'); hud.setAttribute('aria-hidden', 'false'); hud.classList.toggle('guest', false);
+  setTouchVisible(true);
+  syncHud();
+  hostSendSnapshot();
+}
+
 /* ---- peer cleanup / navigation ---- */
 /**
  * Drop one PeerJS Peer handle: remove its listeners first so late events from
@@ -4880,6 +5073,7 @@ function clearRaidVisuals() {
 function goToMenu(message, kind) {
   const wasHost = net.mode === 'host';
   const wasGuest = net.mode === 'guest';
+  const wasPvp = !!net.pvp;
   if (wasGuest && net.conn) sendGuest({ t: 'bye' });
   if (wasHost) {
     for (const e of net.conns.values()) { try { e.conn.close(); } catch (err) { /* ignore */ } }
@@ -4887,9 +5081,11 @@ function goToMenu(message, kind) {
   destroyPeer();
   net.mode = 'solo'; net.code = null; net.hostId = null; net.welcome = false; net.status = 'offline'; net.myId = 0; net.joinAttempts = 0; net.hostTries = 0;
   net.structSig = ''; net.lastFullSnapAt = 0; net.lastInputSig = ''; net.lastInputSentAt = 0;
+  net.pvp = false; net.lastHostSeenAt = 0;
   nextNetId = 1;
-  // Leaving a raid ends that co-op run for this device: no boons or picks stay.
-  if (wasHost || wasGuest) resetSagaProgress();
+  // Leaving a co-op raid ends that run for this device. A duel never touches
+  // the local solo saga, so leaving PvP keeps all solo progress and boons.
+  if ((wasHost || wasGuest) && !wasPvp) resetSagaProgress();
   if (copyLinkTimer) { clearTimeout(copyLinkTimer); copyLinkTimer = 0; }
   clearRaidVisuals();
   resetInput();
@@ -4925,11 +5121,32 @@ async function copyInvite() {
 }
 
 /* ---- hosting ---- */
+function pvpOpen() {
+  if (game.state === 'playing' || game.state === 'paused' || game.state === 'connecting') return;
+  if (namePickNeeded()) { promptForName(); return; }
+  if (typeof Peer === 'undefined') { setMenuStatus('Could not load the co-op library. Check your connection and reload.', 'err'); return; }
+  goToMenu('', '');
+  // A duel uses the same room flow as co-op, but never resets the solo saga.
+  net.pvp = true;
+  net.mode = 'host'; net.code = makeRoomCode(); net.myId = 0; net.hostId = hostPeerId(net.code);
+  net.status = 'opening'; net.hostTries = 0; net.welcome = true; net.conns = new Map(); net.structSig = ''; net.lastFullSnapAt = 0; nextNetId = 1;
+  resetInput();
+  players = [createPlayer(0, 0, true, save.class)];
+  game.state = 'lobby'; game.lobbyRoster = rosterOf(); game.score = 0; game.kills = 0; game.combo = 0; game.maxCombo = 0; game.runTime = 0; game.roundIndex = 0;
+  game.cycle = 1; game.practice = null; game.arena = 0; game.banner = null; game.bannerQueue = []; game.endInfo = null;
+  setMenuStatus('', '');
+  showLobby(game.lobbyRoster, true);
+  setLobbyStatus('Opening the duel room...');
+  lobbyStartBtn.disabled = true;
+  connectAsHost();
+}
+
 function hostOpen() {
   if (game.state === 'playing' || game.state === 'paused' || game.state === 'connecting') return;
   if (namePickNeeded()) { promptForName(); return; }
   if (typeof Peer === 'undefined') { setMenuStatus('Could not load the co-op library. Check your connection and reload.', 'err'); return; }
   goToMenu('', '');
+  net.pvp = false;
   // Hosting a raid starts a fresh co-op saga: no solo boons or boss progress
   // carry into the party, and the lobby shows Cycle 1.
   resetSagaProgress();
@@ -4987,7 +5204,9 @@ function connectAsHost() {
     if (game.state === 'lobby') {
       game.lobbyRoster = rosterOf();
       renderLobby(game.lobbyRoster, true);
-      setLobbyStatus(players.length >= MAX_PLAYERS ? 'The warband is full. Press Begin when ready.' : (players.length > 1 ? `Vikings gathered: ${players.length} / ${MAX_PLAYERS}` : 'The longhouse is open. Waiting for Vikings...'), 'ok');
+      const cap = maxPlayers();
+      if (net.pvp) setLobbyStatus(players.length >= cap ? 'Your rival is here. Press Start when ready.' : 'The duel room is open. Waiting for a rival...', 'ok');
+      else setLobbyStatus(players.length >= cap ? 'The warband is full. Press Begin when ready.' : (players.length > 1 ? `Vikings gathered: ${players.length} / ${cap}` : 'The longhouse is open. Waiting for Vikings...'), 'ok');
     }
   });
   peer.on('connection', (conn) => {
@@ -5005,7 +5224,7 @@ function connectAsHost() {
 }
 
 function nextFreeSlot() {
-  for (let i = 0; i < MAX_PLAYERS; i++) if (!players.some(p => p.slot === i)) return i;
+  for (let i = 0; i < maxPlayers(); i++) if (!players.some(p => p.slot === i)) return i;
   return 0;
 }
 
@@ -5014,7 +5233,9 @@ function handleHostConnection(conn) {
     if (net.mode !== 'host') { try { conn.close(); } catch (e) { /* ignore */ } return; }
     const existing = net.conns.get(conn.peer);
     if (existing && existing.conn !== conn) { try { conn.close(); } catch (e) { /* ignore */ } return; }
-    if (!existing) net.conns.set(conn.peer, { conn, player: null });
+    const now = performance.now();
+    if (!existing) net.conns.set(conn.peer, { conn, player: null, lastSeen: now });
+    else existing.lastSeen = now;
   });
   conn.on('data', (data) => { if (net.mode === 'host') onHostData(conn, data); });
   conn.on('close', () => { if (net.mode === 'host') onHostConnClosed(conn); });
@@ -5030,18 +5251,20 @@ function safeSend(conn, msg) {
 function sendGuest(msg) { return safeSend(net.conn, msg); }
 
 function resendWelcome(conn, p) {
-  safeSend(conn, { t: 'welcome', id: p.netId, slot: p.slot, code: net.code, name: p.name, cl: p.classId || 'bjorn', df: game.difficulty });
+  safeSend(conn, { t: 'welcome', id: p.netId, slot: p.slot, code: net.code, name: p.name, cl: p.classId || 'bjorn', df: game.difficulty, pv: net.pvp ? 1 : 0 });
 }
 
 /** Refresh the lobby roster list and its status line. */
 function refreshLobbyStatus() {
   game.lobbyRoster = rosterOf();
   renderLobby(game.lobbyRoster, true);
-  setLobbyStatus(players.length > 1 ? `Vikings gathered: ${players.length} / ${MAX_PLAYERS}` : 'Waiting for Vikings...', players.length > 1 ? 'ok' : '');
+  const cap = maxPlayers();
+  if (net.pvp) setLobbyStatus(players.length >= cap ? 'Your rival is here. Press Start when ready.' : 'Waiting for a rival...', players.length > 1 ? 'ok' : '');
+  else setLobbyStatus(players.length > 1 ? `Vikings gathered: ${players.length} / ${cap}` : 'Waiting for Vikings...', players.length > 1 ? 'ok' : '');
 }
 /** Refuse a join because the warband is full; close the socket shortly after. */
 function rejectFullConn(conn) {
-  safeSend(conn, { t: 'full' });
+  safeSend(conn, { t: 'full', pv: net.pvp ? 1 : 0 });
   closeConnSoon(conn, 160);
 }
 /** Refuse a name: tell the guest and optionally close the socket shortly after. */
@@ -5067,7 +5290,8 @@ function hostHandleJoin(conn, data, entry) {
   if (entry && entry.conn === conn && entry.player) { resendWelcome(conn, entry.player); return; }
   // a fresh connection replaces a stale one from the same peer
   if (entry && entry.conn !== conn) replaceStaleConn(conn, entry);
-  if (players.length >= MAX_PLAYERS) { rejectFullConn(conn); return; }
+  if (net.pvp && game.state !== 'lobby') { safeSend(conn, { t: 'busy', pv: 1 }); closeConnSoon(conn, 160); return; }
+  if (players.length >= maxPlayers()) { rejectFullConn(conn); return; }
   const slot = nextFreeSlot();
   // Empty field: use the default class name. Blocked names are refused.
   const joinRes = resolveRoomName(data.name, defaultPlayerName(slot, data.cl));
@@ -5078,7 +5302,7 @@ function hostHandleJoin(conn, data, entry) {
   p.boonsSeen = Core.cleanBoonList(data.bs, UPGRADE_IDS);
   p.boonsPicked = Core.cleanBoonList(data.bp, UPGRADE_IDS);
   players.push(p);
-  net.conns.set(conn.peer, { conn, player: p });
+  net.conns.set(conn.peer, { conn, player: p, lastSeen: performance.now() });
   resendWelcome(conn, p);
   onGuestJoined(p, slot);
 }
@@ -5128,26 +5352,60 @@ function hostHandleClass(conn, p, data) {
 function hostHandleBye(conn, p, data) {
   onHostConnClosed(conn);
 }
+function hostHandleRematch(conn, p, data) {
+  if (!net.pvp || game.state !== 'ended') return;
+  if (game.endInfo && game.endInfo.abandoned) return;
+  if (players.length < 2 || !hasOpenGuest()) return;
+  startPvpMatch();
+}
 
 /** Post-join guest message handlers, keyed by message type. */
 const HOST_HANDLERS = {
-  in: hostHandleInput, pick: hostHandlePick, name: hostHandleName, class: hostHandleClass, bye: hostHandleBye
+  in: hostHandleInput, pick: hostHandlePick, name: hostHandleName, class: hostHandleClass, bye: hostHandleBye, rematch: hostHandleRematch
 };
 
 /** Route one message from a guest connection (host side). */
 function onHostData(conn, data) {
   if (!data || typeof data !== 'object') return;
   const entry = net.conns.get(conn.peer);
+  if (entry) entry.lastSeen = performance.now();
   if (data.t === 'join') { hostHandleJoin(conn, data, entry); return; }
   if (!entry || entry.conn !== conn || !entry.player) return;
   const handler = Object.prototype.hasOwnProperty.call(HOST_HANDLERS, data.t) ? HOST_HANDLERS[data.t] : null;
   if (typeof handler === 'function') handler(conn, entry.player, data);
 }
 
+/** A PvP rival left: back to waiting in the lobby, or a clear 'opponent left' screen in a match. */
+function onPvpGuestLeft(p) {
+  if (net.mode !== 'host' || !net.pvp) return;
+  const idx = players.indexOf(p);
+  if (game.state === 'lobby') {
+    if (idx >= 0) players.splice(idx, 1);
+    hudCache.party = '';
+    const cap = maxPlayers();
+    game.lobbyRoster = rosterOf();
+    renderLobby(game.lobbyRoster, true);
+    setLobbyStatus(players.length >= cap ? 'Your rival is here. Press Start when ready.' : 'Waiting for a rival...', '');
+    return;
+  }
+  if (game.state === 'playing' || game.state === 'paused' || game.state === 'ended') {
+    if (idx >= 0) players.splice(idx, 1);
+    game.state = 'ended';
+    resetInput();
+    const info = {
+      pvp: true, abandoned: true, title: 'OPPONENT LEFT', text: `${p.name} left the duel.`,
+      winnerId: null, winnerName: '', loserId: null, loserName: ''
+    };
+    game.endInfo = info;
+    showDuelEnd(info, false);
+  }
+}
+
 function onHostConnClosed(conn) {
   const entry = net.conns.get(conn.peer);
   if (!entry || entry.conn !== conn) return;
   net.conns.delete(conn.peer);
+  if (net.pvp) { if (entry.player) onPvpGuestLeft(entry.player); return; }
   if (entry.player) removePlayerFromRaid(entry.player);
 }
 
@@ -5156,7 +5414,9 @@ function onGuestJoined(p, slot) {
   if (game.state === 'lobby') {
     game.lobbyRoster = rosterOf();
     renderLobby(game.lobbyRoster, true);
-    setLobbyStatus(n >= MAX_PLAYERS ? 'The warband is full. Press Begin when ready.' : `Vikings gathered: ${n} / ${MAX_PLAYERS}`, 'ok');
+    const cap = maxPlayers();
+    if (net.pvp) setLobbyStatus(n >= cap ? 'Your rival is here. Press Start when ready.' : 'Waiting for a rival...', n > 1 ? 'ok' : '');
+    else setLobbyStatus(n >= cap ? 'The warband is full. Press Begin when ready.' : `Vikings gathered: ${n} / ${cap}`, 'ok');
     hostSendSnapshot();
   } else if (game.state === 'playing') {
     rescaleBossForParty(n - 1, n);
@@ -5421,9 +5681,9 @@ function joinRoom(rawCode, classId) {
   if (!pickedCls) { openJoinPick(code); return; }
   destroyPeer();
   resetInput();
-  // A guest starts every raid clean: the local saga and any old boons clear on
-  // join, so leaving and rejoining cannot bring stale state back into the room.
-  resetSagaProgress();
+  // The host's welcome says whether this is co-op or a duel. A co-op guest
+  // starts clean (reset happens on welcome); a PvP guest keeps the solo saga.
+  net.pvp = false; net.lastHostSeenAt = 0;
   net.mode = 'guest'; net.code = code; net.myId = 0; net.hostId = hostPeerId(code);
   net.welcome = false; net.status = 'connecting'; net.joinAttempts = 0; net.conn = null; net.conns = new Map();
   net.pickClass = pickedCls.id;
@@ -5432,6 +5692,7 @@ function joinRoom(rawCode, classId) {
   menuEl.classList.remove('hidden');
   game.state = 'connecting';
   startBtn.disabled = true; hostBtn.disabled = true; joinBtn.disabled = true; joinCodeEl.disabled = true;
+  if (pvpBtn) pvpBtn.disabled = true;
   setMenuStatus(`Reaching room ${code}...`, '');
   try {
     const peer = new Peer({ debug: 0 });
@@ -5487,13 +5748,36 @@ function onGuestPeerError(err) {
 
 function onGuestConnClosed(conn) {
   if (net.mode !== 'guest' || net.conn !== conn) return;
-  if (net.welcome) { goToMenu('The host closed the raid.', ''); return; }
+  if (net.welcome) {
+    if (net.pvp) {
+      if (game.state === 'lobby') { goToMenu('The host closed the duel room.', ''); return; }
+      if (game.state === 'playing' || game.state === 'paused') {
+        net.conn = null;
+        const info = {
+          pvp: true, abandoned: true, title: 'THE HOST LEFT', text: 'The host left the duel.',
+          winnerId: null, winnerName: '', loserId: null, loserName: ''
+        };
+        game.state = 'ended'; game.endInfo = info;
+        resetInput();
+        showDuelEnd(info, true);
+        return;
+      }
+      goToMenu('The host left the duel.', '');
+      return;
+    }
+    goToMenu('The host closed the raid.', ''); return;
+  }
   handleGuestConnectFail();
 }
 
 function handleGuestData(data, conn) {
   if (!data || typeof data !== 'object') return;
-  if (data.t === 'full') { goToMenu('That warband is full (4 Vikings max).', 'err'); return; }
+  net.lastHostSeenAt = performance.now();
+  if (data.t === 'full') {
+    goToMenu(data.pv ? 'That duel is already full (2 fighters max).' : 'That warband is full (4 Vikings max).', 'err');
+    return;
+  }
+  if (data.t === 'busy') { goToMenu('That duel is already in progress.', 'err'); return; }
   if (data.t === 'namebad') {
     // The host refused this name. Drop a refused saved name and ask for a new one.
     if (!nameAllowed(save.name)) { save.name = ''; writeSave(); }
@@ -5503,7 +5787,11 @@ function handleGuestData(data, conn) {
   }
   if (data.t === 'welcome') {
     if (net.welcome) return;
+    net.pvp = !!data.pv;
     net.welcome = true; net.myId = data.id; net.status = 'joined';
+    net.lastHostSeenAt = performance.now();
+    // A co-op guest starts clean; a duel guest keeps every bit of solo progress.
+    if (!net.pvp) resetSagaProgress();
     if (net.timeoutTimer) { clearTimeout(net.timeoutTimer); net.timeoutTimer = null; }
     if (net.retryTimer) { clearTimeout(net.retryTimer); net.retryTimer = null; }
     if (data.code) net.code = data.code;
@@ -5517,7 +5805,7 @@ function handleGuestData(data, conn) {
     const wel = [{ id: net.myId, slot, name: data.name || wcls.name, color: wpal.accent, cl: wcls.id }];
     game.lobbyRoster = wel;
     showLobby(wel, false);
-    setLobbyStatus('Joining the warband...', 'ok');
+    setLobbyStatus(net.pvp ? 'Joining the duel room...' : 'Joining the warband...', 'ok');
     return;
   }
   if (data.t === 'snap') {
@@ -5743,7 +6031,9 @@ function applySnapshotLobby(s, prevState) {
   setTouchVisible(false);
   if (prevState !== 'lobby') showLobby(s.ro || game.lobbyRoster, false);
   const n = s.ro ? s.ro.length : players.length;
-  setLobbyStatus(n >= MAX_PLAYERS ? 'The warband is full. Waiting for the host...' : (n > 1 ? `Vikings gathered: ${n} / ${MAX_PLAYERS}. Waiting for the host...` : 'Waiting for the host...'), 'ok');
+  const cap = maxPlayers();
+  if (net.pvp) setLobbyStatus(n >= cap ? 'Your rival is here. Waiting for the host...' : 'Waiting for a rival...', 'ok');
+  else setLobbyStatus(n >= cap ? 'The warband is full. Waiting for the host...' : (n > 1 ? `Vikings gathered: ${n} / ${cap}. Waiting for the host...` : 'Waiting for the host...'), 'ok');
 }
 
 function applySnapshotPlaying(s, prevState) {
@@ -5788,11 +6078,18 @@ function applySnapshotPaused(s, prevState) {
 function applySnapshotEnded(s, prevState) {
   showGuestPause(false);
   setTouchVisible(false);
+  const info = s.en || game.endInfo;
+  if (info && info.pvp) {
+    // Duel result: never resets the guest's solo saga, never writes a board run.
+    if (prevState === 'ended' && duelEndEl && !duelEndEl.classList.contains('hidden')) return;
+    resetInput();
+    showDuelEnd(info, true);
+    return;
+  }
   if (prevState === 'ended' && !endEl.classList.contains('hidden')) return;
   resetInput();
   // The party lost: clear this device's saga progress too, so a later solo
   // run or a rejoin cannot bring old boons back.
-  const info = s.en || game.endInfo;
   if (info && !info.victory && !info.practice) resetSagaProgress();
   showEndScreen(info, true);
 }
@@ -5948,9 +6245,36 @@ function netTick() {
   const now = performance.now();
   if (net.mode === 'host') {
     if (game.state === 'upgrade' && now - game.upgradeAt > 30000) hostAutoPick();
+    // A silent rival during a duel is treated as gone, even if the socket hangs.
+    if (net.pvp && game.state === 'playing') {
+      for (const e of Array.from(net.conns.values())) {
+        if (!e.player || !e.conn) continue;
+        if (now - (e.lastSeen || now) > 7000) {
+          const deadConn = e.conn;
+          try { deadConn.close(); } catch (err) { /* ignore */ }
+          onHostConnClosed(deadConn);
+        }
+      }
+    }
     if (net.conns.size > 0 && now - net.lastSnapAt >= SNAP_MS) hostSendSnapshot();
   } else if (net.mode === 'guest') {
-    if (net.welcome && game.state === 'playing') guestSendInput(false);
+    if (net.welcome) {
+      if (!net.lastHostSeenAt) net.lastHostSeenAt = now;
+      // Snapshots arrive every 50 ms; a 7 s silence in a live duel means the host is gone.
+      if (net.pvp && (game.state === 'playing' || game.state === 'paused') && now - net.lastHostSeenAt > 7000) {
+        const deadConn = net.conn; net.conn = null;
+        if (deadConn) { try { deadConn.close(); } catch (err) { /* ignore */ } }
+        const info = {
+          pvp: true, abandoned: true, title: 'THE HOST LEFT', text: 'The host connection was lost.',
+          winnerId: null, winnerName: '', loserId: null, loserName: ''
+        };
+        game.state = 'ended'; game.endInfo = info;
+        resetInput();
+        showDuelEnd(info, true);
+        return;
+      }
+      if (game.state === 'playing') guestSendInput(false);
+    }
   }
 }
 
@@ -5958,9 +6282,11 @@ function netTick() {
 function showQuitConfirm(on) {
   if (!quitConfirmEl) return;
   const qt = quitConfirmEl.querySelector('.quit-text');
-  if (qt) qt.textContent = game.practice != null
-    ? 'You will return to the main menu and this practice ends. Your saga is unchanged.'
-    : 'You will return to the main menu and this run ends. Progress resets: cycle 1, boons cleared. Your name, class and difficulty stay.';
+  if (qt) qt.textContent = net.pvp
+    ? 'You will return to the main menu and leave the duel. Your solo saga is unchanged.'
+    : (game.practice != null
+      ? 'You will return to the main menu and this practice ends. Your saga is unchanged.'
+      : 'You will return to the main menu and this run ends. Progress resets: cycle 1, boons cleared. Your name, class and difficulty stay.');
   quitConfirmEl.classList.toggle('hidden', !on);
   if (quitBtn) quitBtn.classList.toggle('hidden', !!on);
   if (on) { try { quitNoBtn.focus(); } catch (err) { /* ignore */ } }
@@ -5968,7 +6294,7 @@ function showQuitConfirm(on) {
 function confirmQuitRun() {
   if (game.state !== 'paused') return;
   showQuitConfirm(false);
-  if (net.mode !== 'guest' && game.practice == null) resetSagaProgress();
+  if (net.mode !== 'guest' && game.practice == null && !net.pvp) resetSagaProgress();
   goToMenu('', '');
 }
 
@@ -5990,7 +6316,7 @@ function togglePause() {
       card.classList.add('guest', 'local-pause');
       pauseEl.classList.remove('hidden');
       showQuitConfirm(false);
-      if (quitBtn) quitBtn.textContent = 'LEAVE THE RAID';
+      if (quitBtn) quitBtn.textContent = net.pvp ? 'LEAVE THE DUEL' : 'LEAVE THE RAID';
       syncNameInputs();
       setTouchVisible(false);
     }
@@ -6018,7 +6344,7 @@ function togglePause() {
 }
 
 function onNewCycle() {
-  if (game.state !== 'ended' || isGuest()) return;
+  if (game.state !== 'ended' || isGuest() || net.pvp) return;
   if (net.mode === 'host') {
     // Co-op runs never carry boons into a new cycle.
     applyFreshSaga();
@@ -6028,8 +6354,21 @@ function onNewCycle() {
   startGame();
 }
 
+/* Host starts the next duel round; guest asks the host to start it. */
+function duelRematch() {
+  if (!net.pvp || game.state !== 'ended') return;
+  const info = game.endInfo || {};
+  if (info.abandoned) return;
+  if (net.mode === 'host') {
+    if (players.length >= 2 && hasOpenGuest()) startPvpMatch();
+  } else if (net.mode === 'guest' && guestCanSend()) {
+    sendGuest({ t: 'rematch' });
+  }
+}
+
 function onAgain() {
   if (game.state !== 'ended' || isGuest()) return;
+  if (net.pvp) { duelRematch(); return; }
   const info = game.endInfo || {};
   if (info.practice) { goToMenu('', ''); return; }
   if (info.victory) { onNewCycle(); return; }
@@ -6152,6 +6491,17 @@ function onKeyDown(e) {
     else if ((e.code === 'Enter' || e.code === 'NumpadEnter') && tag !== 'button') { e.preventDefault(); closeLeaderboard(); }
     return;
   }
+  // Duel result: Enter asks for a rematch, Escape returns safely to the menu.
+  if (game.state === 'ended' && net.pvp) {
+    if (e.repeat) return;
+    if (e.code === 'Escape') { e.preventDefault(); goToMenu('', ''); return; }
+    if (e.code === 'Enter' || e.code === 'NumpadEnter') {
+      if (tag === 'button') return;
+      e.preventDefault();
+      duelRematch();
+    }
+    return;
+  }
   if (tag === 'button') return;
   if (isGuest() && pauseEl && !pauseEl.classList.contains('hidden') && pauseEl.querySelector('.pause-card.local-pause')) {
     if (e.code === 'Escape' || e.code === 'KeyP') { e.preventDefault(); togglePause(); }
@@ -6226,6 +6576,9 @@ function bindEvents() {
 
   startBtn.addEventListener('click', () => { if (game.state === 'menu' || game.state === 'ended') startGame(); });
   hostBtn.addEventListener('click', hostOpen);
+  if (pvpBtn) pvpBtn.addEventListener('click', pvpOpen);
+  if (duelRematchBtn) duelRematchBtn.addEventListener('click', duelRematch);
+  if (duelMenuBtn) duelMenuBtn.addEventListener('click', () => goToMenu('', ''));
   if (leaderboardBtn) leaderboardBtn.addEventListener('click', () => { if (game.state === 'menu' && !game.boardOpen) openLeaderboard(null, 'menu'); });
   if (lbBackBtn) lbBackBtn.addEventListener('click', closeLeaderboard);
   if (lbSummaryBtn) lbSummaryBtn.addEventListener('click', () => {
@@ -6273,7 +6626,7 @@ function bindEvents() {
   resumeBtn.addEventListener('click', togglePause);
   if (quitBtn) quitBtn.addEventListener('click', () => {
     if (isGuest()) {
-      if (game.state === 'playing' && pauseEl.querySelector('.pause-card.local-pause')) goToMenu('You left the raid.', '');
+      if (game.state === 'playing' && pauseEl.querySelector('.pause-card.local-pause')) goToMenu(net.pvp ? 'You left the duel.' : 'You left the raid.', '');
       return;
     }
     if (game.state === 'paused') showQuitConfirm(true);

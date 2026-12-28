@@ -726,6 +726,7 @@ body.touch .touch-ui:not(.hidden) { display: block; }
   position: relative;
   z-index: 2;
   display: flex;
+  flex-wrap: wrap;
   align-items: stretch;
   justify-content: center;
   gap: calc(var(--s) * 1.5);
@@ -909,6 +910,28 @@ body.touch .touch-ui:not(.hidden) { display: block; }
 .pause-card.guest.local-pause .pause-actions .btn { display: inline-block; }
 .roster-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 
+/* PvP duel result overlay */
+.duel-vs {
+  margin: calc(var(--s) * .2) auto calc(var(--s) * 1.1);
+  font-family: var(--serif);
+  font-weight: 800;
+  font-size: calc(var(--s) * 1.35);
+  letter-spacing: .12em;
+  color: var(--bone);
+  text-shadow: 0 2px 0 #000;
+}
+.duel-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: calc(var(--s) * 1.1);
+  margin-top: calc(var(--s) * .7);
+}
+.duel-actions .btn-secondary { margin-left: 0; }
+.duel-card .press-hint { margin-top: calc(var(--s) * .7); }
+.lobby-card.pvp .lobby-hint span { color: #ffb066; }
+
 /* co-op lobby */
 .lobby-card {
   width: min(76%, calc(var(--s) * 68));
@@ -1044,7 +1067,8 @@ body.touch .touch-ui:not(.hidden) { display: block; }
 .btn-compact { font-size: calc(var(--s) * 1.45); padding: calc(var(--s) * .95) calc(var(--s) * 2.1) calc(var(--s) * .82); }
 
 @media (max-height: 470px) {
-  .menu-actions .btn { font-size: calc(var(--s) * 1.75); padding: calc(var(--s) * .85) calc(var(--s) * 2.4) calc(var(--s) * .72); }
+  .menu-actions { gap: calc(var(--s) * .9); }
+  .menu-actions .btn { font-size: calc(var(--s) * 1.75); padding: calc(var(--s) * .85) calc(var(--s) * 2.0) calc(var(--s) * .72); }
   .join-row { margin-top: calc(var(--s) * .55); font-size: calc(var(--s) * .78); }
   #joinCode { height: calc(var(--s) * 2.2); font-size: calc(var(--s) * 1.1); }
   .menu-inner .menu-status { min-height: calc(var(--s) * 1.15); margin-top: calc(var(--s) * .25); font-size: calc(var(--s) * .82); }
@@ -1725,7 +1749,7 @@ body.touch .touch-ui:not(.hidden) { display: block; }
   .class-desc { font-size: calc(var(--s) * .86); line-height: 1.26; }
   .class-card.on::after { font-size: calc(var(--s) * .7); top: calc(var(--s) * -.58); }
   .menu-actions { margin-top: calc(var(--s) * .75); }
-  .menu-actions .btn { font-size: calc(var(--s) * 1.85); padding: calc(var(--s) * .85) calc(var(--s) * 2.5) calc(var(--s) * .72); }
+  .menu-actions .btn { font-size: calc(var(--s) * 1.85); padding: calc(var(--s) * .85) calc(var(--s) * 1.9) calc(var(--s) * .72); }
   .join-row { margin-top: calc(var(--s) * .6); }
   .boons { max-height: calc(var(--s) * 29); gap: calc(var(--s) * .18); }
   .boons .boon { padding-top: calc(var(--s) * .12); padding-bottom: calc(var(--s) * .1); }

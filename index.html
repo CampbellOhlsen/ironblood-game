@@ -92,6 +92,7 @@
         <div class="menu-actions">
           <button class="btn btn-primary" id="startBtn" type="button">PLAY SOLO</button>
           <button class="btn btn-secondary" id="hostBtn" type="button">HOST CO-OP</button>
+          <button class="btn btn-secondary" id="pvpBtn" type="button">PVP 1V1</button>
           <button class="btn btn-secondary" id="leaderboardBtn" type="button">LEADERBOARD</button>
         </div>
 
@@ -152,7 +153,7 @@
           <input id="shareLink" type="text" readonly aria-label="Invite link">
           <button class="btn-mini" id="copyLinkBtn" type="button">COPY LINK</button>
         </div>
-        <div class="lobby-hint">Send this link to your friends. Up to 4 Vikings can raid together.<br><span>Each extra Viking adds 65% to boss health.</span></div>
+        <div class="lobby-hint" id="lobbyHint">Send this link to your friends. Up to 4 Vikings can raid together.<br><span>Each extra Viking adds 65% to boss health.</span></div>
         <div class="lobby-difficulty" id="lobbyDifficulty" data-diff="normal">DIFFICULTY · NORMAL</div>
 
         <div class="lobby-roster" id="lobbyRoster"></div>
@@ -171,6 +172,21 @@
           <button class="btn btn-primary" id="lobbyStartBtn" type="button">BEGIN THE RAID</button>
           <button class="btn btn-secondary btn-compact" id="lobbyLeaveBtn" type="button">LEAVE</button>
         </div>
+      </div>
+    </section>
+
+    <!-- PvP duel result / opponent left -->
+    <section class="screen hidden" id="duelEnd" aria-label="Duel result">
+      <div class="end-card duel-card">
+        <div class="end-kicker" id="duelEndKicker">PVP DUEL · ROUND OVER</div>
+        <h2 class="end-title" id="duelEndTitle">VICTORY</h2>
+        <p class="end-text" id="duelEndText"></p>
+        <div class="duel-vs" id="duelEndNames"></div>
+        <div class="duel-actions">
+          <button class="btn btn-primary" id="duelRematchBtn" type="button">REMATCH</button>
+          <button class="btn btn-secondary btn-compact" id="duelMenuBtn" type="button">RETURN TO MAIN MENU</button>
+        </div>
+        <div class="press-hint" id="duelEndHint">PRESS ENTER FOR A REMATCH · ESC FOR THE MENU</div>
       </div>
     </section>
 

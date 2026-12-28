@@ -459,3 +459,145 @@ test('arena grade and grunge overlay is baked once and drawn as one image', () =
   const doom = arenaArt.match(/function weatherDoom\(c, t\) \{[\s\S]*?\n  \}/);
   assert.ok(doom && !doom[0].includes('createLinearGradient') && !doom[0].includes('rgba(60,8,4,.3)'), 'doom live weather has no static grade');
 });
+
+test('PvP 1v1 duel uses the co-op room flow with two fighters and a separate rematch screen', () => {
+  const html = read('index.html'), game = read('js/game.js');
+  assert.match(html, /<button class="btn btn-secondary" id="pvpBtn" type="button">PVP 1V1<\/button>/);
+  assert.match(html, /<section class="screen hidden" id="duelEnd" aria-label="Duel result">/);
+  assert.match(html, /id="duelRematchBtn" type="button">REMATCH</);
+  assert.match(html, /id="duelMenuBtn" type="button">RETURN TO MAIN MENU</);
+  assert.match(game, /const pvpBtn = document\.getElementById\('pvpBtn'\);/);
+  assert.match(game, /if \(pvpBtn\) pvpBtn\.addEventListener\('click', pvpOpen\);/);
+  assert.match(game, /function maxPlayers\(\) \{ return net\.pvp \? 2 : MAX_PLAYERS; \}/);
+  const pvpOpen = game.match(/function pvpOpen\(\)\s*\{([\s\S]*?)\n\}/);
+  assert.ok(pvpOpen, 'pvpOpen found');
+  assert.match(pvpOpen[1], /goToMenu\('', ''\);/);
+  assert.match(pvpOpen[1], /net\.pvp = true;\n\s*net\.mode = 'host'; net\.code = makeRoomCode\(\);/);
+  assert.match(pvpOpen[1], /showLobby\(game\.lobbyRoster, true\);/);
+  assert.ok(!/resetSagaProgress|applyFreshSaga/.test(pvpOpen[1]), 'hosting a duel keeps the solo saga');
+  // Lobby: two slots, duel title/hint, start needs two fighters and an open host peer.
+  assert.match(game, /lobbyStartBtn\.textContent = net\.pvp \? 'START THE DUEL' : 'BEGIN THE RAID';/);
+  assert.match(game, /lobbyStartBtn\.disabled = !\(isHost && net\.status === 'ready' && \(!net\.pvp \|\| list\.length >= 2\)\);/);
+  assert.match(game, /lobbyTitle\.textContent = net\.pvp \? 'PVP DUEL 1V1' : 'CO-OP RAID';/);
+  assert.match(game, /for \(let i = 0; i < maxPlayers\(\); i\+\+\)/);
+  assert.match(game, /for \(let i = 0; i < maxPlayers\(\); i\+\+\) if \(!players\.some\(p => p\.slot === i\)\) return i;/);
+  // Welcome tells the guest this is a duel before the lobby renders; join waits for welcome to reset co-op.
+  assert.match(game, /pv: net\.pvp \? 1 : 0 \}\);/);
+  assert.match(game, /net\.pvp = !!data\.pv;/);
+  const join = game.match(/function joinRoom\(rawCode, classId\)\s*\{([\s\S]*?)\n\}/);
+  assert.ok(join, 'joinRoom found');
+  assert.ok(!/resetSagaProgress/.test(join[1]), 'a PvP guest keeps the solo saga; co-op resets on welcome');
+  assert.match(game, /if \(!net\.pvp\) resetSagaProgress\(\);/);
+  // Third joiner is refused, and a duel in progress refuses new joins.
+  assert.match(game, /if \(net\.pvp && game\.state !== 'lobby'\) \{ safeSend\(conn, \{ t: 'busy', pv: 1 \}\); closeConnSoon\(conn, 160\); return; \}/);
+  assert.match(game, /if \(players\.length >= maxPlayers\(\)\) \{ rejectFullConn\(conn\); return; \}/);
+  assert.match(game, /safeSend\(conn, \{ t: 'full', pv: net\.pvp \? 1 : 0 \}\);/);
+  assert.match(game, /goToMenu\(data\.pv \? 'That duel is already full \(2 fighters max\)\.' : 'That warband is full \(4 Vikings max\)\.', 'err'\);/);
+  // Start: lobby start goes to the duel starter, not the co-op run setup.
+  assert.match(game, /if \(net\.pvp\) \{ startPvpMatch\(\); return; \}/);
+  const start = game.match(/function startPvpMatch\(\)\s*\{([\s\S]*?)\n\}/);
+  assert.ok(start, 'startPvpMatch found');
+  assert.match(start[1], /if \(net\.mode !== 'host' \|\| !net\.pvp\) return;/);
+  assert.match(start[1], /players\.length < 2 \|\| !hasOpenGuest\(\)/);
+  assert.match(start[1], /game\.state = 'playing';/);
+  assert.match(start[1], /resetPlayerRunState\(p\);/);
+  assert.match(start[1], /p\.x = xs\[i\] != null \? xs\[i\] : ARENA\.cx; p\.y = ARENA\.cy;/);
+  assert.match(start[1], /hostSendSnapshot\(\);/);
+  assert.ok(!/recordEndRun|recordRun|saveBest|resetSagaProgress|applyFreshSaga|writeSave/.test(start[1]), 'starting a duel writes no saga or board data');
+});
+
+test('PvP duels are host-authoritative, use class combat on the floor plane and never touch the saga or leaderboards', () => {
+  const game = read('js/game.js');
+  // Host runs the normal player simulation (charge, block, dash, attacks) with no stage or hazards.
+  assert.match(game, /if \(net\.pvp\) \{\n\s*game\.runTime \+= dt;\n\s*for \(const p of players\) updatePlayer\(p, dt\);\n\s*updateBursts\(dt\);\n\s*return;\n\s*\}/);
+  assert.match(game, /function inMud\(p\) \{\n\s*if \(net\.pvp \|\| game\.arena !== 0\) return false;/);
+  assert.match(game, /function onIce\(p\) \{\n\s*if \(net\.pvp \|\| game\.arena !== 1\) return false;/);
+  assert.match(game, /\/\/ Duel auto-aim always points at the other fighter on the floor plane\.[\s\S]{0,240}Core\.screenToFloorAngle\(t\.x - p\.x, t\.y - p\.y\)/);
+  // Duel hits use the same floor-plane swing test and hurtPlayer block/armor/parry/dash rules as PvE.
+  assert.match(game, /if \(net\.pvp\) \{ pvpMeleeHit\(p, a\); return; \}/);
+  const hit = game.match(/function pvpMeleeHit\(p, a\)\s*\{([\s\S]*?)\n\}/);
+  assert.ok(hit, 'pvpMeleeHit found');
+  assert.match(hit[1], /const target = players\.find\(t => t !== p && !t\.dead\);/);
+  assert.match(hit[1], /meleeShapeHits\(a, p\.x, p\.y, target\.x, target\.y, target\.r \|\| 20\)/);
+  assert.match(hit[1], /hurtPlayer\(target, dmg, p\.x, p\.y, heavy \? 1 : \.6, src\)/);
+  assert.match(hit[1], /if \(target\.dead\) \{ endPvpRound\(p, target\); return; \}/);
+  const end = game.match(/function endPvpRound\(winner, loser\)\s*\{([\s\S]*?)\n\}/);
+  assert.ok(end, 'endPvpRound found');
+  assert.match(end[1], /game\.state = 'ended';/);
+  assert.match(end[1], /showDuelEnd\(info, false\);/);
+  assert.match(end[1], /hostSendSnapshot\(\);/);
+  assert.ok(!/recordEndRun|recordRun|saveBest|resetSagaProgress|applyFreshSaga|writeSave|resetSaga/.test(end[1]), 'a duel round never records a run, best score or saga reset');
+  // Guest result handling: duel branch shows the duel overlay and returns before any saga reset.
+  const ended = game.match(/function applySnapshotEnded\(s, prevState\)\s*\{([\s\S]*?)\n\}/);
+  assert.ok(ended, 'applySnapshotEnded found');
+  assert.match(ended[1], /if \(info && info\.pvp\) \{[\s\S]*?showDuelEnd\(info, true\);\n\s*return;\n\s*\}/);
+  const pvpEndedBranch = ended[1].match(/if \(info && info\.pvp\) \{([\s\S]*?)return;/);
+  assert.ok(pvpEndedBranch && !/resetSagaProgress|showEndScreen|recordEndRun/.test(pvpEndedBranch[1]));
+  // Rematch: host starts the next round; guest asks the host.
+  const rematch = game.match(/function hostHandleRematch\(conn, p, data\)\s*\{([\s\S]*?)\n\}/);
+  assert.ok(rematch, 'hostHandleRematch found');
+  assert.match(rematch[1], /if \(!net\.pvp \|\| game\.state !== 'ended'\) return;/);
+  assert.match(rematch[1], /if \(game\.endInfo && game\.endInfo\.abandoned\) return;/);
+  assert.match(rematch[1], /startPvpMatch\(\);/);
+  assert.match(game, /const HOST_HANDLERS = \{\n\s*in: hostHandleInput, pick: hostHandlePick, name: hostHandleName, class: hostHandleClass, bye: hostHandleBye, rematch: hostHandleRematch\n\};/);
+  assert.match(game, /function duelRematch\(\) \{[\s\S]*?else if \(net\.mode === 'guest' && guestCanSend\(\)\) \{\n\s*sendGuest\(\{ t: 'rematch' \}\);/);
+  // Drops: guest leaving ends in an OPPONENT LEFT screen; host leaving shows THE HOST LEFT.
+  const left = game.match(/function onPvpGuestLeft\(p\)\s*\{([\s\S]*?)\n\}/);
+  assert.ok(left, 'onPvpGuestLeft found');
+  assert.match(left[1], /title: 'OPPONENT LEFT', text: `\$\{p\.name\} left the duel\.`/);
+  assert.match(left[1], /showDuelEnd\(info, false\);/);
+  assert.match(game, /if \(net\.pvp\) \{ if \(entry\.player\) onPvpGuestLeft\(entry\.player\); return; \}/);
+  const closed = game.match(/function onGuestConnClosed\(conn\)\s*\{([\s\S]*?)\n\}/);
+  assert.ok(closed, 'onGuestConnClosed found');
+  assert.match(closed[1], /title: 'THE HOST LEFT', text: 'The host left the duel\.'/);
+  assert.match(closed[1], /goToMenu\('The host left the duel\.', ''\);/);
+  assert.match(game, /title: 'THE HOST LEFT', text: 'The host connection was lost\.'/);
+  // Heartbeat fallback if the socket hangs during a duel.
+  assert.match(game, /if \(now - \(e\.lastSeen \|\| now\) > 7000\)/);
+  assert.match(game, /now - net\.lastHostSeenAt > 7000/);
+  // Leaving PvP keeps the solo saga; co-op leaving still resets it.
+  const go = game.match(/function goToMenu\(message, kind\)\s*\{([\s\S]*?)\n\}/);
+  assert.ok(go, 'goToMenu found');
+  assert.match(go[1], /const wasPvp = !!net\.pvp;/);
+  assert.match(go[1], /if \(\(wasHost \|\| wasGuest\) && !wasPvp\) resetSagaProgress\(\);/);
+  assert.match(go[1], /net\.pvp = false; net\.lastHostSeenAt = 0;/);
+  assert.match(game, /if \(net\.mode !== 'guest' && game\.practice == null && !net\.pvp\) resetSagaProgress\(\);/);
+});
+
+test('PvP HUD shows both names and health bars, with rematch and safe menu exit on the result screen', () => {
+  const game = read('js/game.js'), css = read('style.css');
+  const centre = game.match(/function syncHudCentre\(diff\)\s*\{([\s\S]*?)\n\}/);
+  assert.ok(centre, 'syncHudCentre found');
+  assert.match(centre[1], /if \(net\.pvp\) \{\n\s*\/\/ Centre bar shows the rival's health and name; the left bar is the local fighter\./);
+  assert.match(centre[1], /let foe = null;\n\s*for \(const p of players\) \{ if \(p !== lp\) \{ foe = p; break; \} \}/);
+  assert.match(centre[1], /bossNameEl\.textContent = foe \? foe\.name : 'WAITING FOR RIVAL';/);
+  assert.match(centre[1], /PVP DUEL · \$\{foe\.dead \? 'DOWN' : Math\.max\(0, Math\.ceil\(foe\.hp\)\) \+ ' \/ ' \+ foe\.maxHp \+ ' HP'\}/);
+  assert.match(centre[1], /if \(hudCache\.boss !== bpct\) \{ hudCache\.boss = bpct; bossFill\.style\.width = bpct \+ '%'; \}/);
+  // Local bar + party list carry the local fighter and both names/bars; character labels show in multiplayer.
+  assert.match(game, /hudPlayerName\.textContent = lp\.name;/);
+  assert.match(game, /hpText\.textContent = `\$\{Math\.max\(0, Math\.ceil\(lp\.hp\)\)\} \/ \$\{lp\.maxHp\}`;/);
+  assert.match(game, /function renderPartyList\(\) \{[\s\S]*?<span class="party-name">\$\{escapeHtml\(p\.name\)\}\$\{p\.isLocal \? ' \(YOU\)' : ''\}<\/span>[\s\S]*?<span class="party-bar"><i style="width:\$\{pct\}%;/);
+  assert.match(game, /const labelOpts = players\.length > 1 \? labelOptsOn : labelOptsOff;/);
+  assert.match(game, /hudDiffEl\.textContent = net\.pvp \? 'PVP · 1V1' :/);
+  assert.match(game, /hudCycleEl\.textContent = net\.pvp \? 'PVP 1V1' :/);
+  // Result screen text, buttons and styles.
+  assert.match(game, /duelEndTitle\.textContent = abandoned \? \(info\.title \|\| 'DUEL ENDED'\) : \(win \? 'VICTORY' : 'DEFEAT'\);/);
+  assert.match(game, /duelEndNames\.textContent = \(!abandoned && info\.winnerName && info\.loserName\) \? `\$\{info\.winnerName\}  vs  \$\{info\.loserName\}` : '';/);
+  assert.match(game, /duelRematchBtn\.classList\.toggle\('hidden', abandoned\);/);
+  assert.match(game, /if \(duelRematchBtn\) duelRematchBtn\.addEventListener\('click', duelRematch\);/);
+  assert.match(game, /if \(duelMenuBtn\) duelMenuBtn\.addEventListener\('click', \(\) => goToMenu\('', ''\)\);/);
+  assert.match(css, /\.duel-actions \{\n\s*display: flex;\n\s*flex-wrap: wrap;/);
+  assert.match(css, /\.lobby-card\.pvp \.lobby-hint span \{ color: #ffb066; \}/);
+  // Keyboard: Enter asks for a rematch, Escape leaves safely.
+  const keys = game.match(/function onKeyDown\(e\)\s*\{([\s\S]*?)\n\}/);
+  assert.ok(keys, 'onKeyDown found');
+  assert.match(keys[1], /if \(game\.state === 'ended' && net\.pvp\) \{\n\s*if \(e\.repeat\) return;\n\s*if \(e\.code === 'Escape'\) \{ e\.preventDefault\(\); goToMenu\('', ''\); return; \}/);
+  assert.match(keys[1], /if \(e\.code === 'Enter' \|\| e\.code === 'NumpadEnter'\) \{\n\s*if \(tag === 'button'\) return;\n\s*e\.preventDefault\(\);\n\s*duelRematch\(\);/);
+  // Pause rules: duel pause text keeps the solo saga; guest local pause offers LEAVE THE DUEL.
+  assert.match(game, /'You will return to the main menu and leave the duel\. Your solo saga is unchanged\.'/);
+  assert.match(game, /if \(quitBtn\) quitBtn\.textContent = net\.pvp \? 'LEAVE THE DUEL' : 'LEAVE THE RAID';/);
+  assert.match(game, /goToMenu\(net\.pvp \? 'You left the duel\.' : 'You left the raid\.', ''\);/);
+  // hideAllOverlays includes the duel overlay so menu/rematch transitions clear it.
+  const hide = game.match(/function hideAllOverlays\(\)\s*\{([\s\S]*?)\n\}/);
+  assert.ok(hide && /if \(duelEndEl\) duelEndEl\.classList\.add\('hidden'\);/.test(hide[1]));
+});
