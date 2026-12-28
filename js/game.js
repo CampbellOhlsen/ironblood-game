@@ -496,6 +496,7 @@ const partyList = document.getElementById('partyList');
 const bossNameEl = document.getElementById('bossName');
 const bossTitleEl = document.getElementById('bossTitle');
 const bossTrialEl = document.getElementById('bossTrial');
+const waveMarkerEl = document.getElementById('waveMarker');
 const bossFill = document.getElementById('bossFill');
 const scoreNumEl = document.getElementById('scoreNum');
 const bestNumEl = document.getElementById('bestNum');
@@ -656,7 +657,7 @@ function applyFreshSaga() {
   save.highestBoss = fresh.highestBoss;
   writeSave();
   game.cycle = fresh.cycle;
-  hudCache.boss = -1; hudCache.trial = ''; hudCache.boons = ''; hudCache.cycle = ''; hudCache.boonHint = ''; hudCache.stagePct = -1; hudCache.bossName = '';
+  hudCache.boss = -1; hudCache.trial = ''; hudCache.boons = ''; hudCache.cycle = ''; hudCache.boonHint = ''; hudCache.stagePct = -1; hudCache.bossName = ''; hudCache.wave = '';
 }
 function resetSagaProgress() { applyFreshSaga(); }
 
@@ -693,7 +694,7 @@ function clearPartyRunState() {
   game.runTime = 0; game.allDownT = 0;
   game.upgradeChoices = []; game.upgradeAt = 0;
   game.damage = emptyBoard(); game.fightDamage = emptyBoard(); game.fightBoard = null;
-  hudCache.hp = -1; hudCache.name = ''; hudCache.party = ''; hudCache.boons = '';
+  hudCache.hp = -1; hudCache.name = ''; hudCache.party = ''; hudCache.boons = ''; hudCache.wave = '';
   hudCache.score = -1; hudCache.combo = -1; hudCache.mult = -1;
   hideBoonHud();
 }
@@ -771,7 +772,7 @@ const game = {
   banner: null, bannerQueue: [], endInfo: null, boardOpen: null, boardHighlight: null, lobbyRoster: [],
   allDownT: 0,
   difficulty: save.difficulty,
-  stageActive: false, stageTotal: 0, stageKilled: 0, stageClearT: 0, pickupT: 0,
+  stageActive: false, stageTotal: 0, stageKilled: 0, stageClearT: 0, pickupT: 0, stageWave: 0,
   upgradeChoices: [], upgradeAt: 0,
   damage: emptyBoard(), fightDamage: emptyBoard(), fightBoard: null
 };
@@ -806,7 +807,7 @@ const input = {
   mouseBlock: false, touchBlock: false
 };
 
-const hudCache = { hp: -1, boss: -1, score: -1, best: -1, combo: -1, mult: -1, name: '', low: null, party: '', trial: '', boons: '', bossName: '', bossPhase: -1, cycle: '', boonHint: '', diff: '', stagePct: -1 };
+const hudCache = { hp: -1, boss: -1, score: -1, best: -1, combo: -1, mult: -1, name: '', low: null, party: '', trial: '', boons: '', bossName: '', bossPhase: -1, cycle: '', boonHint: '', diff: '', stagePct: -1, wave: '' };
 
 /* ------------------------------------------------------------
    HELPERS
@@ -983,7 +984,7 @@ function enemyStageTier(index) {
   const i = clamp(Math.round(Number(index) || 0), 0, ENEMY_SETS.length - 1);
   return { hp: 1 + .075 * i, dmg: 1 + .055 * i, speed: 1 + .02 * i };
 }
-function enemyStatsFor(kind, index, cycle, partySize, difficultyId) {
+function enemyStatsFor(kind, index, cycle, partySize, difficultyId, wave) {
   const ranged = kind === 'ranged';
   const base = ranged ? ENEMY_BASE.ranged : ENEMY_BASE.melee;
   const set = enemySetForIndex(index);
@@ -991,23 +992,24 @@ function enemyStatsFor(kind, index, cycle, partySize, difficultyId) {
   const cyc = Math.max(1, cycle || 1);
   const party = Math.max(1, partySize || 1);
   const tier = enemyStageTier(index);
-  const hpScale = (set.hpMul || 1) * tier.hp * (1 + .22 * (cyc - 1)) * (1 + .18 * (party - 1)) * diff.hpMul;
-  const dmgScale = (set.dmgMul || 1) * tier.dmg * (1 + .14 * (cyc - 1)) * diff.dmgMul;
-  const speedScale = (set.speedMul || 1) * tier.speed * (1 + .05 * (cyc - 1)) * diff.speedMul;
+  const spec = Core.stageWaveSpec(cyc, party, wave);
+  const hpScale = (set.hpMul || 1) * tier.hp * (1 + .22 * (cyc - 1)) * (1 + .18 * (party - 1)) * diff.hpMul * spec.hpMul;
+  const dmgScale = (set.dmgMul || 1) * tier.dmg * (1 + .14 * (cyc - 1)) * diff.dmgMul * spec.dmgMul;
+  const speedScale = (set.speedMul || 1) * tier.speed * (1 + .05 * (cyc - 1)) * diff.speedMul * spec.speedMul;
   const pace = diff.castMul;
   return {
     hp: Math.max(1, Math.round(base.hp * hpScale)), dmg: Math.max(1, Math.round(base.dmg * dmgScale)),
     speed: base.speed * speedScale, r: base.r, meleeR: base.meleeR || 56,
-    windup: base.windup * pace, recover: base.recover * pace,
+    windup: base.windup * pace * spec.windupMul, recover: base.recover * pace * spec.recoverMul,
     rangeMin: base.rangeMin || 0, rangeMax: base.rangeMax || 0, projSpeed: base.projSpeed || 0, shotRange: base.shotRange || 0
   };
 }
-function createEnemyVisual(kind, x, y, seed, setIndex) {
+function createEnemyVisual(kind, x, y, seed, setIndex, wave) {
   const ranged = kind === 'ranged';
   const idx = clamp(setIndex == null ? (game.roundIndex || 0) : Math.round(setIndex), 0, ENEMY_SETS.length - 1);
   const set = enemySetForIndex(idx);
   const typeDef = ranged ? set.ranged : set.melee;
-  const stats = enemyStatsFor(ranged ? 'ranged' : 'melee', idx, game.cycle || 1, players.length || 1, game.difficulty);
+  const stats = enemyStatsFor(ranged ? 'ranged' : 'melee', idx, game.cycle || 1, players.length || 1, game.difficulty, wave);
   const s = seed == null ? rand(0, 6) : seed;
   return {
     id: nextEnemyId++, kind: ranged ? 'ranged' : 'melee', name: typeDef.name, art: typeDef.art,
@@ -1019,19 +1021,20 @@ function createEnemyVisual(kind, x, y, seed, setIndex) {
     orbit: (Math.floor(s * 3.7) % 2) ? -1 : 1
   };
 }
-function createEnemy(kind, x, y, index, seed) {
-  const e = createEnemyVisual(kind, x, y, seed, index);
-  e.cd = rand(.35, .95);
+function createEnemy(kind, x, y, index, seed, wave) {
+  const e = createEnemyVisual(kind, x, y, seed, index, wave);
+  const spec = Core.stageWaveSpec(game.cycle || 1, players.length || 1, wave);
+  e.gapMul = spec.gapMul;
+  e.cd = rand(.35, .95) * spec.gapMul;
   return e;
 }
-function spawnStageEnemies(index) {
+function spawnStageEnemies(index, wave) {
   enemies = [];
-  const cyc = Math.max(1, game.cycle || 1);
-  const nP = Math.max(1, players.length);
-  // Short stages: three foes solo, a few more for a larger warband or later cycles.
-  let count = 3 + (nP >= 2 ? 1 : 0) + (nP >= 4 ? 1 : 0) + (cyc >= 3 ? 1 : 0);
-  count = Math.min(STAGE_SPOTS.length, count);
-  const rangedCount = Math.min(count - 1, (nP >= 3 || cyc >= 4) ? 2 : 1);
+  const wv = wave ? 1 : 0;
+  game.stageWave = wv;
+  const spec = Core.stageWaveSpec(game.cycle || 1, players.length || 1, wv);
+  const count = spec.count;
+  const rangedCount = spec.rangedCount;
   for (let i = 0; i < count; i++) {
     let x = STAGE_SPOTS[i][0] + rand(-26, 26), y = STAGE_SPOTS[i][1] + rand(-10, 10);
     for (let tries = 0; tries < 8; tries++) {
@@ -1041,8 +1044,9 @@ function spawnStageEnemies(index) {
       x = clamp(x + rand(-60, 60), 180, 1100); y = clamp(y + rand(-30, 30), 290, 390);
     }
     const kind = i < rangedCount ? 'ranged' : 'melee';
-    const e = createEnemy(kind, x, y, index);
-    e.cd = rand(.35, .9) + i * .18;
+    // The hard wave uses the same boss-themed enemy set as the normal wave.
+    const e = createEnemy(kind, x, y, index, null, wv);
+    e.cd = (rand(.35, .9) + i * .18) * spec.gapMul;
     e.spawnT = -0.05 * i; // quick one-after-another entrance
     enemies.push(e);
   }
@@ -1051,7 +1055,7 @@ function spawnStageEnemies(index) {
 }
 function enemyStartMelee(e, tgt) {
   e.state = 'wind'; e.stateT = 0; e.moving = false;
-  e.cd = e.windup + e.recover + rand(.16, .4);
+  e.cd = e.windup + e.recover + rand(.16, .4) * (e.gapMul || 1);
   const dx = tgt.x - e.x, dy = tgt.y - e.y, d = Math.hypot(dx, dy) || 1;
   e.faceX = dx < 0 ? -1 : 1;
   const reach = Math.min(d, 54);
@@ -1060,7 +1064,7 @@ function enemyStartMelee(e, tgt) {
 }
 function enemyStartShot(e, tgt) {
   e.state = 'wind'; e.stateT = 0; e.moving = false;
-  e.cd = e.windup + e.recover + rand(.22, .5);
+  e.cd = e.windup + e.recover + rand(.22, .5) * (e.gapMul || 1);
   const dx = tgt.x - e.x, dy = tgt.y - e.y;
   e.faceX = dx < 0 ? -1 : 1;
 }
@@ -1160,13 +1164,41 @@ function updateStage(dt) {
   if (!game.stageActive) return;
   if (enemies.length > 0) { game.stageClearT = 0; return; }
   if (game.stageClearT <= 0) {
-    game.stageClearT = .9;
+    const firstWave = (game.stageWave || 0) === 0;
+    game.stageClearT = firstWave ? .8 : .9;
     projectiles = []; telegraphs = []; rings = [];
-    addFloating(W / 2, 250, 'STAGE CLEAR', '#ffd27a', 44, 800, 1.0);
+    addFloating(W / 2, 250, firstWave ? 'WAVE 1 CLEAR' : 'STAGE CLEAR', '#ffd27a', 44, 800, firstWave ? .8 : 1.0);
+    hudCache.stagePct = -1;
+    if (net.mode === 'host') hostSendSnapshot();
     return;
   }
   game.stageClearT -= dt;
-  if (game.stageClearT <= 0) beginBossFight(game.roundIndex);
+  if (game.stageClearT > 0) return;
+  if ((game.stageWave || 0) === 0) beginHardWave();
+  else beginBossFight(game.roundIndex);
+}
+
+/* The extra hard wave between the normal stage wave and the boss. It uses
+   the next boss's own enemy set, adds one foe and runs the slightly tougher
+   stats from Core.stageWaveSpec. The host runs it once for the whole party. */
+function beginHardWave() {
+  const index = game.roundIndex;
+  game.stageClearT = 0;
+  game.stageActive = true;
+  spawnStageEnemies(index, 1);
+  const foeSet = enemySetForIndex(index);
+  const ar = ARENAS[game.arena] || ARENAS[0];
+  const many = players.length > 1;
+  game.banner = {
+    type: 'intro',
+    kicker: `STAGE ${index + 1} OF ${BOSSES.length} · WAVE 2 OF 2` + (game.cycle > 1 ? ` · CYCLE ${game.cycle}` : '') + (game.practice != null ? ' · PRACTICE' : '') + (many ? ` · ${players.length} VIKINGS` : ''),
+    title: 'HARD WAVE',
+    sub: `${foeSet.melee.name} & ${foeSet.ranged.name} · ${BOSSES[index].name} AWAITS`,
+    accent: ar.accent, age: 0, dur: 1.6
+  };
+  hudCache.stagePct = -1; hudCache.bossName = ''; hudCache.wave = ''; hudCache.trial = '';
+  syncHud();
+  if (net.mode === 'host') hostSendSnapshot();
 }
 function spawnPickup(x, y) {
   const k = { id: nextPickupId++, x, y, heal: PICKUP_HEAL, t: 0, life: PICKUP_LIFE, maxLife: PICKUP_LIFE, seed: rand(0, 6) };
@@ -2470,23 +2502,25 @@ function startRound(index, fromDeath) {
   }
   boardEnsure(game.damage, 'enemies', 'stage', 'STAGE FOES', '#c65a3a');
   boardEnsure(game.fightDamage, 'enemies', 'stage', 'STAGE FOES', '#c65a3a');
-  // Every boss is preceded by a short stage of smaller foes.
-  game.stageActive = true; game.stageClearT = 0; game.stageKilled = 0; game.stageTotal = 0;
-  spawnStageEnemies(index);
+  // Every boss is preceded by two waves of smaller foes: the normal wave,
+  // then the harder wave. The pickup timer carries across both waves and
+  // resets when the boss arrives, so the extra wave does not change boon pacing.
+  game.stageActive = true; game.stageClearT = 0; game.stageKilled = 0; game.stageTotal = 0; game.stageWave = 0;
+  spawnStageEnemies(index, 0);
   game.pickupT = rand(10, 16);
   const many = players.length > 1;
   const ar = ARENAS[game.arena] || ARENAS[0];
   const foeSet = enemySetForIndex(index);
   const stageCard = {
     type: 'intro',
-    kicker: `STAGE ${index + 1} OF ${BOSSES.length} · ${ar.short}` + (game.cycle > 1 ? ` · CYCLE ${game.cycle}` : '') + (game.practice != null ? ' · PRACTICE' : '') + (many ? ` · ${players.length} VIKINGS` : '') + ' · NEW FOES',
-    title: foeSet.name, sub: `${foeSet.melee.name} & ${foeSet.ranged.name} · ${BOSSES[index].name} AWAITS`, accent: ar.accent, age: 0, dur: 2.0
+    kicker: `STAGE ${index + 1} OF ${BOSSES.length} · ${ar.short}` + (game.cycle > 1 ? ` · CYCLE ${game.cycle}` : '') + (game.practice != null ? ' · PRACTICE' : '') + (many ? ` · ${players.length} VIKINGS` : '') + ' · WAVE 1 OF 2',
+    title: foeSet.name, sub: `${foeSet.melee.name} & ${foeSet.ranged.name} · HARD WAVE NEXT · ${BOSSES[index].name} AWAITS`, accent: ar.accent, age: 0, dur: 2.0
   };
   game.bannerQueue = []; game.banner = stageCard;
   game.state = 'playing';
   game.combo = 0; game.comboTimer = 0; game.hitstop = 0; game.allDownT = 0;
   game.shake = Math.max(game.shake, 5);
-  hudCache.hp = -1; hudCache.boss = -1; hudCache.name = ''; hudCache.party = ''; hudCache.trial = ''; hudCache.cycle = ''; hudCache.boonHint = ''; hudCache.bossName = ''; hudCache.bossPhase = -1; hudCache.boons = ''; hudCache.diff = ''; hudCache.stagePct = -1;
+  hudCache.hp = -1; hudCache.boss = -1; hudCache.name = ''; hudCache.party = ''; hudCache.trial = ''; hudCache.cycle = ''; hudCache.boonHint = ''; hudCache.bossName = ''; hudCache.bossPhase = -1; hudCache.boons = ''; hudCache.diff = ''; hudCache.stagePct = -1; hudCache.wave = '';
   setTouchVisible(true);
   syncHud();
   if (net.mode === 'host') hostSendSnapshot();
@@ -2521,7 +2555,7 @@ function beginBossFight(index) {
   boss.introT = -(bannerTotal - .45);
   game.combo = 0; game.comboTimer = 0; game.allDownT = 0;
   game.pickupT = rand(10, 16);
-  hudCache.hp = -1; hudCache.boss = -1; hudCache.name = ''; hudCache.party = ''; hudCache.trial = ''; hudCache.cycle = ''; hudCache.boonHint = ''; hudCache.bossName = ''; hudCache.bossPhase = -1; hudCache.stagePct = -1;
+  hudCache.hp = -1; hudCache.boss = -1; hudCache.name = ''; hudCache.party = ''; hudCache.trial = ''; hudCache.cycle = ''; hudCache.boonHint = ''; hudCache.bossName = ''; hudCache.bossPhase = -1; hudCache.stagePct = -1; hudCache.wave = '';
   syncHud();
   if (net.mode === 'host') hostSendSnapshot();
 }
@@ -2544,7 +2578,7 @@ function startGame(practiceIndex) {
   game.allDownT = 0; game.endInfo = null;
   game.practice = prac; game.cycle = save.cycle;
   if (net.mode === 'solo') game.difficulty = save.difficulty;
-  game.stageActive = false; game.stageClearT = 0; game.stageTotal = 0; game.stageKilled = 0;
+  game.stageActive = false; game.stageClearT = 0; game.stageTotal = 0; game.stageKilled = 0; game.stageWave = 0;
   game.banner = null; game.bannerQueue = [];
   particles = []; projectiles = []; telegraphs = []; rings = []; texts = []; afterimages = []; netFx = []; bursts = []; enemies = []; pickups = []; clearBlood();
   game.damage = emptyBoard(); game.fightDamage = emptyBoard(); game.fightBoard = null;
@@ -4462,20 +4496,32 @@ function partyKeyOf() { return Core.partyKey(players); }
  */
 function syncHudCentre(diff) {
   if (game.stageActive) {
+    const wave = game.stageWave || 0;
     const total = Math.max(1, game.stageTotal || 1), left = enemies.length;
     const pct = Math.max(0, Math.min(100, Math.round((total - left) / total * 100)));
     if (hudCache.stagePct !== pct) { hudCache.stagePct = pct; bossFill.style.width = pct + '%'; }
-    const stageKey = `stage:${game.roundIndex}:${left}:${total}:${game.cycle}:${diff.id}:${players.length}:${game.practice}`;
+    const stageKey = `stage:${game.roundIndex}:${wave}:${left}:${total}:${game.cycle}:${diff.id}:${players.length}:${game.practice}`;
     if (hudCache.bossName !== stageKey) {
       hudCache.bossName = stageKey; hudCache.bossPhase = 1;
       const ar = ARENAS[game.arena] || ARENAS[0];
       bossNameEl.textContent = `STAGE ${game.roundIndex + 1} · ${ar.short}`;
+      const lead = wave > 0 ? 'HARD WAVE' : 'CLEAR THE STAGE';
       bossTitleEl.textContent = left > 0
-        ? `CLEAR THE STAGE · ${enemySetForIndex(game.roundIndex).name} · ${left} FOE${left === 1 ? '' : 'S'} LEFT`
-        : 'THE WAY IS CLEAR';
+        ? `${lead} · ${enemySetForIndex(game.roundIndex).name} · ${left} FOE${left === 1 ? '' : 'S'} LEFT`
+        : (wave > 0 ? 'THE LORD AWAKENS' : 'WAVE 1 CLEAR · HARD WAVE NEXT');
       bossNameEl.classList.remove('rage');
     }
-    const trialKey = `stage:${game.roundIndex}:${total}:${players.length}:${game.cycle}:${game.arena}:${game.practice}:${diff.id}`;
+    if (waveMarkerEl) {
+      const waveText = wave > 0 ? 'WAVE 2 OF 2 · HARD WAVE' : 'WAVE 1 OF 2 · HARD WAVE NEXT';
+      const waveKey = wave + ':' + waveText;
+      if (hudCache.wave !== waveKey) {
+        hudCache.wave = waveKey;
+        waveMarkerEl.textContent = waveText;
+        waveMarkerEl.classList.toggle('hard', wave > 0);
+        waveMarkerEl.classList.remove('hidden');
+      }
+    }
+    const trialKey = `stage:${game.roundIndex}:${wave}:${total}:${players.length}:${game.cycle}:${game.arena}:${game.practice}:${diff.id}`;
     if (hudCache.trial !== trialKey) {
       hudCache.trial = trialKey;
       bossTrialEl.textContent = `STAGE ${game.roundIndex + 1} OF ${BOSSES.length} · ` + (game.practice != null ? 'PRACTICE' : `CYCLE ${game.cycle}`) + (players.length > 1 ? ` · ${players.length} VIKINGS` : '');
@@ -4485,6 +4531,8 @@ function syncHudCentre(diff) {
       if (boonHintEl) { boonHintEl.classList.add('hidden'); boonHintEl.textContent = ''; }
     }
   } else if (boss) {
+    if (waveMarkerEl && !waveMarkerEl.classList.contains('hidden')) { waveMarkerEl.classList.add('hidden'); waveMarkerEl.textContent = ''; }
+    hudCache.wave = '';
     const bpct = Math.max(0, Math.round(boss.hp / boss.maxHp * 100));
     if (hudCache.boss !== bpct) {
       hudCache.boss = bpct;
@@ -4786,10 +4834,11 @@ function clearRaidVisuals() {
   game.arena = 0; game.arenaT = 0; game.arenaNext = 0; game.fissureFlip = 0;
   game.practice = null; game.cycle = save.cycle;
   game.difficulty = save.difficulty;
-  game.stageActive = false; game.stageTotal = 0; game.stageKilled = 0; game.stageClearT = 0; game.pickupT = 0;
+  game.stageActive = false; game.stageTotal = 0; game.stageKilled = 0; game.stageClearT = 0; game.pickupT = 0; game.stageWave = 0;
   nextEnemyId = 1; nextPickupId = 1;
   pendingJoinCode = null; pendingJoinClass = null;
-  hudCache.diff = ''; hudCache.stagePct = -1; hudCache.bossName = ''; hudCache.bossPhase = -1; hudCache.boons = '';
+  hudCache.diff = ''; hudCache.stagePct = -1; hudCache.bossName = ''; hudCache.bossPhase = -1; hudCache.boons = ''; hudCache.wave = '';
+  if (waveMarkerEl) { waveMarkerEl.classList.add('hidden'); waveMarkerEl.textContent = ''; }
 }
 
 function goToMenu(message, kind) {
@@ -5222,7 +5271,7 @@ function buildSnapshot(full) {
     shake: r1(game.shake), rf: r2(game.redFlash), bf: r2(game.blockFlash || 0),
     cy: game.cycle, ar: game.arena, pr: game.practice == null ? -1 : game.practice,
     df: difficultyFor(game.difficulty).id,
-    sg: { a: game.stageActive ? 1 : 0, tot: game.stageTotal, kil: game.stageKilled, cl: r2(game.stageClearT) },
+    sg: { a: game.stageActive ? 1 : 0, tot: game.stageTotal, kil: game.stageKilled, cl: r2(game.stageClearT), wv: game.stageWave || 0 },
     ps: players.map(p => snapPlayer(p, full)),
     b: boss ? snapBoss(boss) : null,
     bn: game.banner ? { ty: game.banner.type, k: game.banner.kicker, ti: game.banner.title, sb: game.banner.sub || '', a: r2(game.banner.age), d: game.banner.dur } : null
@@ -5468,7 +5517,7 @@ function applySnapshotMeta(s) {
   game.practice = (typeof s.pr === 'number' && s.pr >= 0) ? s.pr : null;
   game.difficulty = difficultyFor(s.df || game.difficulty).id;
   const sg = s.sg || {};
-  game.stageActive = !!sg.a; game.stageTotal = sg.tot || 0; game.stageKilled = sg.kil || 0; game.stageClearT = sg.cl || 0;
+  game.stageActive = !!sg.a; game.stageTotal = sg.tot || 0; game.stageKilled = sg.kil || 0; game.stageClearT = sg.cl || 0; game.stageWave = sg.wv || 0;
   game.endInfo = s.en || null;
   game.fightBoard = s.fb || null;
 }
@@ -5561,7 +5610,7 @@ function applySnapshotEnemies(fo) {
   for (const o of fo) {
     if (!o) continue;
     const kind = o.k === 'ranged' ? 'ranged' : 'melee';
-    const e = findReusableSnapEnemy(prevEnemies, o.i, kind) || createEnemyVisual(kind, o.x, o.y, o.sd || 0, game.roundIndex);
+    const e = findReusableSnapEnemy(prevEnemies, o.i, kind) || createEnemyVisual(kind, o.x, o.y, o.sd || 0, game.roundIndex, game.stageWave || 0);
     e.id = o.i; e.kind = kind; e.seed = o.sd || 0; e.x = o.x; e.y = o.y;
     e.hp = o.hp; e.maxHp = o.mhp; e.faceX = o.fx || 1; e.state = o.st || 'idle'; e.stateT = o.stt || 0;
     e.moving = !!o.mv; e.walkT = o.wt || 0; e.flashT = o.fl || 0;
@@ -5657,7 +5706,7 @@ function applySnapshotPlaying(s, prevState) {
   setTouchVisible(true);
   resetInput();
   hudCache.hp = -1; hudCache.boss = -1; hudCache.name = ''; hudCache.bossName = ''; hudCache.bossPhase = -1; hudCache.party = ''; hudCache.trial = ''; hudCache.cycle = '';
-  hudCache.diff = ''; hudCache.stagePct = -1; hudCache.boons = ''; hudCache.boonHint = '';
+  hudCache.diff = ''; hudCache.stagePct = -1; hudCache.boons = ''; hudCache.boonHint = ''; hudCache.wave = '';
 }
 
 function applySnapshotUpgrade(s, prevState) {

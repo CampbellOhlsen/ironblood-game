@@ -692,6 +692,40 @@ test('fxPrewarmPlan lists unique tint keys for every boss marker and projectile'
   assert.deepEqual(C.fxPrewarmPlan('bad', 'bad'), empty);
 });
 
+test('stageWaveSpec keeps the normal wave and makes the hard wave a fair step up', () => {
+  assert.equal(C.STAGE_WAVES, 2);
+  assert.equal(C.stageWaveSpec(1, 1, 0).count, 3);
+  assert.equal(C.stageWaveSpec(1, 2, 0).count, 4);
+  assert.equal(C.stageWaveSpec(1, 4, 0).count, 5);
+  assert.equal(C.stageWaveSpec(3, 1, 0).count, 4);
+  assert.equal(C.stageWaveSpec(1, 1, 0).rangedCount, 1);
+  assert.equal(C.stageWaveSpec(4, 1, 0).rangedCount, 2);
+  for (const cyc of [1, 2, 4, 9]) {
+    for (const party of [1, 2, 3, 4]) {
+      const normal = C.stageWaveSpec(cyc, party, 0);
+      const hard = C.stageWaveSpec(cyc, party, 1);
+      assert.equal(normal.wave, 0);
+      assert.equal(hard.wave, 1);
+      assert.ok(hard.count >= normal.count && hard.count <= 6, 'hard wave fits the six spawn spots');
+      assert.equal(hard.count, Math.min(6, normal.count + 1));
+      if (normal.count < 6) assert.ok(hard.count > normal.count, 'hard wave adds a foe when a spot is free');
+      assert.ok(hard.rangedCount >= 1 && hard.rangedCount <= hard.count - 1);
+      assert.ok(hard.hpMul > 1.15 && hard.hpMul <= 1.3, 'hard wave health is a small step up');
+      assert.ok(hard.dmgMul > 1 && hard.dmgMul <= 1.2);
+      assert.ok(hard.speedMul > 1 && hard.speedMul <= 1.15);
+      assert.ok(hard.windupMul < 1 && hard.recoverMul < 1 && hard.gapMul < 1, 'hard wave attacks faster');
+    }
+  }
+  for (const spec of [C.stageWaveSpec(1, 1, 0), C.stageWaveSpec(1, 1, 1), C.stageWaveSpec(1, 1, 3)]) {
+    assert.equal(spec.hpMul, spec.wave ? 1.24 : 1);
+    assert.equal(spec.windupMul, spec.wave ? 0.88 : 1);
+  }
+  // Odd or missing inputs fall back to a safe wave 0 or hard wave.
+  assert.equal(C.stageWaveSpec(null, null, null).count, 3);
+  assert.equal(C.stageWaveSpec(0, 0, -1).wave, 0);
+  assert.equal(C.stageWaveSpec(-2, 99, 1).count, 6);
+});
+
 test('fxFightPlan warms only the current round tints, including dash bursts, hazards and stage foes', () => {
   const styles = { foe: '#ff5a32', skarn: '#eadcae', syldr: '#b45cff', vargr: '#bfe9ff', fafnir: '#d62828', mordred: '#a8c060', ran: '#7fe8ff', eirvig: '#ff5a48', ironblood: '#cfd3da' };
   const pal = { syldr: { mid: '#8b3dff', hot: '#f1ddff' }, fafnir: { color: '#d62828' } };

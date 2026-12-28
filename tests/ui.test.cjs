@@ -308,6 +308,44 @@ test('BossFx prewarm releases tints outside the new plan and leaves on-demand fa
   assert.equal(st.offPlan, 1);
 });
 
+test('extra hard wave runs after wave 1, uses the boss enemy set and has its own HUD marker', () => {
+  const html = read('index.html'), game = read('js/game.js'), css = read('style.css'), core = read('js/core.js');
+  assert.match(html, /id="waveMarker"/);
+  assert.match(html, /WAVE 1 OF 2 · HARD WAVE NEXT/);
+  assert.match(css, /\.wave-marker\.hard/);
+  assert.match(core, /function stageWaveSpec\(cycle, partySize, wave\)/);
+  // Enemy stats and spawning take the wave spec without changing the normal wave.
+  assert.match(game, /function enemyStatsFor\(kind, index, cycle, partySize, difficultyId, wave\)/);
+  assert.match(game, /const spec = Core\.stageWaveSpec\(cyc, party, wave\);/);
+  assert.match(game, /\* spec\.hpMul;/);
+  assert.match(game, /\* spec\.dmgMul;/);
+  assert.match(game, /\* spec\.speedMul;/);
+  assert.match(game, /windup: base\.windup \* pace \* spec\.windupMul, recover: base\.recover \* pace \* spec\.recoverMul,/);
+  assert.match(game, /function spawnStageEnemies\(index, wave\) \{/);
+  assert.match(game, /const spec = Core\.stageWaveSpec\(game\.cycle \|\| 1, players\.length \|\| 1, wv\);/);
+  assert.match(game, /const e = createEnemy\(kind, x, y, index, null, wv\);/);
+  assert.match(game, /e\.gapMul = spec\.gapMul;/);
+  // Wave 1 -> hard wave -> boss, with a banner and a snapshot for co-op.
+  assert.match(game, /if \(\(game\.stageWave \|\| 0\) === 0\) beginHardWave\(\);\s*\n\s*else beginBossFight\(game\.roundIndex\);/);
+  const hard = game.match(/function beginHardWave\(\)\s*\{([\s\S]*?)\n\}/);
+  assert.ok(hard, 'beginHardWave found');
+  assert.match(hard[1], /spawnStageEnemies\(index, 1\)/);
+  assert.match(hard[1], /title: 'HARD WAVE'/);
+  assert.match(hard[1], /if \(net\.mode === 'host'\) hostSendSnapshot\(\);/);
+  assert.match(game, /spawnStageEnemies\(index, 0\);/);
+  assert.match(game, /game\.stageWave = 0;\n\s*spawnStageEnemies\(index, 0\);/);
+  // HUD wave marker shows both waves and hides for the boss.
+  assert.match(game, /const waveText = wave > 0 \? 'WAVE 2 OF 2 · HARD WAVE' : 'WAVE 1 OF 2 · HARD WAVE NEXT';/);
+  assert.match(game, /waveMarkerEl\.classList\.toggle\('hard', wave > 0\);/);
+  // Co-op snapshot carries the wave and the guest applies it.
+  assert.match(game, /sg: \{ a: game\.stageActive \? 1 : 0, tot: game\.stageTotal, kil: game\.stageKilled, cl: r2\(game\.stageClearT\), wv: game\.stageWave \|\| 0 \},/);
+  assert.match(game, /game\.stageWave = sg\.wv \|\| 0;/);
+  assert.match(game, /createEnemyVisual\(kind, o\.x, o\.y, o\.sd \|\| 0, game\.roundIndex, game\.stageWave \|\| 0\)/);
+  // Pickup timer carries across both waves and resets for the boss; boons stay once per boss.
+  assert.match(game, /game\.pickupT = rand\(10, 16\);/);
+  assert.match(game, /game\.pickupT = rand\(20, 27\);/);
+});
+
 test('arena grade and grunge overlay is baked once and drawn as one image', () => {
   const art = read('js/art.js'), arenaArt = read('js/arenaart.js');
   assert.match(arenaArt, /function drawWeatherGrade\(c, arena\)/);

@@ -284,6 +284,37 @@
   /** @param {number} c cycle number (1-based) @returns {number} boss speed multiplier (capped) */
   function cycleSpeedMul(c) { return Math.min(1.45, 1 + 0.08 * (c - 1)); }
 
+  /** Number of stage waves before every boss: the normal wave and the hard wave. */
+  const STAGE_WAVES = 2;
+
+  /**
+   * Enemies and tuning for one stage wave. Wave 0 is the existing stage;
+   * wave 1 is the extra hard wave before the boss. Counts and ranged limits
+   * match the old stage for wave 0. The hard wave adds one foe (never more
+   * than the six spawn spots), makes every foe a little tougher and shortens
+   * its attack wind-up, recovery and rest.
+   * @param {number} cycle cycle number (1-based)
+   * @param {number} partySize number of players
+   * @param {number} [wave=0] 0 = normal wave, 1 = hard wave
+   * @returns {{wave: number, count: number, rangedCount: number, hpMul: number, dmgMul: number, speedMul: number, windupMul: number, recoverMul: number, gapMul: number}}
+   */
+  function stageWaveSpec(cycle, partySize, wave) {
+    const cyc = Math.max(1, Number(cycle) || 1);
+    const nP = Math.max(1, Number(partySize) || 1);
+    const base = Math.min(6, 3 + (nP >= 2 ? 1 : 0) + (nP >= 4 ? 1 : 0) + (cyc >= 3 ? 1 : 0));
+    if (!(Number(wave) >= 1)) {
+      return {
+        wave: 0, count: base, rangedCount: Math.min(base - 1, (nP >= 3 || cyc >= 4) ? 2 : 1),
+        hpMul: 1, dmgMul: 1, speedMul: 1, windupMul: 1, recoverMul: 1, gapMul: 1
+      };
+    }
+    const count = Math.min(6, base + 1);
+    return {
+      wave: 1, count, rangedCount: Math.min(count - 1, (nP >= 3 || cyc >= 4) ? 2 : 1),
+      hpMul: 1.24, dmgMul: 1.12, speedMul: 1.08, windupMul: 0.88, recoverMul: 0.92, gapMul: 0.85
+    };
+  }
+
   /**
    * Text shown on the victory screen for the next cycle.
    * @param {number} c current cycle number
@@ -737,11 +768,11 @@
   }
 
   return {
-    GYS, NAME_MAX, BOON_SCALE, BOON_POOLS, VOLUME_DEFAULT,
+    GYS, NAME_MAX, BOON_SCALE, BOON_POOLS, VOLUME_DEFAULT, STAGE_WAVES,
     clamp, lerp, angDiff, formatScore, formatTime, escapeHtml, cleanPlayerName, normalizeRoomCode,
     resolvePlayerName, cleanParty, partyFromRun, freshSaga, canChangeClass, volumePanelKey,
     partyKey, leaderboardRunNote, inputSignature, needsFullSnapshot,
-    cycleHpMul, cycleDmgMul, cycleSpeedMul, cycleUpText, coopVictoryCopy,
+    cycleHpMul, cycleDmgMul, cycleSpeedMul, cycleUpText, coopVictoryCopy, stageWaveSpec,
     fxFightPlan, fxPrewarmPlan,
     boonPowerOf, boonScaleFor, boonScalePct, hasBoonScale,
     weightedPick, rollPool, rollUpgradesFor,

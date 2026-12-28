@@ -845,6 +845,29 @@ body.touch .touch-ui:not(.hidden) { display: block; }
 /* boss scaling line in the trial label */
 .boss-trial { font-size: calc(var(--s) * .86); letter-spacing: .2em; }
 
+/* stage wave marker: shows the normal wave and the hard wave before the boss */
+.wave-marker {
+  display: inline-block;
+  margin: calc(var(--s) * .22) auto calc(var(--s) * .12);
+  padding: calc(var(--s) * .1) calc(var(--s) * .75) calc(var(--s) * .06);
+  font-family: var(--cond);
+  font-weight: 800;
+  font-size: calc(var(--s) * .88);
+  letter-spacing: .18em;
+  color: #ffd88a;
+  background: rgba(36, 17, 10, .8);
+  border: 1px solid rgba(224, 168, 74, .6);
+  text-shadow: 0 1px 2px #000;
+}
+.wave-marker.hard {
+  color: #fff3da;
+  border-color: #ff9a4a;
+  background: rgba(104, 24, 12, .88);
+  box-shadow: 0 0 calc(var(--s) * .8) rgba(255, 106, 58, .5);
+  text-shadow: 0 0 calc(var(--s) * .5) rgba(255, 150, 80, .8), 0 1px 2px #000;
+}
+.wave-marker.hidden { display: none; }
+
 /* party health list under the local player's health bar */
 .party {
   display: flex;
