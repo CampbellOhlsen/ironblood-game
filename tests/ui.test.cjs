@@ -1436,7 +1436,11 @@ test('connection, audio, tooling and accessibility hardening stays in place', ()
   assert.equal((audio.match(/src\.onended = function/g) || []).length >= 2, true, 'one-shot and faded music nodes disconnect when ended');
   assert.match(read('tools/browser-perf.js'), /Number\.isFinite\(rawMs\) && rawMs > 0 \? rawMs : 4000/);
   assert.match(read('tools/browser-perf.js'), /if \(!sorted\.length\)/);
-  assert.match(read('tools/post_discord.sh'), /--form-string 'allowed_mentions=\{"parse":\[\]\}'/);
+  const discordScript = read('tools/post_discord.sh');
+  assert.match(discordScript, /json\.dumps\(\{"content": sys\.argv\[1\], "allowed_mentions": \{"parse": \[\]\}\}\)/);
+  assert.match(discordScript, /--form-string "payload_json=\$PAYLOAD_JSON"/);
+  assert.match(discordScript, /-F "files\[0\]=@\$IMAGE;type=\$MIME;filename=\$ATTACH"/);
+  assert.equal(/--form-string 'allowed_mentions/.test(discordScript), false, 'nested allowed_mentions must go inside payload_json for multipart');
   assert.match(read('tools/build_sprites.py'), /open\(os\.path\.join\(OUT, "sprites_manifest\.json"\), "w"/);
   assert.equal(/open\(os\.path\.join\(SRC, "sprites_manifest\.json"/.test(read('tools/build_sprites.py')), false);
   assert.ok(fs.existsSync(path.join(root, 'js/vendor/peerjs.LICENSE.txt')), 'PeerJS MIT licence text ships with the vendored client');

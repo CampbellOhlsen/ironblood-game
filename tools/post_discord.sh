@@ -161,7 +161,11 @@ MESSAGE="${LINES%$'\n'}"
 # the first 'is live' line). --form-string keeps the text exact (no @ or < file reads).
 CHARS="${#MESSAGE}"
 [ "$CHARS" -le 2000 ] || { err "the message is $CHARS characters; Discord allows 2000. Shorten --changed or --text."; exit 2; }
-CONTENT_ARGS=(--form-string "content=$MESSAGE")
+# Discord multipart expects nested JSON fields in payload_json, not as a plain
+# form string. Build one JSON payload with the whole content and the safe
+# allowed_mentions object (no pings or role mentions).
+PAYLOAD_JSON="$(python3 -c 'import json,sys; print(json.dumps({"content": sys.argv[1], "allowed_mentions": {"parse": []}}))' "$MESSAGE")" || { err "python3 is needed to build the Discord JSON payload"; exit 6; }
+CONTENT_ARGS=(--form-string "payload_json=$PAYLOAD_JSON")
 
 if [ "$DRY_RUN" = "1" ]; then
   say "DRY RUN: no post sent. This is what would be posted:"
@@ -179,13 +183,12 @@ BODY="$TMP/body.json"
 HEAD="$TMP/head.txt"
 ERRS="$TMP/curl.err"
 
-# file1 attaches the screenshot; the whole text goes in one content field.
+# files[0] attaches the screenshot; payload_json carries the whole text.
 http_post() {
   curl -sS -o "$BODY" -D "$HEAD" -w '%{http_code}' \
     -X POST "$DISCORD_WEBHOOK_URL" \
     "${CONTENT_ARGS[@]}" \
-    --form-string 'allowed_mentions={"parse":[]}' \
-    -F "file1=@$IMAGE;type=$MIME;filename=$ATTACH" 2>"$ERRS"
+    -F "files[0]=@$IMAGE;type=$MIME;filename=$ATTACH" 2>"$ERRS"
 }
 
 CODE="$(http_post)"; RC=$?

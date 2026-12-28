@@ -385,8 +385,8 @@ All notable changes to IRONBLOOD are listed here. The format follows
 
 - 2026-12-28: OWASP-style hardening: guest-controlled strings/colours are
   validated at the rendering sink (no raw `style` injection), Discord webhook
-  posts set `allowed_mentions={"parse":[]}` so game text cannot ping roles or
-  users, and the vendored PeerJS MIT licence text now ships at
+  posts send a `payload_json` payload with `allowed_mentions: {"parse":[]}` so
+  game text cannot ping roles or users, and the vendored PeerJS MIT licence text now ships at
   `js/vendor/peerjs.LICENSE.txt` with a `CREDITS.md` entry.
 
 ### Breaking changes
