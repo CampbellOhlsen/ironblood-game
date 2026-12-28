@@ -30,6 +30,11 @@ MCF13 = os.path.join(PACKS, "monsters-creatures-fantasy", "x", "Monster_Creature
 MCF2 = os.path.join(PACKS, "monsters-creatures-fantasy-2", "x", "Monsters Creatures Fantasy 2")
 EG = os.path.join(OGA, "enemy_galore_i")
 GHOST = os.path.join(OGA, "gothicvania_patreon", " gothicvania patreon collection", "Ghost-Files", "PNG")
+NEW_PACKS = os.environ.get("IRONBLOOD_NEW_SOURCES", "/tmp/ibsrc/packs")
+EG_NEW = os.path.join(NEW_PACKS, "enemy_galore_i")
+WIZ = os.path.join(NEW_PACKS, "wizard_pack", "Wizard Pack")
+MCF2_NEW = os.path.join(NEW_PACKS, "mcf2", "Monsters Creatures Fantasy 2")
+HUNTRESS2 = os.path.join(NEW_PACKS, "huntress2", "Huntress 2", "Sprites", "Character")
 
 
 def frames_strip(path, cw, ch):
@@ -333,13 +338,72 @@ def specs():
             "death": A(GHOST + "/ghost-vanish.png", 64, 64, 10, False),
         },
     })
+
+    # ---------------- New stages for the fifth arena: small foes ----------------
+    # Admurin - Enemy Galore I (CC BY 4.0). The flying skull uses its Fly strip
+    # for both move and the lunging attack.
+    out.append({
+        "id": "skull", "targetH": 54, "hover": 22, "shadowR": 22,
+        "grade": (1.14, 14, 1.04, 8, 0.72, 0),
+        "anims": {
+            "idle": A(EG_NEW + "/Skull/Bones_SingleSkull_Idle.png", 64, 64, 8, True, cols=4),
+            "move": A(EG_NEW + "/Skull/Bones_SingleSkull_Fly.png", 64, 64, 12, True, cols=4),
+            "attack": A(EG_NEW + "/Skull/Bones_SingleSkull_Fly.png", 64, 64, 14, False, cols=4),
+            "death": A(EG_NEW + "/Skull/Bones_SingleSkull_Death.png", 64, 64, 9, False, cols=4),
+        },
+    })
+    # LuizMelo - Wizard Pack (CC0).
+    out.append({
+        "id": "seer", "targetH": 92, "hover": 2, "shadowR": 25,
+        "grade": (1.08, 8, 1.02, 4, 0.80, 0),
+        "anims": {
+            "idle": A(WIZ + "/Idle.png", 231, 190, 7, True),
+            "move": A(WIZ + "/Run.png", 231, 190, 10, True),
+            "attack": A(WIZ + "/Attack1.png", 231, 190, 13, False),
+            "death": A(WIZ + "/Death.png", 231, 190, 9, False),
+        },
+    })
+    # LuizMelo - Monsters Creatures Fantasy 2 (CC0): Rat.
+    out.append({
+        "id": "rat", "targetH": 58, "hover": 0, "shadowR": 24,
+        "grade": (0.98, 8, 1.06, 12, 0.88, 6),
+        "anims": {
+            "idle": A(MCF2_NEW + "/Rat/idle.png", 70, 70, 8, True),
+            "move": A(MCF2_NEW + "/Rat/run.png", 70, 70, 11, True),
+            "attack": A(MCF2_NEW + "/Rat/attack_bite.png", 70, 70, 14, False),
+            "death": A(MCF2_NEW + "/Rat/rat-death.png", 70, 70, 9, False),
+        },
+    })
+    # LuizMelo - Huntress 2 (CC0).
+    out.append({
+        "id": "archer", "targetH": 92, "hover": 0, "shadowR": 24,
+        "grade": (1.10, 10, 1.10, 12, 0.88, 6),
+        "anims": {
+            "idle": A(HUNTRESS2 + "/Idle.png", 100, 100, 8, True),
+            "move": A(HUNTRESS2 + "/Run.png", 100, 100, 11, True),
+            "attack": A(HUNTRESS2 + "/Attack.png", 100, 100, 13, False),
+            "death": A(HUNTRESS2 + "/Death.png", 100, 100, 9, False),
+        },
+    })
     return out
 
 
 def main():
     manifest = {}
+    # Keep sheets already built when a source pack is not present on this machine.
+    existing = os.path.join(OUT, "manifest.json")
+    if os.path.exists(existing):
+        try:
+            with open(existing) as f:
+                manifest = json.load(f)
+        except (ValueError, OSError):
+            manifest = {}
     for spec in specs():
-        m = pack(spec)
+        try:
+            m = pack(spec)
+        except FileNotFoundError as e:
+            print("%-10s skipped (source pack not present: %s)" % (spec["id"], os.path.basename(str(e))))
+            continue
         manifest[spec["id"]] = m
         print("%-10s cell %3dx%-3d idleH %5.1f scale %.2f frames %3d (%s)" % (
             spec["id"], m["cw"], m["ch"], m["idleH"], m["s"], m["frames"],

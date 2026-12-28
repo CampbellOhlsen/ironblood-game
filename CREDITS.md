@@ -26,6 +26,8 @@ sound effects section below. License texts are in `assets/audio/licenses/`.
 | Rán the Tide-Weaver | Elementals: Water Priestess, free set (`01_idle`, `02_walk`, `07_1_atk`, `13_take_hit`, `14_death`) | chierit | https://chierit.itch.io/elementals-water-priestess | CC BY 4.0 |
 | Eirvíg the Crimson Valkyrie | Angel (`idle`, `angel-attack`) from *GothicVania Church Pack* | ansimuz | https://opengameart.org/content/gothicvania-church-pack | CC0 1.0 |
 | The Ironblood | Demon (`demon-idle`, `demon-attack-no-breath`) from *Gothicvania Patreon's Collection* | ansimuz | https://opengameart.org/content/gothicvania-patreons-collection | CC0 1.0 |
+| Hrímgrim the Storm-Smith | Boss: Frost Guardian, FREE v1.0 (`idle`, `walk`, `1_atk`, `take_hit`, `death`) | chierit | https://chierit.itch.io/boss-frost-guardian | CC BY 4.0 |
+| Níðhöggr the Barrow-God | FREE Cthulu (`idle`, `walk`, `1atk`, `hurt`, `death`) | chierit | https://chierit.itch.io/free-cthulu | CC BY 4.0 |
 
 ## Small stage foes
 
@@ -53,6 +55,10 @@ packs are in `assets/sprites/enemies/licenses/`.
 | 7 · Eirvíg the Crimson Valkyrie (Doomspire) | Crimson Chorus — Blood Acolyte (ranged) | *Evil Wizard* — Idle, Move, Attack, Death | LuizMelo | https://luizmelo.itch.io/evil-wizard | CC0 1.0 |
 | 8 · The Ironblood (Doomspire) | Iron and Forge — Forge Golem (melee) | *Enemy Galore I* — Golem, No Armor (`Idle A`, `Run`, `Attack A`, `Death A`) | Admurin | https://opengameart.org/content/enemy-galore-i | CC BY 4.0 |
 | 8 · The Ironblood (Doomspire) | Iron and Forge — Slag Spitter (ranged) | *Enemy Galore I* — Spiked Slime (`Idle`, `Run`, `Ability`, `Death`; `Ability` used as its ranged strike) | Admurin | https://opengameart.org/content/enemy-galore-i | CC BY 4.0 |
+| 9 · Hrímgrim the Storm-Smith (Storm-Howe) | Galebound — Storm Skull (melee) | *Enemy Galore I* — Skull (`Idle`, `Fly` used for move and lunge attack, `Death`) | Admurin | https://opengameart.org/content/enemy-galore-i | CC BY 4.0 |
+| 9 · Hrímgrim the Storm-Smith (Storm-Howe) | Galebound — Gale Seer (ranged) | *Wizard Pack* — Idle, Run, Attack1, Death | LuizMelo | https://luizmelo.itch.io/wizard-pack | CC0 1.0 |
+| 10 · Níðhöggr the Barrow-God (Storm-Howe) | Barrow Swarm — Grave Rat (melee) | *Monsters Creatures Fantasy 2* — Rat (`idle`, `run`, `attack_bite`, `rat-death`) | LuizMelo | https://luizmelo.itch.io/monsters-creatures-fantasy-2 | CC0 1.0 |
+| 10 · Níðhöggr the Barrow-God (Storm-Howe) | Barrow Swarm — Howe Archer (ranged) | *Huntress 2* — Idle, Run, Attack, Death | LuizMelo | https://luizmelo.itch.io/huntress-2 | CC0 1.0 |
 
 ## Boss attack effects
 
@@ -67,6 +73,8 @@ listed here as thanks.
 | Earth spikes and falling rocks (`earth_spike`, `rocks`) | *Earth Impact Magic Effect* (effects `01` and `05`, 5 frames each) | Cethiel | https://opengameart.org/content/earth-impact-magic-effect | CC0 1.0 |
 | Explosions, maelstrom vortexes and the telegraphed portal ring (`explosion`, `tornado`, `portal`) | *Free Pixel Effects Pack* (`16_sunburn`, `13_vortex`, `8_protectioncircle`, 100x100 cells) | CodeManu (Davit Masia) | https://opengameart.org/content/free-pixel-effects-pack | CC0 1.0 |
 | Wind blades on waves, lines and cones (`wind`) | *Pixel Art Spells* (`Wind Bolt.png`, 6 frames of 16x16) | DevWizard | https://opengameart.org/content/pixel-art-spells | CC0 1.0 |
+| Hrímgrim's lightning bolts, sparks and storm strikes (`lightning`) | *Gothicvania Magic Pack 9* — Lightning (`Lightning1..11.png`, 11 frames of 64x128) | ansimuz | https://opengameart.org/content/gothicvania-magic-pack-9 | CC0 1.0 |
+| Níðhöggr's dark bolts, curses and barrow bursts (`darkbolt`) | *Gothicvania Magic Pack 9* — Dark Bolt (`Dark-Bolt1..12.png`, 12 frames of 64x88) | ansimuz | https://opengameart.org/content/gothicvania-magic-pack-9 | CC0 1.0 |
 
 - The original frames are cropped, put in order and packed side by side into
   `assets/fx/*.png` strips by `tools/build_fx.py`. No effect pixel is drawn,
@@ -142,6 +150,9 @@ LuizMelo Hero Knight 2, all CC0 1.0).
 
 - **Admurin** — *Enemy Galore I* (Vargr boss wolf, plus Rime Wolf, Frost Howler, Drowned Claw, Forge Golem and Slag Spitter stage-foe sprites; frames repacked and recoloured), https://opengameart.org/content/enemy-galore-i — CC BY 4.0.
 - **chierit** — *Elementals: Water Priestess* (Rán), https://chierit.itch.io/elementals-water-priestess — CC BY 4.0. Credit "chierit" and link the itch page.
+- **chierit** — *Boss: Frost Guardian* FREE v1.0 (Hrímgrim the Storm-Smith; frames repacked and palette-graded), https://chierit.itch.io/boss-frost-guardian — CC BY 4.0. Credit "chierit" and link the itch page.
+- **chierit** — *FREE Cthulu* (`free_cthulu_v1.zip`; Níðhöggr the Barrow-God; frames repacked and palette-graded), https://chierit.itch.io/free-cthulu — CC BY 4.0. Credit "chierit" and link the itch page.
+- **ansimuz** — *Gothicvania Magic Pack 9* (Lightning and Dark Bolt effect strips, https://opengameart.org/content/gothicvania-magic-pack-9) — CC0 1.0. Credit given as thanks.
 - **spuispuin** — *Won! (Orchestral winning jingle)* (win screen sound), https://opengameart.org/content/won-orchestral-winning-jingle — CC BY 4.0. Converted from WAV to MP3.
 - **Matt Firth (shikashipx)** and **game-icons.net** — *Shikashi's Fantasy Icons Pack (FREE)* v2 (all fifteen boon icons; 32x32 cells cropped unchanged), https://shikashipx.itch.io/shikashis-fantasy-icons-pack — CC BY 4.0. Many icons in the pack are based on designs from https://game-icons.net (CC BY 4.0).
 
@@ -156,8 +167,17 @@ CC0 packs need no credit; the authors are listed above as thanks.
   replaces. Hitboxes, reach, speeds and attack timings are unchanged.
 - Some sheets were colour-graded in the build script to fit the character and
   arena palette: Skarn (warmer molten red), Mordred (cold blue-green "drowned"
-  grade), Eirvíg (crimson grade) and The Ironblood (lifted out of pure black so
-  the armour reads on the dark Doomspire).
+  grade), Eirvíg (crimson grade), The Ironblood (lifted out of pure black so
+  the armour reads on the dark Doomspire), Hrímgrim (warmer steel-cyan storm
+  grade), Níðhöggr (lifted moss/barrow green), and the four stage-foe sheets
+  for the Storm-Howe (pale storm-bone skull, storm-gold seer, grave-green rat
+  and bone-green archer).
+- Hrímgrim uses all frames of chierit's Boss: Frost Guardian FREE set: idle,
+  walk (as `run`), 1_atk (as `attack`), take_hit (as `hit`) and death.
+  Níðhöggr uses idle, walk (as `run`), 1atk (as `attack`), hurt (as `hit`)
+  and death from chierit's FREE Cthulu. Storm-Howe stage foes use Idle, Run
+  or Fly, Attack and Death frames; Skull's Fly strip is used for both its
+  move and lunge attack because the pack has no separate Skull attack strip.
 - Skarn uses the `without-stroke` files of the Hell Beast set (the fuller body).
 - Mordred's attack uses frames 1, 2 and 4 of `Attack1-3` (the baked oversized
   slash frame is skipped; the game draws its own slash and tell).
@@ -178,6 +198,9 @@ CC0 packs need no credit; the authors are listed above as thanks.
   its move cycle, `shriek` its attack and `vanish` its death. Spiked Slime's
   `Ability` row is used as its ranged attack. Flying enemies hover above
   their ground shadow; hitboxes stay on the ground.
+- Lightning and Dark Bolt effect strips are packed from numbered 64px source
+  frames of ansimuz's Gothicvania Magic Pack 9 into `assets/fx/lightning.png`
+  (11 frames, 64x128) and `assets/fx/darkbolt.png` (12 frames, 64x88).
 - Boon icons are single 32x32 cells cropped unchanged from the transparent sheet of *Shikashi's Fantasy Icons Pack v2* into `assets/icons/boons/<id>.png`. No boon-icon pixel is drawn by code.
 - No generative AI was used to make the sprites in this project. The source
   pages for the used packs state hand-made pixel art; the LuizMelo and
@@ -193,5 +216,7 @@ CC0 packs need no credit; the authors are listed above as thanks.
   (`CC0-1.0.txt`, `CC-BY-4.0.txt`, LuizMelo pack licences, the Admurin
   CC BY 4.0 record, the ansimuz public licence and `SOURCES.md`).
 - Audio licence texts: `assets/audio/licenses/`.
+- Boss art licence records: `assets/sprites/licenses/` (`SOURCES.md`, `CC-BY-4.0.txt`, chierit pack records, LuizMelo Huntress 2 licence).
+- New effect strip licence records: `assets/fx/licenses/` (`SOURCES.md`, ansimuz Magic Pack 9 public licence, `CC0-1.0.txt`).
 - Boon icon licence texts and pack records: `assets/icons/licenses/`
   (`CC-BY-4.0.txt`, the Shikashi pack readme and `SOURCES.md`).

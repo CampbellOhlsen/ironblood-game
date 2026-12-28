@@ -80,6 +80,16 @@ const ENEMY_SETS = [
     name: 'IRON AND FORGE', accent: '#ffb066', hpMul: 1.16, dmgMul: 1.10, speedMul: 0.97,
     melee: { name: 'FORGE GOLEM', art: 'golem', color: '#ffb066' },
     ranged: { name: 'SLAG SPITTER', art: 'slag', color: '#ffc06a', dark: '#6a2c10', shotY: 42 }
+  },
+  {
+    name: 'THE GALEBOUND', accent: '#ffe07a', hpMul: 1.20, dmgMul: 1.12, speedMul: 1.06,
+    melee: { name: 'STORM SKULL', art: 'skull', color: '#ffe07a' },
+    ranged: { name: 'GALE SEER', art: 'seer', color: '#f2c94c', dark: '#5a4210', shotY: 52 }
+  },
+  {
+    name: 'BARROW SWARM', accent: '#b4dc66', hpMul: 1.26, dmgMul: 1.16, speedMul: 1.04,
+    melee: { name: 'GRAVE RAT', art: 'rat', color: '#b4dc66' },
+    ranged: { name: 'HOWE ARCHER', art: 'archer', color: '#c8ea7a', dark: '#2f4012', shotY: 52 }
   }
 ];
 const STAGE_SPOTS = [[320, 336], [640, 312], [960, 342], [468, 300], [812, 304], [560, 400]];
@@ -181,17 +191,19 @@ const ARENAS = [
   { id: 0, name: 'THE ASHEN PIT', short: 'ASHEN PIT', sub: 'MUD POOLS: HEAVY STEPS SLOW YOU BY 35%', accent: '#ff8a45' },
   { id: 1, name: 'THE FROZEN PASS', short: 'FROZEN PASS', sub: 'BLACK ICE: YOU SLIDE ON THE ICE SHEETS', accent: '#8fd8ff' },
   { id: 2, name: 'THE DROWNED HALL', short: 'DROWNED HALL', sub: 'RUNE VENTS: THE FLOOR ERUPTS ON A TIMER', accent: '#5fe0c8' },
-  { id: 3, name: 'THE DOOMSPIRE', short: 'DOOMSPIRE', sub: 'LAVA FISSURES: THE CRACKS ERUPT ON A TIMER', accent: '#ff6a3a' }
+  { id: 3, name: 'THE DOOMSPIRE', short: 'DOOMSPIRE', sub: 'LAVA FISSURES: THE CRACKS ERUPT ON A TIMER', accent: '#ff6a3a' },
+  { id: 4, name: 'THE STORM-HOWE', short: 'STORM-HOWE', sub: 'WARD STONES: LIGHTNING STRIKES THEM ON A TIMER', accent: '#f2c94c' }
 ];
-const BOSS_COUNT = 8;
+const BOSS_COUNT = 10;
 
 /* Boss colour families (js/art.js IB.BOSS_PAL): Syldr's attacks, effects and
    ground markers are violet; Fafnir's are deep red. */
 const SYL = IB.BOSS_PAL.syldr, FAF = IB.BOSS_PAL.fafnir;
+const HRI = IB.BOSS_PAL.hrimgrim, NID = IB.BOSS_PAL.nidhogg;
 
-/* Eight bosses in fixed order. Bosses 1-2 fight in arena A, 3-4 in B,
-   5-6 in C and 7-8 in D. Each boss has its own attack patterns, an
-   enrage sequence and growing stats. */
+/* Ten bosses in fixed order. Bosses 1-2 fight in arena A, 3-4 in B,
+   5-6 in C, 7-8 in D and 9-10 in the new fifth arena, The Storm-Howe.
+   Each boss has its own attack patterns, an enrage sequence and growing stats. */
 const BOSSES = [
   {
     key: 'skarn', arena: 0, name: 'SKARN THE BONECRUSHER', title: 'JOTUNN WARLORD',
@@ -251,9 +263,23 @@ const BOSSES = [
     hp: 1450, radius: 72, speed: 118, color: '#ff4a2e', aura: '#ff3b2e', auraR: 150, shadowR: 106, flashR: 176, flashY: -150, top: 190,
     patterns: ['cleave', 'rings', 'rain', 'charge', 'barrage', 'judgment'], baseCount: 5,
     rage: ['cleave', 'rings', 'rain', 'charge', 'barrage', 'judgment', 'cleave', 'rings']
+  },
+  {
+    key: 'hrimgrim', arena: 4, name: 'HRÍMGRIMM THE STORM-SMITH', title: 'SMITH OF THE GALEBOUND SKY',
+    sub: 'HE WHO FORGES THE THUNDER', rageText: 'THE SKY SPLITS',
+    hp: 1600, radius: 68, speed: 110, color: HRI.color, aura: HRI.aura, auraR: 132, shadowR: 98, flashR: 152, flashY: -118, top: 188,
+    patterns: ['smite', 'gale', 'sparks', 'stormline', 'anvil'], baseCount: 4,
+    rage: ['smite', 'sparks', 'stormline', 'gale', 'anvil', 'thunderdome', 'smite']
+  },
+  {
+    key: 'nidhogg', arena: 4, name: 'NÍÐHÖGGR THE BARROW-GOD', title: 'DREAMER BENEATH THE HOWE',
+    sub: 'THE ROOT-EATER WHO NEVER SLEEPS', rageText: 'THE HOWE BREAKS OPEN',
+    hp: 1850, radius: 76, speed: 102, color: NID.color, aura: NID.aura, auraR: 150, shadowR: 114, flashR: 178, flashY: -142, top: 224,
+    patterns: ['rootburst', 'gnaw', 'darkbolts', 'sinkring', 'barrow'], baseCount: 4,
+    rage: ['rootburst', 'darkbolts', 'sinkring', 'gnaw', 'barrow', 'worldroot', 'darkbolts']
   }
 ];
-const KILL_BONUS = [1500, 2000, 2500, 3000, 4000, 5000, 6000, 8000];
+const KILL_BONUS = [1500, 2000, 2500, 3000, 4000, 5000, 6000, 8000, 10000, 14000];
 
 /* ---- cycle scaling: every new cycle is harder (js/core.js) ---- */
 const cycleHpMul = Core.cycleHpMul, cycleDmgMul = Core.cycleDmgMul, cycleSpeedMul = Core.cycleSpeedMul, cycleUpText = Core.cycleUpText;
@@ -433,7 +459,7 @@ const CHARGE_CFG = {
   sword: { full: .74 },
   axe: { full: .96 }
 };
-const CHARGE_TAP = .15; // shorter than this on release = normal light tap
+const CHARGE_HOLD_DELAY = Core.CHARGE_HOLD_DELAY; // hold this long before a charge begins; shorter is a light tap
 const STAM_MAX = 100;
 const STAM_DRAIN = 26;  // stamina per second while charging
 const STAM_REGEN = 24;  // stamina per second when not charging
@@ -448,7 +474,7 @@ const BLOCK_ARC = Math.PI * .55;   // guarded front is about 200 degrees around 
 const BLOCK_STAM_COST = 12;        // stamina per normal blocked hit
 const BLOCK_STAM_HEAVY = 18;       // stamina per heavy (charged) blocked hit
 const BLOCK_HEAVY_DMG = 22;        // raw damage at or above this counts as a heavy hit
-if (window.IB) { window.IB.CHARGE_CFG = CHARGE_CFG; window.IB.STAM_MAX = STAM_MAX; }
+if (window.IB) { window.IB.CHARGE_CFG = CHARGE_CFG; window.IB.STAM_MAX = STAM_MAX; window.IB.CHARGE_HOLD_DELAY = CHARGE_HOLD_DELAY; }
 function chargeFullFor(p) {
   const id = p && p.weapon && CHARGE_CFG[p.weapon.id] ? p.weapon.id : 'sword';
   return CHARGE_CFG[id].full;
@@ -521,6 +547,8 @@ const hud = document.getElementById('hud');
 const hpFill = document.getElementById('hpFill');
 const hpBar = hpFill.parentElement;
 const hpText = document.getElementById('hpText');
+const stamFill = document.getElementById('stamFill');
+const stamBar = stamFill ? stamFill.parentElement : null;
 const hudPlayerName = document.getElementById('hudPlayerName');
 const hudSub = document.getElementById('hudSub');
 const partyList = document.getElementById('partyList');
@@ -604,8 +632,7 @@ const leaderboardBtn = document.getElementById('leaderboardBtn');
 const upgradeBoardEl = document.getElementById('upgradeBoard');
 const lobbyNameEl = document.getElementById('lobbyName');
 const menuNameEl = document.getElementById('menuName');
-const pauseNameEl = document.getElementById('pauseName');
-const NAME_FIELDS = [menuNameEl, pauseNameEl, lobbyNameEl].filter(Boolean);
+const NAME_FIELDS = [menuNameEl, lobbyNameEl].filter(Boolean);
 const classCardsEl = document.getElementById('classCards');
 const hudDiffEl = document.getElementById('hudDiff');
 const diffButtonsEl = document.getElementById('diffButtons');
@@ -716,7 +743,7 @@ function resetPlayerRunState(p) {
   p.stam = STAM_MAX; p.stamDelay = 0;
   p.upgradePick = null; p.upgradeChoices = null;
   p.counterT = 0; p.attack = null; p.queued = false; p.tapQueued = 0;
-  p.charging = false; p.chargeT = 0;
+  p.charging = false; p.chargeT = 0; p.chargeHoldT = 0;
   p.blocking = false; p.blockT = 0; p.blockHitT = 0; p.blockBroken = false;
   p.dashT = 0; p.dashCd = 0; p.hurtInvuln = 0; p.flashT = 0; p.dead = false; p.deathT = 0;
   p.comboIndex = 0; p.lastAttackEnd = -10; p.lastAttackAt = -10; p.ghostT = 0;
@@ -908,6 +935,8 @@ function spawnTelegraphBurst(fx, x, y, r, color) {
   else if (fx === 'geyser') { id = 'geyser'; scale = Math.max(1.7, r / 26); }
   else if (fx === 'wind') { id = 'wind'; scale = 2.8; }
   else if (fx === 'spear') { id = 'explosion'; scale = Math.max(1.5, r / 34); }
+  else if (fx === 'lightning') { id = 'lightning'; scale = Math.max(1.35, Math.min(2.6, r / 46)); }
+  else if (fx === 'darkbolt') { id = 'darkbolt'; scale = Math.max(1.45, Math.min(2.8, r / 42)); }
   spawnBurst(id, x, y, { scale, color });
 }
 function updateBursts(dt) {
@@ -987,9 +1016,20 @@ function clampObjToArena(obj, margin) {
    drawn by Art.drawTelegraph / Art.drawRing. No extra margin is added, so a
    player standing outside the indicator takes no damage. */
 const inGroundCircle = Core.inCircle;
-const inGroundLine = Core.inLine;
-const inGroundCone = Core.inCone;
+const inGroundCone = Core.inFloorCone;
 const inGroundRing = Core.inRing;
+// Attack lines store a floor-plane unit direction {x, y}; hit tests and markers
+// both use the same floor azimuth.
+function floorDirAngle(dir) {
+  if (dir && typeof dir === 'object') return Math.atan2(Number(dir.y) || 0, Number(dir.x) || 0);
+  return Number(dir) || 0;
+}
+const inGroundLine = (px, py, x, y, dir, length, width) => Core.inFloorLine(px, py, x, y, floorDirAngle(dir), length, width);
+// Screen offset of a floor-plane step: x uses the azimuth, y is squashed by GYS.
+function floorOffset(angle, dist) { return { x: Math.cos(angle) * dist, y: Math.sin(angle) * dist * GYS }; }
+// Floor-plane azimuth from (x, y) to (tx, ty), measured on the squashed arena.
+function floorAim(x, y, tx, ty) { return Core.screenToFloorAngle(tx - x, ty - y); }
+function floorDist(x, y, tx, ty) { return Math.hypot(tx - x, (ty - y) / GYS); }
 
 /* ------------------------------------------------------------
    FACTORIES
@@ -1010,7 +1050,7 @@ function createPlayer(netId, slot, isLocal, classId) {
     aimAngle: -Math.PI / 2, aimX: 0, aimY: -1, faceX: 1, faceAng: 0,
     walkT: 0, moving: false, slideX: 0, slideY: 0,
     attack: null, comboIndex: 0, lastAttackEnd: -10, queued: false,
-    stam: STAM_MAX, stamDelay: 0, charging: false, chargeT: 0, tapQueued: 0,
+    stam: STAM_MAX, stamDelay: 0, charging: false, chargeT: 0, chargeHoldT: 0, tapQueued: 0,
     blocking: false, blockT: 0, blockHitT: 0, blockBroken: false,
     dashT: 0, dashCd: 0, dashDir: { x: 0, y: -1 }, ghostT: 0,
     hurtInvuln: 0, dead: false, deathT: 0, flashT: 0,
@@ -1103,10 +1143,13 @@ function spawnStageEnemies(index, wave) {
 function enemyStartMelee(e, tgt) {
   e.state = 'wind'; e.stateT = 0; e.moving = false;
   e.cd = e.windup + e.recover + rand(.16, .4) * (e.gapMul || 1);
-  const dx = tgt.x - e.x, dy = tgt.y - e.y, d = Math.hypot(dx, dy) || 1;
+  const dx = tgt.x - e.x, dy = tgt.y - e.y;
   e.faceX = dx < 0 ? -1 : 1;
-  const reach = Math.min(d, 54);
-  const pt = clampPointToArena(e.x + dx / d * reach, e.y + dy / d * reach, 28);
+  // Aim on the floor plane, then step to the reach point along the same axis.
+  const ang = floorAim(e.x, e.y, tgt.x, tgt.y);
+  const reach = Math.min(floorDist(e.x, e.y, tgt.x, tgt.y), 54);
+  const off = floorOffset(ang, reach);
+  const pt = clampPointToArena(e.x + off.x, e.y + off.y, 28);
   addGroundHit(pt.x, pt.y, e.meleeR, e.windup, e.dmg, e.color || '#ff8a3d', { force: .65, fx: 'explosion', src: STAGE_FOE_SRC });
 }
 function enemyStartShot(e, tgt) {
@@ -1118,11 +1161,12 @@ function enemyStartShot(e, tgt) {
 function enemyFireShot(e) {
   const tgt = nearestAlive(e.x, e.y);
   if (!tgt) return;
-  const ox = e.x, oy = e.y - (e.shotY || 46);
-  const ang = Math.atan2((tgt.y - 34) - oy, tgt.x - ox);
+  // Ranged foes shoot from their feet along the floor-plane aim angle.
+  const ox = e.x, oy = e.y;
+  const ang = floorAim(ox, oy, tgt.x, tgt.y), off = floorOffset(ang, 18);
   projectiles.push({
-    kind: 'ember', fx: 'bone', noSprite: true, x: ox + Math.cos(ang) * 18, y: oy + Math.sin(ang) * 18,
-    vx: Math.cos(ang) * e.projSpeed, vy: Math.sin(ang) * e.projSpeed, r: 9, damage: e.dmg,
+    kind: 'ember', fx: 'bone', noSprite: true, x: ox + off.x, y: oy + off.y, ang,
+    vx: Math.cos(ang) * e.projSpeed, vy: Math.sin(ang) * e.projSpeed * GYS, r: 9, damage: e.dmg,
     color: e.color || '#ffd38a', dark: e.dark || '#5a4028', life: 4.2, age: 0, trail: [], seed: rand(0, 6), src: STAGE_FOE_SRC
   });
   emberBurst(ox, oy, e.color || '#e8e0b0', 5, 160);
@@ -1510,7 +1554,7 @@ function resetInput() {
     if (!p) continue;
     // Only the local fighter loses its charge on blur: in co-op, a host who
     // alt-tabs must not cancel a guest's charge (the guest's input still drives it).
-    if (!p.netIsRemote) { p.tapQueued = 0; p.charging = false; p.chargeT = 0; p.blocking = false; p.blockT = 0; }
+    if (!p.netIsRemote) { p.tapQueued = 0; p.charging = false; p.chargeT = 0; p.chargeHoldT = 0; p.blocking = false; p.blockT = 0; }
   }
   const knob = document.getElementById('joyKnob');
   if (knob) knob.style.transform = 'translate(0px, 0px)';
@@ -1733,21 +1777,23 @@ function applyGuestFx(list) {
 
 function spawnBreathParticles(b, dt) {
   b.fireAcc += dt * 70;
-  const mouth = { x: b.x, y: b.y - (b.mouthY || 108) };
+  // Breath leaves the boss's feet on the floor plane and travels along the
+  // same squashed axes as the cone marker.
+  const mouth = { x: b.x, y: b.y };
   const pal = b.breathP || ['#e7ffa3', '#b7ff5a', '#ff9a3c'];
   while (b.fireAcc >= 1) {
     b.fireAcc -= 1;
     const spread = b.breathHalf || .36, len = b.breathLen || 440, dir = b.breathDir || 0;
     const a = dir + rand(-spread, spread) * .85, d = rand(20, len * .86);
-    const px = mouth.x + Math.cos(a) * d, py = mouth.y + Math.sin(a) * d;
+    const px = mouth.x + Math.cos(a) * d, py = mouth.y + Math.sin(a) * d * GYS;
     if (Math.random() < .3) {
       addParticle({
-        x: px, y: py, vx: Math.cos(a) * 170 + rand(-50, 50), vy: Math.sin(a) * 170 - rand(10, 70),
+        x: px, y: py, vx: Math.cos(a) * 170 + rand(-50, 50), vy: Math.sin(a) * 170 * GYS - rand(10, 70),
         life: rand(.25, .5), size: rand(16, 34), color: b.smokeC || '#8fdc4a', shape: 'smoke', alpha: .32, drag: 2
       });
     } else {
       addParticle({
-        x: px, y: py, vx: Math.cos(a) * rand(180, 420) + rand(-60, 60), vy: Math.sin(a) * rand(180, 420) - rand(20, 100),
+        x: px, y: py, vx: Math.cos(a) * rand(180, 420) + rand(-60, 60), vy: Math.sin(a) * rand(180, 420) * GYS - rand(20, 100),
         life: rand(.22, .55), size: rand(4, 11), color: Math.random() < .45 ? pal[0] : (Math.random() < .5 ? pal[1] : pal[2]),
         shape: 'ember', grav: -60, drag: 2.4
       });
@@ -1880,7 +1926,7 @@ function tryDashFor(p, mv) {
   const l = Math.hypot(dx, dy) || 1;
   p.dashDir = { x: dx / l, y: dy / l };
   p.dashT = .2; p.dashCd = 1.05 * (p.stats ? p.stats.dashCd : 1); p.ghostT = 0;
-  p.attack = null; p.queued = false; p.charging = false; p.chargeT = 0; p.tapQueued = 0;
+  p.attack = null; p.queued = false; p.charging = false; p.chargeT = 0; p.chargeHoldT = 0; p.tapQueued = 0;
   setPlayerFacing(p, Math.atan2(p.dashDir.y, p.dashDir.x));
   if (!p.netIsRemote) {
     spawnDust(p.x, p.y, 5);
@@ -2130,7 +2176,7 @@ function addGroundHit(x, y, r, delay, dmg, color, opts) {
   const fx = opts.fx || 'explosion';
   addTelegraph({
     shape: 'circle', x: pt.x, y: pt.y, r, delay, color, fx,
-    style: (opts.src && opts.src.cat === 'env') ? 'foe' : null,
+    style: opts.style || ((opts.src && opts.src.cat === 'env') ? 'foe' : null),
     onHit: () => {
       if (boss && boss.state === 'dying') return;
       for (const p of players) {
@@ -2146,8 +2192,9 @@ function addGroundHit(x, y, r, delay, dmg, color, opts) {
 }
 
 function makeEmber(x, y, ang, speed, dmg, color, dark, fx) {
+  // ang is a floor-plane azimuth: velocity follows the squashed floor axes.
   return {
-    kind: 'ember', fx: fx || 'fireball', x, y, vx: Math.cos(ang) * speed, vy: Math.sin(ang) * speed, r: 12,
+    kind: 'ember', fx: fx || 'fireball', x, y, ang, vx: Math.cos(ang) * speed, vy: Math.sin(ang) * speed * GYS, r: 12,
     damage: dmg, color: color || '#ff8a3a', dark: dark || '#8a2a12', life: 4.8, age: 0, trail: [], seed: rand(0, 6)
   };
 }
@@ -2173,10 +2220,10 @@ function updateTelegraphs(dt) {
       if (t.pull) {
         for (const p of players) {
           if (p.dead || p.dashT > 0) continue;
-          const dx = t.pull.x - p.x, dy = t.pull.y - p.y, d = Math.hypot(dx, dy);
+          const dx = t.pull.x - p.x, fdy = (t.pull.y - p.y) / GYS, d = Math.hypot(dx, fdy);
           if (d < t.pull.r && d > 14) {
             const k = t.pull.force * (1 - d / t.pull.r * .55);
-            p.x += dx / d * k * dt; p.y += dy / d * k * dt;
+            p.x += dx / d * k * dt; p.y += fdy / d * GYS * k * dt;
           }
         }
       }
@@ -2237,8 +2284,9 @@ function updateProjectiles(dt) {
     if (!gone && game.state === 'playing') {
       for (const pl of players) {
         if (pl.dead) continue;
-        const dist = Math.hypot(p.x - pl.x, p.y - (pl.y - 34));
-        if (dist < p.r + 22) {
+        // Projectiles travel on the floor plane: match their ground circle to
+        // the player's foot circle on the same squashed plane.
+        if (inGroundCircle(pl.x, pl.y, p.x, p.y, p.r + 22)) {
           if (pl.dashT > 0) {
             gone = true;
             addFloating(pl.x, pl.y - 118, 'DODGED', '#d9e6d2', 24);
@@ -2296,7 +2344,7 @@ function hurtPlayer(p, amount, sx, sy, force, src) {
     blockClang(p, sx, sy, big);
     if (p.hp <= 0) {
       p.dead = true; p.deathT = 0; p.attack = null; p.queued = false; p.dashT = 0;
-      p.charging = false; p.chargeT = 0; p.tapQueued = 0; p.blocking = false; p.blockT = 0; p.blockBroken = true;
+      p.charging = false; p.chargeT = 0; p.chargeHoldT = 0; p.tapQueued = 0; p.blocking = false; p.blockT = 0; p.blockBroken = true;
       game.shake = Math.max(game.shake, 22);
       addFloating(p.x, p.y - 142, `${p.name} FALLS`, '#ff8f6a', 34);
       shardBurst(p.x, p.y - 50, p.color || '#8c2a1c', 14, 430);
@@ -2321,7 +2369,7 @@ function hurtPlayer(p, amount, sx, sy, force, src) {
   if (p.isLocal) Sound.sfx('hurt');
   if (p.hp <= 0) {
     p.dead = true; p.deathT = 0; p.attack = null; p.queued = false; p.dashT = 0;
-    p.charging = false; p.chargeT = 0; p.tapQueued = 0; p.blocking = false; p.blockT = 0;
+    p.charging = false; p.chargeT = 0; p.chargeHoldT = 0; p.tapQueued = 0; p.blocking = false; p.blockT = 0;
     game.shake = Math.max(game.shake, 22);
     addFloating(p.x, p.y - 142, `${p.name} FALLS`, '#ff8f6a', 34);
     shardBurst(p.x, p.y - 50, p.color || '#8c2a1c', 14, 430);
@@ -2570,7 +2618,7 @@ function resetPlayerAtSpawn(p) {
   p.lastAttackEnd = -10; p.hurtInvuln = 1.0; p.dead = false; p.deathT = 0; p.faceX = 1; p.faceAng = 0;
   p.aimAngle = -Math.PI / 2; p.aimX = 0; p.aimY = -1; p.moving = false; p.flashT = 0;
   p.slideX = 0; p.slideY = 0;
-  p.charging = false; p.chargeT = 0; p.stam = STAM_MAX; p.stamDelay = 0; p.tapQueued = 0;
+  p.charging = false; p.chargeT = 0; p.chargeHoldT = 0; p.stam = STAM_MAX; p.stamDelay = 0; p.tapQueued = 0;
   p.blocking = false; p.blockT = 0; p.blockHitT = 0; p.blockBroken = false;
   p.netMove.x = 0; p.netMove.y = 0; p.netAtk = false; p.netPrevAtk = false; p.netBlk = false; p.netDash = false; p.netAim = -Math.PI / 2;
 }
@@ -2670,7 +2718,7 @@ function startGame(practiceIndex) {
   if (coopHost) applyFreshSaga();
   const beaten = coopHost ? 0 : Math.min(save.highestBoss, BOSS_COUNT);
   const prac = (!coopHost && typeof practiceIndex === 'number' && practiceIndex >= 0 && practiceIndex < beaten) ? practiceIndex : null;
-  // All eight bosses beaten: pressing play starts a fresh cycle from boss 1.
+  // All bosses beaten: pressing play starts a fresh cycle from boss 1.
   if (prac == null && save.highestBoss >= BOSS_COUNT) { save.cycle++; save.highestBoss = 0; writeSave(); }
   resetInput();
   game.score = 0; game.kills = 0; game.combo = 0; game.comboTimer = 0; game.maxCombo = 0;
@@ -2768,13 +2816,13 @@ function endGame(victory) {
     kicker = `ALL ${total} LORDS BROKEN · CYCLE ${save.cycle} CONQUERED`;
     if (net.mode === 'host') {
       // Co-op starts every new raid fresh at Cycle 1 with no boons carried.
-      const coopCopy = Core.coopVictoryCopy();
+      const coopCopy = Core.coopVictoryCopy(BOSSES.length);
       text = coopCopy.text;
       next = coopCopy.next;
     } else {
       text = party
-        ? `All eight cursed lords lie broken in the mud. The skalds will sing of this warband until the world burns. ${save.upgrades.length} boons are carried into the next cycle.`
-        : `All eight cursed lords lie broken in the mud. The skalds will sing of your name until the world burns. ${save.upgrades.length} boons are carried into the next cycle.`;
+        ? `All ${total} cursed lords lie broken in the mud. The skalds will sing of this warband until the world burns. ${save.upgrades.length} boons are carried into the next cycle.`
+        : `All ${total} cursed lords lie broken in the mud. The skalds will sing of your name until the world burns. ${save.upgrades.length} boons are carried into the next cycle.`;
       next = cycleUpText(save.cycle);
     }
   } else {
@@ -2841,7 +2889,9 @@ const BOSS_ATTACKS = {
   mordred: { cleave: mordredCleave, anchor: mordredAnchor, tidewave: mordredTidewave, graves: mordredGraves, anchorstorm: mordredAnchorstorm },
   ran: { trident: ranTrident, tidal: ranTidal, volley: ranVolley, tentacles: ranTentacles, maelstrom: ranMaelstrom },
   eirvig: { dive: eirvigDive, spears: eirvigSpears, sweep: eirvigSweep, gust: eirvigGust, rain: eirvigRain, divedouble: eirvigDoubleDive },
-  ironblood: { cleave: ironCleave, rings: ironRings, rain: ironRain, charge: ironCharge, barrage: ironBarrage, judgment: ironJudgment }
+  ironblood: { cleave: ironCleave, rings: ironRings, rain: ironRain, charge: ironCharge, barrage: ironBarrage, judgment: ironJudgment },
+  hrimgrim: { smite: hrimgrimSmite, gale: hrimgrimGale, sparks: hrimgrimSparks, stormline: hrimgrimStormline, anvil: hrimgrimAnvil, thunderdome: hrimgrimThunderdome },
+  nidhogg: { rootburst: nidhoggRootburst, gnaw: nidhoggGnaw, darkbolts: nidhoggDarkbolts, sinkring: nidhoggSinkring, barrow: nidhoggBarrow, worldroot: nidhoggWorldroot }
 };
 
 function runBossAct(b, act) {
@@ -2901,8 +2951,8 @@ function skarnCharge(b) {
       t: .08, fn: () => {
         const tgt = randomAlive();
         if (!tgt) return;
-        const dx = tgt.x - b.x, dy = tgt.y - b.y, d = Math.hypot(dx, dy) || 1;
-        const dir = { x: dx / d, y: dy / d };
+        const ang = floorAim(b.x, b.y, tgt.x, tgt.y);
+        const dir = { x: Math.cos(ang), y: Math.sin(ang) };
         b.chargeDir = dir;
         b.faceX = dir.x < 0 ? -1 : 1;
         b.dashHitR = 84; b.dashDmg = 26; b.dashCol = '#8b7862';
@@ -2930,8 +2980,9 @@ function updateSkarnDash(b, dt) {
   const dir = b.chargeDir;
   if (!dir) { b.state = 'recover'; b.timer = b.recover; b.act = 'charge'; return; }
   const step = b.dashSpeed * dt;
+  // Travel along the same floor-plane line the marker is drawn on.
   b.x += dir.x * step;
-  b.y += dir.y * step;
+  b.y += dir.y * GYS * step;
   b.dashDist = (b.dashDist || 0) + step;
   if (b.trailT <= 0) {
     b.trailT = .035;
@@ -3037,12 +3088,12 @@ function syldrFan(b) {
       t: .74, fn: () => {
         const tgt = randomAlive();
         if (!tgt) return;
-        const ox = b.x, oy = b.y - 94;
-        const base = Math.atan2((tgt.y - 34) - oy, tgt.x - ox);
+        const ox = b.x, oy = b.y;
+        const base = floorAim(ox, oy, tgt.x, tgt.y);
         const n = (b.phase === 2 ? 7 : 5) + (b.extra || 0), spread = b.phase === 2 ? .88 : .68, speed = (b.phase === 2 ? 330 : 280) * (b.projMul || 1);
         for (let i = 0; i < n; i++) {
           const ang = base + lerp(-spread / 2, spread / 2, i / (n - 1));
-          projectiles.push(makeEmber(ox + Math.cos(ang) * 24, oy + Math.sin(ang) * 24, ang, speed, bd(b, b.phase === 2 ? 17 : 15), SYL.color, SYL.dark, 'fireball'));
+          projectiles.push(makeEmber(ox, oy, ang, speed, bd(b, b.phase === 2 ? 17 : 15), SYL.color, SYL.dark, 'fireball'));
         }
         emberBurst(ox, oy, SYL.hot, 12, 280);
         game.shake = Math.max(game.shake, 5);
@@ -3115,8 +3166,9 @@ function fafnirBreath(b) {
       t: .12, fn: () => {
         const tgt = randomAlive();
         if (!tgt) return;
-        const mouth = { x: b.x, y: b.y - 108 };
-        const dir = Math.atan2(tgt.y - mouth.y, tgt.x - mouth.x);
+        // Cone starts at the feet and is aimed on the floor plane.
+        const mouth = { x: b.x, y: b.y };
+        const dir = floorAim(b.x, b.y, tgt.x, tgt.y);
         const half = b.phase === 2 ? .42 : .36, len = (b.phase === 2 ? 500 : 440) + (b.extra || 0) * 12;
         b.breathDir = dir; b.breathHalf = half; b.breathLen = len;
         const tg = {
@@ -3127,8 +3179,8 @@ function fafnirBreath(b) {
               if (!p.dead && coneHits(tg, p)) hurtPlayer(p, bd(b, 26), mouth.x, mouth.y, 1.0);
             }
             b.breathT = .56; b.breathDir = dir; b.breathHalf = half; b.breathLen = len; b.fireAcc = 0;
-            emberBurst(mouth.x + Math.cos(dir) * 46, mouth.y + Math.sin(dir) * 34, FAF.hot, 24, 560, .9, dir);
-            smokePuff(mouth.x + Math.cos(dir) * 60, mouth.y + Math.sin(dir) * 40, FAF.smoke, 6, 42);
+            emberBurst(mouth.x + Math.cos(dir) * 46, mouth.y + Math.sin(dir) * 34 * GYS, FAF.hot, 24, 560, .9, dir);
+            smokePuff(mouth.x + Math.cos(dir) * 60, mouth.y + Math.sin(dir) * 40 * GYS, FAF.smoke, 6, 42);
             game.shake = Math.max(game.shake, 13);
           }
         };
@@ -3140,12 +3192,12 @@ function fafnirBreath(b) {
         if (b.phase !== 2 || b.state !== 'cast') return;
         const tgt = randomAlive();
         if (!tgt) return;
-        const ox = b.x, oy = b.y - 108;
-        const base = Math.atan2((tgt.y - 34) - oy, tgt.x - ox);
+        const ox = b.x, oy = b.y;
+        const base = floorAim(ox, oy, tgt.x, tgt.y);
         for (let i = -1; i <= 1; i++) {
-          projectiles.push(makeEmber(ox + Math.cos(base) * 30, oy + Math.sin(base) * 30, base + i * .2, 250 * (b.projMul || 1), bd(b, 14), FAF.color, FAF.dark, 'fireball'));
+          projectiles.push(makeEmber(ox + Math.cos(base) * 30, oy + Math.sin(base) * 30 * GYS, base + i * .2, 250 * (b.projMul || 1), bd(b, 14), FAF.color, FAF.dark, 'fireball'));
         }
-        emberBurst(ox + Math.cos(base) * 30, oy + Math.sin(base) * 30, FAF.hot, 9, 240);
+        emberBurst(ox + Math.cos(base) * 30, oy + Math.sin(base) * 30 * GYS, FAF.hot, 9, 240);
       }
     }
   ], .95);
@@ -3251,12 +3303,12 @@ function syldrBarrage(b) {
     ...[0, 1, 2].map(i => ({ t: .3 + i * .26, fn: () => {
       const tgt = randomAlive();
       if (!tgt) return;
-      const ox = b.x, oy = b.y - 94;
-      const base = Math.atan2((tgt.y - 34) - oy, tgt.x - ox);
+      const ox = b.x, oy = b.y;
+      const base = floorAim(ox, oy, tgt.x, tgt.y);
       const n = 3 + (b.phase === 2 ? 2 : 0);
       for (let k = 0; k < n; k++) {
         const ang = base + (k - (n - 1) / 2) * .22;
-        projectiles.push(makeEmber(ox + Math.cos(ang) * 24, oy + Math.sin(ang) * 24, ang, 330 * (b.projMul || 1), bd(b, 14), SYL.color, SYL.dark, 'fireball'));
+        projectiles.push(makeEmber(ox, oy, ang, 330 * (b.projMul || 1), bd(b, 14), SYL.color, SYL.dark, 'fireball'));
       }
       emberBurst(ox, oy, SYL.hot, 8, 240);
       game.shake = Math.max(game.shake, 5);
@@ -3291,10 +3343,11 @@ function vargrPounce(b) {
     { t: .06, fn: () => {
       const tgt = randomAlive();
       if (!tgt) return;
-      const dx = tgt.x - b.x, dy = tgt.y - b.y, d = Math.hypot(dx, dy) || 1;
-      const dir = { x: dx / d, y: dy / d };
+      const ang = floorAim(b.x, b.y, tgt.x, tgt.y);
+      const dir = { x: Math.cos(ang), y: Math.sin(ang) };
       b.chargeDir = dir; b.faceX = dir.x < 0 ? -1 : 1;
       b.dashSpeed = (b.phase === 2 ? 1120 : 1020) * Math.min(1.25, b.projMul || 1);
+      const d = floorDist(b.x, b.y, tgt.x, tgt.y);
       const len = Math.min(760, d + 170), width = 78;
       b.dashDur = Math.min(.85, len / b.dashSpeed + .08);
       b.dashHitR = 72; b.dashDmg = 22; b.dashCol = '#c8d8e8';
@@ -3339,12 +3392,13 @@ function vargrSpikes(b) {
     { t: .08, fn: () => {
       const tgt = randomAlive();
       if (!tgt) return;
-      const dx = tgt.x - b.x, dy = tgt.y - b.y, d = Math.hypot(dx, dy) || 1;
-      const ux = dx / d, uy = dy / d;
+      const ang = floorAim(b.x, b.y, tgt.x, tgt.y);
+      const ux = Math.cos(ang), uy = Math.sin(ang);
+      const d = floorDist(b.x, b.y, tgt.x, tgt.y);
       const n = Math.max(4, Math.round(d / 76)) + 2;
       for (let i = 0; i < n; i++) {
         const dd = 70 + i * 74;
-        addGroundHit(b.x + ux * dd, b.y + uy * dd, 48, .46 + i * .07, bd(b, 16), '#9fe6ff', { rock: true, force: .85, fx: 'spike' });
+        addGroundHit(b.x + ux * dd, b.y + uy * dd * GYS, 48, .46 + i * .07, bd(b, 16), '#9fe6ff', { rock: true, force: .85, fx: 'spike' });
       }
     } }
   ], .9);
@@ -3355,20 +3409,21 @@ function vargrBreath(b) {
     { t: .12, fn: () => {
       const tgt = randomAlive();
       if (!tgt) return;
-      const mouth = { x: b.x, y: b.y - (b.mouthY || 86) };
-      const dir = Math.atan2(tgt.y - mouth.y, tgt.x - mouth.x);
+      // Cone starts at the feet and is aimed on the floor plane.
+      const mouth = { x: b.x, y: b.y };
+      const dir = floorAim(b.x, b.y, tgt.x, tgt.y);
       const half = b.phase === 2 ? .4 : .33, len = (b.phase === 2 ? 470 : 410) + (b.extra || 0) * 14;
       b.breathDir = dir; b.breathHalf = half; b.breathLen = len;
       const tg = {
-                  shape: 'cone', x: mouth.x, y: mouth.y, dir, half, length: len, delay: .9, color: '#9fe6ff', fx: 'wind',
-          onHit: () => {
+        shape: 'cone', x: mouth.x, y: mouth.y, dir, half, length: len, delay: .9, color: '#9fe6ff', fx: 'wind',
+        onHit: () => {
           if (b.state === 'dying') return;
           for (const p of players) {
             if (!p.dead && coneHits(tg, p)) hurtPlayer(p, bd(b, 22), mouth.x, mouth.y, 1.0);
           }
           b.breathT = .6; b.breathDir = dir; b.breathHalf = half; b.breathLen = len; b.fireAcc = 0;
-          emberBurst(mouth.x + Math.cos(dir) * 60, mouth.y + Math.sin(dir) * 44, '#bfeaff', 26, 520, .9, dir);
-          smokePuff(mouth.x + Math.cos(dir) * 72, mouth.y + Math.sin(dir) * 48, '#9fe6ff', 6, 40);
+          emberBurst(mouth.x + Math.cos(dir) * 60, mouth.y + Math.sin(dir) * 44 * GYS, '#bfeaff', 26, 520, .9, dir);
+          smokePuff(mouth.x + Math.cos(dir) * 72, mouth.y + Math.sin(dir) * 48 * GYS, '#9fe6ff', 6, 40);
           game.shake = Math.max(game.shake, 12);
         }
       };
@@ -3402,12 +3457,12 @@ function fafnirFangfire(b) {
     { t: .18, fn: () => {
       const tgt = randomAlive();
       if (!tgt) return;
-      const ox = b.x, oy = b.y - (b.mouthY || 108);
-      const base = Math.atan2((tgt.y - 34) - oy, tgt.x - ox);
+      const ox = b.x, oy = b.y;
+      const base = floorAim(ox, oy, tgt.x, tgt.y);
       const n = 5 + (b.extra || 0) + (b.phase === 2 ? 2 : 0), spread = 1.0;
       for (let i = 0; i < n; i++) {
         const ang = base + lerp(-spread / 2, spread / 2, i / (n - 1)) + rand(-.04, .04);
-        projectiles.push(makeEmber(ox + Math.cos(ang) * 30, oy + Math.sin(ang) * 30, ang, 300 * (b.projMul || 1), bd(b, 15), FAF.color, FAF.dark, 'fireball'));
+        projectiles.push(makeEmber(ox, oy, ang, 300 * (b.projMul || 1), bd(b, 15), FAF.color, FAF.dark, 'fireball'));
       }
       emberBurst(ox, oy, FAF.hot, 12, 280);
       game.shake = Math.max(game.shake, 6);
@@ -3421,16 +3476,16 @@ function mordredCleave(b) {
     { t: .1, fn: () => {
       const tgt = randomAlive();
       if (!tgt) return;
-      const dir = Math.atan2(tgt.y - (b.y - 34), tgt.x - b.x);
+      const dir = floorAim(b.x, b.y, tgt.x, tgt.y);
       b.faceX = Math.cos(dir) < 0 ? -1 : 1;
       const half = 1.15, len = 250;
       const tg = {
-        shape: 'cone', x: b.x, y: b.y - 34, dir, half, length: len, delay: .82, color: '#5fe0c8', fx: 'wind',
+        shape: 'cone', x: b.x, y: b.y, dir, half, length: len, delay: .82, color: '#5fe0c8', fx: 'wind',
         onHit: () => {
           if (b.state === 'dying') return;
           coneHitPlayers(tg, bd(b, 28), 1.15);
-          spawnBurst('wind', tg.x + Math.cos(dir) * 132, tg.y + Math.sin(dir) * 96 - 18, { scale: 3.6, rot: dir, color: '#5fe0c8' });
-          impactBurst(tg.x + Math.cos(dir) * 150, tg.y + Math.sin(dir) * 100, '#5fe0c8', 16);
+          spawnBurst('wind', tg.x + Math.cos(dir) * 132, tg.y + Math.sin(dir) * 96 * GYS - 10, { scale: 3.6, rot: Core.floorToScreenAngle(dir), color: '#5fe0c8' });
+          impactBurst(tg.x + Math.cos(dir) * 150, tg.y + Math.sin(dir) * 100 * GYS, '#5fe0c8', 16);
           game.shake = Math.max(game.shake, 16);
         }
       };
@@ -3444,12 +3499,12 @@ function mordredAnchor(b) {
     { t: .14, fn: () => {
       const tgt = randomAlive();
       if (!tgt) return;
-      const ox = b.x, oy = b.y - 112;
-      const base = Math.atan2((tgt.y - 34) - oy, tgt.x - ox);
+      const ox = b.x, oy = b.y;
+      const base = floorAim(ox, oy, tgt.x, tgt.y);
       const n = 4 + (b.extra || 0) + (b.phase === 2 ? 2 : 0), spread = .9;
       for (let i = 0; i < n; i++) {
         const ang = base + lerp(-spread / 2, spread / 2, i / (n - 1));
-        projectiles.push(makeEmber(ox + Math.cos(ang) * 26, oy + Math.sin(ang) * 26, ang, 300 * (b.projMul || 1), bd(b, 16), '#5fe0c8', '#14524e', 'water'));
+        projectiles.push(makeEmber(ox, oy, ang, 300 * (b.projMul || 1), bd(b, 16), '#5fe0c8', '#14524e', 'water'));
       }
       emberBurst(ox, oy, '#7ff0dc', 10, 260);
       game.shake = Math.max(game.shake, 5);
@@ -3500,11 +3555,11 @@ function mordredGraves(b) {
 function mordredAnchorstorm(b) {
   startCast(b, 'anchorstorm', 1.05, [
     { t: .2, fn: () => {
-      const ox = b.x, oy = b.y - 110;
+      const ox = b.x, oy = b.y;
       const n = 10 + (b.extra || 0) * 2 + (b.phase === 2 ? 4 : 0), off = rand(0, TAU);
       for (let i = 0; i < n; i++) {
         const ang = off + i / n * TAU;
-        projectiles.push(makeEmber(ox + Math.cos(ang) * 30, oy + Math.sin(ang) * 30, ang, 260 * (b.projMul || 1), bd(b, 15), '#5fe0c8', '#14524e', 'water'));
+        projectiles.push(makeEmber(ox, oy, ang, 260 * (b.projMul || 1), bd(b, 15), '#5fe0c8', '#14524e', 'water'));
       }
       emberBurst(ox, oy, '#7ff0dc', 14, 300);
       game.shake = Math.max(game.shake, 7);
@@ -3518,8 +3573,9 @@ function ranTrident(b) {
     { t: .08, fn: () => {
       const tgt = randomAlive();
       if (!tgt) return;
-      const x1 = b.x, y1 = b.y - 70;
-      const dir = Math.atan2(tgt.y - y1, tgt.x - x1);
+      // Trident line starts at the feet, on the floor plane.
+      const x1 = b.x, y1 = b.y;
+      const dir = floorAim(x1, y1, tgt.x, tgt.y);
       b.faceX = Math.cos(dir) < 0 ? -1 : 1;
       const len = 420, width = 64, ux = Math.cos(dir), uy = Math.sin(dir);
       const tg = {
@@ -3530,8 +3586,8 @@ function ranTrident(b) {
             if (p.dead) continue;
             if (inGroundLine(p.x, p.y, x1, y1, { x: ux, y: uy }, len, width)) hurtPlayer(p, bd(b, 26), x1, y1, 1.15);
           }
-          spawnBurst('wind', x1 + ux * len * .82, y1 + uy * len * .82 - 16, { scale: 3.2, rot: dir, color: '#7fe8ff' });
-          impactBurst(x1 + ux * len * .8, y1 + uy * len * .6, '#7fe8ff', 14);
+          spawnBurst('wind', x1 + ux * len * .82, y1 + uy * len * .82 * GYS - 10, { scale: 3.2, rot: Core.floorToScreenAngle(dir), color: '#7fe8ff' });
+          impactBurst(x1 + ux * len * .8, y1 + uy * len * .6 * GYS, '#7fe8ff', 14);
           game.shake = Math.max(game.shake, 12);
         }
       };
@@ -3566,12 +3622,12 @@ function ranVolley(b) {
     { t: .2, fn: () => {
       const tgt = randomAlive();
       if (!tgt) return;
-      const ox = b.x, oy = b.y - 104;
-      const base = Math.atan2((tgt.y - 34) - oy, tgt.x - ox);
+      const ox = b.x, oy = b.y;
+      const base = floorAim(ox, oy, tgt.x, tgt.y);
       const n = 5 + (b.extra || 0) + (b.phase === 2 ? 2 : 0), spread = .8;
       for (let i = 0; i < n; i++) {
         const ang = base + lerp(-spread / 2, spread / 2, i / (n - 1));
-        projectiles.push(makeEmber(ox + Math.cos(ang) * 26, oy + Math.sin(ang) * 26, ang, 320 * (b.projMul || 1), bd(b, 15), '#4fd0ff', '#124a70', 'water'));
+        projectiles.push(makeEmber(ox, oy, ang, 320 * (b.projMul || 1), bd(b, 15), '#4fd0ff', '#124a70', 'water'));
       }
       emberBurst(ox, oy, '#9fe8ff', 12, 280);
     } }
@@ -3627,8 +3683,8 @@ function eirvigDive(b) {
     { t: .08, fn: () => {
       const tgt = randomAlive();
       if (!tgt) return;
-      const dx = tgt.x - b.x, dy = tgt.y - b.y, d = Math.hypot(dx, dy) || 1;
-      const dir = { x: dx / d, y: dy / d };
+      const ang = floorAim(b.x, b.y, tgt.x, tgt.y);
+      const dir = { x: Math.cos(ang), y: Math.sin(ang) };
       b.chargeDir = dir; b.faceX = dir.x < 0 ? -1 : 1;
       b.dashSpeed = (b.phase === 2 ? 1120 : 1040) * Math.min(1.25, b.projMul || 1);
       const len = 780, width = 76;
@@ -3655,12 +3711,12 @@ function eirvigSpears(b) {
     { t: .16, fn: () => {
       const tgt = randomAlive();
       if (!tgt) return;
-      const ox = b.x, oy = b.y - 120;
-      const base = Math.atan2((tgt.y - 34) - oy, tgt.x - ox);
+      const ox = b.x, oy = b.y;
+      const base = floorAim(ox, oy, tgt.x, tgt.y);
       const n = 5 + (b.extra || 0) + (b.phase === 2 ? 2 : 0), spread = .7;
       for (let i = 0; i < n; i++) {
         const ang = base + lerp(-spread / 2, spread / 2, i / (n - 1));
-        projectiles.push(makeEmber(ox + Math.cos(ang) * 28, oy + Math.sin(ang) * 28, ang, 350 * (b.projMul || 1), bd(b, 16), '#ff6a4a', '#701a12', 'spear'));
+        projectiles.push(makeEmber(ox, oy, ang, 350 * (b.projMul || 1), bd(b, 16), '#ff6a4a', '#701a12', 'spear'));
       }
       emberBurst(ox, oy, '#ffb04d', 10, 280);
     } }
@@ -3672,16 +3728,16 @@ function eirvigSweep(b) {
     { t: .1, fn: () => {
       const tgt = randomAlive();
       if (!tgt) return;
-      const dir = Math.atan2(tgt.y - (b.y - 34), tgt.x - b.x);
+      const dir = floorAim(b.x, b.y, tgt.x, tgt.y);
       b.faceX = Math.cos(dir) < 0 ? -1 : 1;
       const half = 1.2, len = 250;
       const tg = {
-        shape: 'cone', x: b.x, y: b.y - 34, dir, half, length: len, delay: .78, color: '#ff6a4a', fx: 'wind',
+        shape: 'cone', x: b.x, y: b.y, dir, half, length: len, delay: .78, color: '#ff6a4a', fx: 'wind',
         onHit: () => {
           if (b.state === 'dying') return;
           coneHitPlayers(tg, bd(b, 26), 1.12);
-          spawnBurst('wind', tg.x + Math.cos(dir) * 132, tg.y + Math.sin(dir) * 96 - 18, { scale: 3.6, rot: dir, color: '#ff6a4a' });
-          impactBurst(tg.x + Math.cos(dir) * 150, tg.y + Math.sin(dir) * 100, '#ff8a5a', 14);
+          spawnBurst('wind', tg.x + Math.cos(dir) * 132, tg.y + Math.sin(dir) * 96 * GYS - 10, { scale: 3.6, rot: Core.floorToScreenAngle(dir), color: '#ff6a4a' });
+          impactBurst(tg.x + Math.cos(dir) * 150, tg.y + Math.sin(dir) * 100 * GYS, '#ff8a5a', 14);
           game.shake = Math.max(game.shake, 14);
         }
       };
@@ -3703,7 +3759,7 @@ function eirvigGust(b) {
           const n = 8 + (b.extra || 0) * 2;
           for (let i = 0; i < n; i++) {
             const ang = i / n * TAU + .2;
-            projectiles.push(makeEmber(nx + Math.cos(ang) * 44, ny - 90 + Math.sin(ang) * 34, ang, 280 * (b.projMul || 1), bd(b, 14), '#ff6a4a', '#701a12', 'spear'));
+            projectiles.push(makeEmber(nx, ny, ang, 280 * (b.projMul || 1), bd(b, 14), '#ff6a4a', '#701a12', 'spear'));
           }
           game.shake = Math.max(game.shake, 13);
         }
@@ -3734,17 +3790,17 @@ function ironCleave(b) {
     { t: .12, fn: () => {
       const tgt = randomAlive();
       if (!tgt) return;
-      const dir = Math.atan2(tgt.y - (b.y - 34), tgt.x - b.x);
+      const dir = floorAim(b.x, b.y, tgt.x, tgt.y);
       b.faceX = Math.cos(dir) < 0 ? -1 : 1;
       const half = 1.05, len = 300;
       const tg = {
-        shape: 'cone', x: b.x, y: b.y - 34, dir, half, length: len, delay: .85, color: '#ff5a2e', fx: 'wind',
+        shape: 'cone', x: b.x, y: b.y, dir, half, length: len, delay: .85, color: '#ff5a2e', fx: 'wind',
         onHit: () => {
           if (b.state === 'dying') return;
           coneHitPlayers(tg, bd(b, 30), 1.2);
-          spawnBurst('wind', tg.x + Math.cos(dir) * 158, tg.y + Math.sin(dir) * 102 - 18, { scale: 4.0, rot: dir, color: '#ff5a2e' });
-          impactBurst(tg.x + Math.cos(dir) * 180, tg.y + Math.sin(dir) * 110, '#ff7a33', 18);
-          emberBurst(tg.x + Math.cos(dir) * 160, tg.y + Math.sin(dir) * 100, '#ffb04d', 14, 360);
+          spawnBurst('wind', tg.x + Math.cos(dir) * 158, tg.y + Math.sin(dir) * 102 * GYS - 10, { scale: 4.0, rot: Core.floorToScreenAngle(dir), color: '#ff5a2e' });
+          impactBurst(tg.x + Math.cos(dir) * 180, tg.y + Math.sin(dir) * 110 * GYS, '#ff7a33', 18);
+          emberBurst(tg.x + Math.cos(dir) * 160, tg.y + Math.sin(dir) * 100 * GYS, '#ffb04d', 14, 360);
           game.shake = Math.max(game.shake, 18);
         }
       };
@@ -3795,8 +3851,8 @@ function ironCharge(b) {
     { t: .08, fn: () => {
       const tgt = randomAlive();
       if (!tgt) return;
-      const dx = tgt.x - b.x, dy = tgt.y - b.y, d = Math.hypot(dx, dy) || 1;
-      const dir = { x: dx / d, y: dy / d };
+      const ang = floorAim(b.x, b.y, tgt.x, tgt.y);
+      const dir = { x: Math.cos(ang), y: Math.sin(ang) };
       b.chargeDir = dir; b.faceX = dir.x < 0 ? -1 : 1;
       b.dashSpeed = (b.phase === 2 ? 1060 : 980) * Math.min(1.25, b.projMul || 1);
       const len = 800, width = 100;
@@ -3818,12 +3874,12 @@ function ironBarrage(b) {
     { t: .2, fn: () => {
       const tgt = randomAlive();
       if (!tgt) return;
-      const ox = b.x, oy = b.y - 130;
-      const base = Math.atan2((tgt.y - 34) - oy, tgt.x - ox);
+      const ox = b.x, oy = b.y;
+      const base = floorAim(ox, oy, tgt.x, tgt.y);
       const n = 7 + (b.extra || 0) + (b.phase === 2 ? 2 : 0), spread = 1.0;
       for (let i = 0; i < n; i++) {
         const ang = base + lerp(-spread / 2, spread / 2, i / (n - 1));
-        projectiles.push(makeEmber(ox + Math.cos(ang) * 30, oy + Math.sin(ang) * 30, ang, 330 * (b.projMul || 1), bd(b, 16), '#ff5a2e', '#701a12', 'fireball'));
+        projectiles.push(makeEmber(ox, oy, ang, 330 * (b.projMul || 1), bd(b, 16), '#ff5a2e', '#701a12', 'fireball'));
       }
       emberBurst(ox, oy, '#ffb04d', 14, 300);
       game.shake = Math.max(game.shake, 7);
@@ -3846,6 +3902,305 @@ function ironJudgment(b) {
       }
     } }
   ], 1.15);
+}
+
+/* ---- Hrímgrim the Storm-Smith (arena E, boss 9) ----
+   Storm-gold markers and lightning effects. Every attack is aimed and tested
+   on the floor plane: ground strikes, a gale cone, spark fan, storm line, anvil
+   ring and a rage-only thunderdome. */
+function hrimgrimSmite(b) {
+  startCast(b, 'smite', 1.45, [
+    {
+      t: .12, fn: () => {
+        const count = 4 + (b.extra || 0) + (b.phase === 2 ? 2 : 0);
+        for (let i = 0; i < count; i++) {
+          const tgt = randomAlive();
+          if (!tgt) break;
+          let x = tgt.x + rand(-18, 18), y = tgt.y + rand(-12, 12);
+          if (i >= 2) { const a = rand(0, TAU), rr = rand(76, 210); x = tgt.x + Math.cos(a) * rr; y = tgt.y + Math.sin(a) * rr * GYS; }
+          addGroundHit(x, y, 64, .66 + i * .1 + rand(0, .05), bd(b, b.phase === 2 ? 19 : 16), '#ffe07a', { force: 1.0, fx: 'lightning' });
+        }
+        addFloating(b.x, Math.max(200, b.y - 190), 'SMITE!', '#fff6d0', 28, 700, .8);
+      }
+    },
+    { t: 1.25, fn: () => { game.shake = Math.max(game.shake, 9); } }
+  ], .95);
+}
+
+function hrimgrimGale(b) {
+  startCast(b, 'gale', 1.25, [
+    {
+      t: .12, fn: () => {
+        const tgt = randomAlive();
+        if (!tgt) return;
+        const dir = floorAim(b.x, b.y, tgt.x, tgt.y);
+        b.faceX = Math.cos(dir) < 0 ? -1 : 1;
+        const half = b.phase === 2 ? .44 : .38, len = (b.phase === 2 ? 520 : 470) + (b.extra || 0) * 14;
+        const tg = {
+          shape: 'cone', x: b.x, y: b.y, dir, half, length: len, delay: .8, color: '#f2c94c', fx: 'wind',
+          onHit: () => {
+            if (b.state === 'dying') return;
+            coneHitPlayers(tg, bd(b, 22), .9);
+            const ex = b.x + Math.cos(dir) * len * .72, ey = b.y + Math.sin(dir) * len * .72 * GYS;
+            spawnBurst('wind', ex, ey - 10, { scale: 3.8, rot: Core.floorToScreenAngle(dir), color: '#ffe07a' });
+            spawnBurst('lightning', b.x + Math.cos(dir) * len * .44, b.y + Math.sin(dir) * len * .44 * GYS - 8, { scale: 1.05, color: '#ffe07a' });
+            emberBurst(ex, ey, '#fff6d0', 12, 300, .9, Core.floorToScreenAngle(dir));
+            if (b.phase === 2) addGroundHit(b.x + Math.cos(dir) * len * .72, b.y + Math.sin(dir) * len * .72 * GYS, 72, .36, bd(b, 16), '#ffe07a', { fx: 'lightning', force: .95 });
+            game.shake = Math.max(game.shake, 12);
+          }
+        };
+        addTelegraph(tg);
+      }
+    }
+  ], .9);
+}
+
+function hrimgrimSparks(b) {
+  startCast(b, 'sparks', 1.15, [
+    {
+      t: .18, fn: () => {
+        const tgt = randomAlive();
+        if (!tgt) return;
+        const ox = b.x, oy = b.y, base = floorAim(ox, oy, tgt.x, tgt.y);
+        const n = 5 + (b.extra || 0) + (b.phase === 2 ? 3 : 0), spread = b.phase === 2 ? 1.12 : .95;
+        const speed = (b.phase === 2 ? 340 : 300) * (b.projMul || 1);
+        for (let i = 0; i < n; i++) {
+          const ang = base + lerp(-spread / 2, spread / 2, i / (n - 1));
+          projectiles.push(makeEmber(ox, oy, ang, speed, bd(b, 14), '#f2c94c', '#b8861e', 'fireball'));
+        }
+        emberBurst(ox, oy, '#fff6d0', 12, 280);
+        game.shake = Math.max(game.shake, 6);
+      }
+    }
+  ], .9);
+}
+
+function hrimgrimStormline(b) {
+  startCast(b, 'stormline', 1.2, [
+    {
+      t: .1, fn: () => {
+        const tgt = randomAlive();
+        if (!tgt) return;
+        const ang = floorAim(b.x, b.y, tgt.x, tgt.y);
+        b.faceX = Math.cos(ang) < 0 ? -1 : 1;
+        const len = 620 + (b.extra || 0) * 20, width = 86, ux = Math.cos(ang), uy = Math.sin(ang);
+        const tg = {
+          shape: 'line', x: b.x, y: b.y, dir: { x: ux, y: uy }, length: len, width, delay: .76, color: '#f2c94c', fx: 'wind',
+          onHit: () => {
+            if (b.state === 'dying') return;
+            for (const p of players) {
+              if (p.dead) continue;
+              if (inGroundLine(p.x, p.y, b.x, b.y, { x: ux, y: uy }, len, width)) hurtPlayer(p, bd(b, 26), b.x + ux * len * .5, b.y + uy * len * .5 * GYS, 1.1);
+            }
+            for (let k = 0; k < 3; k++) {
+              const d = len * (.34 + k * .25);
+              spawnBurst('lightning', b.x + ux * d, b.y + uy * d * GYS - 10, { scale: 1.15, color: k === 1 ? '#fff6d0' : '#ffe07a' });
+            }
+            impactBurst(b.x + ux * len * .8, b.y + uy * len * .8 * GYS, '#ffe07a', 14);
+            game.shake = Math.max(game.shake, 14);
+          }
+        };
+        addTelegraph(tg);
+      }
+    }
+  ], .9);
+}
+
+function hrimgrimAnvil(b) {
+  startCast(b, 'anvil', 1.45, [
+    {
+      t: .14, fn: () => {
+        const nx = b.x, ny = b.y, strong = b.phase === 2;
+        addTelegraph({
+          shape: 'circle', x: nx, y: ny, r: 210, delay: .9, color: '#f2c94c', fx: 'lightning',
+          onHit: () => {
+            if (b.state === 'dying') return;
+            spawnTelegraphBurst('lightning', nx, ny, 210, '#ffe07a');
+            addBoundedRing(nx, ny, strong ? 560 : 490, 28, bd(b, strong ? 26 : 22), '#ffd76a', 210);
+            if (strong) {
+              addTelegraph({
+                shape: 'circle', x: nx, y: ny, r: 210, delay: .46, color: '#f2c94c', fx: 'lightning',
+                onHit: () => {
+                  if (b.state === 'dying') return;
+                  spawnTelegraphBurst('lightning', nx, ny, 210, '#fff6d0');
+                  addBoundedRing(nx, ny, 610, 22, bd(b, 18), '#fff6d0', 210);
+                }
+              });
+            }
+            emberBurst(nx, ny - 12, '#fff6d0', 16, 340);
+            game.shake = Math.max(game.shake, 15);
+          }
+        });
+        addFloating(nx, Math.max(200, ny - 180), 'THE ANVIL FALLS', '#ffe07a', 28, 700, .85);
+      }
+    }
+  ], 1.0);
+}
+
+function hrimgrimThunderdome(b) {
+  startCast(b, 'thunderdome', 1.8, [
+    {
+      t: .16, fn: () => {
+        const nx = b.x, ny = b.y;
+        addTelegraph({
+          shape: 'circle', x: nx, y: ny, r: 250, delay: 1.05, color: '#f2c94c', fx: 'lightning',
+          onHit: () => {
+            if (b.state === 'dying') return;
+            spawnTelegraphBurst('lightning', nx, ny, 250, '#ffe07a');
+            addBoundedRing(nx, ny, 560, 30, bd(b, 26), '#ffd76a', 250);
+            addBoundedRing(nx, ny, 680, 20, bd(b, 20), '#fff6d0', 250);
+            emberBurst(nx, ny - 12, '#fff6d0', 20, 380);
+            game.shake = Math.max(game.shake, 17);
+          }
+        });
+        const n = 5 + (b.extra || 0);
+        for (let i = 0; i < n; i++) {
+          const a = i / n * TAU + .3 + rand(-.12, .12), rr = 185 + (i % 2) * 95 + rand(-24, 24);
+          const pt = clampPointToArena(nx + Math.cos(a) * rr, ny + Math.sin(a) * rr * GYS, 40);
+          addGroundHit(pt.x, pt.y, 62, 1.15 + i * .06, bd(b, 18), '#f2c94c', { force: .95, fx: 'lightning' });
+        }
+        addFloating(W / 2, 206, 'THE SKY SPLITS', '#ffe07a', 32, 800, 1.0);
+      }
+    },
+    { t: 1.4, fn: () => { game.shake = Math.max(game.shake, 12); } }
+  ], 1.15);
+}
+
+/* ---- Níðhöggr the Barrow-God (arena E, boss 10 and final lord) ----
+   Barrow-moss markers, root bursts and dark-bolt magic. Every shape is on the
+   floor plane; the rage finisher sends three rows of roots toward the Vikings. */
+function nidhoggRootburst(b) {
+  startCast(b, 'rootburst', 1.4, [
+    {
+      t: .12, fn: () => {
+        const count = 4 + (b.extra || 0) + (b.phase === 2 ? 2 : 0);
+        for (let i = 0; i < count; i++) {
+          const tgt = randomAlive();
+          if (!tgt) break;
+          let x = tgt.x + rand(-24, 24), y = tgt.y + rand(-16, 16);
+          if (i >= 2) { const a = rand(0, TAU), rr = rand(64, 190); x = tgt.x + Math.cos(a) * rr; y = tgt.y + Math.sin(a) * rr * GYS; }
+          addGroundHit(x, y, b.phase === 2 ? 78 : 70, .62 + i * .12 + rand(0, .05), bd(b, b.phase === 2 ? 20 : 17), '#9fce58', { force: 1.0, fx: 'spike' });
+        }
+        addFloating(b.x, Math.max(200, b.y - 190), 'ROOTS STIR', '#c8ea7a', 28, 700, .85);
+      }
+    }
+  ], .95);
+}
+
+function nidhoggGnaw(b) {
+  startCast(b, 'gnaw', 1.15, [
+    {
+      t: .1, fn: () => {
+        const tgt = randomAlive();
+        if (!tgt) return;
+        const dir = floorAim(b.x, b.y, tgt.x, tgt.y);
+        b.faceX = Math.cos(dir) < 0 ? -1 : 1;
+        const half = b.phase === 2 ? .66 : .58, len = 300 + (b.extra || 0) * 12;
+        const tg = {
+          shape: 'cone', x: b.x, y: b.y, dir, half, length: len, delay: .8, color: '#9fce58', fx: 'wind',
+          onHit: () => {
+            if (b.state === 'dying') return;
+            coneHitPlayers(tg, bd(b, 30), 1.15);
+            const ex = b.x + Math.cos(dir) * len * .66, ey = b.y + Math.sin(dir) * len * .66 * GYS;
+            spawnBurst('wind', ex, ey - 10, { scale: 3.9, rot: Core.floorToScreenAngle(dir), color: '#c8ea7a' });
+            spawnBurst('darkbolt', ex, ey - 10, { scale: 1.5, color: '#9fce58' });
+            impactBurst(ex, ey, '#c8ea7a', 15);
+            game.shake = Math.max(game.shake, 15);
+          }
+        };
+        addTelegraph(tg);
+      }
+    }
+  ], .9);
+}
+
+function nidhoggDarkbolts(b) {
+  startCast(b, 'darkbolts', 1.35, [
+    {
+      t: .16, fn: () => {
+        const n = 7 + (b.extra || 0) + (b.phase === 2 ? 3 : 0), off = rand(0, TAU);
+        for (let i = 0; i < n; i++) {
+          const ang = off + i / n * TAU;
+          projectiles.push(makeEmber(b.x, b.y, ang, (b.phase === 2 ? 310 : 280) * (b.projMul || 1), bd(b, 15), '#9fce58', '#2f4012', 'darkbolt'));
+        }
+        emberBurst(b.x, b.y, '#c8ea7a', 14, 300);
+        game.shake = Math.max(game.shake, 7);
+      }
+    },
+    ...(b.phase === 2 ? [{
+      t: .62, fn: () => {
+        const n = 6 + (b.extra || 0), off = rand(0, TAU);
+        for (let i = 0; i < n; i++) {
+          const ang = off + (i + .5) / n * TAU;
+          projectiles.push(makeEmber(b.x, b.y, ang, 320 * (b.projMul || 1), bd(b, 15), '#c8ea7a', '#2f4012', 'darkbolt'));
+        }
+        emberBurst(b.x, b.y, '#f4ffd0', 12, 280);
+      }
+    }] : [])
+  ], .95);
+}
+
+function nidhoggSinkring(b) {
+  startCast(b, 'sinkring', 1.45, [
+    {
+      t: .14, fn: () => {
+        const nx = b.x, ny = b.y, waves = 2 + (b.phase === 2 ? 1 : 0);
+        for (let i = 0; i < waves; i++) {
+          addTelegraph({
+            shape: 'circle', x: nx, y: ny, r: 230, delay: .86 + i * .4, color: '#9fce58', fx: 'darkbolt',
+            onHit: () => {
+              if (b.state === 'dying') return;
+              const col = i % 2 ? '#c8ea7a' : '#9fce58';
+              spawnTelegraphBurst('darkbolt', nx, ny, 230, col);
+              addBoundedRing(nx, ny, 480 + i * 44, 30, bd(b, 23), col, 230);
+              emberBurst(nx, ny - 10, '#f4ffd0', 14, 330);
+              game.shake = Math.max(game.shake, 12);
+            }
+          });
+        }
+      }
+    }
+  ], .95);
+}
+
+function nidhoggBarrow(b) {
+  startCast(b, 'barrow', 1.35, [
+    {
+      t: .12, fn: () => {
+        const tgt = randomAlive();
+        if (!tgt) return;
+        const ang = floorAim(b.x, b.y, tgt.x, tgt.y), ux = Math.cos(ang), uy = Math.sin(ang);
+        const d = floorDist(b.x, b.y, tgt.x, tgt.y);
+        const n = Math.min(8, Math.max(4, Math.round(d / 120)) + (b.phase === 2 ? 1 : 0) + Math.min(2, b.extra || 0));
+        const step = Math.max(74, (d + 70) / Math.max(1, n - 1));
+        for (let i = 0; i < n; i++) {
+          const dd = Math.min(d + 90, 90 + i * step);
+          addGroundHit(b.x + ux * dd, b.y + uy * dd * GYS, 66, .52 + i * .1, bd(b, 17), '#9fce58', { force: .95, fx: 'darkbolt' });
+        }
+        addFloating(b.x, Math.max(200, b.y - 180), 'THE HOWE OPENS', '#c8ea7a', 28, 700, .85);
+      }
+    }
+  ], .95);
+}
+
+function nidhoggWorldroot(b) {
+  startCast(b, 'worldroot', 2.0, [
+    {
+      t: .16, fn: () => {
+        const tgt = randomAlive();
+        if (!tgt) return;
+        const dir = floorAim(b.x, b.y, tgt.x, tgt.y), ux = Math.cos(dir), uy = Math.sin(dir), px = -uy, py = ux;
+        for (let row = -1; row <= 1; row++) {
+          for (let i = 0; i < 5; i++) {
+            const dd = 140 + i * 108, lat = row * 142;
+            addGroundHit(b.x + ux * dd + px * lat, b.y + (uy * dd + py * lat) * GYS, 62, .62 + i * .12 + (row + 1) * .05, bd(b, 19), '#9fce58', { force: 1.05, fx: 'spike' });
+          }
+        }
+        addFloating(W / 2, 206, 'THE ROOTS RISE', '#c8ea7a', 32, 800, 1.0);
+      }
+    },
+    { t: 1.55, fn: () => { game.shake = Math.max(game.shake, 14); } }
+  ], 1.2);
 }
 
 /* ------------------------------------------------------------
@@ -3992,7 +4347,7 @@ function updatePlayer(p, dt) {
   else p.blocking = false;
   p.blockT = p.blocking ? (p.blockT || 0) + dt : 0;
   if (p.blockHitT > 0) p.blockHitT = Math.max(0, p.blockHitT - dt);
-  if (blockHeld) { p.charging = false; p.chargeT = 0; p.tapQueued = 0; }
+  if (blockHeld) { p.charging = false; p.chargeT = 0; p.chargeHoldT = 0; p.tapQueued = 0; }
   // attack state
   if (p.attack) {
     const a = p.attack;
@@ -4014,46 +4369,51 @@ function updatePlayer(p, dt) {
       else if (attackHeldFor(p)) p.tapQueued = 0;
     }
   }
-  // hold-to-charge: hold the attack to fill the ring, release to strike.
+  // hold-to-charge: a short hold delay must pass before the charge begins, so a
+  // quick tap is always a normal light attack. A charge in progress drains
+  // stamina and releases as medium (part charge) or heavy (full).
   if (!p.attack && p.dashT <= 0 && !blockHeld) {
     const held = attackHeldFor(p);
     if (held && p.tapQueued > 0) {
       // a sampled tap arrived on the same frame the button is held: let the tap hit first
       p.tapQueued--;
-      p.charging = false; p.chargeT = 0;
+      p.charging = false; p.chargeT = 0; p.chargeHoldT = 0;
       startAttackFor(p);
     } else if (held) {
-      if (!p.charging) { p.charging = true; p.chargeT = 0; }
-      const full = chargeFullFor(p);
-      if (p.chargeT < full) {
-        p.chargeT = Math.min(full, p.chargeT + dt);
-        p.stam = Math.max(0, p.stam - STAM_DRAIN * dt);
-        p.stamDelay = STAM_DELAY;
-        if (p.stam <= 0) {
-          // Out of stamina: the charge cancels into a normal light attack.
-          p.charging = false; p.chargeT = 0; p.tapQueued = 0;
-          startAttackFor(p);
-          addFloating(p.x, p.y - 136, 'OUT OF BREATH', '#ffb09a', 22, 800, .7);
-          sparkBurst(p.x, p.y - 70, '#ff8f7a', 6, 200);
-        }
+      if (!p.charging) {
+        const hold = Core.chargeHoldStep(p.chargeHoldT || 0, dt, CHARGE_HOLD_DELAY);
+        p.chargeHoldT = hold.holdT;
+        if (hold.started) { p.charging = true; p.chargeT = 0; }
       }
-      // at full charge the hit stays ready while held: no drain and no auto attack
+      if (p.charging) {
+        const full = chargeFullFor(p);
+        if (p.chargeT < full) {
+          p.chargeT = Math.min(full, p.chargeT + dt);
+          p.stam = Math.max(0, p.stam - STAM_DRAIN * dt);
+          p.stamDelay = STAM_DELAY;
+          if (p.stam <= 0) {
+            // Out of stamina: the charge cancels into a normal light attack.
+            p.charging = false; p.chargeT = 0; p.chargeHoldT = 0; p.tapQueued = 0;
+            startAttackFor(p);
+            addFloating(p.x, p.y - 136, 'OUT OF BREATH', '#ffb09a', 22, 800, .7);
+            sparkBurst(p.x, p.y - 70, '#ff8f7a', 6, 200);
+          }
+        }
+        // at full charge the hit stays ready while held: no drain and no auto attack
+      }
     } else if (p.charging) {
-      // released: tap under the tap window, medium for a part charge, heavy at full
+      // released: medium for a part charge (charging only began after the hold
+      // delay, so even a short charge is a real charged hit), heavy at full
       const chargeT = p.chargeT;
       const full = chargeFullFor(p);
-      p.charging = false; p.chargeT = 0; p.stamDelay = STAM_DELAY; p.tapQueued = 0;
-      if (chargeT < CHARGE_TAP) startAttackFor(p);
-      else {
-        const ratio = clamp(chargeT / full, 0, 1);
-        if (ratio >= 1) startAttackFor(p, { tier: 2, k: 1 });
-        else {
-          const tapR = CHARGE_TAP / full;
-          startAttackFor(p, { tier: 1, k: clamp((ratio - tapR) / (1 - tapR), 0, 1) });
-        }
-      }
-    } else if (p.tapQueued > 0) {
-      p.tapQueued--; startAttackFor(p);
+      p.charging = false; p.chargeT = 0; p.chargeHoldT = 0; p.stamDelay = STAM_DELAY; p.tapQueued = 0;
+      const ratio = clamp(chargeT / full, 0, 1);
+      if (ratio >= 1) startAttackFor(p, { tier: 2, k: 1 });
+      else startAttackFor(p, { tier: 1, k: ratio });
+    } else {
+      // A quick tap (or a release before the hold delay elapsed) is a light hit.
+      p.chargeHoldT = 0;
+      if (p.tapQueued > 0) { p.tapQueued--; startAttackFor(p); }
     }
   }
   // stamina comes back after a short pause and keeps recovering while not charging
@@ -4153,6 +4513,29 @@ function updateArena(dt) {
         addGroundHit(pts[i][0], pts[i][1], 62, 1.0 + i * .09, dmg, '#ff7a33', { force: .95, fx: 'spike', src: { cat: 'env', key: 'fissures', name: 'LAVA FISSURES', color: '#ff7a33' } });
       }
       addFloating(W / 2, 206, 'THE FISSURE STIRS', '#ff8a45', 30, 800, .9);
+    }
+  } else if (game.arena === 4) {
+    // The Storm-Howe: the standing ward stones call lightning down on a timer.
+    game.arenaNext -= dt;
+    if (game.arenaNext <= 0) {
+      game.arenaNext = Math.max(2.8, 5.0 - .18 * (cyc - 1));
+      const n = 2 + (cyc > 1 ? 1 : 0) + (players.length > 2 ? 1 : 0);
+      const dmg = Math.round(13 * (1 + .25 * (cyc - 1)));
+      const used = [];
+      const al = alivePlayers();
+      for (let k = 0; k < n; k++) {
+        let bestV = null, bestSc = -1e9;
+        for (const v of IB.ENV.stormstones) {
+          if (used.indexOf(v) !== -1) continue;
+          let sc = rand(0, 60);
+          for (const p of al) sc += Math.max(0, 280 - Math.hypot(p.x - v.x, (p.y - v.y) / GYS)) * .35;
+          if (sc > bestSc) { bestSc = sc; bestV = v; }
+        }
+        if (!bestV) break;
+        used.push(bestV);
+        addGroundHit(bestV.x, bestV.y, 66, 1.0, dmg, '#f2c94c', { force: .9, fx: 'lightning', style: 'hrimgrim', src: { cat: 'env', key: 'stormstones', name: 'WARD STONES', color: '#f2c94c' } });
+      }
+      addFloating(W / 2, 206, 'THE WARD STONES CRACKLE', '#ffe07a', 30, 800, .9);
     }
   }
 }
@@ -4260,7 +4643,6 @@ function setLobbyStatus(msg, kind) {
   lobbyStatusEl.classList.toggle('err', kind === 'err');
 }
 function nameErrorEl(el) {
-  if (el === pauseNameEl) return document.getElementById('pauseNameError');
   if (el === lobbyNameEl) return document.getElementById('lobbyNameError');
   return document.getElementById('menuNameError');
 }
@@ -4740,6 +5122,14 @@ function syncHud() {
     const low = hpPct <= 30;
     if (hudCache.low !== low) { hudCache.low = low; hpBar.classList.toggle('low', low); }
   }
+  const stMax = (IB && IB.STAM_MAX) || 100;
+  const stPct = Math.round(Math.max(0, Math.min(1, (lp.stam == null ? stMax : lp.stam) / stMax)) * 200) / 2;
+  if (hudCache.stam !== stPct) {
+    hudCache.stam = stPct;
+    if (stamFill) stamFill.style.width = stPct + '%';
+    const stLow = stPct <= 25;
+    if (hudCache.stamLow !== stLow) { hudCache.stamLow = stLow; if (stamBar) stamBar.classList.toggle('low', stLow); }
+  }
   const nameKey = `${lp.name}|${lp.title}|${lp.color}|${lp.classId}`;
   if (hudCache.name !== nameKey) {
     hudCache.name = nameKey;
@@ -4925,7 +5315,7 @@ function showEndScreen(info, guest) {
   const prac = !!info.practice;
   const coopWin = !!info.victory && net.mode === 'host';
   againBtn.disabled = !!guest;
-  againBtn.textContent = guest ? 'WAITING FOR HOST' : (prac ? 'RETURN TO TITLE' : (info.victory ? (coopWin ? Core.coopVictoryCopy().again : 'NEW CYCLE') : 'TRY AGAIN'));
+  againBtn.textContent = guest ? 'WAITING FOR HOST' : (prac ? 'RETURN TO TITLE' : (info.victory ? (coopWin ? Core.coopVictoryCopy(BOSSES.length).again : 'NEW CYCLE') : 'TRY AGAIN'));
   // Defeat: a clear way back to the main menu next to TRY AGAIN. Guests use LEAVE THE RAID.
   if (endMenuBtn) endMenuBtn.classList.toggle('hidden', !!guest || !!info.victory);
   endHint.textContent = guest
@@ -5486,7 +5876,7 @@ function snapPlayer(p, full) {
     hp: r1(p.hp), mhp: p.maxHp, aa: r2(p.aimAngle), ax: r2(p.aimX), ay: r2(p.aimY), fx: p.faceX, fa: r2(p.faceAng == null ? 0 : p.faceAng),
     wt: r2(p.walkT), mv: p.moving ? 1 : 0,
     atk: p.attack ? { ty: p.attack.type, t: r2(p.attack.t), dur: r2(p.attack.dur), hitAt: r2(p.attack.hitAt), angle: r2(p.attack.angle), h: p.attack.hitDone ? 1 : 0, cg: p.attack.charge || 0, ck: r2(p.attack.chargeK || 0) } : null,
-    cg: p.charging ? 1 : 0, cgt: r2(p.chargeT || 0), stm: r1(p.stam == null ? STAM_MAX : p.stam),
+    cg: p.charging ? 1 : 0, cgt: r2(p.chargeT || 0), chd: r2(p.chargeHoldT || 0), stm: r1(p.stam == null ? STAM_MAX : p.stam),
     bl: p.blocking ? 1 : 0, bh: r2(p.blockHitT || 0), bb: p.blockBroken ? 1 : 0,
     ci: p.comboIndex, la: r2(p.lastAttackEnd), dt: r2(p.dashT), dc: r2(p.dashCd),
     dd: [r2(p.dashDir.x), r2(p.dashDir.y)], hi: r2(p.hurtInvuln), de: p.dead ? 1 : 0, det: r2(p.deathT), fl: r2(p.flashT)
@@ -5876,7 +6266,7 @@ function applySnapshotPlayers(s, myId) {
     else p.dashDir = { x: dd[0] || 0, y: dd[1] || 0 };
     p.hurtInvuln = o.hi; p.dead = !!o.de; p.deathT = o.det; p.flashT = o.fl;
     p.queued = false; p.tapQueued = 0;
-    p.charging = !!o.cg; p.chargeT = o.cgt || 0;
+    p.charging = !!o.cg; p.chargeT = o.cgt || 0; p.chargeHoldT = o.chd || 0;
     p.blocking = !!o.bl; p.blockBroken = !!o.bb; p.blockHitT = o.bh || 0;
     if (typeof o.stm === 'number') p.stam = o.stm;
     if (o.pk !== undefined) {
@@ -6195,7 +6585,21 @@ function guestLocalUpdate(dt) {
       p.attack.t += dt;
       if (p.attack.t >= p.attack.dur) { p.lastAttackEnd = game.time; p.attack = null; }
     }
-    // smooth local fill for the charge ring between snapshots
+    // Local guest feel: a held attack only begins charging after the same hold
+    // delay the host uses. The host stays the judge of every hit.
+    if (p.isLocal && game.state === 'playing' && !p.dead && p.dashT <= 0 && !p.attack && !blockHeldLocal()) {
+      const held = attackHeldLocal();
+      if (held && !p.charging) {
+        const hold = Core.chargeHoldStep(p.chargeHoldT || 0, dt, CHARGE_HOLD_DELAY);
+        p.chargeHoldT = hold.holdT;
+        if (hold.started) { p.charging = true; p.chargeT = 0; }
+      } else if (!held) {
+        p.chargeHoldT = 0;
+        // Release returns the guest's model to normal at once; the host snapshot settles the hit.
+        if (p.charging) { p.charging = false; p.chargeT = 0; }
+      }
+    }
+    // smooth local fill for the model charge state between snapshots
     if (p.charging && !p.dead) {
       const full = chargeFullFor(p);
       if (p.chargeT < full) {
@@ -6229,7 +6633,7 @@ function guestLocalUpdate(dt) {
     const canGuard = bh && !lp.blockBroken && lp.stam > 0 && lp.dashT <= 0 && !lp.attack;
     if (canGuard) {
       if (!lp.blocking) { lp.blocking = true; lp.blockT = 0; }
-      if (lp.charging) { lp.charging = false; lp.chargeT = 0; }
+      if (lp.charging) { lp.charging = false; lp.chargeT = 0; lp.chargeHoldT = 0; }
     } else lp.blocking = false;
   }
   updateParticles(dt);
@@ -6471,7 +6875,7 @@ function onKeyDown(e) {
   const inField = tag === 'input' || tag === 'textarea' || tag === 'select';
   if (inField) {
     if (e.code === 'Enter' && e.target === joinCodeEl && !joinBtn.disabled) { e.preventDefault(); joinBtn.click(); }
-    else if (e.code === 'Enter' && (e.target === menuNameEl || e.target === pauseNameEl || e.target === lobbyNameEl)) { e.preventDefault(); e.target.blur(); }
+    else if (e.code === 'Enter' && (e.target === menuNameEl || e.target === lobbyNameEl)) { e.preventDefault(); e.target.blur(); }
     return;
   }
   // Escape and P cancel the quit confirmation and keep the run, even when a
@@ -6539,7 +6943,7 @@ function onKeyDown(e) {
 }
 
 function onKeyUp(e) {
-  if ((e.code === 'KeyJ' || e.code === 'KeyK') && input.keys.has(e.code) && performance.now() - (input.keyAtkAt || 0) < CHARGE_TAP * 1000) queueLocalTap();
+  if ((e.code === 'KeyJ' || e.code === 'KeyK') && input.keys.has(e.code) && performance.now() - (input.keyAtkAt || 0) < CHARGE_HOLD_DELAY * 1000) queueLocalTap();
   input.keys.delete(e.code);
 }
 
@@ -6569,7 +6973,7 @@ function bindEvents() {
   window.addEventListener('mouseup', (e) => {
     if (e.button === 2) { input.mouseBlock = false; return; }
     if (e.button !== 0) return;
-    if (input.mouseDown && performance.now() - (input.mouseDownAt || 0) < CHARGE_TAP * 1000) queueLocalTap();
+    if (input.mouseDown && performance.now() - (input.mouseDownAt || 0) < CHARGE_HOLD_DELAY * 1000) queueLocalTap();
     input.mouseDown = false;
   });
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -6620,7 +7024,6 @@ function bindEvents() {
     el.addEventListener('change', () => { if (setSavedName(el.value, el)) { try { el.blur(); } catch (err) { /* ignore */ } } });
   };
   bindNameInput(menuNameEl);
-  bindNameInput(pauseNameEl);
   bindNameInput(lobbyNameEl);
   pauseBtn.addEventListener('click', () => { if (game.state === 'playing' || game.state === 'paused') togglePause(); });
   resumeBtn.addEventListener('click', togglePause);
@@ -6708,7 +7111,7 @@ function bindEvents() {
   });
   const axeEnd = () => { input.touchAttack = false; axeBtn.classList.remove('down'); };
   axeBtn.addEventListener('pointerup', () => {
-    if (input.touchAttack && performance.now() - (input.touchAtkAt || 0) < CHARGE_TAP * 1000) queueLocalTap();
+    if (input.touchAttack && performance.now() - (input.touchAtkAt || 0) < CHARGE_HOLD_DELAY * 1000) queueLocalTap();
     axeEnd();
   });
   axeBtn.addEventListener('pointercancel', axeEnd);

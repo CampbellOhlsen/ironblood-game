@@ -19,7 +19,8 @@
     fissures: [
       [[260, 540], [500, 520], [760, 545], [1010, 500]],
       [[400, 400], [600, 425], [820, 395], [990, 420]]
-    ]
+    ],
+    stormstones: [{ x: 390, y: 548 }, { x: 640, y: 392 }, { x: 890, y: 548 }, { x: 500, y: 404 }, { x: 780, y: 404 }]
   };
 
   // Boss colour families. Syldr reads violet, Fafnir reads deep red, on every
@@ -29,7 +30,9 @@
     fafnir: {
       color: '#d62828', mid: '#ff5a47', deep: '#8f1414', dark: '#4d0b0b', hot: '#ffb3a3', smoke: '#8a2a22', aura: '#d62828',
       breathPal: ['214,40,40', '255,90,80', '255,200,185'], breathP: ['#ffcabf', '#ff6b5a', '#d62828'], breathCore: ['255,220,205', '214,40,40']
-    }
+    },
+    hrimgrim: { color: '#f2c94c', mid: '#ffe07a', deep: '#b8861e', dark: '#5a4210', hot: '#fff6d0', smoke: '#8a7440', aura: '#ffd76a' },
+    nidhogg: { color: '#9fce58', mid: '#c8ea7a', deep: '#5f7f24', dark: '#2f4012', hot: '#f4ffd0', smoke: '#5c6b3a', aura: '#b4dc66' }
   };
   IB.BOSS_PAL = BOSS_PAL;
   const SYL = BOSS_PAL.syldr, FAF = BOSS_PAL.fafnir;
@@ -127,7 +130,7 @@
   const grungeCanvas = document.createElement('canvas'); grungeCanvas.width = W; grungeCanvas.height = H;
   // One baked overlay per arena: static weather grade plus the grunge layer.
   // All three are composited once at boot and drawn as one image per frame.
-  const grungeOverlays = [null, null, null, null];
+  const grungeOverlays = [null, null, null, null, null];
   const TORCHES = [{ x: 122, y: 352 }, { x: 1158, y: 352 }];
 
   function ridge(c, pts, fill, bottom) {
@@ -440,7 +443,7 @@
 
   function buildGrungeOverlays() {
     if (!IB.ArenaArt || !IB.ArenaArt.drawWeatherGrade) return;
-    for (let arena = 1; arena <= 3; arena++) {
+    for (let arena = 1; arena <= 4; arena++) {
       const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
       const c = cv.getContext('2d');
       IB.ArenaArt.drawWeatherGrade(c, arena);
@@ -612,7 +615,7 @@
     }
 
     // Pre-baked arena grade + grunge, or grunge alone on the menu backdrop.
-    const arenaOverlay = arena >= 1 && arena <= 3 ? grungeOverlays[arena] : null;
+    const arenaOverlay = arena >= 1 && arena <= 4 ? grungeOverlays[arena] : null;
     if (arenaOverlay) c.drawImage(arenaOverlay, 0, 0);
     else { c.save(); c.globalAlpha = .82; c.drawImage(grungeCanvas, 0, 0); c.restore(); }
   }
@@ -657,7 +660,9 @@
     mordred:   { color: '#a8c060', hot: '#ffe6a8', fill: 'chains',   tick: 'chain' },
     ran:       { color: '#7fe8ff', hot: '#f0ffff', fill: 'frost',    tick: 'frost' },
     eirvig:    { color: '#ff5a48', hot: '#ffd27a', fill: 'runes',    tick: 'rune' },
-    ironblood: { color: '#cfd3da', hot: '#ff9a45', fill: 'cracks',   tick: 'rivets' }
+    ironblood: { color: '#cfd3da', hot: '#ff9a45', fill: 'cracks',   tick: 'rivets' },
+    hrimgrim:  { color: '#f2c94c', hot: '#fff8d8', fill: 'galeward', tick: 'bolt' },
+    nidhogg:   { color: '#9fce58', hot: '#f2ffd0', fill: 'barrow',   tick: 'root' }
   };
   function markerStyle(key) { return Object.prototype.hasOwnProperty.call(MARKER_STYLES, key) ? MARKER_STYLES[key] : MARKER_STYLES.foe; }
 
@@ -713,6 +718,19 @@
         c.strokeStyle = rgba(idx % 2 ? hot : '#ff8a3d', .36 + .3 * p); c.lineWidth = Math.max(2.2, s * .16);
         c.beginPath(); c.moveTo(-s, 0); c.lineTo(-s * .3, -s * .3); c.lineTo(s * .25, s * .22); c.lineTo(s, 0); c.stroke();
         break;
+      case 'galeward':
+        // storm zigzag with a bright core
+        c.strokeStyle = rgba(col, .32 + .28 * p); c.lineWidth = Math.max(2, s * .17); c.lineJoin = 'miter';
+        c.beginPath(); c.moveTo(-s, -.25 * s); c.lineTo(-s * .35, -.3 * s); c.lineTo(-s * .1, .28 * s); c.lineTo(s * .35, .22 * s); c.lineTo(s, -.22 * s); c.stroke();
+        c.strokeStyle = rgba(hot, .28 + .26 * p); c.lineWidth = 2; c.beginPath(); c.moveTo(-s * .5, 0); c.lineTo(s * .5, 0); c.stroke();
+        break;
+      case 'barrow':
+        // forked root curling around a grave-seed
+        c.strokeStyle = rgba(col, .34 + .26 * p); c.lineWidth = Math.max(2.2, s * .18); c.lineCap = 'round';
+        c.beginPath(); c.moveTo(-s, 0); c.quadraticCurveTo(-s * .4, -s * .5, 0, 0); c.quadraticCurveTo(s * .4, s * .5, s, 0); c.stroke();
+        c.beginPath(); c.moveTo(0, 0); c.lineTo(s * .42, -s * .45); c.stroke();
+        c.fillStyle = rgba(hot, .28 + .24 * p); c.beginPath(); c.arc(0, 0, Math.max(1.8, s * .16), 0, TAU); c.fill();
+        break;
     }
     c.restore();
   }
@@ -754,15 +772,39 @@
       } else if (st.fill === 'cracks') {
         c.strokeStyle = rgba('#11151b', .5 + .2 * p); c.lineWidth = Math.max(2, r * .022);
         c.beginPath(); c.arc(0, 0, r * .74, 0, TAU); c.stroke();
+      } else if (st.fill === 'galeward') {
+        // storm spokes: eight forked lightning lines reaching from core to rim
+        c.strokeStyle = rgba(st.color, .28 + .24 * p); c.lineWidth = Math.max(2, r * .022); c.lineJoin = 'miter';
+        for (let i = 0; i < 8; i++) {
+          const ang = i / 8 * TAU + Math.PI / 8, c0 = Math.cos(ang), s0 = Math.sin(ang), px = -s0, py = c0;
+          const a1 = r * .24, a2 = r * .5, a3 = r * .78;
+          c.beginPath();
+          c.moveTo(c0 * a1, s0 * a1); c.lineTo(c0 * a2 + px * r * .07, s0 * a2 + py * r * .07);
+          c.lineTo(c0 * a3 - px * r * .06, s0 * a3 - py * r * .06); c.lineTo(c0 * r * .9, s0 * r * .9); c.stroke();
+        }
+        c.strokeStyle = rgba(st.hot, .22 + .2 * p); c.lineWidth = 2;
+        c.beginPath(); c.arc(0, 0, r * .2, 0, TAU); c.stroke();
+      } else if (st.fill === 'barrow') {
+        // barrow roots: six curling root strokes with side branches
+        c.strokeStyle = rgba(st.color, .32 + .24 * p); c.lineWidth = Math.max(2.2, r * .026); c.lineCap = 'round';
+        for (let i = 0; i < 6; i++) {
+          const ang = i / 6 * TAU + .3, c0 = Math.cos(ang), s0 = Math.sin(ang), px = -s0, py = c0;
+          c.beginPath(); c.moveTo(Math.cos(ang - .35) * r * .14, Math.sin(ang - .35) * r * .14);
+          c.quadraticCurveTo(c0 * r * .44 + px * r * .16, s0 * r * .44 + py * r * .16, c0 * r * .78, s0 * r * .78); c.stroke();
+          c.beginPath(); c.moveTo(c0 * r * .4, s0 * r * .4); c.lineTo(c0 * r * .56 - px * r * .16, s0 * r * .56 - py * r * .16); c.stroke();
+        }
+        c.fillStyle = rgba(st.hot, .26 + .22 * p); c.beginPath(); c.arc(0, 0, r * .13, 0, TAU); c.fill();
       }
     } else if (kind === 'line') {
-      const L = tg.length, hw = (tg.width || 80) * .5, ang = Math.atan2(tg.dir.y, tg.dir.x);
+      // Local floor-plane coordinates: the caller has already translated to the
+      // marker start, squashed y by GYS and rotated to the floor azimuth.
+      const L = tg.length, hw = (tg.width || 80) * .5;
       const rows = hw > 46 ? 3 : 2, cols = Math.max(2, Math.floor(L / 74));
       for (let ri = 0; ri < rows; ri++) {
         const y = hw * ((rows === 2 ? .52 : .66) * ((ri / (rows - 1)) * 2 - 1));
         for (let i = 0; i < cols; i++) {
           const x = L * ((i + .5) / cols);
-          markerStamp(c, st, tg.x + tg.dir.x * x - tg.dir.y * y, tg.y + tg.dir.y * x + tg.dir.x * y, ang, clamp(L / cols * .36, 6, 16), i + ri * 7, p);
+          markerStamp(c, st, x, y, 0, clamp(L / cols * .36, 6, 16), i + ri * 7, p);
         }
       }
     } else {
@@ -825,6 +867,18 @@
         c.fillStyle = rgba('#2a2f36', .8); c.strokeStyle = rgba(col, .82); c.lineWidth = 2;
         c.beginPath(); c.rect(size * .25, -size * .38, size * .9, size * .76); c.fill(); c.stroke();
         c.fillStyle = rgba(hot, .78 + .22 * p); c.beginPath(); c.arc(size * .7, 0, size * .18, 0, TAU); c.fill();
+        break;
+      case 'bolt':
+        c.strokeStyle = rgba(col, .84 + .14 * p); c.lineWidth = 2.6; c.lineJoin = 'miter'; c.lineCap = 'round';
+        c.beginPath(); c.moveTo(size * .2, 0); c.lineTo(size * .55, -size * .42); c.lineTo(size * .72, size * .22); c.lineTo(size * 1.25, -size * .18); c.stroke();
+        c.strokeStyle = rgba(hot, .7 + .25 * p); c.lineWidth = 1.4;
+        c.beginPath(); c.moveTo(size * .42, -size * .18); c.lineTo(size * .58, -size * .32); c.lineTo(size * .84, size * .08); c.stroke();
+        break;
+      case 'root':
+        c.strokeStyle = rgba(col, .84 + .14 * p); c.lineWidth = 2.8; c.lineCap = 'round';
+        c.beginPath(); c.moveTo(size * .18, 0); c.quadraticCurveTo(size * .72, -size * .34 * (idx % 2 ? 1 : -1), size * 1.22, 0); c.stroke();
+        c.beginPath(); c.moveTo(size * .68, -size * .08); c.lineTo(size * .95, -size * .42); c.stroke();
+        c.fillStyle = rgba(hot, .74 + .22 * p); c.beginPath(); c.arc(size * .24, 0, size * .16, 0, TAU); c.fill();
         break;
     }
     c.restore();
@@ -937,7 +991,7 @@
   function circleRimLayers(st, r) {
     return cachedLayers('cr|' + st.tick + '|' + st.color + '|' + st.hot + '|' + r, () => {
       const build = (rec, pp) => {
-        const N = { bars: 12, bone: 16, flame: 14, claw: 8, scale: 20, chain: 14, frost: 24, rune: 12, rivets: 16 }[st.tick] || 12;
+        const N = { bars: 12, bone: 16, flame: 14, claw: 8, scale: 20, chain: 14, frost: 24, rune: 12, rivets: 16, bolt: 16, root: 14 }[st.tick] || 12;
         const size = st.tick === 'rune' ? Math.max(8, Math.min(15, r * .13)) : Math.max(7, Math.min(14, r * .12));
         for (let i = 0; i < N; i++) {
           const ang = i / N * TAU + (st.tick === 'rune' ? 0 : .2);
@@ -1052,7 +1106,7 @@
       // rim detail in the boss style
       const cRim = circleRimLayers(st, tg.r);
       if (!drawMarkerLayers(c, cRim, p, st.tick === 'rune' ? tg.t * .35 : 0)) {
-        const N = { bars: 12, bone: 16, flame: 14, claw: 8, scale: 20, chain: 14, frost: 24, rune: 12, rivets: 16 }[st.tick] || 12;
+        const N = { bars: 12, bone: 16, flame: 14, claw: 8, scale: 20, chain: 14, frost: 24, rune: 12, rivets: 16, bolt: 16, root: 14 }[st.tick] || 12;
         const size = st.tick === 'rune' ? Math.max(8, Math.min(15, tg.r * .13)) : Math.max(7, Math.min(14, tg.r * .12));
         for (let i = 0; i < N; i++) {
           const a = i / N * TAU + (st.tick === 'rune' || st.tick === 'runes' ? tg.t * .35 : .2);
@@ -1061,41 +1115,42 @@
         }
       }
     } else if (tg.shape === 'line') {
-      const dx = tg.dir.x, dy = tg.dir.y, nx = -dy, ny = dx, w = (tg.width || 80) * .5;
-      const x1 = tg.x, y1 = tg.y, x2 = tg.x + dx * tg.length, y2 = tg.y + dy * tg.length;
-      const g = c.createLinearGradient(x1, y1, x2, y2);
+      // Floor plane: squash y by GYS and turn by the floor azimuth. The marker
+      // rectangle (0..length, +-width/2) is exactly what inFloorLine tests.
+      const ang = Math.atan2(tg.dir.y, tg.dir.x), L = tg.length, w = (tg.width || 80) * .5;
+      c.translate(tg.x, tg.y); c.scale(1, GYS); c.rotate(ang);
+      const g = c.createLinearGradient(0, 0, L, 0);
       g.addColorStop(0, rgba(col, .1 + .12 * p)); g.addColorStop(.7, rgba(col, .17 + .17 * p)); g.addColorStop(1, rgba(col, .05));
-      c.beginPath(); c.moveTo(x1 + nx * w, y1 + ny * w); c.lineTo(x2 + nx * w, y2 + ny * w); c.lineTo(x2 - nx * w, y2 - ny * w); c.lineTo(x1 - nx * w, y1 - ny * w); c.closePath(); c.fillStyle = g; c.fill();
-      c.save(); c.clip();
+      c.fillStyle = g; c.fillRect(0, -w, L, w * 2);
+      c.save(); c.beginPath(); c.rect(0, -w, L, w * 2); c.clip();
       const lTex = lineTextureLayers(st, tg.length, tg.width);
-      if (lTex) { c.translate(tg.x, tg.y); c.rotate(Math.atan2(dy, dx)); drawMarkerLayers(c, lTex, p); }
-      else markerTexture(c, st, tg, p, 'line');
+      if (!drawMarkerLayers(c, lTex, p)) markerTexture(c, st, tg, p, 'line');
       c.restore();
-      c.strokeStyle = rgba(col, .72 + .25 * p); c.lineWidth = 4; c.beginPath(); c.moveTo(x1 + nx * w, y1 + ny * w); c.lineTo(x2 + nx * w, y2 + ny * w); c.moveTo(x1 - nx * w, y1 - ny * w); c.lineTo(x2 - nx * w, y2 - ny * w); c.stroke();
+      c.strokeStyle = rgba(col, .72 + .25 * p); c.lineWidth = 4; c.lineCap = 'round';
+      c.beginPath(); c.moveTo(0, -w); c.lineTo(L, -w); c.moveTo(0, w); c.lineTo(L, w); c.stroke();
       // racing progress lane
       c.strokeStyle = rgba(hot, .42 + .35 * p); c.lineWidth = 2.4; c.setLineDash([26, 18]); c.lineDashOffset = -tg.t * 170;
-      c.beginPath(); c.moveTo(x1, y1); c.lineTo(x2, y2); c.stroke(); c.setLineDash([]);
+      c.beginPath(); c.moveTo(0, 0); c.lineTo(L, 0); c.stroke(); c.setLineDash([]);
       // chevrons ahead
       c.strokeStyle = rgba(col, .62); c.lineWidth = 4; c.lineCap = 'round'; c.lineJoin = 'round';
-      const n = Math.floor(tg.length / 120);
+      const n = Math.floor(L / 120);
       for (let i = 1; i <= n; i++) {
-        const px = x1 + dx * i * 120, py = y1 + dy * i * 120;
-        c.beginPath(); c.moveTo(px - dx * 12 + nx * 22, py - dy * 12 + ny * 22); c.lineTo(px + dx * 8, py + dy * 8); c.lineTo(px - dx * 12 - nx * 22, py - dy * 12 - ny * 22); c.stroke();
+        const px = i * 120;
+        c.beginPath(); c.moveTo(px - 12, -22); c.lineTo(px + 8, 0); c.lineTo(px - 12, 22); c.stroke();
       }
       // boss rim detail along both edges
       const lRim = lineRimLayers(st, tg.length, tg.width);
-      if (lRim) { c.save(); c.translate(tg.x, tg.y); c.rotate(Math.atan2(dy, dx)); drawMarkerLayers(c, lRim, p); c.restore(); }
-      else {
-        const nT = Math.max(2, Math.floor(tg.length / 54));
+      if (!drawMarkerLayers(c, lRim, p)) {
+        const nT = Math.max(2, Math.floor(L / 54));
         for (let i = 0; i < nT; i++) {
-          const d = (i + .6) / nT * tg.length;
-          for (const sgn of [-1, 1]) {
-            rimTick(c, st, x1 + dx * d + nx * w * sgn, y1 + dy * d + ny * w * sgn, Math.atan2(ny * sgn, nx * sgn), 9, i, p);
-          }
+          const d = (i + .6) / nT * L;
+          rimTick(c, st, d, -w, -Math.PI / 2, 9, i, p);
+          rimTick(c, st, d, w, Math.PI / 2, 9, i, p);
         }
       }
     } else if (tg.shape === 'cone') {
-      c.translate(tg.x, tg.y); c.rotate(tg.dir);
+      // Floor plane: squash y by GYS, then turn by the floor azimuth.
+      c.translate(tg.x, tg.y); c.scale(1, GYS); c.rotate(tg.dir);
       const len = tg.length, half = tg.half;
       const g = c.createLinearGradient(0, 0, len, 0);
       g.addColorStop(0, rgba(col, .09 + .1 * p)); g.addColorStop(.55, rgba(col, .13 + .14 * p)); g.addColorStop(1, rgba(col, .04));
@@ -1152,12 +1207,12 @@
       c.strokeStyle = rgba(st.color, .9); c.lineWidth = 3.6; c.beginPath(); c.arc(0, 0, tg.r, 0, TAU); c.stroke();
       c.strokeStyle = rgba(st.hot, .5 + .35 * p); c.lineWidth = 1.8; c.beginPath(); c.arc(0, 0, tg.r + 5, 0, TAU); c.stroke();
     } else if (tg.shape === 'line') {
-      const w = (tg.width || 80) * .5, dx = tg.dir.x, dy = tg.dir.y, nx = -dy, ny = dx;
-      const x1 = tg.x, y1 = tg.y, x2 = tg.x + dx * tg.length, y2 = tg.y + dy * tg.length;
+      const w = (tg.width || 80) * .5, L = tg.length;
+      c.translate(tg.x, tg.y); c.scale(1, GYS); c.rotate(Math.atan2(tg.dir.y, tg.dir.x));
       c.strokeStyle = rgba(st.color, .9); c.lineWidth = 3.4; c.lineCap = 'round';
-      c.beginPath(); c.moveTo(x1 + nx * w, y1 + ny * w); c.lineTo(x2 + nx * w, y2 + ny * w); c.moveTo(x1 - nx * w, y1 - ny * w); c.lineTo(x2 - nx * w, y2 - ny * w); c.stroke();
+      c.beginPath(); c.moveTo(0, -w); c.lineTo(L, -w); c.moveTo(0, w); c.lineTo(L, w); c.stroke();
     } else if (tg.shape === 'cone') {
-      c.translate(tg.x, tg.y); c.rotate(tg.dir);
+      c.translate(tg.x, tg.y); c.scale(1, GYS); c.rotate(tg.dir);
       c.strokeStyle = rgba(st.color, .9); c.lineWidth = 3.4; c.lineCap = 'round';
       c.beginPath(); c.moveTo(0, 0); c.lineTo(Math.cos(-tg.half) * tg.length, Math.sin(-tg.half) * tg.length); c.moveTo(0, 0); c.lineTo(Math.cos(tg.half) * tg.length, Math.sin(tg.half) * tg.length); c.stroke();
       c.beginPath(); c.arc(0, 0, tg.length, -tg.half, tg.half); c.stroke();
@@ -2600,60 +2655,199 @@
     c.restore();
   }
 
-  /* ---- charged attack indicator, drawn near the fighter over the body:
-     an outer ring fills as the attack charges, an inner ring shows remaining
-     stamina. At full charge the ring turns bright gold with a pulsing outer
-     ring and notches: hold it ready, release to strike. Shown for every player. */
-  function drawPlayerCharge(c, p, t) {
+  /* ---- model charge state: charging and ready are shown on the fighter and
+     weapon itself, in the class weapon's colours. No ring is drawn around the
+     fighter: the stance, body glow, energy weapon and motes live on the model
+     and vanish the instant charging ends (attack or cancel). ---- */
+  const CHARGE_WEAPON = {
+    sword:   { col: '#cfe4f7', hot: '#ffffff', edge: '#8fc6ef', glow: '#6aa8e0' },
+    axe:     { col: '#ff7a33', hot: '#fff0c8', edge: '#ffb066', glow: '#ff5f1e' },
+    spear:   { col: '#ffd76a', hot: '#fffbe0', edge: '#ffe9a6', glow: '#ffc94a' },
+    unarmed: { col: '#ff6a5a', hot: '#fff0e8', edge: '#ff9182', glow: '#ff3b30' }
+  };
+  function chargeStateFor(p, t) {
+    if (!p || !p.charging || p.dead) return null;
     const wid = (p.weapon && p.weapon.id) || 'sword';
     const cfg = (IB.CHARGE_CFG && IB.CHARGE_CFG[wid]) || { full: .74 };
-    const k = clamp((p.chargeT || 0) / cfg.full, 0, 1);
+    const k = clamp((p.chargeT || 0) / Math.max(.01, cfg.full), 0, 1);
     const ready = k >= .999;
-    const baseCol = ({ sword: '#cfe4f7', axe: '#ff7a33', spear: '#ffd76a', unarmed: '#ff6a5a' }[wid] || '#cfe4f7');
-    const col = ready ? '#fff6e0' : baseCol;
-    const pulse = ready && !reducedMotion() ? .5 + .5 * Math.sin(t * 9) : 0;
-    // Sized a little smaller than before (R 50 → 40, thinner strokes) so the
-    // ring stays readable without crowding the fighter or the top HUD.
-    const cx = 0, cy = -70, R = 40;
+    const pal = CHARGE_WEAPON[wid] || CHARGE_WEAPON.sword;
+    const pulse = ready && !reducedMotion() ? .5 + .5 * Math.sin((t || 0) * 10) : 0;
+    return { wid: wid, k: k, ready: ready, pal: pal, pulse: pulse };
+  }
+  // Brace for a charge (crouched, shaking build-up) and rise tall when ready.
+  function chargePose(c, p, t, ch) {
+    const face = p.faceX || 1;
+    if (ch.ready) {
+      const shake = reducedMotion() ? 0 : Math.sin(t * 34) * .7;
+      c.translate(shake, -4);
+      c.scale(1.085, 1.065);
+      c.rotate(face * -.02);
+    } else {
+      const tremble = reducedMotion() ? 0 : Math.sin(t * 62 + (p.netId || 0)) * (0.4 + 0.8 * ch.k);
+      c.translate(tremble, 2.2 * ch.k + .6);
+      c.scale(1 + .03 * ch.k, 1 - .055 * ch.k);
+      c.rotate(face * .028 * ch.k);
+    }
+  }
+  function drawPlayerCharge(c, p, t, ch) {
+    const face = p.faceX || 1, k = ch.k, ready = ch.ready, pal = ch.pal, pulse = ch.pulse;
+    const cx = face * 6, cy = -66;
+    const wx = face * (31 + 6 * k), wy = -68 - (ready ? 4 : 0);
     c.save();
-    c.translate(p.x, p.y);
-    c.lineCap = 'round';
-    // dark backing ring for contrast against any floor
-    c.strokeStyle = 'rgba(4,6,8,.72)'; c.lineWidth = 7;
-    c.beginPath(); c.arc(cx, cy, R, 0, TAU); c.stroke();
-    // charge fill: starts at the top and sweeps clockwise
-    if (k > 0) {
+    c.lineCap = 'round'; c.lineJoin = 'round';
+    // Ready state: a white-hot crown of rising energy above the helm and a
+    // bright halo on the shoulders. This is part of the model (not a ground
+    // ring), so full charge reads at a glance from the mid-charge build-up.
+    if (ready) {
       c.save();
       c.globalCompositeOperation = 'lighter';
-      c.strokeStyle = rgba(ready ? baseCol : col, ready ? .5 + .3 * pulse : .35); c.lineWidth = ready ? 11 + 3 * pulse : 9;
-      c.beginPath(); c.arc(cx, cy, R, -Math.PI / 2, -Math.PI / 2 + TAU * k); c.stroke();
+      const ag = c.createRadialGradient(cx, -64, 6, cx, -64, 46 + 6 * pulse);
+      ag.addColorStop(0, rgba(pal.hot, .34 + .14 * pulse)); ag.addColorStop(.55, rgba(pal.col, .22)); ag.addColorStop(1, rgba(pal.glow, 0));
+      c.fillStyle = ag; c.beginPath(); c.ellipse(cx, -64, 34 + 4 * pulse, 46 + 4 * pulse, 0, 0, TAU); c.fill();
+      const headY = -94 - 3 * pulse;
+      for (let i = -2; i <= 2; i++) {
+        const rx = cx + i * 9, h = (i === 0 ? 34 : 23) + 7 * pulse;
+        const g = c.createLinearGradient(rx, headY + 5, rx, headY - h);
+        g.addColorStop(0, rgba(pal.col, .55)); g.addColorStop(.6, rgba(pal.hot, .75)); g.addColorStop(1, rgba(pal.hot, 0));
+        c.strokeStyle = g; c.lineWidth = 3.4 - Math.abs(i) * .45;
+        c.beginPath(); c.moveTo(rx, headY + 5);
+        c.quadraticCurveTo(rx + i * 3 + Math.sin(t * 9 + i) * 3, headY - h * .5, rx + i * 5, headY - h); c.stroke();
+      }
+      star4(c, cx, headY - 13, 10 + 4 * pulse, .24, pal.hot, .98);
+      star4(c, cx - 22, headY + 2, 5 + 2 * pulse, .3, pal.col, .9);
+      star4(c, cx + 22, headY + 2, 5 + 2 * pulse, .3, pal.col, .9);
       c.restore();
-      c.strokeStyle = col; c.lineWidth = ready ? 5.6 : 4.8;
-      c.beginPath(); c.arc(cx, cy, R, -Math.PI / 2, -Math.PI / 2 + TAU * k); c.stroke();
+    }
+    // Body build-up glow, drawn over the torso. It grows with the charge and
+    // turns white-hot and pulsing when the heavy hit is ready.
+    c.save();
+    c.globalCompositeOperation = 'lighter';
+    const gr = 20 + 24 * k + (ready ? 15 + 3 * pulse : 0);
+    const bg = c.createRadialGradient(cx, cy, 2, cx, cy, gr);
+    bg.addColorStop(0, rgba(ready ? pal.hot : pal.col, ready ? .58 + .14 * pulse : .18 + .3 * k));
+    bg.addColorStop(.55, rgba(ready ? pal.col : pal.glow, ready ? .34 + .1 * pulse : .1 + .16 * k));
+    bg.addColorStop(1, rgba(pal.glow, 0));
+    c.fillStyle = bg; c.beginPath(); c.arc(cx, cy, gr, 0, TAU); c.fill();
+    // Weapon hand glow, strongest on the held weapon.
+    const hg = c.createRadialGradient(wx, wy, 1, wx, wy, 26 + 20 * k + (ready ? 12 : 0));
+    hg.addColorStop(0, rgba(pal.hot, ready ? .85 : .3 + .4 * k));
+    hg.addColorStop(.45, rgba(pal.col, ready ? .5 : .14 + .24 * k));
+    hg.addColorStop(1, rgba(pal.glow, 0));
+    c.fillStyle = hg; c.beginPath(); c.arc(wx, wy, 26 + 20 * k + (ready ? 12 : 0), 0, TAU); c.fill();
+    c.restore();
+
+    // The weapon itself carries a class-coloured energy form that grows while
+    // charging and ignites into a white-hot shape when ready.
+    c.save();
+    c.translate(wx, wy);
+    c.scale(face, 1);
+    if (ch.wid === 'sword') {
+      c.save(); c.rotate(-.52 + .1 * Math.sin(t * 7));
+      const L = 44 + 26 * k + (ready ? 12 : 0), hw = 4.5 + 2.6 * k + (ready ? 2.2 + pulse : 0);
+      c.globalCompositeOperation = 'lighter';
+      c.fillStyle = rgba(pal.glow, ready ? .55 + .2 * pulse : .25 + .3 * k);
+      c.beginPath(); c.moveTo(-6, -hw * 1.8); c.lineTo(L + 4, -hw * 1.4); c.lineTo(L + 4, hw * 1.4); c.lineTo(-6, hw * 1.8); c.closePath(); c.fill();
+      c.globalCompositeOperation = 'source-over';
+      c.fillStyle = rgba(ready ? pal.hot : pal.col, ready ? 1 : .5 + .45 * k);
+      c.strokeStyle = 'rgba(6,10,14,.75)'; c.lineWidth = 2;
+      c.beginPath(); c.moveTo(0, -hw); c.lineTo(L - 10, -hw * .72); c.lineTo(L, 0); c.lineTo(L - 10, hw * .72); c.lineTo(0, hw); c.closePath(); c.fill(); c.stroke();
+      c.strokeStyle = rgba(pal.hot, ready ? 1 : .55 + .4 * k); c.lineWidth = 2 + 1.6 * k;
+      c.beginPath(); c.moveTo(8, 0); c.lineTo(L - 8, 0); c.stroke();
+      if (ready) star4(c, L + 4, 0, 11 + 4 * pulse, .26, pal.hot, .95);
+      c.restore();
+    } else if (ch.wid === 'axe') {
+      c.save(); c.rotate(-.18);
+      const R = 34 + 18 * k + (ready ? 8 : 0), a0 = -1.18, a1 = 1.18, wdt = 10 + 7 * k + (ready ? 5 + 2 * pulse : 0);
+      c.globalCompositeOperation = 'lighter';
+      c.strokeStyle = rgba(pal.glow, ready ? .6 + .2 * pulse : .28 + .3 * k); c.lineWidth = wdt * 1.8;
+      c.beginPath(); c.arc(8, 0, R, a0, a1); c.stroke();
+      c.globalCompositeOperation = 'source-over';
+      c.strokeStyle = 'rgba(8,6,4,.8)'; c.lineWidth = wdt + 4;
+      c.beginPath(); c.arc(8, 0, R, a0, a1); c.stroke();
+      c.strokeStyle = rgba(pal.col, ready ? 1 : .55 + .4 * k); c.lineWidth = wdt;
+      c.beginPath(); c.arc(8, 0, R, a0, a1); c.stroke();
+      c.strokeStyle = rgba(pal.hot, ready ? 1 : .5 + .4 * k); c.lineWidth = Math.max(2, wdt * .34);
+      c.beginPath(); c.arc(8, 0, R + (ready ? 2 : 0), a0 * .92, a1 * .92); c.stroke();
       if (ready) {
-        c.strokeStyle = '#ffffff'; c.lineWidth = 2;
-        c.beginPath(); c.arc(cx, cy, R, -Math.PI / 2, -Math.PI / 2 + TAU * k); c.stroke();
-        // outer ready ring + notches: distinct look when the charge is full
-        c.save();
-        c.globalCompositeOperation = 'lighter';
-        c.strokeStyle = rgba(baseCol, .5 + .38 * pulse); c.lineWidth = 2.4;
-        c.beginPath(); c.arc(cx, cy, R + 7 + 1.5 * pulse, 0, TAU); c.stroke();
-        c.restore();
-        c.fillStyle = '#fff6e0';
-        for (let i = 0; i < 8; i++) {
-          const an = i * Math.PI / 4;
-          c.beginPath(); c.arc(cx + Math.cos(an) * (R + 7), cy + Math.sin(an) * (R + 7), 2.1, 0, TAU); c.fill();
+        // ember teeth running along the axe edge
+        c.fillStyle = rgba(pal.hot, .9);
+        for (let i = 0; i < 5; i++) {
+          const a = a0 + (i + .5) / 5 * (a1 - a0), rr = R + wdt * .55;
+          star4(c, 8 + Math.cos(a) * rr, Math.sin(a) * rr, 7 + 2 * Math.sin(t * 16 + i), .32, pal.hot, .9);
         }
       }
+      c.restore();
+    } else if (ch.wid === 'spear') {
+      c.save(); c.rotate(-.12);
+      const L = 54 + 36 * k + (ready ? 16 : 0), hw = 3 + 1.6 * k + (ready ? 1.2 : 0);
+      c.globalCompositeOperation = 'lighter';
+      c.strokeStyle = rgba(pal.glow, ready ? .62 + .2 * pulse : .28 + .3 * k); c.lineWidth = hw * 4.2;
+      line(c, -8, 0, L, 0);
+      c.globalCompositeOperation = 'source-over';
+      c.strokeStyle = 'rgba(8,8,8,.82)'; c.lineWidth = hw * 2.4 + 4; line(c, -8, 0, L - 12, 0);
+      c.strokeStyle = rgba(ready ? pal.hot : pal.col, ready ? 1 : .55 + .42 * k); c.lineWidth = hw * 2.4; line(c, 0, 0, L - 12, 0);
+      c.fillStyle = rgba(ready ? pal.hot : pal.edge, ready ? 1 : .6 + .4 * k); c.strokeStyle = 'rgba(10,8,4,.8)'; c.lineWidth = 2;
+      const tip = L + 12;
+      c.beginPath(); c.moveTo(tip, 0); c.lineTo(L - 10, -8 - 3 * k - (ready ? 3 : 0)); c.lineTo(L - 4, 0); c.lineTo(L - 10, 8 + 3 * k + (ready ? 3 : 0)); c.closePath(); c.fill(); c.stroke();
+      if (ready) { star4(c, tip + 2, 0, 13 + 4 * pulse, .22, pal.hot, 1); star4(c, L - 4, -10, 6, .3, pal.hot, .85); star4(c, L - 4, 10, 6, .3, pal.hot, .85); }
+      c.restore();
+    } else {
+      // Unarmed: burning knuckles and short red-white punch blades on both fists.
+      const kn = 9 + 6 * k + (ready ? 5 + 2 * pulse : 0);
+      c.save();
+      c.globalCompositeOperation = 'lighter';
+      c.fillStyle = rgba(pal.glow, ready ? .65 + .2 * pulse : .3 + .3 * k);
+      c.beginPath(); c.arc(0, 0, kn * 1.9, 0, TAU); c.fill();
+      c.restore();
+      c.fillStyle = rgba(ready ? pal.hot : pal.col, ready ? 1 : .6 + .38 * k); c.strokeStyle = 'rgba(12,4,4,.8)'; c.lineWidth = 2;
+      c.beginPath(); c.arc(0, 0, kn, 0, TAU); c.fill(); c.stroke();
+      // three short energy spikes off the knuckles, longer when ready
+      const sl = 9 + 10 * k + (ready ? 8 : 0);
+      for (const s of [-1, 0, 1]) {
+        c.save(); c.rotate(s * .42);
+        c.fillStyle = rgba(ready ? pal.hot : pal.edge, ready ? .98 : .55 + .35 * k);
+        c.beginPath(); c.moveTo(kn - 2, -3.2); c.lineTo(kn + sl, 0); c.lineTo(kn - 2, 3.2); c.closePath(); c.fill();
+        c.restore();
+      }
+      if (ready) star4(c, kn + sl + 4, 0, 11 + 3 * pulse, .28, pal.hot, .95);
     }
-    // inner stamina ring: drains while charging, turns red when nearly spent
-    const st = clamp((typeof p.stam === 'number' ? p.stam : 100) / ((IB.STAM_MAX) || 100), 0, 1);
-    c.strokeStyle = 'rgba(4,6,8,.6)'; c.lineWidth = 4;
-    c.beginPath(); c.arc(cx, cy, R - 9, 0, TAU); c.stroke();
-    if (st > 0) {
-      c.strokeStyle = st <= .25 ? '#ff6a52' : '#b7e36b'; c.lineWidth = 2.6;
-      c.beginPath(); c.arc(cx, cy, R - 9, -Math.PI / 2, -Math.PI / 2 + TAU * st); c.stroke();
+    c.restore();
+
+    // Building motes: while charging they draw in toward the weapon; at full
+    // charge they burst back out as bright ready sparks.
+    const motes = 8;
+    c.save();
+    c.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < motes; i++) {
+      const a = i / motes * TAU + (p.netId || 0) * 1.7 + (ready ? t * 2.2 : -t * 1.4);
+      const rr = ready ? 34 + 16 * ((i * .37 + t * .6) % 1) : 46 - 24 * k + 10 * Math.sin(t * 5 + i);
+      const mx = wx + Math.cos(a) * rr * .72, my = wy + Math.sin(a) * rr * .55;
+      c.fillStyle = rgba(i % 3 ? pal.col : pal.hot, ready ? .95 : .3 + .5 * k);
+      c.beginPath(); c.arc(mx, my, ready ? 2.6 + (i % 2) : 1.6 + 1.6 * k, 0, TAU); c.fill();
     }
+    c.restore();
+    // Small body sparks over the torso: short build-up streaks while charging,
+    // a white-hot rising crown at ready.
+    c.save();
+    c.globalCompositeOperation = 'lighter';
+    if (ready) {
+      c.strokeStyle = rgba(pal.hot, .72 + .2 * pulse); c.lineWidth = 2.4;
+      for (let i = 0; i < 5; i++) {
+        const a = -Math.PI * .5 + (i - 2) * .38;
+        const r0 = 22, r1 = 34 + 5 * pulse + (i % 2) * 4;
+        line(c, cx + Math.cos(a) * r0, cy + Math.sin(a) * r0, cx + Math.cos(a) * r1, cy + Math.sin(a) * r1);
+      }
+      star4(c, cx + face * 16, cy - 28, 8 + 3 * pulse, .26, pal.hot, .9);
+    } else if (k > .04) {
+      c.strokeStyle = rgba(pal.col, .32 + .4 * k); c.lineWidth = 1.8;
+      for (let i = 0; i < 4; i++) {
+        const a = -Math.PI * .5 + (i - 1.5) * .5, ph = ((t * 2.2 + i * .27) % 1);
+        const r0 = 34 - ph * 14, r1 = r0 - 8;
+        line(c, cx + Math.cos(a) * r0, cy + Math.sin(a) * r0, cx + Math.cos(a) * r1, cy + Math.sin(a) * r1);
+      }
+    }
+    c.restore();
     c.restore();
   }
 
@@ -2766,6 +2960,8 @@
     }
     if (p.hurtInvuln > 0 && !p.dead && Math.floor(t * 22) % 2 === 0) c.globalAlpha *= .45;
     if (p.dashT > 0) c.globalAlpha *= .82;
+    const chg = chargeStateFor(p, t);
+    if (chg) chargePose(c, p, t, chg);
     if (!(IB.Sprites && IB.Sprites.drawPlayer(c, p, t))) {
     const moving = p.moving && !p.attack;
     const step = moving ? Math.abs(Math.sin(p.walkT * 10)) * 3 : 0;
@@ -2797,6 +2993,7 @@
       drawGripHand(c, pose.hx, pose.hy);
     }
     }
+    if (chg) drawPlayerCharge(c, p, t, chg);
     c.restore();
     if (p.blocking && !p.dead && !p.attack) drawPlayerShield(c, p, t);
     if (opts && opts.showLabel && !p.dead && p.name) {
@@ -2813,7 +3010,6 @@
       c.beginPath(); c.moveTo(-18, 10); c.lineTo(18, 10); c.stroke();
       c.restore();
     }
-    if (p.charging && !p.dead) drawPlayerCharge(c, p, t);
   }
 
   function drawGhost(c, g) {
@@ -4216,7 +4412,123 @@
     }
   }
 
-  const SPAWN_FX = { skarn: spawnSkarn, syldr: spawnSyldr, vargr: spawnVargr, fafnir: spawnFafnir, mordred: spawnMordred, ran: spawnRan, eirvig: spawnEirvig, ironblood: spawnIronblood };
+  function spawnHrimgrim(c, it, p, fade, R) {
+    // Storm-Smith: the gale-bound forge wakes with forked gold lightning,
+    // ring-fragments and hammer-sparks.
+    c.save(); c.scale(1, GYS);
+    softBlob(c, 0, 4, R * 1.9, R * 1.05, '#8a6a22', .5 * fade);
+    softBlob(c, 0, 3, R * 1.05, R * .56, HRI.mid, .42 * fade);
+    for (let i = 0; i < 3; i++) {
+      const rr = R * (.5 + i * .38) * easeOut(p);
+      c.strokeStyle = rgba(i % 2 ? HRI.hot : HRI.aura, (.4 - i * .08) * fade); c.lineWidth = 3;
+      c.setLineDash(i === 1 ? [12, 9] : []);
+      c.beginPath(); c.ellipse(0, 4, rr, rr * .46, 0, 0, TAU); c.stroke(); c.setLineDash([]);
+    }
+    c.restore();
+    // forked bolts grounded around the feet
+    for (let i = 0; i < 7; i++) {
+      const a = i / 7 * TAU + .35 + sph(i, 1) * .3, d = R * (.95 + sph(i, 2) * .45);
+      const bx = Math.cos(a) * d, by = Math.sin(a) * d * GYS + 2;
+      const grow = easeOut(clamp(p * 1.6 - i * .05, 0, 1));
+      if (grow <= .02) continue;
+      const h = (92 + sph(i, 3) * 84) * grow;
+      c.save(); c.translate(bx, by); c.globalAlpha = fade * (.65 + .35 * Math.sin(it * 22 + i * 2));
+      for (const pass of [0, 1]) {
+        c.strokeStyle = pass ? HRI.hot : HRI.deep; c.lineWidth = pass ? 2.6 : 7; c.lineCap = 'round'; c.lineJoin = 'round';
+        c.beginPath(); c.moveTo(0, 0);
+        let x = 0, y = 0;
+        for (let j = 1; j <= 5; j++) {
+          x = (sph(i * 9 + j, 4) - .5) * 30 + Math.cos(a) * 10;
+          y = -h * j / 5;
+          c.lineTo(x, y);
+          if (j === 2 || j === 4) { c.moveTo(x, y); c.lineTo(x + (sph(i + j, 5) - .5) * 26, y - h * .12); c.moveTo(x, y); }
+        }
+        c.stroke();
+      }
+      c.restore();
+    }
+    // hammer sparks and ring fragments
+    for (let i = 0; i < 24; i++) {
+      const a = sph(i, 6) * TAU, d = spArc(p, a, R * .35, R * (1.1 + sph(i, 7) * .95));
+      const x = Math.cos(a) * d, y = Math.sin(a) * d * GYS + spFlyY(p, 80 + sph(i, 8) * 80) - 8;
+      const s = 2.2 + sph(i, 9) * 3.4;
+      c.save(); c.globalCompositeOperation = 'lighter'; c.globalAlpha = fade * (1 - p * .25);
+      c.fillStyle = i % 3 === 0 ? HRI.hot : (i % 2 ? HRI.mid : HRI.aura);
+      c.beginPath(); c.arc(x, y, Math.max(.8, s), 0, TAU); c.fill();
+      if (i % 4 === 0) {
+        c.strokeStyle = HRI.color; c.lineWidth = 1.6;
+        c.beginPath(); c.moveTo(x - s * 2.4, y); c.lineTo(x + s * 2.4, y); c.moveTo(x, y - s * 2.4); c.lineTo(x, y + s * 2.4); c.stroke();
+      }
+      c.restore();
+    }
+    for (let i = 0; i < 5; i++) {
+      const a = i / 5 * TAU + .7 + it * .5, d = R * (.6 + sph(i, 10) * .5);
+      const x = Math.cos(a) * d, y = Math.sin(a) * d * GYS - 24 * easeOut(p);
+      c.save(); c.globalAlpha = fade * Math.sin(clamp(p, 0, 1) * Math.PI) * .85; c.lineCap = 'round'; c.lineJoin = 'round';
+      c.strokeStyle = 'rgba(40,26,4,.85)'; c.lineWidth = 5.4; runeGlyph(c, x, y, 11, i);
+      c.strokeStyle = i % 2 ? HRI.hot : HRI.color; c.lineWidth = 2.4; runeGlyph(c, x, y, 11, i);
+      c.restore();
+    }
+  }
+
+  function spawnNidhogg(c, it, p, fade, R) {
+    // Barrow-God: the howe splits open with gnarled roots, grave-moss and
+    // rising dark-bolt embers.
+    c.save(); c.scale(1, GYS);
+    softBlob(c, 0, 4, R * 2.0, R * 1.1, '#22340f', .68 * fade);
+    softBlob(c, 0, 3, R * 1.1, R * .58, NID.mid, .32 * fade);
+    const grow = easeOut(clamp(p * 1.5, 0, 1));
+    for (let i = 0; i < 8; i++) {
+      const a = i / 8 * TAU + .22 + sph(i, 1) * .22;
+      const len = R * (1.05 + sph(i, 2) * .55) * grow;
+      if (len < 4) continue;
+      let x = Math.cos(a) * R * .32, y = Math.sin(a) * R * .32 * .5;
+      c.save(); c.lineCap = 'round'; c.lineJoin = 'round';
+      for (const pass of [0, 1]) {
+        c.beginPath(); c.moveTo(x, y);
+        let px = x, py = y;
+        for (let j = 1; j <= 4; j++) {
+          const rr = R * .32 + len * (j / 4);
+          const aa = a + Math.sin(j * 1.9 + i * 2.2) * .22;
+          px = Math.cos(aa) * rr; py = Math.sin(aa) * rr * .5;
+          c.quadraticCurveTo((x + px) / 2 + Math.sin(it * 5 + j + i) * 6, (y + py) / 2 - 10 * grow, px, py);
+          x = px; y = py;
+        }
+        c.strokeStyle = pass ? rgba(NID.mid, .8 * fade) : rgba('#0c1407', .92 * fade);
+        c.lineWidth = pass ? 2.6 : 10; c.stroke();
+      }
+      c.restore();
+    }
+    // small toppled grave stones pushed out by the roots
+    for (let i = 0; i < 4; i++) {
+      const a = i * 1.7 + .6, d = spArc(p, a, R * .5, R * 1.25);
+      const x = Math.cos(a) * d, y = Math.sin(a) * d * GYS + spFlyY(p, 50 + sph(i, 3) * 44) - 3;
+      c.save(); c.translate(x, y); c.rotate(a + p * 1.8); c.globalAlpha = fade * .9;
+      c.fillStyle = '#3a4534'; c.strokeStyle = '#0c1209'; c.lineWidth = 2;
+      c.beginPath(); c.moveTo(-6, 4); c.lineTo(-6, -4); c.lineTo(0, -7); c.lineTo(6, -4); c.lineTo(6, 4); c.closePath(); c.fill(); c.stroke();
+      c.strokeStyle = rgba(NID.color, .6); c.lineWidth = 1.4; c.beginPath(); c.moveTo(0, -4); c.lineTo(0, 2); c.moveTo(-2.6, -1); c.lineTo(2.6, -1); c.stroke();
+      c.restore();
+    }
+    // mossy spores and dark-bolt embers
+    for (let i = 0; i < 30; i++) {
+      const ph = (it * (.85 + sph(i, 4) * .6) + sph(i, 5)) % 1;
+      const a = i * 2.399 + it * 1.4 + sph(i, 6) * 1.8;
+      const r = R * (.25 + sph(i, 7) * 1.2) * (.6 + ph * .65);
+      const x = Math.cos(a) * r, y = Math.sin(a) * r * GYS + 6 - ph * (150 + sph(i, 8) * 80);
+      const s = (2 + sph(i, 9) * 3.6) * (1 - ph * .55);
+      c.save(); c.globalCompositeOperation = 'lighter'; c.globalAlpha = fade * Math.sin(ph * Math.PI) * .92;
+      c.fillStyle = i % 5 === 0 ? NID.hot : (i % 3 === 0 ? '#2f4012' : (i % 2 ? NID.mid : NID.color));
+      if (i % 3 === 0) { c.strokeStyle = NID.mid; c.lineWidth = 1.8; c.beginPath(); c.moveTo(x - s * 1.7, y); c.lineTo(x + s * 1.7, y); c.moveTo(x, y - s * 1.7); c.lineTo(x, y + s * 1.7); c.stroke(); }
+      else { c.beginPath(); c.arc(x, y, Math.max(.8, s), 0, TAU); c.fill(); }
+      c.restore();
+    }
+    for (let i = 0; i < 6; i++) {
+      const a = i / 6 * TAU + .4, r = R * (.55 + p * .9);
+      dustPuff(c, Math.cos(a) * r, Math.sin(a) * r * GYS - 20 - p * 44, 36 + p * 26, i % 2 ? '#5c6b3a' : '#9fce58', .26 * fade);
+    }
+  }
+
+  const SPAWN_FX = { skarn: spawnSkarn, syldr: spawnSyldr, vargr: spawnVargr, fafnir: spawnFafnir, mordred: spawnMordred, ran: spawnRan, eirvig: spawnEirvig, ironblood: spawnIronblood, hrimgrim: spawnHrimgrim, nidhogg: spawnNidhogg };
   function drawBossSpawnFx(c, b, t) {
     if (!b || b.state !== 'intro') return;
     if (reducedMotion()) return;
@@ -4306,13 +4618,15 @@
 
   function drawBreath(c, b, t) {
     if (!b || b.breathT <= 0) return;
-    const mouth = { x: b.x, y: b.y - (b.mouthY || 108) };
+    // Breath lies on the arena floor plane: starts at the feet and uses the
+    // squashed floor axes, matching the cone marker and inFloorCone hit test.
+    const mouth = { x: b.x, y: b.y };
     const dir = b.breathDir || 0, half = b.breathHalf || .36, len = b.breathLen || 440;
     const fade = clamp(b.breathT / .25, 0, 1);
     const pal = b.breathPal || ['150,255,90', '255,225,120', '255,250,220'];
     c.save();
     c.globalCompositeOperation = 'lighter';
-    c.translate(mouth.x, mouth.y); c.rotate(dir);
+    c.translate(mouth.x, mouth.y); c.scale(1, GYS); c.rotate(dir);
     for (let i = 0; i < 5; i++) {
       const wob = Math.sin(t * 38 + i * 2.2) * .035;
       const h = half * (1.02 - i * .14);

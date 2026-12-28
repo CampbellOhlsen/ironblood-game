@@ -31,7 +31,9 @@
     geyser:      { src: 'assets/fx/geyser.png',      frames: 5,  fps: 14, loop: false, fw: 150, fh: 150, fit: 1.3 },
     tornado:     { src: 'assets/fx/tornado.png',     frames: 64, fps: 34, loop: true,  fw: 100, fh: 100, fit: 1.1 },
     wind:        { src: 'assets/fx/wind.png',        frames: 6,  fps: 20, loop: true,  fw: 16,  fh: 16,  fit: 1.0 },
-    portal:      { src: 'assets/fx/portal.png',      frames: 64, fps: 34, loop: true,  fw: 100, fh: 100, fit: 1.05 }
+    portal:      { src: 'assets/fx/portal.png',      frames: 64, fps: 34, loop: true,  fw: 100, fh: 100, fit: 1.05 },
+    lightning:   { src: 'assets/fx/lightning.png',   frames: 11, fps: 20, loop: false, fw: 64,  fh: 128, fit: 1.55 },
+    darkbolt:    { src: 'assets/fx/darkbolt.png',    frames: 12, fps: 18, loop: false, fw: 64,  fh: 88,  fit: 1.15 }
   };
 
   const images = {}, loaded = {}, tints = {};
@@ -76,7 +78,7 @@
       // Syldr (violet) and Fafnir (deep red) keep a stronger hue in their
       // effect sprites so projectiles and bursts read clearly in their family.
       // Keyed by IB.BOSS_PAL colour: the value is the high-tone white mix.
-      const STRONG_TINT = { '#b45cff': .42, '#d62828': .18 };
+      const STRONG_TINT = { '#b45cff': .42, '#d62828': .18, '#f2c94c': .34, '#9fce58': .32 };
       const strong = STRONG_TINT[color] || 0;
       const hiMix = strong || (marker ? .42 : .8);
       const lo = [c[0] * .16, c[1] * .16, c[2] * .16];
@@ -231,32 +233,52 @@
     c.restore();
   }
 
-  /* ---- projectiles: fireballs, water orbs, lances ---- */
+  /* ---- projectiles: fireballs, water orbs, lances, storm-sparks and dark bolts.
+     Projectiles travel on the floor plane: their position is already a floor
+     point, so trails and sprites are drawn squashed by GYS and turned by the
+     floor azimuth. ---- */
   function drawProjectile(c, p) {
     const id = p.fx || 'fireball';
     if (!SHEETS[id] || !loaded[id]) return false;
     const col = p.color || '#ff8a3a';
-    const ang = Math.atan2(p.vy || -1, p.vx || 0);
+    const ang = p.ang != null ? p.ang : Math.atan2((p.vy || 0) / GYS, p.vx || 0);
     if (p.trail) {
       for (let i = 0; i < p.trail.length; i++) {
         const tr = p.trail[i], k = (i + 1) / p.trail.length;
         c.fillStyle = rgba(col, k * .26);
-        c.beginPath(); c.arc(tr.x, tr.y, (p.r || 12) * k * .8, 0, TAU); c.fill();
+        c.beginPath(); c.ellipse(tr.x, tr.y, (p.r || 12) * k * .8, (p.r || 12) * k * .8 * GYS, 0, 0, TAU); c.fill();
       }
     }
-    glow(c, p.x, p.y, (p.r || 12) * 2.6, col, .4);
+    c.save();
+    c.translate(p.x, p.y);
+    c.globalCompositeOperation = 'lighter';
+    const gg = c.createRadialGradient(0, 0, 1, 0, 0, (p.r || 12) * 2.6);
+    gg.addColorStop(0, rgba(col, .4)); gg.addColorStop(1, rgba(col, 0));
+    c.fillStyle = gg;
+    c.save(); c.scale(1, GYS); c.beginPath(); c.arc(0, 0, (p.r || 12) * 2.6, 0, TAU); c.fill(); c.restore();
+    c.globalCompositeOperation = 'source-over';
+    c.scale(1, GYS);
+    c.rotate(ang);
     const sh = SHEETS[id];
-    const tick = Math.floor((p.age || 0) * sh.fps + (p.seed || 0) * 2.7);
-    const frame = ((tick % sh.frames) + sh.frames) % sh.frames;
-    // The fireball and water comet art flies to the right; the orb and
-    // lance art is upright, so they spin or turn with the travel angle.
-    const rot = id === 'fireball' || id === 'spear' ? ang : (id === 'water' ? (p.age || 0) * 2.4 : 0);
-    draw(c, id, p.x, p.y, {
+    let frame;
+    if (id === 'darkbolt') {
+      // The dark-bolt strip starts with five spinning missile frames, then
+      // its impact burst; a flying projectile only uses the missile frames.
+      frame = Math.floor((p.age || 0) * 24 + (p.seed || 0) * 2.7) % 5;
+    } else {
+      const tick = Math.floor((p.age || 0) * sh.fps + (p.seed || 0) * 2.7);
+      frame = ((tick % sh.frames) + sh.frames) % sh.frames;
+    }
+    // Inside the squashed floor frame, fireball/spear/darkbolt art already
+    // points along the local x axis; the water orb spins in place.
+    const rot = id === 'water' ? (p.age || 0) * 2.4 : 0;
+    draw(c, id, 0, 0, {
       frame,
       rot,
-      scale: id === 'fireball' ? 1.16 : 1.3,
+      scale: id === 'fireball' ? 1.16 : (id === 'darkbolt' ? 1.08 : 1.3),
       color: col
     });
+    c.restore();
     return true;
   }
 
@@ -303,7 +325,9 @@
     geyser: { burst: 'geyser' },
     tornado: { burst: 'tornado' },
     wind: { burst: 'wind' },
-    portal: { burst: 'portal' }
+    portal: { burst: 'portal' },
+    lightning: { fall: 'lightning', burst: 'lightning' },
+    darkbolt: { fall: 'darkbolt', burst: 'darkbolt' }
   };
 
   function drawTelegraphUnder(c, tg) {
@@ -352,31 +376,36 @@
       }
     } else if (tg.shape === 'line') {
       if (loaded.wind) {
-        const dx = tg.dir.x, dy = tg.dir.y;
-        const ang = Math.atan2(dy, dx);
+        // Same floor-plane frame as Art.drawTelegraph's line marker.
+        c.save();
+        c.translate(tg.x, tg.y); c.scale(1, GYS); c.rotate(Math.atan2(tg.dir.y, tg.dir.x));
         const n = clamp(Math.floor((tg.length || 200) / 130), 1, 5);
         for (let i = 1; i <= n; i++) {
           const d = (tg.length || 200) * (i / (n + .3));
-          draw(c, 'wind', tg.x + dx * d, tg.y + dy * d, {
+          draw(c, 'wind', d, 0, {
             age: tg.t * 1.4 + i * .2,
-            rot: ang,
+            rot: 0,
             scale: clamp((tg.width || 80) / 52, .9, 1.9),
             color: col,
             alpha: .32 + .3 * p
           });
         }
+        c.restore();
       }
     } else if (tg.shape === 'cone') {
       if (loaded.wind) {
+        // Same floor-plane frame as Art.drawTelegraph's cone marker.
+        c.save();
+        c.translate(tg.x, tg.y); c.scale(1, GYS); c.rotate(tg.dir || 0);
         const len = tg.length || 220;
-        const ang = tg.dir || 0;
-        draw(c, 'wind', tg.x + Math.cos(ang) * len * .58, tg.y + Math.sin(ang) * len * .42, {
+        draw(c, 'wind', len * .58, 0, {
           age: tg.t * 1.8,
-          rot: ang,
+          rot: 0,
           scale: clamp(len / 70, 1.8, 4.2),
           color: col,
           alpha: .26 + .3 * p
         });
+        c.restore();
       }
     }
     return true;
@@ -393,6 +422,7 @@
       let y = b.y;
       if (b.id === 'geyser' || b.id === 'earth_spike' || b.id === 'portal') y -= 14;
       else if (b.id === 'wind') y -= 22;
+      else if (b.id === 'lightning' || b.id === 'darkbolt') y -= 12;
       draw(c, b.id, b.x, y, {
         age: b.age,
         scale: b.scale || 1.6,

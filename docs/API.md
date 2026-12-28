@@ -15,6 +15,7 @@ browser as `IB.Core` and in Node with `require('./js/core.js')`.
 |---|---|---|
 | `GYS` | `0.62` | Ground-marker ellipse squash (y = x · GYS) |
 | `NAME_MAX` | `14` | Default player-name length cap |
+| `CHARGE_HOLD_DELAY` | `0.18` | Seconds the attack input must be held before charging starts |
 | `BOON_SCALE` | `{ hp: 0.40, dmg: 0.28, speed: 0.07 }` | Boss gain per point of party boon power |
 | `VOLUME_DEFAULT` | `100` | Default volume percent for music and sound effects |
 | `BOON_POOLS` | `{ bjorn, astrid, halvar, sigrun }` | `{ own: [[id, weight], ...], common: [id, ...] }` |
@@ -40,11 +41,11 @@ browser as `IB.Core` and in Node with `require('./js/core.js')`.
 | `cycleDmgMul(cycle)` | number | `1 + 0.3 · (cycle − 1)`. |
 | `cycleSpeedMul(cycle)` | number | `1 + 0.08 · (cycle − 1)`, capped at `1.45`. |
 | `cycleUpText(cycle)` | string | Banner text that announces the next cycle's gains. |
-| `coopVictoryCopy()` | object | Host co-op victory copy: `{ text, next, again }`. States that the next raid starts fresh at Cycle 1 with no boons carried. |
+| `coopVictoryCopy(total)` | object | Host co-op victory copy: `{ text, next, again }`. `total` is the boss count (default 10, non-positive or non-finite falls back to 10) and appears in "All N cursed lords lie broken in the mud". States that the next raid starts fresh at Cycle 1 with no boons carried. |
 | `partyKey(list)` | string | Co-op party HUD cache key; changes with member, name, class, HP, max HP, down state and local marker. |
 | `leaderboardRunNote(rows, highlightId, maxRuns)` | string | Victory banner note: run marked, missed the top 50, or could not be saved on this device. |
-| `fxPrewarmPlan(styleColors, pal)` | array | Complete diagnostic plan: 80 unique `[sheetId, color]` pairs across every boss/foe marker, projectile, burst, aura and hazard. |
-| `fxFightPlan(styleColors, pal, info)` | array | Per-round plan (9–19 unique pairs) for `info = { key, aura, arena, stageColor }`: active boss markers and attacks, stage-foe bursts and the current arena's hazard tints. Invalid or sparse inputs return an empty or reduced list safely. |
+| `fxPrewarmPlan(styleColors, pal)` | array | Complete diagnostic plan: 99 unique `[sheetId, color]` pairs across every boss/foe marker, projectile, burst, aura and hazard. |
+| `fxFightPlan(styleColors, pal, info)` | array | Per-round plan (8–17 unique pairs) for `info = { key, aura, arena, stageColor }`: active boss markers and attacks, stage-foe bursts and the current arena's hazard tints. Invalid or sparse inputs return an empty or reduced list safely. |
 
 ### Boon scaling
 
@@ -76,6 +77,14 @@ ids add 0; boons without a `power` field use `0.15`).
 | `STAGE_WAVES` | 2: every stage has a normal wave and a HARD WAVE before its boss. |
 | `stageWaveSpec(cycle, partySize, wave)` | Wave spec for a stage. Wave 0 is unchanged (the normal stage spawn). Wave 1 adds one foe up to 6, up to 2 ranged with 3+ players or cycle 4+, and applies `hpMul 1.24`, `dmgMul 1.12`, `speedMul 1.08`, `windupMul 0.88`, `recoverMul 0.92`, `gapMul 0.85`. |
 
+### Charge hold
+
+`chargeHoldStep(holdT, dt, delay = CHARGE_HOLD_DELAY)` returns `{ holdT, started }`:
+while the attack input is held before charging, `holdT` accumulates and `started`
+becomes `true` once it reaches `delay`. A release before `started` is a light
+tap attack with no charge. Once charging starts, the class's normal charge time,
+stamina drain and full-charge rules apply unchanged.
+
 ### Ground hit shapes and floor-plane combat
 
 Player aiming, attacks, charge/dash, blocks and hit tests use floor-plane
@@ -90,6 +99,8 @@ All coordinates are arena units. Shapes use the squashed ground ellipse
 | `inCircle(px, py, x, y, r)` | boolean | Inside ellipse of radius `r`; `r <= 0` → `false`. |
 | `inLine(px, py, x, y, dir, len, width)` | boolean | Inside a rectangle from `(x, y)` along unit vector `dir`, `len` long, `width` wide (half-width each side). |
 | `inCone(px, py, x, y, dir, half, range)` | boolean | Inside wedge from `(x, y)` with direction angle `dir`, half-angle `half` (rad), reach `range`. |
+| `inFloorLine(px, py, x, y, angle, length, width)` | boolean | Floor-plane line marker: `(x, y)` start, floor azimuth `angle`, `length` along the floor axes, `width` across. Enemy and boss line attacks test with this. |
+| `inFloorCone(px, py, x, y, angle, half, length)` | boolean | Floor-plane cone marker: `(x, y)` apex, floor azimuth `angle`, half-angle `half`, floor reach `length`. Enemy and boss cleaves and breaths test with this. |
 | `inRing(px, py, x, y, r, thickness)` | boolean | Inside the band `r − thickness ≤ d ≤ r` of the squashed ellipse; `r <= 0` → `false`. |
 | `aimScreenDir(angle)` | `{ x, y }` | Unit floor azimuth projected to screen direction `(cos a, sin a · GYS)` (normalised). |
 | `screenToFloorAngle(dx, dy)` | number | Floor azimuth from a screen delta: `atan2(dy / GYS, dx)`. |
@@ -119,7 +130,7 @@ All coordinates are arena units. Shapes use the squashed ground ellipse
 const Core = require('./js/core.js');
 const upgradeById = { vigor: { power: 0.30 }, sweep: { power: 0.14 } };
 const saved = Core.parseSave('{"cycle":2,"upgrades":["vigor","bogus"]}', {
-  upgradeIds: ['vigor', 'sweep'], classIds: ['bjorn'], difficultyIds: ['normal'], bossCount: 8
+  upgradeIds: ['vigor', 'sweep'], classIds: ['bjorn'], difficultyIds: ['normal'], bossCount: 10
 });
 // saved.upgrades → ['vigor']
 const scale = Core.boonScaleFor([{ upgrades: saved.upgrades }], upgradeById);
@@ -154,17 +165,19 @@ tone, lgrad, rgrad, steel, rivet, stitch`.
 
 `IB.BOSS_PAL` (defined once in `js/art.js` and read by `js/game.js`) holds the boss colour families:
 Syldr violet (`#b45cff`, mid `#8b3dff`, deep `#5a1fb8`, dark `#37136b`,
-hot `#f1ddff`) and Fáfnir deep red (`#d62828`, mid `#ff5a47`, deep
-`#8f1414`, dark `#4d0b0b`, hot `#ffb3a3`). Boss art, attacks, ground markers
-(styles `syldr` and `fafnir`) and FX tinting use these colours. The host sends
-the attack colour in the snapshot (`c`, `hc`, `sm`), so every co-op screen
-shows the same colour. Shapes and timings are unchanged.
+hot `#f1ddff`), Fáfnir deep red (`#d62828`, mid `#ff5a47`, deep
+`#8f1414`, dark `#4d0b0b`, hot `#ffb3a3`), Hrímgrim storm gold (`#f2c94c`,
+mid `#ffe07a`, hot `#fff6d0`) and Níðhöggr barrow moss (`#9fce58`, mid
+`#c8ea7a`, hot `#f4ffd0`). Boss art, attacks, ground markers (styles
+`syldr`, `fafnir`, `hrimgrim` and `nidhogg`) and FX tinting use these
+colours. The host sends the attack colour in the snapshot (`c`, `hc`, `sm`),
+so every co-op screen shows the same colour. Shapes and timings are unchanged.
 
 `IB.Art` is the drawing facade used by `game.js`:
 
 | Method | Notes |
 |---|---|
-| `build()` | Builds offscreen background/grunge layers, arena layers, then the three per-arena grade+grunge overlays (`buildGrungeOverlays()`). Call once at boot. |
+| `build()` | Builds offscreen background/grunge layers, the five arena layers, then the five per-arena grade+grunge overlays (`buildGrungeOverlays()`). Call once at boot. |
 | `drawBackdrop(c, t, arena)` | Arena background for elapsed `t`. |
 | `drawGroundFx(c, arena, t)` | Animated ground details (embers, water, runes). |
 | `drawWeather(c, t, opts)` | Moving rain/snow/ember overlay; `opts = { lowHp, redFlash, blockFlash, arena }`. Then draws the pre-baked arena overlay (static colour grade + grunge) as one image, or grunge alone with the menu backdrop. |
@@ -173,7 +186,7 @@ shows the same colour. Shapes and timings are unchanged.
 | `drawGhost(c, ghost)` | Dash afterimage. |
 | `drawPlayer(c, p, t, opts)` | Player body and weapon; `opts.showLabel` draws the co-op name tag. |
 | `drawPlayerAttack(c, p, t)` | Attack arc/thrust/chop effect. |
-| `drawPlayerCharge(c, p, t)` | Charge ring around the player (radius 40) and the inner stamina ring (radius 31). |
+| `drawPlayerCharge(c, p, t, ch)` | Model charge state for the held weapon: crouched build-up glow while charging, then a tall white-hot pose with a crown of rising energy and bright weapon when ready. No ring is drawn around the player; it is skipped when the player is not charging. |
 | `drawBoss(c, b, t)` / `drawBreath(c, b, t)` | Boss body and breath attack. |
 | `drawBossSpawnFx(...)` | Boss spawn-in effect. |
 | `drawProjectile(c, p)` | Vector fallback when `IB.BossFx` has no strip. |
@@ -225,7 +238,9 @@ white mix, so both boss families keep their hue in projectiles and bursts.
 `drawWeather(c, arena, t, opts)` (moving weather only) and
 `drawWeatherGrade(c, arena)` (static vignette/horizon grade, called once per
 arena by `Art.build()` to bake the overlay). Called from `IB.Art` with arena
-index > 0.
+index > 0. Arena 4 is THE STORM-HOWE: `buildStorm`, `stormLive`,
+`stormStoneFx`, `weatherStorm`, `weatherStormGrade` and `stormCorner` draw
+its bog floor, ward stones and storm weather.
 
 ## 8. `IB.BossArt` (`js/bossart.js`)
 

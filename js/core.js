@@ -20,6 +20,8 @@
   const GYS = 0.62;
   /** Default maximum player-name length. */
   const NAME_MAX = 14;
+  /** Seconds an attack input must be held before charging begins (a tap stays a light hit). */
+  const CHARGE_HOLD_DELAY = 0.18;
   /** Maximum boons kept in one save. */
   const SAVE_UPGRADES_MAX = 500;
   /** Default volume percent for music and sound effects. */
@@ -329,11 +331,13 @@
   /**
    * Copy for a host's co-op victory. Co-op never carries boons into a new
    * cycle and the next raid always starts fresh at Cycle 1.
+   * @param {number} [total] Number of bosses in a cycle (defaults to 10).
    * @returns {{text: string, next: string, again: string}}
    */
-  function coopVictoryCopy() {
+  function coopVictoryCopy(total) {
+    const lords = (Number.isFinite(total) && total > 0) ? Math.floor(total) : 10;
     return {
-      text: 'All eight cursed lords lie broken in the mud. The skalds will sing of this warband until the world burns. The next raid starts fresh at Cycle 1: every boon is cleared, and names and classes stay.',
+      text: `All ${lords} cursed lords lie broken in the mud. The skalds will sing of this warband until the world burns. The next raid starts fresh at Cycle 1: every boon is cleared, and names and classes stay.`,
       next: 'CYCLE 1 · NO BOONS CARRIED · NAMES AND CLASSES STAY',
       again: 'NEW RAID'
     };
@@ -633,6 +637,63 @@
     return (dx * Math.cos(a) + dy * Math.sin(a)) / d >= Math.cos(halfArc);
   }
 
+  /**
+   * Advance the pre-charge hold timer. A tap shorter than the hold delay never
+   * starts a charge; once the held time reaches the delay the charge begins
+   * and the next frame builds charge from zero.
+   * @param {number} holdT seconds held so far before charging
+   * @param {number} dt frame step in seconds
+   * @param {number} [delay] hold delay in seconds
+   * @returns {{holdT: number, started: boolean}}
+   */
+  function chargeHoldStep(holdT, dt, delay) {
+    const d = delay == null ? CHARGE_HOLD_DELAY : Math.max(0, Number(delay) || 0);
+    const t = Math.max(0, Number(holdT) || 0) + Math.max(0, Number(dt) || 0);
+    if (t >= d) return { holdT: 0, started: true };
+    return { holdT: t, started: false };
+  }
+
+  /**
+   * Point inside a line marker drawn on the floor plane (scaled by GYS and
+   * rotated by floor azimuth angle). The marker rectangle starts at (x, y)
+   * and runs length floor units along angle, width floor units across it.
+   * @param {number} px target foot x
+   * @param {number} py target foot y
+   * @param {number} x start x
+   * @param {number} y start y
+   * @param {number} angle floor azimuth in radians
+   * @param {number} length
+   * @param {number} width full width
+   * @returns {boolean}
+   */
+  function inFloorLine(px, py, x, y, angle, length, width) {
+    const a = Number(angle) || 0, c = Math.cos(a), s = Math.sin(a);
+    const dx = px - x, dy = (py - y) / GYS;
+    const along = dx * c + dy * s;
+    const perp = Math.abs(-dx * s + dy * c);
+    return along >= 0 && along <= length && perp <= width * .5;
+  }
+
+  /**
+   * Point inside a cone marker drawn on the floor plane. The apex is at
+   * (x, y), the centre line is floor azimuth angle, half is the half-angle
+   * and length is the reach in floor units.
+   * @param {number} px target foot x
+   * @param {number} py target foot y
+   * @param {number} x apex x
+   * @param {number} y apex y
+   * @param {number} angle floor azimuth in radians
+   * @param {number} half half angle in radians
+   * @param {number} length reach in floor units
+   * @returns {boolean}
+   */
+  function inFloorCone(px, py, x, y, angle, half, length) {
+    const dx = px - x, dy = (py - y) / GYS, d = Math.hypot(dx, dy);
+    if (d > length) return false;
+    if (d < 1e-6) return true;
+    return Math.abs(angDiff(Math.atan2(dy, dx), Number(angle) || 0)) <= half;
+  }
+
   /* ------------------------------------------------------------
      GROUND HIT SHAPES — must match the drawn ground markers exactly
      ------------------------------------------------------------ */
@@ -740,7 +801,7 @@
    * @param {string[]} [opts.upgradeIds] valid boon ids
    * @param {string[]} [opts.classIds] valid class ids
    * @param {string[]} [opts.difficultyIds] valid difficulty ids
-   * @param {number} [opts.bossCount=8] highest boss index allowed
+   * @param {number} [opts.bossCount=10] highest boss index allowed
    * @param {number} [opts.nameMax=14] name length cap
    * @param {(name: string) => boolean} [opts.nameAllowed] blocked-name check
    * @returns {{cycle: number, highestBoss: number, upgrades: string[], name: string, nameRejected: boolean, class: string, difficulty: string, blood: boolean, bestScore: number, musicVol: number, sfxVol: number}|null}
@@ -755,7 +816,7 @@
     const validUpgrades = new Set(Array.isArray(opts.upgradeIds) ? opts.upgradeIds : []);
     const classIds = Array.isArray(opts.classIds) ? opts.classIds : [];
     const diffIds = Array.isArray(opts.difficultyIds) ? opts.difficultyIds : [];
-    const bossCount = opts.bossCount == null ? 8 : opts.bossCount;
+    const bossCount = opts.bossCount == null ? 10 : opts.bossCount;
     const allowed = typeof opts.nameAllowed === 'function' ? opts.nameAllowed : null;
     const oldName = typeof s.name === 'string' ? cleanPlayerName(s.name, opts.nameMax) : '';
     const nameRejected = !!oldName && !!allowed && !allowed(oldName);
@@ -814,7 +875,8 @@
     const EXTRA = {
       skarn: ['rocks'], syldr: ['fireball'], vargr: ['earth_spike'],
       fafnir: ['earth_spike'], mordred: ['earth_spike'],
-      ran: ['geyser', 'tornado'], eirvig: ['spear'], ironblood: ['rocks', 'fireball']
+      ran: ['geyser', 'tornado'], eirvig: ['spear'], ironblood: ['rocks', 'fireball'],
+      hrimgrim: ['lightning', 'fireball'], nidhogg: ['darkbolt', 'earth_spike']
     };
     add('portal', color); add('explosion', color); add('wind', color);
     add('portal', foe); add('explosion', foe); add('wind', foe);
@@ -846,10 +908,17 @@
         add('wind', '#ff5a2e'); add('explosion', '#ff5a2e'); add('explosion', '#ffb04d');
         add('explosion', '#ff8a3d'); add('explosion', '#b08a7a'); add('rocks', '#ff7a33');
         add('fireball', '#ff5a2e'); break;
+      case 'hrimgrim':
+        add('lightning', '#ffe07a'); add('lightning', '#fff6d0'); add('fireball', '#f2c94c');
+        add('explosion', '#ffd76a'); add('wind', '#ffe07a'); break;
+      case 'nidhogg':
+        add('darkbolt', '#9fce58'); add('darkbolt', '#c8ea7a'); add('earth_spike', '#9fce58');
+        add('explosion', '#b4dc66'); add('wind', '#c8ea7a'); break;
     }
     add('explosion', inf.stageColor);
     if (inf.arena === 2) { add('geyser', foe); add('geyser', '#5fe0c8'); }
     else if (inf.arena === 3) { add('earth_spike', foe); add('earth_spike', '#ff7a33'); }
+    else if (inf.arena === 4) { add('lightning', foe); add('lightning', '#f2c94c'); }
     return out;
   }
 
@@ -872,7 +941,7 @@
     }
     // Sheets each boss's ground markers can show, beyond the base three.
     const EXTRA = {
-      foe: ['earth_spike', 'geyser'],
+      foe: ['earth_spike', 'geyser', 'lightning'],
       skarn: ['rocks'],
       syldr: ['fireball'],
       vargr: ['earth_spike'],
@@ -880,7 +949,9 @@
       mordred: ['earth_spike', 'geyser'],
       ran: ['geyser', 'tornado'],
       eirvig: ['spear'],
-      ironblood: ['rocks', 'fireball']
+      ironblood: ['rocks', 'fireball'],
+      hrimgrim: ['lightning', 'fireball'],
+      nidhogg: ['darkbolt', 'earth_spike']
     };
     const sc = styleColors && typeof styleColors === 'object' ? styleColors : {};
     for (const style of Object.keys(EXTRA)) {
@@ -900,6 +971,8 @@
     add('water', '#4fd0ff');
     add('spear', '#ff6a4a');
     add('tornado', '#4fd0ff');
+    add('lightning', '#f2c94c'); add('lightning', '#ffe07a'); add('lightning', '#fff6d0');
+    add('darkbolt', '#9fce58'); add('darkbolt', '#c8ea7a'); add('fireball', '#f2c94c');
     add('portal', syl.mid);
     add('explosion', syl.hot);
     // Impact bursts, boss auras, arena hazards and stage foes use their own
@@ -907,21 +980,22 @@
     const BURST_EXPLOSIONS = [
       '#ff8a3d', '#8b7862', '#ff6a32', '#ffb04d', '#ff5a2e', '#ff6a4a', '#ff7a33', '#a24cff',
       '#8fd8ff', '#38d8c0', '#4fd0ff', '#ff3b2e', '#ffb066', '#bfeaff', '#ff9a7a', '#ff7a6a',
-      '#c8d8e8', '#c88a7a', '#b08a7a'
+      '#c8d8e8', '#c88a7a', '#b08a7a', '#ffd76a', '#ffe07a', '#f2c94c', '#b4dc66', '#9fce58'
     ];
     for (let i = 0; i < BURST_EXPLOSIONS.length; i++) add('explosion', BURST_EXPLOSIONS[i]);
     const BURST_SMALL = [
       ['rocks', '#ff8a3d'], ['rocks', '#ff7a33'],
       ['earth_spike', '#8fd8ff'], ['earth_spike', '#9fe6ff'], ['earth_spike', '#5fe0c8'], ['earth_spike', '#ff7a33'],
       ['geyser', '#5fe0c8'], ['geyser', '#a8fff0'], ['geyser', '#a8ecff'], ['geyser', '#4fd0ff'],
-      ['wind', '#5fe0c8'], ['wind', '#7fe8ff'], ['wind', '#ff6a4a'], ['wind', '#ff5a2e']
+      ['wind', '#5fe0c8'], ['wind', '#7fe8ff'], ['wind', '#ff6a4a'], ['wind', '#ff5a2e'],
+      ['wind', '#ffe07a'], ['wind', '#c8ea7a'], ['earth_spike', '#9fce58'], ['fireball', '#f2c94c']
     ];
     for (let i = 0; i < BURST_SMALL.length; i++) add(BURST_SMALL[i][0], BURST_SMALL[i][1]);
     return out;
   }
 
   return {
-    GYS, NAME_MAX, BOON_SCALE, BOON_POOLS, BOON_UNSEEN_MULT, VOLUME_DEFAULT, STAGE_WAVES,
+    GYS, NAME_MAX, CHARGE_HOLD_DELAY, BOON_SCALE, BOON_POOLS, BOON_UNSEEN_MULT, VOLUME_DEFAULT, STAGE_WAVES,
     clamp, lerp, angDiff, formatScore, formatTime, escapeHtml, cleanPlayerName, normalizeRoomCode,
     resolvePlayerName, cleanParty, partyFromRun, freshSaga, canChangeClass, volumePanelKey,
     partyKey, leaderboardRunNote, inputSignature, needsFullSnapshot,
@@ -929,8 +1003,8 @@
     fxFightPlan, fxPrewarmPlan,
     boonPowerOf, boonScaleFor, boonScalePct, hasBoonScale,
     weightedPick, rollPool, rollUpgradesFor, boonSet, cleanBoonList,
-    inCircle, inLine, inCone, inRing,
-    aimScreenDir, screenToFloorAngle, floorToScreenAngle, floorMeleeHits, floorBlockFaces,
+    inCircle, inLine, inCone, inRing, inFloorLine, inFloorCone,
+    aimScreenDir, screenToFloorAngle, floorToScreenAngle, floorMeleeHits, floorBlockFaces, chargeHoldStep,
     sortRuns, parseSave, parseVolume
   };
 });

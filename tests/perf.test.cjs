@@ -57,7 +57,7 @@ test('perf: 100k weighted picks and 10k save parses stay fast', () => {
   assert.ok(sum > 0);
   assert.ok(pickMs < 1000, `100k weightedPick took ${pickMs.toFixed(1)} ms`);
   const raw = JSON.stringify({ cycle: 3, highestBoss: 5, upgrades: ['vigor', 'sweep'], name: 'QA', class: 'halvar', difficulty: 'hard' });
-  const opts = { upgradeIds: ['vigor', 'sweep'], classIds: ['bjorn', 'astrid', 'halvar', 'sigrun'], difficultyIds: ['easy', 'normal', 'hard'], bossCount: 8 };
+  const opts = { upgradeIds: ['vigor', 'sweep'], classIds: ['bjorn', 'astrid', 'halvar', 'sigrun'], difficultyIds: ['easy', 'normal', 'hard'], bossCount: 10 };
   const parseMs = timed(() => { for (let i = 0; i < 10000; i++) C.parseSave(raw, opts); });
   assert.ok(parseMs < 1500, `10k parseSave took ${parseMs.toFixed(1)} ms`);
 });

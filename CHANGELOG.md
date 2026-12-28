@@ -8,6 +8,44 @@ All notable changes to IRONBLOOD are listed here. The format follows
 
 ### Added
 
+- 2026-12-28: ten-boss saga and the fifth arena, **The Storm-Howe**. Two new
+  bosses follow The Ironblood in arena 4: **Hrímgrim the Storm-Smith** (boss 9,
+  storm-gold markers with ward bolts, lightning smite, gale cone, spark fan,
+  storm line, anvil rings and the rage-only Thunderdome) and **Níðhöggr the
+  Barrow-God** (boss 10, final lord; barrow-moss markers with roots, root
+  bursts, gnaw cone, dark-bolt rings, sink ring, barrow line and the rage-only
+  World-Root rows). Each has its own spawn animation, attack-effect strips,
+  idle/move/attack/hit/death pixel sprites and a themed stage: The Galebound
+  (Storm Skull melee, Gale Seer ranged) and Barrow Swarm (Grave Rat melee,
+  Howe Archer ranged), with the same spawn-in, hard-wave and pickup rules. The
+  Storm-Howe's ward stones strike lightning on a timer with the storm-gold
+  Hrímgrim marker style as its arena hazard.
+  Boss counts, cycle finish/New Cycle trigger, title, HUD, co-op victory copy,
+  end/leaderboard records, README table, arena/spawn lists and tests all use
+  10. Old 8-boss saves load unchanged and keep their progress; the new bosses
+  come after index 8.
+- 2026-12-28: charged attacks now begin after a 0.18 s hold delay
+  (`Core.CHARGE_HOLD_DELAY`, `Core.chargeHoldStep`). A shorter tap is a
+  normal light attack with no charge and no stamina drain; all classes use
+  the same delay with their own charge times. The on-model charge ring is
+  removed; the player model now shows charging (crouched pose, weapon/body
+  glow) and full-charge ready (taller pulsing pose, halo) in the class's
+  weapon colours, and returns to normal immediately on release or cancel.
+  A co-op guest's predicted charge state also clears at once on release
+  while the host snapshot settles the hit.
+- 2026-12-28: stamina bar directly under the health bar (`#stamFill`), same
+  width and style, smooth drain/refill, red below 25%, usable in solo, co-op
+  and PvP. The old stamina circle on the player model is removed.
+- 2026-12-28: every enemy and boss attack and ground marker now follows the
+  arena floor plane. New pure helpers `Core.inFloorLine` and
+  `Core.inFloorCone` match the squashed floor markers; projectiles, breaths,
+  cones, lines, circles, waves and falling attacks start at feet positions,
+  use floor-axis aim and land where their floor marker shows. Looks, colours,
+  timings, sizes and phases are unchanged; the host still decides hits.
+- 2026-12-28: the pause menu no longer has a name field (`#pauseName` and its
+  error line removed). Names can still be set on the title screen and in the
+  co-op lobby; pause keeps return to battle, volume/toggles and quit.
+
 - 2026-12-28: extra HARD WAVE before every boss. `Core.STAGE_WAVES = 2` and
   `Core.stageWaveSpec(cycle, partySize, wave)` keep wave 1 unchanged and make
   wave 2 tougher (one more foe up to 6, 24% health, 12% damage, 8% speed,
@@ -83,6 +121,13 @@ All notable changes to IRONBLOOD are listed here. The format follows
 
 ### Changed
 
+- 2026-12-28: boss sigil/PAL additions: `IB.BOSS_PAL.hrimgrim` (storm gold)
+  and `IB.BOSS_PAL.nidhogg` (barrow moss), new marker fills `galeward` and
+  `barrow`, new rim ticks `bolt` and `root`, new FX strips
+  `assets/fx/lightning.png` (11 frames) and `assets/fx/darkbolt.png`
+  (12 frames), and 5-tint arena/FX prewarm plans (`fxPrewarmPlan` 97 keys,
+  rounds 9 and 10 are 13 keys each). Arena art gains `buildStorm`,
+  `stormLive`, `stormStoneFx`, `weatherStorm` and `weatherStormGrade`.
 - Round 3 repeat pass (memory): the boot FX prewarm no longer builds all 80
   tinted strips. `IB.Core.fxFightPlan(styleColors, pal, info)` warms only the
   current round's boss, stage-foe and arena-hazard tints (13 keys at boot,

@@ -5,6 +5,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const vm = require('node:vm');
 
 const root = path.join(__dirname, '..');
 const read = (p) => fs.readFileSync(path.join(root, p), 'utf8');
@@ -18,6 +19,104 @@ test('pause screen has no class picker and the game has no pause class switch', 
   assert.equal(/pause-class-pick/.test(css), false);
   // the title screen picker stays
   assert.match(html, /id="classCards"/);
+});
+
+test('pause screen has no name field while title and lobby keep theirs', () => {
+  const html = read('index.html'), game = read('js/game.js'), css = read('style.css');
+  assert.equal(/pauseName|pause-name-row/.test(html), false);
+  assert.equal(/pauseNameEl|pauseNameError|pause-name-row/.test(game), false);
+  assert.equal(/pause-name-row/.test(css), false);
+  assert.match(html, /id="menuName"/);
+  assert.match(html, /id="lobbyName"/);
+  assert.match(game, /const NAME_FIELDS = \[menuNameEl, lobbyNameEl\]\.filter\(Boolean\);/);
+  assert.match(game, /bindNameInput\(menuNameEl\);/);
+  assert.match(game, /bindNameInput\(lobbyNameEl\);/);
+  // Pause still keeps its return, volume/toggles and quit controls.
+  for (const id of ['resumeBtn', 'quitBtn', 'volPanel', 'audioToggle']) assert.match(html, new RegExp('id="' + id + '"'));
+});
+
+test('stamina bar sits directly under the health bar and there is no on-model stamina circle', () => {
+  const html = read('index.html'), css = read('style.css'), game = read('js/game.js'), art = read('js/art.js');
+  assert.match(html, /<div class="bar hp"><i id="hpFill"><\/i><\/div>\s*<div class="bar stam" aria-label="Stamina"><i id="stamFill"><\/i><\/div>/);
+  assert.match(css, /\.bar\.stam \{[^}]*height: calc\(var\(--s\) \* \.72\)/);
+  assert.match(css, /\.bar\.stam i \{[^}]*transition: width \.1s linear;/);
+  assert.match(css, /\.bar\.stam\.low i \{/);
+  assert.match(game, /const stamFill = document\.getElementById\('stamFill'\);/);
+  assert.match(game, /const stamBar = stamFill \? stamFill\.parentElement : null;/);
+  assert.match(game, /if \(stamFill\) stamFill\.style\.width = stPct \+ '%';/);
+  assert.match(game, /if \(stamBar\) stamBar\.classList\.toggle\('low', stLow\);/);
+  assert.equal(/drawStamina|staminaCircle/.test(art + game), false, 'no stamina ring is drawn on the model');
+});
+
+test('charged attacks wait for the hold delay and the model shows charging and ready states', () => {
+  const game = read('js/game.js'), art = read('js/art.js'), fx = read('js/fxart.js');
+  assert.match(game, /const CHARGE_HOLD_DELAY = Core\.CHARGE_HOLD_DELAY;/);
+  assert.equal(/CHARGE_TAP/.test(game), false);
+  assert.equal((game.match(/const hold = Core\.chargeHoldStep\(p\.chargeHoldT \|\| 0, dt, CHARGE_HOLD_DELAY\);/g) || []).length, 2, 'host update and local guest prediction use the same hold step');
+  assert.match(game, /CHARGE_HOLD_DELAY \* 1000/);
+  // The old ring painter is gone; the model itself is drawn in its charge state.
+  assert.match(art, /function chargeStateFor\(p, t\)/);
+  assert.match(art, /function chargePose\(c, p, t, ch\)/);
+  assert.match(art, /function drawPlayerCharge\(c, p, t, ch\)/);
+  assert.equal(/drawPlayerCharge\(c, p, t\);/.test(art), false, 'old outer ring call removed');
+  assert.match(art, /const chg = chargeStateFor\(p, t\);/);
+  assert.match(art, /if \(chg\) chargePose\(c, p, t, chg\);/);
+  assert.match(art, /if \(chg\) drawPlayerCharge\(c, p, t, chg\);/);
+  assert.match(art, /if \(!p \|\| !p\.charging \|\| p\.dead\) return null;/);
+  // Every weapon type (one per class) has a charge colour entry in its own colours.
+  for (const k of ['sword', 'axe', 'spear', 'unarmed']) assert.match(art, new RegExp(k + ':\\s*\\{ col:'));
+  assert.match(art, /const ready = k >= \.999;/);
+  // Projectiles draw on the squashed floor plane using the floor azimuth.
+  assert.match(fx, /const ang = p\.ang != null \? p\.ang : Math\.atan2\(\(p\.vy \|\| 0\) \/ GYS, p\.vx \|\| 0\);/);
+  assert.match(fx, /c\.scale\(1, GYS\);/);
+  assert.match(fx, /lightning:   \{ src: 'assets\/fx\/lightning\.png'/);
+  assert.match(fx, /darkbolt:    \{ src: 'assets\/fx\/darkbolt\.png'/);
+});
+
+test('ten-boss saga: arena five, two new lords, stages, counts and cycle trigger', () => {
+  const html = read('index.html'), game = read('js/game.js'), art = read('js/art.js'), arenaArt = read('js/arenaart.js'), readme = read('README.md');
+  assert.match(game, /const BOSS_COUNT = 10;/);
+  assert.match(game, /key: 'hrimgrim', arena: 4, name: 'HRÍMGRIMM THE STORM-SMITH'/);
+  assert.match(game, /key: 'nidhogg', arena: 4, name: 'NÍÐHÖGGR THE BARROW-GOD'/);
+  assert.match(game, /\{ id: 4, name: 'THE STORM-HOWE'/);
+  assert.match(game, /name: 'THE GALEBOUND'[\s\S]{0,220}melee: \{ name: 'STORM SKULL', art: 'skull'/);
+  assert.match(game, /name: 'BARROW SWARM'[\s\S]{0,220}melee: \{ name: 'GRAVE RAT', art: 'rat'/);
+  assert.match(game, /hrimgrim: \{ smite: hrimgrimSmite, gale: hrimgrimGale, sparks: hrimgrimSparks, stormline: hrimgrimStormline, anvil: hrimgrimAnvil, thunderdome: hrimgrimThunderdome \}/);
+  assert.match(game, /nidhogg: \{ rootburst: nidhoggRootburst, gnaw: nidhoggGnaw, darkbolts: nidhoggDarkbolts, sinkring: nidhoggSinkring, barrow: nidhoggBarrow, worldroot: nidhoggWorldroot \}/);
+  assert.match(game, /const KILL_BONUS = \[1500, 2000, 2500, 3000, 4000, 5000, 6000, 8000, 10000, 14000\];/);
+  // New bosses come after The Ironblood and the cycle finishes after boss 10.
+  assert.ok(game.indexOf("key: 'ironblood'") < game.indexOf("key: 'hrimgrim'") && game.indexOf("key: 'hrimgrim'") < game.indexOf("key: 'nidhogg'"));
+  assert.match(game, /game\.roundIndex >= BOSSES\.length - 1/);
+  assert.match(game, /if \(prac == null && save\.highestBoss >= BOSS_COUNT\) \{ save\.cycle\++; save\.highestBoss = 0; writeSave\(\); \}/);
+  assert.match(game, /const beaten = coopHost \? 0 : Math\.min\(save\.highestBoss, BOSS_COUNT\);/);
+  assert.match(game, /<span class="lb-bosses">\$\{r\.bosses\} \/ \$\{BOSS_COUNT\}<\/span>/);
+  assert.match(game, /ALL \$\{BOSS_COUNT\} LORDS BROKEN/);
+  // Storm-Howe hazard runs on a timer on its ward stones, with the storm-gold marker style.
+  assert.match(game, /else if \(game\.arena === 4\) \{[\s\S]{0,1400}fx: 'lightning', style: 'hrimgrim', src: \{ cat: 'env', key: 'stormstones', name: 'WARD STONES'/);
+  assert.match(game, /style: opts\.style \|\| \(\(opts\.src && opts\.src\.cat === 'env'\) \? 'foe' : null\),/);
+  assert.match(game, /IB\.ENV\.stormstones/);
+  // Co-op victory copy uses the live boss total and the guest clears charge on release.
+  assert.match(game, /Core\.coopVictoryCopy\(BOSSES\.length\)/);
+  assert.match(game, /Release returns the guest's model to normal at once/);
+  assert.equal(/b\.chargeAng\b/.test(game), false, 'dead charge angle field removed');
+  // Art and arena art lists know arena 4 and the two new spawn themes.
+  assert.match(art, /hrimgrim: spawnHrimgrim, nidhogg: spawnNidhogg/);
+  assert.match(art, /function spawnHrimgrim\(/);
+  assert.match(art, /function spawnNidhogg\(/);
+  assert.match(art, /hrimgrim:\s*\{ color: '#f2c94c',[^}]*fill: 'galeward',\s*tick: 'bolt' \}/);
+  assert.match(art, /nidhogg:\s*\{ color: '#9fce58',[^}]*fill: 'barrow',\s*tick: 'root' \}/);
+  assert.match(arenaArt, /function buildStorm\(c\)/);
+  assert.match(arenaArt, /const canvases = \[null, null, null, null, null\];/);
+  assert.match(arenaArt, /for \(let id = 1; id <= 4; id\+\+\)/);
+  assert.match(arenaArt, /else if \(arena === 4\) weatherStorm\(c, t\);/);
+  assert.match(arenaArt, /else if \(arena === 4\) stormStoneFx\(c, t\);/);
+  // UI copy counts 10 bosses everywhere it shows the boss total.
+  assert.equal(/OF 8\b|\/ 8\b|Eight bosses|8 bosses/i.test(html + readme), false);
+  assert.match(html, /TEN CURSED LORDS|Ten cursed lords/i);
+  assert.match(html, /BOSS 1 OF 10/);
+  assert.match(html, /NEXT: BOSS 1 OF 10/);
+  assert.match(html, /id="statKills">0 \/ 10</);
+  for (const name of ['hrímgrim', 'níðhögg', 'the storm-howe']) assert.ok(readme.toLowerCase().includes(name), 'README lists ' + name);
 });
 
 test('co-op host ignores guest class changes outside the lobby', () => {
@@ -100,7 +199,7 @@ test('delayed host connection closes are tracked and cleared, sends are guarded'
 test('boss palette is exported once and the effect tint table is named', () => {
   assert.equal((read('js/art.js').match(/IB\.BOSS_PAL\s*=/g) || []).length, 1);
   const fx = read('js/fxart.js');
-  assert.match(fx, /const STRONG_TINT = \{ '#b45cff': \.42, '#d62828': \.18 \};/);
+  assert.match(fx, /const STRONG_TINT = \{ '#b45cff': \.42, '#d62828': \.18, '#f2c94c': \.34, '#9fce58': \.32 \};/);
 });
 
 test('fafnir flame recolour uses a single pixel pass', () => {
@@ -179,10 +278,10 @@ test('co-op victory screens describe a fresh Cycle 1 raid, not a harder cycle wi
   const game = read('js/game.js');
   const end = game.match(/function endGame\(victory\)\s*\{([\s\S]*?)\n\}/);
   assert.ok(end, 'endGame found');
-  assert.match(end[1], /if \(net\.mode === 'host'\) \{\s*\/\/ Co-op starts every new raid fresh[\s\S]*?Core\.coopVictoryCopy\(\)/);
+  assert.match(end[1], /if \(net\.mode === 'host'\) \{\s*\/\/ Co-op starts every new raid fresh[\s\S]*?Core\.coopVictoryCopy\(BOSSES\.length\)/);
   const show = game.match(/function showEndScreen\(info, guest\)\s*\{([\s\S]*?)\n\}/);
   assert.ok(show, 'showEndScreen found');
-  assert.match(show[1], /Core\.coopVictoryCopy\(\)\.again/);
+  assert.match(show[1], /Core\.coopVictoryCopy\(BOSSES\.length\)\.again/);
   assert.match(show[1], /THE HOST STARTS THE NEXT RAID/);
   assert.match(show[1], /PRESS ENTER TO BEGIN THE NEXT RAID/);
   assert.equal(/THE HOST STARTS THE NEXT CYCLE/.test(show[1]), false);
@@ -446,11 +545,11 @@ test('arena grade and grunge overlay is baked once and drawn as one image', () =
   const art = read('js/art.js'), arenaArt = read('js/arenaart.js');
   assert.match(arenaArt, /function drawWeatherGrade\(c, arena\)/);
   assert.match(arenaArt, /drawWeather, drawWeatherGrade \};/);
-  assert.match(art, /const grungeOverlays = \[null, null, null, null\];/);
+  assert.match(art, /const grungeOverlays = \[null, null, null, null, null\];/);
   assert.match(art, /function buildGrungeOverlays\(\)/);
   assert.match(art, /IB\.ArenaArt\.drawWeatherGrade\(c, arena\);/);
   assert.match(art, /c\.globalAlpha = \.82; c\.drawImage\(grungeCanvas, 0, 0\);/);
-  assert.match(art, /const arenaOverlay = arena >= 1 && arena <= 3 \? grungeOverlays\[arena\] : null;/);
+  assert.match(art, /const arenaOverlay = arena >= 1 && arena <= 4 \? grungeOverlays\[arena\] : null;/);
   assert.match(art, /if \(arenaOverlay\) c\.drawImage\(arenaOverlay, 0, 0\);/);
   const frozen = arenaArt.match(/function weatherFrozen\(c, t\) \{[\s\S]*?\n  \}/);
   assert.ok(frozen && !frozen[0].includes('createRadialGradient'), 'frozen live weather has no static vignette');
@@ -600,4 +699,112 @@ test('PvP HUD shows both names and health bars, with rematch and safe menu exit 
   // hideAllOverlays includes the duel overlay so menu/rematch transitions clear it.
   const hide = game.match(/function hideAllOverlays\(\)\s*\{([\s\S]*?)\n\}/);
   assert.ok(hide && /if \(duelEndEl\) duelEndEl\.classList\.add\('hidden'\);/.test(hide[1]));
+});
+
+test('new bosses behave: rotation, stage sets, scaling, 10-boss cycle finish and leaderboard records', () => {
+  const game = read('js/game.js');
+  const Core = require('../js/core.js');
+  const pal = {
+    syldr: { color: '#b45cff', aura: '#8b3dff' },
+    fafnir: { color: '#d62828', aura: '#ff3b2e', breathPal: [], breathP: [], breathCore: '#000', smoke: '#000' },
+    hrimgrim: { color: '#f2c94c', aura: '#f2c94c' },
+    nidhogg: { color: '#9fce58', aura: '#9fce58' }
+  };
+  const block = (start, end) => {
+    const i = game.indexOf(start), j = game.indexOf(end, i);
+    assert.ok(i >= 0 && j > i, 'missing source block ' + start);
+    return game.slice(i, j + end.length);
+  };
+  const arenas = block('const ARENAS = [', '\n];');
+  const bosses = block('const BOSSES = [', '\n];');
+  const sets = block('const ENEMY_SETS = [', '\n];');
+  const bonus = game.match(/const KILL_BONUS = \[[^\]]+\];/)[0];
+  const bossCount = game.match(/const BOSS_COUNT = (\d+);/)[1];
+  const tunes = ['BOSS_HP_TUNE', 'BOSS_DMG_TUNE', 'BOSS_SPEED_TUNE']
+    .map(n => game.match(new RegExp('const ' + n + ' = [^;]+;'))[0]).join('\n');
+  // One-line scaling functions, evaluated from the real game source with the real Core multipliers.
+  const fns = ['bossBaseHp', 'bossDmgMul', 'bossSpeedMul', 'bossCastMul', 'bossExtra']
+    .map(n => game.match(new RegExp('function ' + n + '\\([^\\n]+'))[0]).join('\n');
+  const ctx = { IB: { BOSS_PAL: pal }, Core };
+  vm.runInNewContext(`
+    const SYL = IB.BOSS_PAL.syldr, FAF = IB.BOSS_PAL.fafnir, HRI = IB.BOSS_PAL.hrimgrim, NID = IB.BOSS_PAL.nidhogg;
+    const cycleHpMul = Core.cycleHpMul, cycleDmgMul = Core.cycleDmgMul, cycleSpeedMul = Core.cycleSpeedMul;
+    ${arenas}
+    ${bosses}
+    ${bonus}
+    ${sets}
+    const BOSS_COUNT = ${bossCount};
+    ${tunes}
+    ${fns}
+    globalThis.__saga = { ARENAS, BOSSES, KILL_BONUS, ENEMY_SETS, BOSS_COUNT, bossBaseHp, bossDmgMul, bossSpeedMul, bossCastMul, bossExtra };
+  `, ctx);
+  const d = ctx.__saga;
+  assert.equal(d.BOSS_COUNT, 10);
+  assert.equal(d.BOSSES.length, 10);
+  assert.equal(d.ENEMY_SETS.length, 10);
+  assert.equal(d.ARENAS.length, 5);
+  // Rotation: two bosses per arena, the arena changes every two bosses, new lords hold the fifth arena.
+  assert.deepEqual(Array.from(d.BOSSES, b => b.key), ['skarn', 'syldr', 'vargr', 'fafnir', 'mordred', 'ran', 'eirvig', 'ironblood', 'hrimgrim', 'nidhogg']);
+  d.BOSSES.forEach((b, i) => assert.equal(b.arena, Math.floor(i / 2), b.key + ' arena'));
+  for (let a = 0; a < 5; a++) assert.equal(d.BOSSES.filter(b => b.arena === a).length, 2, 'arena ' + a + ' holds two bosses');
+  assert.equal(d.ARENAS[4].name, 'THE STORM-HOWE');
+  assert.deepEqual([d.BOSSES[8].key, d.BOSSES[9].key], ['hrimgrim', 'nidhogg']);
+  // New stages: themed melee and ranged foe sets with the same wave/pickup rules.
+  assert.equal(d.ENEMY_SETS[8].name, 'THE GALEBOUND');
+  assert.deepEqual([d.ENEMY_SETS[8].melee.art, d.ENEMY_SETS[8].ranged.art], ['skull', 'seer']);
+  assert.equal(d.ENEMY_SETS[9].name, 'BARROW SWARM');
+  assert.deepEqual([d.ENEMY_SETS[9].melee.art, d.ENEMY_SETS[9].ranged.art], ['rat', 'archer']);
+  assert.ok(d.ENEMY_SETS[8].hpMul > d.ENEMY_SETS[7].hpMul && d.ENEMY_SETS[9].hpMul > d.ENEMY_SETS[8].hpMul);
+  // Rewards and patterns: ten entries, growing, new bosses have an enrage-only pattern.
+  assert.equal(d.KILL_BONUS.length, 10);
+  for (let i = 1; i < 10; i++) assert.ok(d.KILL_BONUS[i] > d.KILL_BONUS[i - 1], 'kill bonus grows at ' + i);
+  for (const i of [8, 9]) {
+    assert.ok(d.BOSSES[i].rage.length > d.BOSSES[i].baseCount, d.BOSSES[i].key + ' rage pattern');
+    assert.ok(d.BOSSES[i].rage.length > d.BOSSES[i].patterns.length, d.BOSSES[i].key + ' rage extends the pattern list');
+    assert.notDeepEqual(Array.from(d.BOSSES[i].rage).slice(0, d.BOSSES[i].patterns.length), Array.from(d.BOSSES[i].patterns), 'rage changes the attack order');
+  }
+  // Scaling: all ten bosses, including 9 and 10, grow with cycle, boons and boss order with the same formulas.
+  const neutral = { hpMul: 1, dmgMul: 1, speedMul: 1 };
+  const boon = Core.boonScaleFor([{ upgrades: ['vigor', 'sweep'] }], { vigor: { power: .30 }, sweep: { power: .14 } });
+  assert.ok(boon.hpMul > 1 && boon.dmgMul > 1 && boon.speedMul > 1);
+  d.BOSSES.forEach((b, i) => {
+    const hp1 = d.bossBaseHp(b.hp, 1, neutral, null), hp2 = d.bossBaseHp(b.hp, 2, neutral, null), hpb = d.bossBaseHp(b.hp, 1, boon, null);
+    assert.ok(hp2 > hp1, b.key + ' cycle health');
+    assert.ok(hpb > hp1, b.key + ' boon health');
+    assert.ok(d.bossDmgMul(i, 2, neutral, null) > d.bossDmgMul(i, 1, neutral, null), b.key + ' cycle damage');
+    assert.ok(d.bossDmgMul(i, 1, boon, null) > d.bossDmgMul(i, 1, neutral, null), b.key + ' boon damage');
+    assert.ok(d.bossSpeedMul(i, 2, neutral, null) > d.bossSpeedMul(i, 1, neutral, null), b.key + ' cycle speed');
+    assert.ok(d.bossSpeedMul(i, 1, boon, null) > d.bossSpeedMul(i, 1, neutral, null), b.key + ' boon speed');
+  });
+  assert.ok(d.bossBaseHp(d.BOSSES[8].hp, 1, neutral, null) > d.bossBaseHp(d.BOSSES[7].hp, 1, neutral, null), 'Hrimgrim is tougher than The Ironblood');
+  assert.ok(d.bossBaseHp(d.BOSSES[9].hp, 1, neutral, null) > d.bossBaseHp(d.BOSSES[8].hp, 1, neutral, null), 'Nidhogg is the toughest');
+  assert.ok(d.bossCastMul(2, boon, null) < d.bossCastMul(1, neutral, null), 'cast speed grows with cycle and boons');
+  assert.ok(d.bossCastMul(9, boon, null) >= 1 / 1.6 - 1e-9, 'cast speed stays within the 1.6x cap');
+  assert.equal(d.bossExtra(9, 1), 4, 'boss 9 extra projectiles follow the existing order rule');
+  assert.equal(d.bossExtra(10, 1), 4, 'boss 10 extra projectiles follow the existing order rule');
+  assert.equal(d.bossExtra(10, 9), 5, 'extra projectiles cap at 5');
+  // The cycle finishes on boss 10 (roundIndex 9) and New Cycle resets progress for a fresh saga.
+  assert.match(game, /if \(game\.practice != null \|\| game\.roundIndex >= BOSSES\.length - 1\) \{\s*endGame\(true\);/);
+  assert.match(game, /if \(prac == null && save\.highestBoss >= BOSS_COUNT\) \{ save\.cycle\+\+; save\.highestBoss = 0; writeSave\(\); \}/);
+  assert.match(game, /if \(save\.highestBoss >= BOSS_COUNT\) \{\s*menuProgressEl\.textContent = `ALL \$\{BOSS_COUNT\} BOSSES SLAIN/);
+  // Leaderboard records: cleanRun keeps 10 cleared bosses and clamps anything above the 10-boss cycle.
+  const cleanRunSrc = game.slice(game.indexOf('function cleanRun(r) {'), game.indexOf('\nfunction loadRuns() {'));
+  const classIds = ['bjorn', 'halvar', 'astrid', 'sigrun'];
+  const lctx = {
+    Core, CLASS_BY_ID: Object.fromEntries(classIds.map(id => [id, { id }])), CLASS_IDS: classIds,
+    DIFFICULTY_BY_ID: { easy: { id: 'easy' }, normal: { id: 'normal' }, hard: { id: 'hard' } }, BOSS_COUNT: 10,
+    cleanPlayerName: Core.cleanPlayerName, cleanParty: Core.cleanParty
+  };
+  vm.runInNewContext(cleanRunSrc + '\nglobalThis.__cleanRun = cleanRun;', lctx);
+  const cleanRun = lctx.__cleanRun;
+  const base = { at: 1790000000000, id: 'run-1', name: 'RUNE', cls: 'halvar', cycle: 1, diff: 'normal', score: 27100, party: [], bosses: 10 };
+  assert.equal(cleanRun(base).bosses, 10, 'a ten-boss victory is kept');
+  assert.equal(cleanRun(Object.assign({}, base, { bosses: 12 })).bosses, 10, 'bosses clamp to 10');
+  assert.equal(cleanRun(Object.assign({}, base, { bosses: 9 })).bosses, 9, 'boss 9 progress is kept');
+  assert.equal(cleanRun(Object.assign({}, base, { bosses: 8 })).bosses, 8, 'old eight-boss record still loads');
+  assert.equal(cleanRun(Object.assign({}, base, { bosses: -3 })).bosses, 0);
+  assert.equal(cleanRun(Object.assign({}, base, { bosses: 'ten' })).bosses, 0);
+  const sorted = Core.sortRuns([cleanRun(Object.assign({}, base, { id: 'a', score: 100, bosses: 9 })), cleanRun(Object.assign({}, base, { id: 'b', score: 300, bosses: 10 }))]);
+  assert.deepEqual(sorted.map(r => r.id), ['b', 'a']);
+  assert.equal(sorted[0].bosses, 10);
 });

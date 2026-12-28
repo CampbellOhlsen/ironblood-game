@@ -20,6 +20,9 @@ PAD = 2
 LM = os.path.join(SRC, "packs")
 OGA = os.path.join(SRC, "oga")
 EXTRA = os.path.join(SRC, "extra")
+NEW_PACKS = os.environ.get("IRONBLOOD_NEW_SOURCES", "/tmp/ibsrc/packs")
+FROST = os.path.join(NEW_PACKS, "frost_guardian_free", "Frost_Guardian_FREE_v1.0", "PNG files")
+CTHULHU = os.path.join(NEW_PACKS, "free_cthulu", "free_cthulu", "animations", "PNG")
 
 GOTH = os.path.join(OGA, "gothicvania_patreon", " gothicvania patreon collection")
 CHURCH = os.path.join(OGA, "church", "gothicvania church files", "SPRITES")
@@ -330,10 +333,35 @@ def main():
                 "death": dt(P(GOTH, "demon-Files/PNG"), "demon-idle.png", 160, 144, 4, True),
             },
         },
+        # ---------------- New bosses for the fifth arena (chierit, CC BY 4.0) ----------------
+        {
+            "id": "hrimgrim", "targetH": 236, "grade": (1.12, 10, 1.04, 4, 0.82, 2),
+            "anims": {
+                "idle": ("numbered", (P(FROST, "idle"), "idle_", 192, 128), 8, True),
+                "run": ("numbered", (P(FROST, "walk"), "walk_", 192, 128), 11, True),
+                "attack": ("numbered", (P(FROST, "1_atk"), "1_atk_", 192, 128), 11, False),
+                "hit": ("numbered", (P(FROST, "take_hit"), "take_hit_", 192, 128), 14, False),
+                "death": ("numbered", (P(FROST, "death"), "death_", 192, 128), 10, False),
+            },
+        },
+        {
+            "id": "nidhogg", "targetH": 286, "grade": (1.14, 12, 1.16, 14, 1.06, 8),
+            "anims": {
+                "idle": ("numbered", (P(CTHULHU, "idle"), "idle_", 192, 112), 7, True),
+                "run": ("numbered", (P(CTHULHU, "walk"), "walk_", 192, 112), 10, True),
+                "attack": ("numbered", (P(CTHULHU, "1atk"), "1atk_", 192, 112), 10, False),
+                "hit": ("numbered", (P(CTHULHU, "hurt"), "hurt_", 192, 112), 14, False),
+                "death": ("numbered", (P(CTHULHU, "death"), "death_", 192, 112), 9, False),
+            },
+        },
     ]
     manifest = {}
     for spec in specs:
-        m = pack(spec)
+        try:
+            m = pack(spec)
+        except FileNotFoundError as e:
+            print("%-10s skipped (source pack not present: %s)" % (spec["id"], os.path.basename(str(e))))
+            continue
         manifest[spec["id"]] = m
         print("%-10s cell %4dx%-4d idleH %5.1f scale %.2f rows %d" % (
             spec["id"], m["cw"], m["ch"], m["idleH"], m["s"], len(m["anims"])))

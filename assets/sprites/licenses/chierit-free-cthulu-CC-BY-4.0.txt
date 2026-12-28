@@ -1,0 +1,15 @@
+Pack: FREE Cthulu (free_cthulu_v1.zip)
+Author: chierit
+Source page: https://chierit.itch.io/free-cthulu
+Licence: Creative Commons Attribution 4.0 International (CC BY 4.0)
+https://creativecommons.org/licenses/by/4.0/
+
+Terms on the pack page: "License CC-BY 4.0 - can be edited to fit your game
+(aseprite file included), can also be used commercially, only credit
+'chierit' in your game's credits or add a link somewhere to my itch page.
+Please don't resell."
+
+Changes made for IRONBLOOD: the idle, walk, 1atk, hurt and death frames were
+cropped to a shared cell, anchored at the ground contact point, and
+palette-graded (slightly lifted moss/barrow green) so it reads on the dark
+arena. The pack page carries itch.io's "No generative AI was used" tag.

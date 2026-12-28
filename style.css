@@ -171,6 +171,16 @@ body::before {
 .bar.hp i { background: linear-gradient(90deg, #7f1c15 0%, #c23a28 55%, #ef7e3d 100%); }
 .bar.hp.low i { animation: lowPulse .55s ease-in-out infinite alternate; }
 @keyframes lowPulse { from { filter: brightness(1); } to { filter: brightness(1.65) drop-shadow(0 0 6px #ff4a2a); } }
+/* Stamina sits directly under the health bar, same width, skew and border. */
+.bar.stam { height: calc(var(--s) * .72); margin-top: calc(var(--s) * .32); border-color: rgba(183, 227, 107, .34); }
+.bar.stam i {
+  background: linear-gradient(90deg, #45611f 0%, #8cb43c 55%, #d8e86a 100%);
+  transition: width .1s linear;
+}
+.bar.stam.low i { background: linear-gradient(90deg, #6a2a1c 0%, #c24a2a 60%, #f08a52 100%); }
+@media (max-height: 470px) {
+  .bar.stam { height: calc(var(--s) * .62); margin-top: calc(var(--s) * .26); }
+}
 .bar.boss { height: calc(var(--s) * 1.35); margin-top: calc(var(--s) * .35); border-color: rgba(224, 168, 74, .5); }
 .bar.boss i {
   background:
@@ -1489,7 +1499,6 @@ body.touch .touch-ui:not(.hidden) { display: block; }
   border-top-color: #ffe6b0;
   box-shadow: 0 0 0 3px rgba(224, 168, 74, .16), 0 0 calc(var(--s) * 1.2) rgba(224, 168, 74, .35), inset 0 0 calc(var(--s) * .9) rgba(0, 0, 0, .82);
 }
-.pause-name-row { margin: calc(var(--s) * -.4) auto calc(var(--s) * 1.1); }
 
 /* Blocked-name message: shown under the name field only when a name is refused. */
 .name-input.invalid {
@@ -1733,7 +1742,6 @@ body.touch .touch-ui:not(.hidden) { display: block; }
   .end-board { margin-bottom: calc(var(--s) * .8); }
   .board-row { font-size: calc(var(--s) * .78); padding: calc(var(--s) * .16) calc(var(--s) * .6); }
   .name-row { margin-top: calc(var(--s) * .5); }
-  .pause-name-row { margin: calc(var(--s) * -.2) auto calc(var(--s) * .7); }
   .pause-actions { gap: calc(var(--s) * .9); }
   .quit-confirm { margin-top: calc(var(--s) * .6); padding: calc(var(--s) * .7) calc(var(--s) * 1.1) calc(var(--s) * .8); }
   .quit-title { font-size: calc(var(--s) * 1.6); }

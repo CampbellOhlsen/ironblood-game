@@ -1,8 +1,8 @@
 /* ============================================================
    IRONBLOOD — arenaart.js
-   Three extra arenas: The Frozen Pass (1), The Drowned Hall (2),
-   The Doomspire (3). Static backdrops are painted once into
-   offscreen canvases; per-frame work is light (flames, light,
+   Four extra arenas: The Frozen Pass (1), The Drowned Hall (2),
+   The Doomspire (3) and The Storm-Howe (4). Static backdrops are painted
+   once into offscreen canvases; per-frame work is light (flames, light,
    weather and the ground hazards the rules use).
    ============================================================ */
 (function () {
@@ -11,14 +11,15 @@
   const D = IB.Draw;
   const W = D.W, H = D.H, TAU = D.TAU, GYS = D.GYS, ARENA = D.ARENA;
   const lerp = D.lerp, rgba = D.rgba, ell = D.ell, line = D.line, mulberry32 = D.mulberry32;
-  const ENV = IB.ENV || { ice: [], vents: [], fissures: [] };
+  const ENV = IB.ENV || { ice: [], vents: [], fissures: [], stormstones: [] };
   const ax = ARENA.cx, ay = ARENA.cy, arx = ARENA.rx, ary = ARENA.ry;
-  const canvases = [null, null, null, null];
+  const canvases = [null, null, null, null, null];
 
   const C = {
     frozen: { braziers: [[122, 352], [1158, 352]], flame: ['#2b7ad6', '#5fc4ff', '#c2f2ff', '#ffffff'], glow: '120,190,255' },
     drowned: { braziers: [[122, 352], [1158, 352]], flame: ['#1f8f7a', '#45d6b5', '#b9fff0', '#ffffff'], glow: '90,255,210' },
-    doom: { braziers: [[122, 352], [1158, 352]], flame: ['#b83418', '#ff8227', '#ffd66b', '#fff3c9'], glow: '255,130,50' }
+    doom: { braziers: [[122, 352], [1158, 352]], flame: ['#b83418', '#ff8227', '#ffd66b', '#fff3c9'], glow: '255,130,50' },
+    storm: { braziers: [[122, 352], [1158, 352]], flame: ['#8a7a1e', '#e8c948', '#ffe98a', '#fffbe0'], glow: '240,210,90' }
   };
 
   /* ---- shared drawing helpers ---- */
@@ -695,6 +696,205 @@
   }
 
   /* ============================================================
+     ARENA 4 — THE STORM-HOWE
+     ============================================================ */
+  function stormCorner(c, left) {
+    c.save(); if (!left) { c.translate(W, 0); c.scale(-1, 1); }
+    c.fillStyle = '#050907'; c.strokeStyle = '#020403'; c.lineWidth = 4;
+    c.beginPath(); c.moveTo(-10, H + 10); c.lineTo(-10, 596); c.lineTo(34, 572); c.lineTo(68, 596); c.lineTo(104, 586); c.lineTo(140, 626); c.lineTo(178, 644); c.lineTo(222, 682); c.lineTo(260, H + 10); c.closePath(); c.fill(); c.stroke();
+    c.fillStyle = 'rgba(150,190,80,.22)';
+    c.beginPath(); c.moveTo(34, 572); c.lineTo(68, 596); c.lineTo(54, 628); c.lineTo(20, 610); c.closePath(); c.fill();
+    c.beginPath(); c.moveTo(104, 586); c.lineTo(140, 626); c.lineTo(116, 650); c.lineTo(86, 628); c.closePath(); c.fill();
+    c.strokeStyle = 'rgba(196,232,110,.4)'; c.lineWidth = 2.4; c.lineCap = 'round';
+    line(c, 34, 572, 68, 596); line(c, 104, 586, 140, 626); line(c, 68, 596, 104, 586);
+    for (let i = 0; i < 6; i++) {
+      c.fillStyle = 'rgba(190,230,110,' + (.22 + (i % 3) * .12) + ')';
+      c.beginPath(); c.arc(26 + i * 24, 632 + (i % 4) * 10, 1.8 + (i % 3) * .8, 0, TAU); c.fill();
+    }
+    c.restore();
+  }
+
+  function wardStone(c, x, y, h, w, lean, rune) {
+    c.save(); c.translate(x, y); c.rotate(lean);
+    ell(c, 4, 2, w * 1.25, w * .42, 'rgba(0,0,0,.55)');
+    const g = c.createLinearGradient(-w, 0, w, 0);
+    g.addColorStop(0, '#3f4a3c'); g.addColorStop(.36, '#2b342b'); g.addColorStop(.74, '#171e18'); g.addColorStop(1, '#0a0f0b');
+    c.fillStyle = g; c.strokeStyle = '#040705'; c.lineWidth = 4; c.lineJoin = 'round';
+    c.beginPath();
+    c.moveTo(-w, 0); c.lineTo(-w * .82, -h * .42); c.lineTo(-w * .58, -h * .78); c.lineTo(-w * .12, -h);
+    c.lineTo(w * .38, -h * .9); c.lineTo(w * .74, -h * .56); c.lineTo(w * .9, -h * .18); c.lineTo(w * .84, 0);
+    c.closePath(); c.fill(); c.stroke();
+    c.fillStyle = 'rgba(170,200,140,.16)';
+    c.beginPath(); c.moveTo(-w * .58, -h * .78); c.lineTo(-w * .12, -h); c.lineTo(w * .2, -h * .9); c.lineTo(-w * .2, -h * .58); c.closePath(); c.fill();
+    c.fillStyle = 'rgba(0,0,0,.36)';
+    c.beginPath(); c.moveTo(w * .38, -h * .9); c.lineTo(w * .74, -h * .56); c.lineTo(w * .9, -h * .18); c.lineTo(w * .84, 0); c.lineTo(w * .4, 0); c.lineTo(w * .52, -h * .5); c.closePath(); c.fill();
+    // cracks and glowing ward rune
+    c.strokeStyle = 'rgba(3,6,4,.8)'; c.lineWidth = 2.6; c.lineCap = 'round';
+    c.beginPath(); c.moveTo(-w * .28, -h * .72); c.lineTo(-w * .06, -h * .5); c.lineTo(-w * .24, -h * .28); c.stroke();
+    c.beginPath(); c.moveTo(w * .22, -h * .68); c.lineTo(w * .36, -h * .4); c.stroke();
+    c.save(); c.translate(w * .04, -h * .42); runeGlyph(c, rune, w * .46, 'rgba(150,190,80,.34)', 4.2); c.restore();
+    c.save(); c.translate(w * .04, -h * .42); c.globalCompositeOperation = 'lighter'; runeGlyph(c, rune, w * .46, 'rgba(220,246,140,.3)', 2.2); c.restore();
+    // moss and lichen at the foot
+    for (let i = 0; i < 4; i++) ell(c, -w * .8 + i * w * .5, -2 - (i % 2) * 4, w * .36, w * .14, 'rgba(70,96,48,.55)');
+    c.restore();
+  }
+
+  function buildStorm(c) {
+    const r = mulberry32(55219);
+    let g = c.createLinearGradient(0, 0, 0, 390);
+    g.addColorStop(0, '#05080b'); g.addColorStop(.3, '#0c151a'); g.addColorStop(.58, '#1a2726'); g.addColorStop(.82, '#38442f'); g.addColorStop(1, '#6b7448');
+    c.fillStyle = g; c.fillRect(0, 0, W, H);
+    for (let i = 0; i < 130; i++) { c.fillStyle = 'rgba(214,230,190,' + (.05 + r() * .26) + ')'; c.fillRect(r() * W, r() * 200, 1.3, 1.3); }
+    // storm glow behind the howe (baked)
+    const mx = 900, my = 128;
+    let mg = c.createRadialGradient(mx, my, 24, mx, my, 430);
+    mg.addColorStop(0, 'rgba(232,214,110,.3)'); mg.addColorStop(.32, 'rgba(130,150,86,.16)'); mg.addColorStop(.68, 'rgba(60,90,80,.08)'); mg.addColorStop(1, 'rgba(20,34,36,0)');
+    c.fillStyle = mg; c.fillRect(400, 0, 880, 470);
+    // torn cloud banks
+    for (let band = 0; band < 4; band++) {
+      for (let i = 0; i < 9; i++) {
+        const x = r() * W, y = 26 + band * 34 + r() * 26;
+        c.fillStyle = 'rgba(' + (10 + band * 5) + ',' + (16 + band * 5) + ',' + (18 + band * 4) + ',' + (.3 + r() * .32) + ')';
+        c.beginPath(); c.ellipse(x, y, 110 + r() * 140, 12 + r() * 20, (r() - .5) * .12, 0, TAU); c.fill();
+      }
+    }
+    // a jagged silhouette of distant peaks and a dead tree line
+    ridge(c, [[0, 276], [70, 244], [130, 262], [210, 222], [270, 252], [350, 236], [430, 264], [520, 230], [600, 256], [690, 240], [780, 260], [870, 228], [960, 250], [1050, 232], [1130, 258], [1200, 240], [1280, 256]], '#1d2a26', 372);
+    c.strokeStyle = 'rgba(200,226,150,.13)'; c.lineWidth = 2.2;
+    for (const p of [[210, 222, 228, 250], [520, 230, 540, 254], [870, 228, 890, 252], [1050, 232, 1068, 252]]) line(c, p[0], p[1], p[2], p[3]);
+    // huge burial mound (the howe) on the horizon
+    c.fillStyle = '#101a16'; c.beginPath(); c.moveTo(520, 300); c.quadraticCurveTo(680, 174, 860, 236); c.quadraticCurveTo(970, 268, 1110, 300); c.closePath(); c.fill();
+    c.strokeStyle = 'rgba(190,220,130,.16)'; c.lineWidth = 3; c.beginPath(); c.moveTo(560, 290); c.quadraticCurveTo(688, 194, 856, 244); c.stroke();
+    c.fillStyle = 'rgba(6,10,8,.7)'; c.beginPath(); c.moveTo(712, 300); c.lineTo(738, 250); c.lineTo(776, 248); c.lineTo(804, 300); c.closePath(); c.fill();
+    c.strokeStyle = 'rgba(214,238,130,.26)'; c.lineWidth = 3; c.beginPath(); c.moveTo(742, 262); c.lineTo(772, 260); c.stroke();
+    // distant ward stones on the ridge
+    for (let i = 0; i < 9; i++) {
+      const x = 70 + i * 142 + (r() - .5) * 34, h = 26 + r() * 30, w = 7 + r() * 7, y = 306 + (r() - .5) * 10;
+      c.fillStyle = '#0c1512'; c.beginPath(); c.moveTo(x - w, y); c.lineTo(x - w * .5, y - h * .8); c.lineTo(x, y - h); c.lineTo(x + w * .7, y - h * .5); c.lineTo(x + w, y); c.closePath(); c.fill();
+      c.fillStyle = 'rgba(180,214,110,.2)'; c.fillRect(x - 1.5, y - h * .62, 3, 7);
+    }
+    // dead trees
+    function deadTree(x, base, h, lean) {
+      c.strokeStyle = '#070c0a'; c.lineCap = 'round';
+      c.lineWidth = 9; c.beginPath(); c.moveTo(x, base); c.quadraticCurveTo(x + lean * .3, base - h * .5, x + lean, base - h); c.stroke();
+      c.lineWidth = 5;
+      for (let k = 0; k < 4; k++) {
+        const u = .38 + k * .15, bx = x + lean * u, by = base - h * u, dirx = k % 2 ? 1 : -1, bl = h * (.28 - k * .03);
+        c.beginPath(); c.moveTo(bx, by); c.quadraticCurveTo(bx + dirx * bl * .6, by - bl * .3, bx + dirx * bl, by - bl * .72); c.stroke();
+      }
+    }
+    deadTree(188, 336, 146, 26); deadTree(1096, 336, 170, -32); deadTree(392, 330, 104, -18);
+    // rain veil at the back
+    g = c.createLinearGradient(0, 180, 0, 372);
+    g.addColorStop(0, 'rgba(170,200,180,0)'); g.addColorStop(.6, 'rgba(170,200,180,.08)'); g.addColorStop(1, 'rgba(24,36,28,.24)');
+    c.fillStyle = g; c.fillRect(0, 180, W, 200);
+    c.save(); c.strokeStyle = 'rgba(200,224,210,.08)'; c.lineWidth = 1.4;
+    for (let i = 0; i < 46; i++) { const x = r() * W, y = 150 + r() * 190, len = 22 + r() * 26; c.beginPath(); c.moveTo(x, y); c.lineTo(x - len * .22, y + len); c.stroke(); }
+    c.restore();
+    // boggy moor outside the pit
+    g = c.createLinearGradient(0, 300, 0, H);
+    g.addColorStop(0, '#17231c'); g.addColorStop(.36, '#0d1612'); g.addColorStop(1, '#040806');
+    c.fillStyle = g; c.fillRect(0, 300, W, H - 300);
+    for (let i = 0; i < 14; i++) {
+      const left = i % 2 === 0, x = left ? 40 + r() * 260 : 980 + r() * 260, y = 348 + r() * 210;
+      ell(c, x, y, 40 + r() * 70, 9 + r() * 12, 'rgba(120,150,110,' + (.05 + r() * .05) + ')', 'rgba(200,228,150,.14)', 1.6);
+    }
+    // pit + ancient turf floor
+    pitFrame(c, '#040806');
+    c.save(); c.beginPath(); c.ellipse(ax, ay, arx, ary, 0, 0, TAU); c.clip();
+    g = c.createRadialGradient(ax - 60, ay - 50, 40, ax, ay, arx * 1.05);
+    g.addColorStop(0, '#6c7650'); g.addColorStop(.34, '#4a5538'); g.addColorStop(.7, '#2a3322'); g.addColorStop(1, '#0d130d');
+    c.fillStyle = g; c.fillRect(ax - arx - 10, ay - 230, arx * 2 + 20, 470);
+    for (let i = 0; i < 62; i++) {
+      const a = r() * TAU, rr = Math.sqrt(r());
+      const x = ax + Math.cos(a) * rr * arx, y = ay + Math.sin(a) * rr * (ary - 14);
+      c.fillStyle = r() < .55 ? 'rgba(16,24,14,' + (.08 + r() * .18) + ')' : 'rgba(180,200,130,' + (.03 + r() * .07) + ')';
+      c.beginPath(); c.ellipse(x, y, 22 + r() * 74, 7 + r() * 18, r() * .5 - .25, 0, TAU); c.fill();
+    }
+    // moss patches
+    for (let i = 0; i < 26; i++) {
+      const a = r() * TAU, rr = Math.sqrt(r()) * .84;
+      ell(c, ax + Math.cos(a) * rr * arx, ay + Math.sin(a) * rr * (ary - 14), 16 + r() * 44, 5 + r() * 11, 'rgba(110,140,64,' + (.1 + r() * .14) + ')');
+    }
+    // gnarled roots crawling over the turf
+    c.lineCap = 'round'; c.lineJoin = 'round';
+    for (let i = 0; i < 13; i++) {
+      let a = r() * TAU, d = 60 + r() * 250, x = ax + Math.cos(a) * d, y = ay + Math.sin(a) * d * GYS;
+      c.beginPath(); c.moveTo(x, y);
+      for (let k = 0; k < 5; k++) { x += (r() - .5) * 54; y += (r() - .5) * 20; c.lineTo(x, y); }
+      c.strokeStyle = 'rgba(10,14,8,.72)'; c.lineWidth = 5; c.stroke();
+      c.strokeStyle = 'rgba(130,156,82,.24)'; c.lineWidth = 2; c.stroke();
+    }
+    // weathered grave slabs and small standing stones inside the arena
+    for (const s of [[468, 566, 26, 10, -.18, 3], [806, 592, 22, 9, .12, 1], [612, 620, 20, 8, .04, 4]]) {
+      c.save(); c.translate(s[0], s[1]); c.rotate(s[4]);
+      ell(c, 2, 2, s[2] * .9, s[2] * .28, 'rgba(0,0,0,.45)');
+      c.fillStyle = '#2a342a'; c.strokeStyle = '#080d09'; c.lineWidth = 2.5;
+      c.beginPath(); c.moveTo(-s[2] * .6, 0); c.lineTo(-s[2] * .5, -s[2] * 1.1); c.lineTo(0, -s[2] * 1.4); c.lineTo(s[2] * .55, -s[2] * 1.05); c.lineTo(s[2] * .6, 0); c.closePath(); c.fill(); c.stroke();
+      runeGlyph(c, s[5], s[3], 'rgba(190,224,120,.36)', 2.4);
+      c.restore();
+    }
+    runeRing(c, '#b4dc66', '#e8ffb0', 5, 'knot');
+    innerShade(c, .46);
+    c.restore();
+    rimRings(c, '#050a07', '#3a4a33', 'rgba(210,236,150,.36)', '#1c2618');
+    // the living ward stones that channel the arena hazard
+    const stones = ENV.stormstones || [];
+    for (let i = 0; i < stones.length; i++) {
+      const s = stones[i];
+      wardStone(c, s.x, s.y, 92 + (i % 2) * 18, 25 + (i % 3) * 4, (i % 2 ? 1 : -1) * .07, i + 1);
+    }
+    poleBanner(c, 282, 318, .92, '#2c3b24', '#8ea852', '#eaf6bc', 2);
+    poleBanner(c, 988, 324, .92, '#2c3b24', '#8ea852', '#eaf6bc', 5);
+    brazier(c, 122, 352, '#2a2c1c', '#232a22', '#8a8040', 'rgba(236,212,96,.4)');
+    brazier(c, 1158, 352, '#2a2c1c', '#232a22', '#8a8040', 'rgba(236,212,96,.4)');
+    stormCorner(c, true); stormCorner(c, false);
+    g = c.createLinearGradient(0, H - 150, 0, H);
+    g.addColorStop(0, 'rgba(2,6,4,0)'); g.addColorStop(1, 'rgba(2,6,4,.68)');
+    c.fillStyle = g; c.fillRect(0, H - 150, W, 150);
+  }
+
+  function stormLive(c, t) {
+    c.save(); c.globalCompositeOperation = 'lighter';
+    const flash = Math.pow(Math.max(0, Math.sin(t * .83) * Math.sin(t * 1.97 + 1.2)), 18);
+    if (flash > .02) {
+      c.fillStyle = 'rgba(216,236,190,' + (flash * .24) + ')';
+      c.fillRect(0, 0, W, 420);
+      const fg = c.createRadialGradient(900, 128, 10, 900, 128, 380);
+      fg.addColorStop(0, 'rgba(255,244,180,' + (flash * .5) + ')'); fg.addColorStop(1, 'rgba(180,210,140,0)');
+      c.fillStyle = fg; c.fillRect(500, 0, 800, 460);
+    }
+    for (const b of C.storm.braziers) {
+      const fl = .82 + Math.sin(t * 9 + b[0]) * .08 + Math.sin(t * 17 + b[0]) * .05;
+      const g = c.createRadialGradient(b[0], b[1] - 6, 10, b[0], b[1] - 6, 260);
+      g.addColorStop(0, 'rgba(246,214,96,' + (.18 * fl) + ')'); g.addColorStop(.42, 'rgba(170,170,70,' + (.07 * fl) + ')'); g.addColorStop(1, 'rgba(70,80,24,0)');
+      c.fillStyle = g; c.beginPath(); c.ellipse(b[0], b[1], 290, 90, 0, 0, TAU); c.fill();
+    }
+    // the ward stones pulse on the ground at their feet
+    const stones = ENV.stormstones || [];
+    for (let i = 0; i < stones.length; i++) {
+      const s = stones[i];
+      const p = .55 + .45 * Math.sin(t * 3.1 + i * 1.7);
+      const g = c.createRadialGradient(s.x, s.y, 4, s.x, s.y, 86);
+      g.addColorStop(0, 'rgba(255,238,150,' + (.24 * p) + ')'); g.addColorStop(.45, 'rgba(190,210,90,' + (.12 * p) + ')'); g.addColorStop(1, 'rgba(90,110,40,0)');
+      c.save(); c.translate(s.x, s.y); c.scale(1, GYS); c.translate(-s.x, -s.y);
+      c.fillStyle = g; c.beginPath(); c.arc(s.x, s.y, 86, 0, TAU); c.fill(); c.restore();
+    }
+    // drifting storm motes
+    for (let i = 0; i < 22; i++) {
+      const k = ((i * .173 + t * (.024 + (i % 4) * .006)) % 1);
+      const x = ((i * 271.3 + Math.sin(t * .5 + i) * 58 + W) % W);
+      const y = 610 - k * 500;
+      c.fillStyle = 'rgba(220,238,150,' + (Math.sin(k * Math.PI) * .34) + ')';
+      c.beginPath(); c.arc(x, y, 1.2 + (i % 3) * .7, 0, TAU); c.fill();
+    }
+    c.restore();
+    const f = C.storm;
+    flame(c, f.braziers[0][0], f.braziers[0][1] - 84, t, .5, f.flame, f.glow, 150);
+    flame(c, f.braziers[1][0], f.braziers[1][1] - 84, t, 2.3, f.flame, f.glow, 150);
+  }
+
+  /* ============================================================
      GROUND HAZARDS (drawn under the fighters)
      ============================================================ */
   function snowIceFx(c, t) {
@@ -801,10 +1001,50 @@
     c.restore();
   }
 
+  function stormStoneFx(c, t) {
+    c.save();
+    c.beginPath(); c.ellipse(ax, ay, arx - 6, ary - 6, 0, 0, TAU); c.clip();
+    // low bog mist drifting over the turf
+    for (let i = 0; i < 7; i++) {
+      const x = ax + Math.sin(t * .22 + i * 1.7) * 320, y = 350 + (i % 3) * 74;
+      const g = c.createRadialGradient(x, y, 8, x, y, 170);
+      g.addColorStop(0, 'rgba(190,214,160,.08)'); g.addColorStop(1, 'rgba(190,214,160,0)');
+      c.fillStyle = g; c.beginPath(); c.ellipse(x, y, 180, 32, 0, 0, TAU); c.fill();
+    }
+    const stones = ENV.stormstones || [];
+    for (let i = 0; i < stones.length; i++) {
+      const s = stones[i], pulse = .55 + .45 * Math.sin(t * 3.1 + i * 1.7);
+      c.save(); c.translate(s.x, s.y); c.scale(1, GYS);
+      // scorched ground ring and creeping sparks at each ward stone
+      c.strokeStyle = 'rgba(10,14,8,.6)'; c.lineWidth = 7; c.beginPath(); c.arc(0, 0, 40, 0, TAU); c.stroke();
+      c.strokeStyle = 'rgba(210,190,90,' + (.32 + pulse * .34) + ')'; c.lineWidth = 2.6; c.setLineDash([10, 9]); c.beginPath(); c.arc(0, 0, 48 + pulse * 3, t * .4, t * .4 + TAU); c.stroke(); c.setLineDash([]);
+      c.strokeStyle = 'rgba(240,225,130,' + (.26 + pulse * .36) + ')'; c.lineWidth = 2.2; c.lineJoin = 'round';
+      c.beginPath();
+      for (let k = 0; k < 5; k++) {
+        const a = k / 5 * TAU + .3, r1 = 18, r2 = 38 + (k % 2) * 5;
+        c.moveTo(Math.cos(a) * r1, Math.sin(a) * r1);
+        c.lineTo(Math.cos(a + .18) * r2 * .7, Math.sin(a + .18) * r2 * .7);
+        c.lineTo(Math.cos(a - .05) * r2, Math.sin(a - .05) * r2);
+      }
+      c.stroke();
+      const g = c.createRadialGradient(0, 0, 4, 0, 0, 58);
+      g.addColorStop(0, 'rgba(255,238,150,' + (.26 * pulse) + ')'); g.addColorStop(1, 'rgba(120,140,50,0)');
+      c.fillStyle = g; c.beginPath(); c.arc(0, 0, 58, 0, TAU); c.fill();
+      c.restore();
+      for (let k = 0; k < 2; k++) {
+        const ph = ((t * .46 + i * .21 + k * .5) % 1);
+        c.strokeStyle = 'rgba(242,224,130,' + ((1 - ph) * .36) + ')'; c.lineWidth = 2.2;
+        c.beginPath(); c.ellipse(s.x, s.y, 42 + ph * 50, (42 + ph * 50) * GYS, 0, 0, TAU); c.stroke();
+      }
+    }
+    c.restore();
+  }
+
   function drawGroundFx(c, arena, t) {
     if (arena === 1) snowIceFx(c, t);
     else if (arena === 2) drownedVentFx(c, t);
     else if (arena === 3) doomFissureFx(c, t);
+    else if (arena === 4) stormStoneFx(c, t);
   }
 
   /* ============================================================
@@ -907,41 +1147,73 @@
     c.fillStyle = vg; c.fillRect(0, 0, W, H);
   }
 
+  function weatherStorm(c, t) {
+    c.save(); c.lineCap = 'round';
+    const flash = Math.pow(Math.max(0, Math.sin(t * .83) * Math.sin(t * 1.97 + 1.2)), 18);
+    for (let i = 0; i < 104; i++) {
+      const sp = 650 + (i % 6) * 70;
+      const yy = ((i * 97.3 + t * sp) % (H + 140)) - 60;
+      const xx = ((i * 193.7 - yy * .28) % (W + 220) + (W + 220)) % (W + 220) - 110;
+      const len = 16 + (i % 5) * 6;
+      c.strokeStyle = 'rgba(204,226,206,' + (.06 + (i % 4) * .025 + flash * .1) + ')';
+      c.lineWidth = 1 + (i % 3) * .25;
+      c.beginPath(); c.moveTo(xx, yy); c.lineTo(xx - len * .28, yy + len); c.stroke();
+    }
+    c.restore();
+    c.save(); c.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < 4; i++) {
+      const x = 160 + i * 330 + Math.sin(t * .16 + i * 1.5) * 90, y = 392 + (i % 2) * 66;
+      const g = c.createRadialGradient(x, y, 10, x, y, 300);
+      g.addColorStop(0, 'rgba(240,220,110,' + (.07 + flash * .12) + ')'); g.addColorStop(1, 'rgba(150,170,80,0)');
+      c.fillStyle = g; c.beginPath(); c.ellipse(x, y, 320, 52, 0, 0, TAU); c.fill();
+    }
+    c.restore();
+  }
+
+  function weatherStormGrade(c) {
+    const g = c.createRadialGradient(W / 2, H / 2, H * .34, W / 2, H / 2, H * .86);
+    g.addColorStop(0, 'rgba(40,70,44,0)'); g.addColorStop(1, 'rgba(16,34,22,.34)');
+    c.fillStyle = g; c.fillRect(0, 0, W, H);
+  }
+
   // Per-arena static colour grade (vignette/horizon glow). Baked once into
   // Art's arena overlays; the per-frame weather pass draws only moving parts.
   function drawWeatherGrade(c, arena) {
     if (arena === 1) weatherFrozenGrade(c);
     else if (arena === 2) weatherDrownedGrade(c);
     else if (arena === 3) weatherDoomGrade(c);
+    else if (arena === 4) weatherStormGrade(c);
   }
 
   function drawWeather(c, arena, t, opts) {
     if (arena === 1) weatherFrozen(c, t);
     else if (arena === 2) weatherDrowned(c, t);
     else if (arena === 3) weatherDoom(c, t);
+    else if (arena === 4) weatherStorm(c, t);
   }
 
   /* ============================================================
      PUBLIC API
      ============================================================ */
   function buildAll() {
-    for (let id = 1; id <= 3; id++) {
+    for (let id = 1; id <= 4; id++) {
       if (canvases[id]) continue;
       const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
       const c = cv.getContext('2d');
-      if (id === 1) buildFrozen(c); else if (id === 2) buildDrowned(c); else buildDoom(c);
+      if (id === 1) buildFrozen(c); else if (id === 2) buildDrowned(c); else if (id === 3) buildDoom(c); else buildStorm(c);
       canvases[id] = cv;
     }
   }
 
   function drawBackdrop(c, arena, t) {
-    if (arena < 1 || arena > 3) return;
+    if (arena < 1 || arena > 4) return;
     if (!canvases[arena]) buildAll();
     if (!canvases[arena]) return;
     c.drawImage(canvases[arena], 0, 0);
     if (arena === 1) frozenLive(c, t);
     else if (arena === 2) drownedLive(c, t);
-    else doomLive(c, t);
+    else if (arena === 3) doomLive(c, t);
+    else stormLive(c, t);
   }
 
   IB.ArenaArt = { buildAll, drawBackdrop, drawGroundFx, drawWeather, drawWeatherGrade };

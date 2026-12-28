@@ -304,7 +304,7 @@ free of browser globals so Node can test them with no dependencies.
 Everything that needs a DOM, canvas, audio context or RTCPeerConnection is
 verified in the browser.
 
-Current suite: 78 tests pass; `js/core.js` coverage is 100 % lines, 94.19 %
+Current suite: 101 tests pass; `js/core.js` coverage is 100 % lines, 94.08 %
 branches and 100 % functions. `tests/ui.test.cjs` checks the pause class lock,
 volume panel rule, snapshot buffers, timer cleanup, guarded sends, escaped
 leaderboard rows, single `IB.BOSS_PAL` export, single-pass Fafnir flame,

@@ -21,7 +21,7 @@ const UPGRADE_BY_ID = {
 };
 const CLASS_IDS = ['bjorn', 'astrid', 'halvar', 'sigrun'];
 const DIFF_IDS = ['easy', 'normal', 'hard'];
-const SAVE_OPTS = { upgradeIds: Object.keys(UPGRADE_BY_ID), classIds: CLASS_IDS, difficultyIds: DIFF_IDS, bossCount: 8 };
+const SAVE_OPTS = { upgradeIds: Object.keys(UPGRADE_BY_ID), classIds: CLASS_IDS, difficultyIds: DIFF_IDS, bossCount: 10 };
 
 /* ---------------- math and formatting ---------------- */
 
@@ -469,6 +469,92 @@ test('sortRuns orders by score, then newest, then id, without changing input', (
   assert.deepEqual(C.sortRuns([{ id: 'only', score: 5, at: 1 }]).length, 1);
 });
 
+/* ---------------- charged-attack hold delay ---------------- */
+
+test('chargeHoldStep keeps quick taps as light attacks and starts charging after the hold delay', () => {
+  assert.equal(C.CHARGE_HOLD_DELAY, 0.18);
+  let s = C.chargeHoldStep(0, 0.05);
+  assert.equal(s.started, false);
+  assert.ok(Math.abs(s.holdT - 0.05) < 1e-12);
+  s = C.chargeHoldStep(s.holdT, 0.1);
+  assert.equal(s.started, false);
+  assert.ok(Math.abs(s.holdT - 0.15) < 1e-12);
+  s = C.chargeHoldStep(s.holdT, 0.02);
+  assert.deepEqual(s, { holdT: 0.17, started: false });
+  s = C.chargeHoldStep(s.holdT, 0.02);
+  assert.deepEqual(s, { holdT: 0, started: true });
+  assert.equal(C.chargeHoldStep(0.15, 0.03).started, true);
+  assert.equal(C.chargeHoldStep(0.17, 0.02).started, true);
+  assert.deepEqual(C.chargeHoldStep(0, 0.18), { holdT: 0, started: true });
+  assert.deepEqual(C.chargeHoldStep(0.5, 0.016), { holdT: 0, started: true }, 'next step after starting builds charge');
+  // Custom delay for other users of the helper.
+  assert.equal(C.chargeHoldStep(0.1, 0.05, 0.2).started, false);
+  assert.equal(C.chargeHoldStep(0.16, 0.05, 0.2).started, true);
+  assert.equal(C.chargeHoldStep(0, 0.001, 0).started, true, 'zero delay starts at once');
+  // Bad inputs are safe and never start early.
+  assert.deepEqual(C.chargeHoldStep(-1, 0, 0.18), { holdT: 0, started: false });
+  assert.deepEqual(C.chargeHoldStep(NaN, 0.05, 0.18), { holdT: 0.05, started: false });
+  assert.deepEqual(C.chargeHoldStep(0.05, -1, 0.18), { holdT: 0.05, started: false });
+  assert.deepEqual(C.chargeHoldStep(0.1, NaN, 0.18), { holdT: 0.1, started: false });
+});
+
+/* ---------------- floor-plane enemy attack helpers ---------------- */
+
+test('inFloorLine matches the squashed floor line marker, not a flat screen rectangle', () => {
+  const G = C.GYS;
+  // Pointing east: length runs along x, width is un-squashed in y.
+  assert.equal(C.inFloorLine(740, 462, 640, 462, 0, 200, 40), true);
+  assert.equal(C.inFloorLine(840, 462, 640, 462, 0, 200, 40), true);
+  assert.equal(C.inFloorLine(842, 462, 640, 462, 0, 200, 40), false);
+  assert.equal(C.inFloorLine(700, 462 + 19.5 * G, 640, 462, 0, 200, 40), true);
+  assert.equal(C.inFloorLine(700, 462 - 19.5 * G, 640, 462, 0, 200, 40), true);
+  assert.equal(C.inFloorLine(700, 462 + 20.5 * G, 640, 462, 0, 200, 40), false);
+  assert.equal(C.inFloorLine(700, 462 + 20, 640, 462, 0, 200, 40), false, 'the y width is squashed on the floor');
+  assert.equal(C.inFloorLine(639, 462, 640, 462, 0, 200, 40), false, 'no hit behind the start');
+  // Pointing down the floor (90 degrees): length is squashed by GYS on screen.
+  const x = 640, y = 462, a = Math.PI / 2;
+  assert.equal(C.inFloorLine(x + 15, y + 100 * G, x, y, a, 200, 40), true);
+  assert.equal(C.inFloorLine(x + 15, y + 100 * G, x, y, a, 100, 40), true, 'end of the line is inclusive');
+  assert.equal(C.inFloorLine(x + 15, y + 101 * G, x, y, a, 100, 40), false, 'past the end of the line');
+  assert.equal(C.inFloorLine(x + 21, y + 100 * G, x, y, a, 200, 40), false);
+  assert.equal(C.inFloorLine(x, y + 100, x, y, a, 100, 40), false, 'a flat screen line would have hit this point');
+  assert.equal(C.inFloorLine(x, y + 62, x, y, a, 100, 40), true);
+  // Diagonal floor azimuth keeps a constant floor width all the way along.
+  for (const ang of [0.5, 1.1, 2.4, 4.2]) {
+    const c = Math.cos(ang), s = Math.sin(ang);
+    for (const d of [20, 90, 170]) {
+      assert.equal(C.inFloorLine(x + c * d, y + s * d * G, x, y, ang, 200, 40), true);
+      assert.equal(C.inFloorLine(x + c * d - s * 21, y + (s * d + c * 21) * G, x, y, ang, 200, 40), false);
+    }
+  }
+});
+
+test('inFloorCone matches the squashed floor cone marker and its reach', () => {
+  const G = C.GYS;
+  const x = 640, y = 462;
+  // Pointing east.
+  assert.equal(C.inFloorCone(x + 100, y, x, y, 0, 0.5, 200), true);
+  assert.equal(C.inFloorCone(x, y, x, y, 0, 0.5, 200), true, 'apex is inside');
+  assert.equal(C.inFloorCone(x + 201, y, x, y, 0, 0.5, 200), false, 'beyond reach');
+  assert.equal(C.inFloorCone(x - 10, y, x, y, 0, 0.5, 200), false, 'behind the cone');
+  const edge = 100 * Math.sin(0.5), along = 100 * Math.cos(0.5);
+  assert.equal(C.inFloorCone(x + along, y + edge * G * 0.98, x, y, 0, 0.5, 200), true);
+  assert.equal(C.inFloorCone(x + along, y + edge * G * 1.05, x, y, 0, 0.5, 200), false);
+  assert.equal(C.inFloorCone(x + along, y + edge, x, y, 0, 0.5, 200), false, 'flat screen cone edge lies outside the floor cone');
+  // Pointing down the floor: reach is measured in floor units, so screen y is squashed.
+  const a = Math.PI / 2;
+  assert.equal(C.inFloorCone(x, y + 100 * G, x, y, a, 0.5, 100), true);
+  assert.equal(C.inFloorCone(x, y + 100, x, y, a, 0.5, 100), false, 'flat screen distance would have hit this point');
+  assert.equal(C.inFloorCone(x + 40, y + 100 * G, x, y, a, 0.5, 120), true);
+  assert.equal(C.inFloorCone(x + 70, y + 100 * G, x, y, a, 0.5, 120), false);
+  assert.equal(C.inFloorCone(x, y + 129 * G, x, y, a, 0.5, 100), false, 'beyond reach down the floor');
+  // A floor aim from boss feet to the player round-trips through the helpers.
+  const ang = C.screenToFloorAngle(180, 140);
+  const hx = x + Math.cos(ang) * 150, hy = y + Math.sin(ang) * 150 * G;
+  assert.equal(C.inFloorCone(hx, hy, x, y, ang, 0.3, 160), true);
+  assert.equal(C.inFloorLine(hx, hy, x, y, ang, 160, 30), true);
+});
+
 /* ---------------- save parsing ---------------- */
 
 test('parseSave returns null for missing or unreadable saves', () => {
@@ -479,6 +565,24 @@ test('parseSave returns null for missing or unreadable saves', () => {
   assert.equal(C.parseSave('null', SAVE_OPTS), null);
   assert.equal(C.parseSave('"text"', SAVE_OPTS), null);
   assert.equal(C.parseSave('42', SAVE_OPTS), null);
+});
+
+test('old 8-boss saves still load, keep progress, and new bosses cap at 10', () => {
+  const old = C.parseSave(JSON.stringify({ cycle: 2, highestBoss: 8, upgrades: ['vigor'], name: 'RUNE', class: 'sigrun', difficulty: 'hard' }), SAVE_OPTS);
+  assert.equal(old.highestBoss, 8);
+  assert.equal(old.cycle, 2);
+  assert.equal(old.name, 'RUNE');
+  assert.equal(old.class, 'sigrun');
+  assert.deepEqual(old.upgrades, ['vigor']);
+  const mid = C.parseSave(JSON.stringify({ highestBoss: 7 }), SAVE_OPTS);
+  assert.equal(mid.highestBoss, 7);
+  const eight = C.parseSave(JSON.stringify({ highestBoss: 8 }), SAVE_OPTS);
+  assert.equal(eight.highestBoss, 8, 'boss 9 (index 8) is the next fight');
+  const ten = C.parseSave(JSON.stringify({ highestBoss: 10 }), SAVE_OPTS);
+  assert.equal(ten.highestBoss, 10);
+  const over = C.parseSave(JSON.stringify({ highestBoss: 12 }), SAVE_OPTS);
+  assert.equal(over.highestBoss, 10);
+  assert.equal(C.parseSave(JSON.stringify({ highestBoss: 12 }), undefined).highestBoss, 10, 'default cap is 10');
 });
 
 test('parseSave fills defaults for an empty object or array', () => {
@@ -499,7 +603,7 @@ test('parseSave fills defaults for an empty object or array', () => {
 test('parseSave clamps numbers and validates ids', () => {
   const big = C.parseSave(JSON.stringify({ cycle: 5000, highestBoss: 99, bestScore: '4200', upgrades: ['sweep', 'bogus', 7, null, 'vigor'], class: 'astrid', difficulty: 'hard', blood: false, name: '  RAGNAR  ' }), SAVE_OPTS);
   assert.equal(big.cycle, 999);
-  assert.equal(big.highestBoss, 8);
+  assert.equal(big.highestBoss, 10);
   assert.equal(big.bestScore, 4200);
   assert.deepEqual(big.upgrades, ['sweep', 'vigor']);
   assert.equal(big.class, 'astrid');
@@ -817,6 +921,11 @@ test('partyKey changes when any shown party field changes, including name and ma
 
 test('co-op victory copy promises a fresh Cycle 1 raid and no carried boons', () => {
   const copy = C.coopVictoryCopy();
+  assert.match(copy.text, /All 10 cursed lords lie broken in the mud/);
+  assert.equal(/eight/i.test(copy.text), false, 'no stale eight-lord count');
+  assert.match(C.coopVictoryCopy(7).text, /All 7 cursed lords/);
+  assert.match(C.coopVictoryCopy(0).text, /All 10 cursed lords/);
+  assert.match(C.coopVictoryCopy(undefined).text, /All 10 cursed lords/);
   assert.equal(copy.again, 'NEW RAID');
   assert.match(copy.text, /next raid starts fresh at Cycle 1/);
   assert.match(copy.text, /every boon is cleared/);
@@ -841,8 +950,8 @@ test('leaderboardRunNote says when a finished run is marked, missed the top 50, 
 });
 
 test('fxPrewarmPlan lists unique tint keys for every boss marker and projectile', () => {
-  const styles = { foe: '#ff5a32', skarn: '#eadcae', syldr: '#b45cff', vargr: '#bfe9ff', fafnir: '#d62828', mordred: '#a8c060', ran: '#7fe8ff', eirvig: '#ff5a48', ironblood: '#cfd3da' };
-  const pal = { syldr: { mid: '#8b3dff', hot: '#f1ddff' }, fafnir: { color: '#d62828' } };
+  const styles = { foe: '#ff5a32', skarn: '#eadcae', syldr: '#b45cff', vargr: '#bfe9ff', fafnir: '#d62828', mordred: '#a8c060', ran: '#7fe8ff', eirvig: '#ff5a48', ironblood: '#cfd3da', hrimgrim: '#f2c94c', nidhogg: '#9fce58' };
+  const pal = { syldr: { mid: '#8b3dff', hot: '#f1ddff' }, fafnir: { color: '#d62828' }, hrimgrim: { color: '#f2c94c', mid: '#ffe07a', hot: '#fff6d0' }, nidhogg: { color: '#9fce58', mid: '#c8ea7a', hot: '#f4ffd0' } };
   const plan = C.fxPrewarmPlan(styles, pal);
   const seen = new Set();
   for (const pair of plan) {
@@ -855,16 +964,16 @@ test('fxPrewarmPlan lists unique tint keys for every boss marker and projectile'
   for (const style of Object.keys(styles)) {
     for (const id of ['portal', 'explosion', 'wind']) assert.ok(seen.has(id + '|' + styles[style]), style + ' ' + id);
   }
-  for (const [id, style] of [['rocks', 'skarn'], ['fireball', 'syldr'], ['earth_spike', 'vargr'], ['earth_spike', 'fafnir'], ['earth_spike', 'mordred'], ['geyser', 'mordred'], ['geyser', 'ran'], ['tornado', 'ran'], ['spear', 'eirvig'], ['rocks', 'ironblood'], ['fireball', 'ironblood'], ['earth_spike', 'foe'], ['geyser', 'foe']]) {
+  for (const [id, style] of [['rocks', 'skarn'], ['fireball', 'syldr'], ['earth_spike', 'vargr'], ['earth_spike', 'fafnir'], ['earth_spike', 'mordred'], ['geyser', 'mordred'], ['geyser', 'ran'], ['tornado', 'ran'], ['spear', 'eirvig'], ['rocks', 'ironblood'], ['fireball', 'ironblood'], ['lightning', 'hrimgrim'], ['fireball', 'hrimgrim'], ['darkbolt', 'nidhogg'], ['earth_spike', 'nidhogg'], ['earth_spike', 'foe'], ['geyser', 'foe']]) {
     assert.ok(seen.has(id + '|' + styles[style]), id + ' for ' + style);
   }
-  for (const [id, color] of [['fireball', '#d62828'], ['fireball', '#ff5a2e'], ['water', '#5fe0c8'], ['water', '#4fd0ff'], ['spear', '#ff6a4a'], ['tornado', '#4fd0ff'], ['portal', '#8b3dff'], ['explosion', '#f1ddff']]) {
+  for (const [id, color] of [['fireball', '#d62828'], ['fireball', '#ff5a2e'], ['water', '#5fe0c8'], ['water', '#4fd0ff'], ['spear', '#ff6a4a'], ['tornado', '#4fd0ff'], ['portal', '#8b3dff'], ['explosion', '#f1ddff'], ['lightning', '#f2c94c'], ['lightning', '#ffe07a'], ['lightning', '#fff6d0'], ['darkbolt', '#9fce58'], ['darkbolt', '#c8ea7a'], ['fireball', '#f2c94c']]) {
     assert.ok(seen.has(id + '|' + color), id + ' ' + color);
   }
-  for (const [id, color] of [['explosion', '#ff8a3d'], ['explosion', '#8b7862'], ['explosion', '#ff5a2e'], ['explosion', '#ffb04d'], ['explosion', '#ff7a33'], ['explosion', '#38d8c0'], ['explosion', '#bfeaff'], ['rocks', '#ff8a3d'], ['rocks', '#ff7a33'], ['earth_spike', '#9fe6ff'], ['earth_spike', '#ff7a33'], ['geyser', '#a8fff0'], ['wind', '#ff5a2e'], ['explosion', '#c8d8e8'], ['explosion', '#c88a7a'], ['explosion', '#b08a7a']]) {
+  for (const [id, color] of [['explosion', '#ff8a3d'], ['explosion', '#8b7862'], ['explosion', '#ff5a2e'], ['explosion', '#ffb04d'], ['explosion', '#ff7a33'], ['explosion', '#38d8c0'], ['explosion', '#bfeaff'], ['rocks', '#ff8a3d'], ['rocks', '#ff7a33'], ['earth_spike', '#9fe6ff'], ['earth_spike', '#ff7a33'], ['geyser', '#a8fff0'], ['wind', '#ff5a2e'], ['explosion', '#c8d8e8'], ['explosion', '#c88a7a'], ['explosion', '#b08a7a'], ['explosion', '#ffd76a'], ['explosion', '#ffe07a'], ['explosion', '#f2c94c'], ['explosion', '#b4dc66'], ['explosion', '#9fce58'], ['wind', '#ffe07a'], ['wind', '#c8ea7a'], ['earth_spike', '#9fce58']]) {
     assert.ok(seen.has(id + '|' + color), id + ' ' + color);
   }
-  assert.equal(plan.length, 80);
+  assert.equal(plan.length, 99);
   const sparse = C.fxPrewarmPlan({ skarn: '#eadcae' }, null);
   assert.ok(sparse.some(p => p[0] === 'rocks' && p[1] === '#eadcae'));
   assert.equal(sparse.some(p => p[0] === 'portal' && p[1] === '#b45cff'), false);
@@ -912,8 +1021,8 @@ test('stageWaveSpec keeps the normal wave and makes the hard wave a fair step up
 });
 
 test('fxFightPlan warms only the current round tints, including dash bursts, hazards and stage foes', () => {
-  const styles = { foe: '#ff5a32', skarn: '#eadcae', syldr: '#b45cff', vargr: '#bfe9ff', fafnir: '#d62828', mordred: '#a8c060', ran: '#7fe8ff', eirvig: '#ff5a48', ironblood: '#cfd3da' };
-  const pal = { syldr: { mid: '#8b3dff', hot: '#f1ddff' }, fafnir: { color: '#d62828' } };
+  const styles = { foe: '#ff5a32', skarn: '#eadcae', syldr: '#b45cff', vargr: '#bfe9ff', fafnir: '#d62828', mordred: '#a8c060', ran: '#7fe8ff', eirvig: '#ff5a48', ironblood: '#cfd3da', hrimgrim: '#f2c94c', nidhogg: '#9fce58' };
+  const pal = { syldr: { mid: '#8b3dff', hot: '#f1ddff' }, fafnir: { color: '#d62828' }, hrimgrim: { color: '#f2c94c', mid: '#ffe07a', hot: '#fff6d0' }, nidhogg: { color: '#9fce58', mid: '#c8ea7a', hot: '#f4ffd0' } };
   const rounds = [
     { key: 'skarn', aura: '#ff7a33', arena: 0, stageColor: '#ffb066' },
     { key: 'syldr', aura: '#a24cff', arena: 0, stageColor: '#ff8a3d' },
@@ -922,7 +1031,9 @@ test('fxFightPlan warms only the current round tints, including dash bursts, haz
     { key: 'mordred', aura: '#38d8c0', arena: 2, stageColor: '#ff9a7a' },
     { key: 'ran', aura: '#4fd0ff', arena: 2, stageColor: '#8fd8ff' },
     { key: 'eirvig', aura: '#ff3b2e', arena: 3, stageColor: '#ff7a6a' },
-    { key: 'ironblood', aura: '#ff3b2e', arena: 3, stageColor: '#ffb066' }
+    { key: 'ironblood', aura: '#ff3b2e', arena: 3, stageColor: '#ffb066' },
+    { key: 'hrimgrim', aura: '#ffd76a', arena: 4, stageColor: '#ffe07a' },
+    { key: 'nidhogg', aura: '#b4dc66', arena: 4, stageColor: '#b4dc66' }
   ];
   const plans = rounds.map(info => C.fxFightPlan(styles, pal, info));
   const keys = (plan) => new Set(plan.map(p => p[0] + '|' + p[1]));
@@ -960,6 +1071,12 @@ test('fxFightPlan warms only the current round tints, including dash bursts, haz
   assert.equal(k6.has('water|#4fd0ff'), false);
   const k7 = keys(plans[7]);
   for (const pair of [['rocks', '#cfd3da'], ['rocks', '#ff7a33'], ['fireball', '#cfd3da'], ['fireball', '#ff5a2e'], ['explosion', '#ff5a2e'], ['explosion', '#ffb04d'], ['explosion', '#ff8a3d'], ['explosion', '#b08a7a'], ['explosion', '#ff3b2e'], ['explosion', '#ffb066'], ['earth_spike', '#ff5a32'], ['earth_spike', '#ff7a33'], ['wind', '#ff5a2e']]) assert.ok(k7.has(pair[0] + '|' + pair[1]), 'ironblood ' + pair.join(' '));
+  const k8 = keys(plans[8]);
+  for (const pair of [['portal', '#f2c94c'], ['explosion', '#f2c94c'], ['wind', '#f2c94c'], ['lightning', '#f2c94c'], ['fireball', '#f2c94c'], ['lightning', '#ffe07a'], ['lightning', '#fff6d0'], ['wind', '#ffe07a'], ['explosion', '#ffd76a'], ['explosion', '#ffe07a'], ['lightning', '#ff5a32']]) assert.ok(k8.has(pair[0] + '|' + pair[1]), 'hrimgrim ' + pair.join(' '));
+  assert.equal(k8.has('portal|#9fce58') || k8.has('portal|#cfd3da') || k8.has('darkbolt|#9fce58'), false, 'hrimgrim round excludes other bosses');
+  const k9 = keys(plans[9]);
+  for (const pair of [['portal', '#9fce58'], ['explosion', '#9fce58'], ['wind', '#9fce58'], ['darkbolt', '#9fce58'], ['earth_spike', '#9fce58'], ['darkbolt', '#c8ea7a'], ['wind', '#c8ea7a'], ['explosion', '#b4dc66'], ['explosion', '#9fce58'], ['lightning', '#f2c94c']]) assert.ok(k9.has(pair[0] + '|' + pair[1]), 'nidhogg ' + pair.join(' '));
+  assert.equal(k9.has('portal|#f2c94c') || k9.has('portal|#cfd3da') || k9.has('fireball|#f2c94c') || k9.has('lightning|#ffe07a'), false, 'nidhogg round excludes other bosses');
   // Every per-round key is covered by the complete diagnostic plan.
   const full = keys(C.fxPrewarmPlan(styles, pal));
   for (const plan of plans) for (const key of keys(plan)) assert.ok(full.has(key), 'full plan covers ' + key);

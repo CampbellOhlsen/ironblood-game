@@ -638,5 +638,165 @@
   "s": 1.87,
   "frames": 24,
   "idleH": 46
+ },
+ "skull": {
+  "anims": {
+   "idle": {
+    "start": 0,
+    "n": 4,
+    "fps": 8,
+    "loop": true
+   },
+   "move": {
+    "start": 4,
+    "n": 8,
+    "fps": 12,
+    "loop": true
+   },
+   "attack": {
+    "start": 12,
+    "n": 8,
+    "fps": 14,
+    "loop": false
+   },
+   "death": {
+    "start": 20,
+    "n": 10,
+    "fps": 9,
+    "loop": false
+   }
+  },
+  "hover": 22,
+  "targetH": 54,
+  "shadowR": 22,
+  "id": "skull",
+  "sheet": "assets/sprites/enemies/skull.png",
+  "cw": 22,
+  "ch": 43,
+  "ax": 5.5,
+  "ay": 15,
+  "s": 4.909,
+  "frames": 30,
+  "idleH": 11
+ },
+ "seer": {
+  "anims": {
+   "idle": {
+    "start": 0,
+    "n": 6,
+    "fps": 7,
+    "loop": true
+   },
+   "move": {
+    "start": 6,
+    "n": 8,
+    "fps": 10,
+    "loop": true
+   },
+   "attack": {
+    "start": 14,
+    "n": 8,
+    "fps": 13,
+    "loop": false
+   },
+   "death": {
+    "start": 22,
+    "n": 7,
+    "fps": 9,
+    "loop": false
+   }
+  },
+  "hover": 2,
+  "targetH": 92,
+  "shadowR": 25,
+  "id": "seer",
+  "sheet": "assets/sprites/enemies/seer.png",
+  "cw": 171,
+  "ch": 140,
+  "ax": 68.5,
+  "ay": 138,
+  "s": 1.07,
+  "frames": 29,
+  "idleH": 86
+ },
+ "rat": {
+  "anims": {
+   "idle": {
+    "start": 0,
+    "n": 10,
+    "fps": 8,
+    "loop": true
+   },
+   "move": {
+    "start": 10,
+    "n": 8,
+    "fps": 11,
+    "loop": true
+   },
+   "attack": {
+    "start": 18,
+    "n": 12,
+    "fps": 14,
+    "loop": false
+   },
+   "death": {
+    "start": 30,
+    "n": 6,
+    "fps": 9,
+    "loop": false
+   }
+  },
+  "hover": 0,
+  "targetH": 58,
+  "shadowR": 24,
+  "id": "rat",
+  "sheet": "assets/sprites/enemies/rat.png",
+  "cw": 63,
+  "ch": 26,
+  "ax": 34.0,
+  "ay": 24,
+  "s": 2.9,
+  "frames": 36,
+  "idleH": 20
+ },
+ "archer": {
+  "anims": {
+   "idle": {
+    "start": 0,
+    "n": 10,
+    "fps": 8,
+    "loop": true
+   },
+   "move": {
+    "start": 10,
+    "n": 8,
+    "fps": 11,
+    "loop": true
+   },
+   "attack": {
+    "start": 18,
+    "n": 6,
+    "fps": 13,
+    "loop": false
+   },
+   "death": {
+    "start": 24,
+    "n": 10,
+    "fps": 9,
+    "loop": false
+   }
+  },
+  "hover": 0,
+  "targetH": 92,
+  "shadowR": 24,
+  "id": "archer",
+  "sheet": "assets/sprites/enemies/archer.png",
+  "cw": 70,
+  "ch": 49,
+  "ax": 20.0,
+  "ay": 47,
+  "s": 2.556,
+  "frames": 34,
+  "idleH": 36
  }
 }

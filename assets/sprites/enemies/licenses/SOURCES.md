@@ -8,11 +8,13 @@ some sheets) palette-grades the original frames.
 | Sheet(s) | Source pack | Author | Licence | Source page |
 |---|---|---|---|---|
 | `skel.png`, `mushroom.png`, `eye.png`, `goblin.png` | Monsters Creatures Fantasy (version 1.3 for Goblin's bomb attack) | LuizMelo | CC0 1.0 | https://luizmelo.itch.io/monsters-creatures-fantasy |
-| `bat.png`, `mimic.png`, `slime.png` | Monsters Creatures Fantasy 2 | LuizMelo | CC0 1.0 | https://luizmelo.itch.io/monsters-creatures-fantasy-2 |
+| `bat.png`, `mimic.png`, `slime.png`, `rat.png` | Monsters Creatures Fantasy 2 | LuizMelo | CC0 1.0 | https://luizmelo.itch.io/monsters-creatures-fantasy-2 |
 | `fireworm.png` | Fire Worm | LuizMelo | CC0 1.0 | https://luizmelo.itch.io/fire-worm |
 | `acolyte.png` | Evil Wizard | LuizMelo | CC0 1.0 | https://luizmelo.itch.io/evil-wizard |
 | `wraith.png` | Evil Wizard 2 | LuizMelo | CC0 1.0 | https://luizmelo.itch.io/evil-wizard-2 |
-| `wolfwhite.png`, `wolfgray.png`, `crab.png`, `golem.png`, `slag.png` | Enemy Galore I | Admurin | CC BY 4.0 | https://opengameart.org/content/enemy-galore-i |
+| `wolfwhite.png`, `wolfgray.png`, `crab.png`, `golem.png`, `slag.png`, `skull.png` | Enemy Galore I | Admurin | CC BY 4.0 | https://opengameart.org/content/enemy-galore-i |
+| `seer.png` | Wizard Pack | LuizMelo | CC0 1.0 | https://luizmelo.itch.io/wizard-pack |
+| `archer.png` | Huntress 2 | LuizMelo | CC0 1.0 | https://luizmelo.itch.io/huntress-2 |
 | `ghost.png` | Gothicvania Patreon's Collection — Ghost | ansimuz | CC0 1.0 (public domain dedication in the pack) | https://opengameart.org/content/gothicvania-patreons-collection |
 
 ## AI-assistance check
@@ -27,6 +29,18 @@ some sheets) palette-grades the original frames.
   README or description statement saying the art is AI-assisted. Pack
   description and attribution are recorded in
   `admurin-enemy-galore-i-CC-BY-4.0.txt`.
+- LuizMelo — Wizard Pack, Huntress 2 and Monsters Creatures Fantasy 2: the
+  pages carry itch.io's "No generative AI was used" tag. The Huntress 2 zip
+  ships `License.txt` (CC0, copied as
+  `../../../licenses/luizmelo-huntress-2-License.txt`). No licence file ships
+  with Wizard Pack; its page and the MCF2 page state CC0 1.0.
+- `skull.png` uses Enemy Galore I's Idle, Fly, and Death strips; the Fly strip
+  is used for both the move cycle and the lunging attack. The Skull pack
+  files have no separate attack strip. Frames are packed from the 4-column
+  grid and graded pale storm-bone. `seer.png` uses Idle, Run, Attack1 and
+  Death from Wizard Pack. `archer.png` uses Idle, Run, Attack and Death from
+  Huntress 2. `rat.png` uses Idle, Run, attack_bite and rat-death from
+  Monsters Creatures Fantasy 2. All four are graded to fit the fifth arena.
 - ansimuz — Gothicvania Patreon's Collection: the pack's
   `public-license.txt` says the artwork is public domain and free to use;
   it is an old 2016-17 collection and the file has no AI-assistance note.

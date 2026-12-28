@@ -24,6 +24,7 @@
             <span class="hud-small" id="hpText">100 / 100</span>
           </div>
           <div class="bar hp"><i id="hpFill"></i></div>
+          <div class="bar stam" aria-label="Stamina"><i id="stamFill"></i></div>
           <div class="hud-sub" id="hudSub">SHIELD-BROTHER OF THE FJORD</div>
         </div>
         <div class="party hidden" id="partyList" aria-label="Warband health"></div>
@@ -31,7 +32,7 @@
       </div>
 
       <div class="hud-center">
-        <div class="boss-trial" id="bossTrial">BOSS 1 OF 8 · CYCLE 1</div>
+        <div class="boss-trial" id="bossTrial">BOSS 1 OF 10 · CYCLE 1</div>
         <div class="wave-marker hidden" id="waveMarker" role="status">WAVE 1 OF 2 · HARD WAVE NEXT</div>
         <div class="boss-name" id="bossName">SKARN THE BONECRUSHER</div>
         <div class="bar boss"><i id="bossFill"></i><span class="phase-tick"></span></div>
@@ -66,7 +67,7 @@
         <div class="menu-kicker">THE SAGA OF THE DAMNED</div>
         <h1 class="logo">IRONBLOOD</h1>
         <div class="tagline"><span></span>A GRIM VIKING BOSS RUSH<span></span></div>
-        <p class="lede">Eight cursed lords guard the fjord.<br>Take up your weapon. Break them all. Or bring your warband.</p>
+        <p class="lede">Ten cursed lords guard the fjord.<br>Take up your weapon. Break them all. Or bring your warband.</p>
 
         <div class="name-row menu-name-row">
           <label class="name-label" for="menuName">VIKING NAME</label>
@@ -120,7 +121,7 @@
             <span class="menu-cycle" id="menuCycle">CYCLE 1</span>
             <span class="menu-best" id="menuBest">HIGHEST SAGA: 0</span>
           </div>
-          <div class="menu-progress" id="menuProgress">NEXT: BOSS 1 OF 8</div>
+          <div class="menu-progress" id="menuProgress">NEXT: BOSS 1 OF 10</div>
           <div class="menu-boons" id="menuBoons">NO BOONS CARRIED YET</div>
         </div>
       </div>
@@ -204,7 +205,7 @@
         </div>
         <div class="stats">
           <div><span>BEST</span><b id="statBest">0</b></div>
-          <div><span>BOSSES SLAIN</span><b id="statKills">0 / 8</b></div>
+          <div><span>BOSSES SLAIN</span><b id="statKills">0 / 10</b></div>
           <div><span>BEST COMBO</span><b id="statCombo">0</b></div>
           <div><span>TIME</span><b id="statTime">0:00</b></div>
         </div>
@@ -271,11 +272,6 @@
           <div><kbd>RMB</kbd><span>BLOCK · HOLD TO GUARD THE FRONT</span></div>
           <div><kbd>SHIFT</kbd><span>or</span><kbd>SPACE</kbd><span>DASH THROUGH DANGER</span></div>
         </div>
-        <div class="name-row pause-name-row">
-          <label class="name-label" for="pauseName">VIKING NAME</label>
-          <input id="pauseName" class="name-input" type="text" maxlength="14" placeholder="BJORN" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Your Viking name">
-        </div>
-        <div class="name-error" id="pauseNameError" role="alert" aria-live="assertive"></div>
         <div class="pause-actions">
           <button class="btn btn-primary" id="resumeBtn" type="button">RETURN TO BATTLE</button>
           <button class="btn btn-secondary" id="quitBtn" type="button">QUIT RUN</button>
