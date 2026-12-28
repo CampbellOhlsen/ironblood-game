@@ -79,7 +79,7 @@
         <div class="name-error" id="menuNameError" role="alert" aria-live="assertive"></div>
 
         <div class="class-pick" id="classPick" aria-label="Choose your class">
-          <div class="class-pick-label">CHOOSE YOUR VIKING</div>
+          <div class="class-pick-label" id="classPickLabel">CHOOSE YOUR VIKING</div>
           <div class="class-cards" id="classCards" role="radiogroup" aria-label="Class"></div>
         </div>
 
@@ -123,9 +123,21 @@
           <div class="menu-cycle-row">
             <span class="menu-cycle" id="menuCycle">CYCLE 1</span>
             <span class="menu-best" id="menuBest">HIGHEST SAGA: 0</span>
+            <button class="btn-mini menu-end-run hidden" id="endRunBtn" type="button" aria-haspopup="dialog" aria-controls="endRunConfirm" title="Clear the saved run so you can pick a new Viking and start fresh."><svg class="btn-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"/></svg><span class="btn-label">END CURRENT RUN</span></button>
+            <span class="menu-end-note hidden" id="menuEndNote">CLEARS SAVED PROGRESS SO YOU CAN PICK A NEW VIKING</span>
           </div>
           <div class="menu-progress" id="menuProgress">NEXT: BOSS 1 OF 10</div>
           <div class="menu-boons" id="menuBoons">NO BOONS CARRIED YET</div>
+        </div>
+      </div>
+      <div class="run-end-overlay hidden" id="endRunConfirm">
+        <div class="run-end-card" role="alertdialog" aria-modal="true" aria-labelledby="endRunTitle" aria-describedby="endRunText">
+          <div class="quit-title" id="endRunTitle">END CURRENT RUN?</div>
+          <div class="quit-text" id="endRunText">End this run? This clears your saved run: cycle, bosses and boons reset to the start. You can then pick a new Viking and start fresh. Your leaderboard and best score stay. This run's score is not recorded.</div>
+          <div class="quit-actions">
+            <button class="btn btn-primary btn-compact" id="endRunYesBtn" type="button"><svg class="btn-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"/></svg><span class="btn-label">YES, END CURRENT RUN</span></button>
+            <button class="btn btn-secondary btn-compact" id="endRunNoBtn" type="button"><svg class="btn-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span class="btn-label">KEEP THIS RUN</span></button>
+          </div>
         </div>
       </div>
     </section>

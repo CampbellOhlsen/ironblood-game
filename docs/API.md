@@ -124,14 +124,14 @@ All coordinates are arena units. Shapes use the squashed ground ellipse
 |---|---|---|
 | `sortRuns(list)` | new array | Sort by `score` desc, then `at` desc, then `id` asc. Input is not mutated. |
 | `parseVolume(v)` | number | Saved volume percent: whole number 0–100; missing or invalid input gives `VOLUME_DEFAULT` (100). |
-| `parseSave(raw, opts)` | object or `null` | Parse a save JSON string. `null` for missing/unreadable input. `opts`: `{ upgradeIds, classIds, difficultyIds, bossCount, nameAllowed }`. Output: `{ cycle, highestBoss, upgrades, name, nameRejected, class, difficulty, blood, bestScore, musicVol, sfxVol, boonsSeen, boonsPicked }`. Clamps `cycle` 1–999, `highestBoss` 0–`bossCount`, caps `upgrades` at 500, drops unknown ids, sets `nameRejected` and clears `name` if `nameAllowed(name)` is false. Missing volume fields load as 100; missing boon history loads as `[]`. |
+| `parseSave(raw, opts)` | object or `null` | Parse a save JSON string. `null` for missing/unreadable input. `opts`: `{ upgradeIds, classIds, difficultyIds, bossCount, nameAllowed }`. Output: `{ cycle, highestBoss, runActive, upgrades, name, nameRejected, class, difficulty, blood, bestScore, musicVol, sfxVol, boonsSeen, boonsPicked }`. Clamps `cycle` 1–999, `highestBoss` 0–`bossCount`, caps `upgrades` at 500, drops unknown ids, sets `nameRejected` and clears `name` if `nameAllowed(name)` is false. `runActive` is true only below `bossCount`; an explicit boolean is kept, a missing or non-boolean flag falls back to old-save inference (`highestBoss > 0`, or `cycle > 1` with `highestBoss === 0`; a completed cycle at `highestBoss === bossCount` is inactive). Missing volume fields load as 100; missing boon history loads as `[]`. |
 | `resolvePlayerName(raw, fallback, isAllowed)` | `{ name, rejected }` | Lobby name rule. Cleans `raw`; an empty field returns the cleaned `fallback` (or `'VIKING'`). If `isAllowed` is given and refuses the raw or cleaned name, returns the fallback with `rejected: true`. |
 | `cleanParty(list, classIds, maxPlayers = 4)` | array | Copies co-op party members as `{ name, cls, dmg }` with a clean name (`'VIKING'` fallback), a valid class id (first id or `'bjorn'`) and whole damage ≥ 0 (non-finite damage becomes 0). Non-arrays give `[]`. A cap of `0`, a negative number or `NaN` gives `[]`; fractional caps round down; `Infinity` means no cap. |
 | `partyFromRun(playerList, board)` | array | Party list for a finished run from the players and the damage board. Fewer than two players gives `[]` (solo). A missing or malformed `board.players` (non-object) counts as zero damage for everyone; non-object player entries are skipped. Names are cleaned by `cleanParty()` when stored. |
 | `inputSignature(msg)` | string | Signature of a guest input packet: `x`, `y`, `a`, `atk`, `blk`, `tap`, `d`. Booleans normalise to `0`/`1`, a missing `tap` counts as `0`, and non-object input gives `''`. Used by `guestSendInput()` to detect changed held input. |
 | `needsFullSnapshot(sig, lastSig, now, lastFullAt, refreshMs = 1000)` | boolean | Full-snapshot rule for the host: true when `sig !== lastSig`, or when `now - lastFullAt >= refreshMs` (calls with no `refreshMs` use 1000 ms; a non-positive or non-finite refresh never forces a refresh on an unchanged signature). `now`/`lastFullAt` are milliseconds. |
 | `freshSaga()` | object | Fresh saga progress: `{ cycle: 1, upgrades: [], highestBoss: 0 }` with new arrays. Used after a lost or quit run and on co-op start, restart, new cycle and rejoin. |
-| `canChangeClass(state)` | boolean | False for `'paused'`, `'playing'` and `'upgrade'`; true for `'menu'`, `'lobby'` and `'joining'`. The pause screen has no class picker, `setSavedClass()` checks this rule, and the co-op host ignores guest `class` messages outside the lobby. |
+| `canChangeClass(state, runInProgress)` | boolean | False when `runInProgress` is true; otherwise false for `'paused'`, `'playing'` and `'upgrade'`, and true for `'menu'`, `'lobby'` and `'joining'`. A saved solo run in progress (`save.runActive`) locks the title picker through this rule; the pause screen has no class picker, `setSavedClass()` checks this rule, and the co-op host ignores guest `class` messages outside the lobby. `pickLobbyClass` and `confirmJoinPick` keep the locked `save.class` during a PvP lobby or join. |
 | `volumePanelKey(state, muted, menuOpen, pauseOpen)` | `'menu'`, `'pause'` or `''` | Which volume panel to show. `muted` (SOUND off) always gives `''`. Otherwise a visible pause screen gives `'pause'`, a visible title screen in state `'menu'` gives `'menu'`, and a fight or lobby gives `''`. Hidden sliders keep their saved levels. |
 
 ### Example (Node)
@@ -198,7 +198,7 @@ so every co-op screen shows the same colour. Shapes and timings are unchanged.
 | `drawTelegraph(c, tg)` / `drawMarkerRim(c, tg)` | Ground danger marker fill and its crisp outline pass. |
 | `drawRing(c, r, t)` / `drawMarkerRingRim(c, r)` | Expanding ring markers. |
 | `drawGhost(c, ghost)` | Dash afterimage. |
-| `drawPlayer(c, p, t, opts)` | Player body and weapon in the normal stance; `opts.showLabel` draws the co-op name tag. When the player is charging, the sprite receives the `chargeStateFor(p, t)` tint through `IB.Sprites.drawPlayer` (the vector fallback adds a soft colour wash), so there is no pose change or ring. |
+| `drawPlayer(c, p, t, opts)` | Player body and weapon in the normal stance; `opts.showLabel` draws the co-op name tag. When the player is charging, the sprite receives the `chargeStateFor(p, t)` bright tint, colour rim and outer glow through `IB.Sprites.drawPlayer` (the vector fallback adds a radial glow and additive colour wash), so there is no pose change or ring. |
 | `drawPlayerAttack(c, p, t)` | Attack arc/thrust/chop effect. |
 | `drawBoss(c, b, t)` / `drawBreath(c, b, t)` | Boss body and breath attack. |
 | `drawBossSpawnFx(...)` | Boss spawn-in effect. |
@@ -218,9 +218,22 @@ the private per-pixel multiplier: it copies frame `f` of sheet `id` (or the
 clean attack frame `frameImg`) and multiplies every opaque pixel by the weapon
 colour, keeping the frame's shading and alpha. Results (or `null`) are cached
 in the module-level `tintCache` keyed by `id`, clean/raw frame and colour;
-`drawChargeTint` composites the colour and white-hot copies with `'lighter'`
-and alpha weights from `chargeStateFor` (warn flash `.52/.10`, ready pulse,
-building charge, never a silhouette).
+`chargeRimFrame` caches an 8-direction rim copy with the original silhouette
+punched out (`destination-out`), so the cost of the rim does not grow with
+charge. `drawChargeTint` draws a radial halo in the weapon colours and
+composites that rim plus colour and white-hot copies with `'lighter'`, using
+alpha weights from `chargeStateFor`. Building charge grows colour alpha from
+`.22` to `.84`, hot `.04` to `.36`, glow `.16` to `.90`, rim `.40` to `1`,
+rim thickness from 1 to 3 source px, and glow radius from `.50` to `.68`;
+ready pulses colour `.80–.94`, hot `.34–.52`, glow `.76–1`, rim `.90–1`,
+rim thickness 3 to 4 source px, and glow radius `.62–.70`; the last 2 s warn
+flash is hard 5 Hz: lit beat `colA 1`, `hotA .9`, glow `1`, rim `1` at 4
+source px with `glowR .72`, dark beat `colA .12`, `hotA .02`, glow `.05`,
+rim `.05` at 1 source px. It never replaces the sprite with a flat silhouette
+and never changes pose, scale or position.
+
+`tintRgba(hex, a)` is the private helper that turns a `#rrggbb` charge colour
+and alpha into a canvas `rgba()` string for the glow gradient.
 
 ## 5. `IB.EnemyArt` (`js/enemyart.js`)
 

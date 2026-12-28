@@ -638,6 +638,13 @@ const lobbyNameEl = document.getElementById('lobbyName');
 const menuNameEl = document.getElementById('menuName');
 const NAME_FIELDS = [menuNameEl, lobbyNameEl].filter(Boolean);
 const classCardsEl = document.getElementById('classCards');
+const classPickEl = document.getElementById('classPick');
+const classPickLabel = document.getElementById('classPickLabel');
+const endRunBtn = document.getElementById('endRunBtn');
+const menuEndNoteEl = document.getElementById('menuEndNote');
+const endRunConfirmEl = document.getElementById('endRunConfirm');
+const endRunYesBtn = document.getElementById('endRunYesBtn');
+const endRunNoBtn = document.getElementById('endRunNoBtn');
 const hudDiffEl = document.getElementById('hudDiff');
 const diffButtonsEl = document.getElementById('diffButtons');
 const diffDescEl = document.getElementById('diffDesc');
@@ -702,7 +709,7 @@ function defaultPlayerName(slot, classId) {
   return CLASSES[(((slot | 0) % CLASSES.length) + CLASSES.length) % CLASSES.length].name;
 }
 function defaultSave() {
-  return { cycle: 1, upgrades: [], highestBoss: 0, bestScore: 0, name: '', class: 'bjorn', difficulty: 'normal', blood: true, musicVol: 100, sfxVol: 100, boonsSeen: [], boonsPicked: [] };
+  return { cycle: 1, upgrades: [], highestBoss: 0, runActive: false, bestScore: 0, name: '', class: 'bjorn', difficulty: 'normal', blood: true, musicVol: 100, sfxVol: 100, boonsSeen: [], boonsPicked: [] };
 }
 function loadSave() {
   const out = defaultSave();
@@ -719,6 +726,7 @@ function loadSave() {
   if (!s) return out;
   out.cycle = s.cycle;
   out.highestBoss = s.highestBoss;
+  out.runActive = s.runActive;
   out.upgrades = s.upgrades;
   out.nameRejected = s.nameRejected;
   out.name = s.name;
@@ -746,11 +754,14 @@ function applyFreshSaga() {
   save.cycle = fresh.cycle;
   save.upgrades = fresh.upgrades;
   save.highestBoss = fresh.highestBoss;
+  save.runActive = false;
   writeSave();
   game.cycle = fresh.cycle;
   hudCache.boss = -1; hudCache.trial = ''; hudCache.boons = ''; hudCache.cycle = ''; hudCache.boonHint = ''; hudCache.stagePct = -1; hudCache.bossName = ''; hudCache.wave = '';
 }
 function resetSagaProgress() { applyFreshSaga(); }
+/** True while a saved solo run is under way and its Viking is locked. */
+function hasRunInProgress() { return save.runActive === true && save.highestBoss < BOSS_COUNT; }
 
 /* Clear one player's run state: boons, leftover picks, health, stamina and
    combat leftovers. Name, class and weapon stay. Used when a co-op party
@@ -2740,11 +2751,20 @@ function startGame(practiceIndex) {
   const coopHost = net.mode === 'host';
   // A co-op run always starts clean: no carried boons, picks, boss progress,
   // score, kills or health, even if the host has a solo saga in progress.
-  if (coopHost) applyFreshSaga();
+  if (coopHost) {
+    applyFreshSaga();
+    // A host who picked a raid class while a solo run was locked keeps that
+    // class once the raid starts and the solo run has ended.
+    const raidClass = players[0] && CLASS_BY_ID[players[0].classId] ? players[0].classId : null;
+    if (raidClass && raidClass !== save.class) { save.class = raidClass; writeSave(); }
+  }
   const beaten = coopHost ? 0 : Math.min(save.highestBoss, BOSS_COUNT);
   const prac = (!coopHost && typeof practiceIndex === 'number' && practiceIndex >= 0 && practiceIndex < beaten) ? practiceIndex : null;
   // All bosses beaten: pressing play starts a fresh cycle from boss 1.
   if (prac == null && save.highestBoss >= BOSS_COUNT) { save.cycle++; save.highestBoss = 0; writeSave(); }
+  // A real solo run locks its Viking from the first step until death, Saga
+  // Complete, or the player ends the run from the pause or main menu.
+  if (net.mode === 'solo' && prac == null) { save.runActive = true; writeSave(); }
   resetInput();
   game.score = 0; game.kills = 0; game.combo = 0; game.comboTimer = 0; game.maxCombo = 0;
   game.runTime = 0; game.time = 0; game.hitstop = 0; game.shake = 0; game.redFlash = 0; game.blockFlash = 0;
@@ -2809,7 +2829,9 @@ function endGame(victory) {
     }
   }
   if (victory && !practice && net.mode === 'solo') {
+    // Saga Complete ends the run: the cycle is conquered and the Viking unlocks.
     save.highestBoss = BOSS_COUNT;
+    save.runActive = false;
     writeSave();
   }
   game.newBest = !practice && game.score > game.best;
@@ -4815,6 +4837,51 @@ function syncClassCardsIn(el, onId) {
     card.setAttribute('aria-checked', hit ? 'true' : 'false');
   }
 }
+/** Lock or unlock the title-screen class picker for the current run. */
+function syncClassLock() {
+  const locked = hasRunInProgress();
+  if (classPickEl) classPickEl.classList.toggle('locked', locked);
+  if (classPickLabel) classPickLabel.textContent = locked ? 'VIKING LOCKED FOR THIS RUN · END THE RUN TO CHANGE' : 'CHOOSE YOUR VIKING';
+  if (!classCardsEl) return;
+  for (const card of classCardsEl.querySelectorAll('.class-card')) {
+    const cls = CLASS_BY_ID[card.getAttribute('data-class')];
+    card.disabled = locked;
+    card.setAttribute('aria-disabled', locked ? 'true' : 'false');
+    card.title = locked
+      ? (cls ? cls.desc + ' ' : '') + 'Locked for this run. End the run to change Viking.'
+      : (cls ? cls.desc : '');
+  }
+}
+/** Show the main-menu END CURRENT RUN button only while a saved run exists. */
+function syncRunControls() {
+  const showEnd = game.state === 'menu' && hasRunInProgress();
+  if (endRunBtn) endRunBtn.classList.toggle('hidden', !showEnd);
+  if (menuEndNoteEl) menuEndNoteEl.classList.toggle('hidden', !showEnd);
+  syncClassLock();
+}
+function showEndRunConfirm(on) {
+  if (!endRunConfirmEl) return;
+  endRunConfirmEl.classList.toggle('hidden', !on);
+  if (on) {
+    if (endRunNoBtn) { try { endRunNoBtn.focus(); } catch (err) { /* ignore */ } }
+  } else if (endRunBtn && !endRunBtn.classList.contains('hidden')) {
+    try { endRunBtn.focus(); } catch (err) { /* ignore */ }
+  }
+}
+/** End the saved run from the main menu: clear progress, keep records. */
+function confirmEndRun() {
+  if (game.state !== 'menu' || !hasRunInProgress()) { showEndRunConfirm(false); return; }
+  showEndRunConfirm(false);
+  // Leaderboard, best score, name, difficulty and boon history stay untouched.
+  resetSagaProgress();
+  refreshBestLabels();
+  syncSecondaryClassPickers();
+  setMenuStatus('Current run ended. Pick a Viking and start fresh.', 'ok');
+  try {
+    const card = classCardsEl && classCardsEl.querySelector('.class-card.on');
+    if (card && !card.disabled) card.focus();
+  } catch (err) { /* ignore */ }
+}
 function renderClassCards() {
   fillClassCards(classCardsEl, save.class || 'bjorn');
   fillClassCards(lobbyClassCardsEl, save.class || 'bjorn');
@@ -4828,7 +4895,7 @@ function syncSecondaryClassPickers() {
 }
 function setSavedClass(id) {
   const cls = CLASS_BY_ID[id];
-  if (!cls || !canChangeClass(game.state)) return;
+  if (!cls || !canChangeClass(game.state, hasRunInProgress())) return;
   save.class = cls.id;
   writeSave();
   syncSecondaryClassPickers();
@@ -4863,12 +4930,13 @@ function publishLobbyClass(cls, lp) {
     if (net.mode === 'host') hostSendSnapshot();
   }
 }
-// Class picker in the co-op lobby: host updates the roster, guest tells the host.
+  // Class picker in the co-op lobby: host updates the roster, guest tells the host.
 function pickLobbyClass(id) {
   const cls = CLASS_BY_ID[id];
   if (!cls || game.state !== 'lobby') return;
-  save.class = cls.id;
-  writeSave();
+  // A duel or unstarted co-op lobby never overwrites the Viking of a saved
+  // solo run in progress; the raid class only saves once the raid begins.
+  if (!hasRunInProgress()) { save.class = cls.id; writeSave(); }
   const lp = getLocalPlayer();
   if (lp && lp.isLocal) applyClassToPlayer(lp, cls, true);
   publishLobbyClass(cls, lp);
@@ -4883,6 +4951,7 @@ function restoreMenuButtons() {
 
 function hideAllOverlays() {
   menuEl.classList.add('hidden');
+  if (endRunConfirmEl) endRunConfirmEl.classList.add('hidden');
   endEl.classList.add('hidden');
   if (duelEndEl) duelEndEl.classList.add('hidden');
   pauseEl.classList.add('hidden');
@@ -4900,6 +4969,7 @@ function showMenu() {
   touchUI.classList.add('hidden');
   game.state = 'menu';
   refreshPresence();
+  syncRunControls();
   syncNameInputs();
   syncSecondaryClassPickers();
   syncDifficultyPicker();
@@ -4922,8 +4992,9 @@ function refreshBestLabels() {
     menuBoonsEl.textContent = n ? `${n} STACKED BOON${n === 1 ? '' : 'S'} ACTIVE` : 'NO BOONS CARRIED YET';
   }
   if (startBtn) {
-    setBtnText(startBtn, startBtnLabel, save.highestBoss >= BOSS_COUNT ? `BEGIN CYCLE ${save.cycle + 1}` : (save.highestBoss > 0 ? 'CONTINUE THE SAGA' : 'PLAY SOLO'));
+    setBtnText(startBtn, startBtnLabel, save.highestBoss >= BOSS_COUNT ? `BEGIN CYCLE ${save.cycle + 1}` : ((hasRunInProgress() || save.highestBoss > 0) ? 'CONTINUE THE SAGA' : 'PLAY SOLO'));
   }
+  syncRunControls();
   if (practiceRowEl) {
     const beaten = Math.min(save.highestBoss, BOSS_COUNT);
     practiceRowEl.classList.toggle('hidden', beaten <= 0);
@@ -5515,6 +5586,8 @@ function goToMenu(message, kind) {
   const wasHost = net.mode === 'host';
   const wasGuest = net.mode === 'guest';
   const wasPvp = !!net.pvp;
+  // Leaving a lobby before a co-op raid starts must not clear a saved solo run.
+  const coopUnstarted = game.state === 'lobby' || game.state === 'connecting';
   if (wasGuest && net.conn) sendGuest({ t: 'bye' });
   if (wasHost) {
     for (const e of net.conns.values()) { try { e.conn.close(); } catch (err) { /* ignore */ } }
@@ -5526,7 +5599,9 @@ function goToMenu(message, kind) {
   nextNetId = 1;
   // Leaving a co-op raid ends that run for this device. A duel never touches
   // the local solo saga, so leaving PvP keeps all solo progress and boons.
-  if ((wasHost || wasGuest) && !wasPvp) resetSagaProgress();
+  // An unstarted co-op lobby keeps the solo save too; the raid only resets it
+  // when the host actually starts the raid.
+  if ((wasHost || wasGuest) && !wasPvp && !coopUnstarted) resetSagaProgress();
   if (copyLinkTimer) { clearTimeout(copyLinkTimer); copyLinkTimer = 0; }
   clearRaidVisuals();
   resetInput();
@@ -5588,15 +5663,14 @@ function hostOpen() {
   if (typeof Peer === 'undefined') { setMenuStatus('Could not load the co-op library. Check your connection and reload.', 'err'); return; }
   goToMenu('', '');
   net.pvp = false;
-  // Hosting a raid starts a fresh co-op saga: no solo boons or boss progress
-  // carry into the party, and the lobby shows Cycle 1.
-  resetSagaProgress();
+  // The lobby shows Cycle 1 and starts a fresh co-op saga without touching a
+  // saved solo run yet: leaving before the raid starts keeps that run locked.
   net.mode = 'host'; net.code = makeRoomCode(); net.myId = 0; net.hostId = hostPeerId(net.code);
   net.status = 'opening'; net.hostTries = 0; net.welcome = true; net.conns = new Map(); net.structSig = ''; net.lastFullSnapAt = 0; nextNetId = 1;
   resetInput();
   players = [createPlayer(0, 0, true, save.class)];
   game.state = 'lobby'; game.lobbyRoster = rosterOf(); game.score = 0; game.kills = 0; game.combo = 0; game.maxCombo = 0; game.runTime = 0; game.roundIndex = 0;
-  game.cycle = save.cycle; game.practice = null; game.arena = 0; game.banner = null; game.bannerQueue = [];
+  game.cycle = 1; game.practice = null; game.arena = 0; game.banner = null; game.bannerQueue = [];
   setMenuStatus('', '');
   showLobby(game.lobbyRoster, true);
   setLobbyStatus('Opening the longhouse...');
@@ -6107,8 +6181,8 @@ function cancelJoinPick() {
 function confirmJoinPick() {
   if (game.state !== 'joining' || !pendingJoinCode || !pendingJoinClass) return;
   const code = pendingJoinCode, clsId = pendingJoinClass;
-  save.class = clsId;
-  writeSave();
+  // Keep the locked solo Viking intact; a co-op welcome saves the picked class.
+  if (!hasRunInProgress()) { save.class = clsId; writeSave(); }
   pendingJoinCode = null; pendingJoinClass = null;
   if (joinPickEl) joinPickEl.classList.add('hidden');
   joinRoom(code, clsId);
@@ -6232,8 +6306,12 @@ function handleGuestData(data, conn) {
     net.pvp = !!data.pv;
     net.welcome = true; net.myId = data.id; net.status = 'joined';
     net.lastHostSeenAt = performance.now();
-    // A co-op guest starts clean; a duel guest keeps every bit of solo progress.
-    if (!net.pvp) resetSagaProgress();
+    // A duel guest keeps every bit of solo progress. A co-op guest starts
+    // clean once the raid begins; joining the lobby keeps a saved solo run and
+    // its locked Viking until the host actually starts.
+    const lockedSolo = hasRunInProgress();
+    if (!net.pvp && !lockedSolo) resetSagaProgress();
+    if (!net.pvp && !lockedSolo && net.pickClass && CLASS_BY_ID[net.pickClass]) { save.class = net.pickClass; writeSave(); }
     if (net.timeoutTimer) { clearTimeout(net.timeoutTimer); net.timeoutTimer = null; }
     if (net.retryTimer) { clearTimeout(net.retryTimer); net.retryTimer = null; }
     if (data.code) net.code = data.code;
@@ -6480,6 +6558,14 @@ function applySnapshotLobby(s, prevState) {
 
 function applySnapshotPlaying(s, prevState) {
   if (prevState === 'playing') return;
+  // Starting a co-op raid ends any solo run the guest kept while in the lobby
+  // and saves the raid class they picked there.
+  if (!net.pvp && (prevState === 'lobby' || prevState === 'menu' || prevState === 'connecting')) {
+    const glp = getLocalPlayer();
+    const raidClass = glp && CLASS_BY_ID[glp.classId] ? glp.classId : null;
+    resetSagaProgress();
+    if (raidClass && raidClass !== save.class) { save.class = raidClass; writeSave(); }
+  }
   showGuestPause(false);
   hideAllOverlays();
   hud.classList.add('show'); hud.setAttribute('aria-hidden', 'false'); hud.classList.add('guest');
@@ -6944,6 +7030,13 @@ function onKeyDown(e) {
   // button in the confirmation has focus.
   const confirmOpen = game.state === 'paused' && quitConfirmEl && !quitConfirmEl.classList.contains('hidden');
   if (confirmOpen && (e.code === 'Escape' || e.code === 'KeyP')) { e.preventDefault(); showQuitConfirm(false); return; }
+  // The main-menu end-run confirmation takes the keyboard until it closes.
+  const endRunOpen = game.state === 'menu' && endRunConfirmEl && !endRunConfirmEl.classList.contains('hidden');
+  if (endRunOpen) {
+    if (e.code === 'Escape' || e.code === 'KeyP') { e.preventDefault(); showEndRunConfirm(false); return; }
+    if ((e.code === 'Enter' || e.code === 'NumpadEnter') && tag !== 'button') { e.preventDefault(); return; }
+    return;
+  }
   if (game.state === 'joining') {
     if (e.code === 'Escape') { e.preventDefault(); cancelJoinPick(); return; }
     if (e.repeat) return;
@@ -7046,6 +7139,10 @@ function bindEvents() {
   if (duelRematchBtn) duelRematchBtn.addEventListener('click', duelRematch);
   if (duelMenuBtn) duelMenuBtn.addEventListener('click', () => goToMenu('', ''));
   if (leaderboardBtn) leaderboardBtn.addEventListener('click', () => { if (game.state === 'menu' && !game.boardOpen) openLeaderboard(null, 'menu'); });
+  if (endRunBtn) endRunBtn.addEventListener('click', () => { if (game.state === 'menu' && hasRunInProgress()) showEndRunConfirm(true); });
+  if (endRunYesBtn) endRunYesBtn.addEventListener('click', confirmEndRun);
+  if (endRunNoBtn) endRunNoBtn.addEventListener('click', () => showEndRunConfirm(false));
+  if (endRunConfirmEl) endRunConfirmEl.addEventListener('click', (e) => { if (e.target === endRunConfirmEl) showEndRunConfirm(false); });
   if (lbBackBtn) lbBackBtn.addEventListener('click', closeLeaderboard);
   if (lbSummaryBtn) lbSummaryBtn.addEventListener('click', () => {
     if (!game.boardOpen) return;
@@ -7100,7 +7197,7 @@ function bindEvents() {
   if (quitNoBtn) quitNoBtn.addEventListener('click', () => showQuitConfirm(false));
   if (classCardsEl) classCardsEl.addEventListener('click', (e) => {
     const card = e.target && e.target.closest ? e.target.closest('.class-card') : null;
-    if (!card || !canChangeClass(game.state)) return;
+    if (!card || card.disabled || !canChangeClass(game.state, hasRunInProgress())) return;
     setSavedClass(card.getAttribute('data-class'));
   });
   againBtn.addEventListener('click', () => { if (game.state === 'ended' && !isGuest()) onAgain(); });

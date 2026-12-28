@@ -185,12 +185,14 @@
   /**
    * May the player change class in this game state? Class picks belong to the
    * title screen, join picker and co-op lobby only. A paused, playing or
-   * boon-picking run locks the class.
+   * boon-picking run locks the class, and a saved solo run in progress locks
+   * the title picker until the run ends.
    * @param {string} state game.state value
+   * @param {boolean} [runInProgress=false] true while a saved solo run is active
    * @returns {boolean}
    */
-  function canChangeClass(state) {
-    return state !== 'paused' && state !== 'playing' && state !== 'upgrade';
+  function canChangeClass(state, runInProgress) {
+    return !runInProgress && state !== 'paused' && state !== 'playing' && state !== 'upgrade';
   }
 
   /**
@@ -827,7 +829,7 @@
    * @param {number} [opts.bossCount=10] highest boss index allowed
    * @param {number} [opts.nameMax=14] name length cap
    * @param {(name: string) => boolean} [opts.nameAllowed] blocked-name check
-   * @returns {{cycle: number, highestBoss: number, upgrades: string[], name: string, nameRejected: boolean, class: string, difficulty: string, blood: boolean, bestScore: number, musicVol: number, sfxVol: number}|null}
+   * @returns {{cycle: number, highestBoss: number, runActive: boolean, upgrades: string[], name: string, nameRejected: boolean, class: string, difficulty: string, blood: boolean, bestScore: number, musicVol: number, sfxVol: number}|null}
    *   null when there is no usable save
    */
   function parseSave(raw, opts) {
@@ -852,9 +854,18 @@
     const validIds = Array.isArray(opts.upgradeIds) ? opts.upgradeIds : null;
     const boonsSeen = cleanBoonList(s.boonsSeen, validIds, SAVE_UPGRADES_MAX);
     const boonsPicked = cleanBoonList(s.boonsPicked, validIds, SAVE_UPGRADES_MAX);
+    const cycle = clamp(parseInt(s.cycle, 10) || 1, 1, 999);
+    const highestBoss = clamp(parseInt(s.highestBoss, 10) || 0, 0, bossCount);
+    // A run is active from its first step until death, Saga Complete, or an
+    // explicit end. Old saves have no flag: boss progress below the final boss,
+    // or a later cycle with no boss beaten yet, means a run was under way.
+    // A completed cycle (highestBoss === bossCount) is never an active run.
+    const legacyActive = highestBoss < bossCount && (highestBoss > 0 || cycle > 1);
+    const runActive = typeof s.runActive === 'boolean' ? (s.runActive && highestBoss < bossCount) : legacyActive;
     return {
-      cycle: clamp(parseInt(s.cycle, 10) || 1, 1, 999),
-      highestBoss: clamp(parseInt(s.highestBoss, 10) || 0, 0, bossCount),
+      cycle,
+      highestBoss,
+      runActive,
       upgrades,
       name: nameRejected ? '' : oldName,
       nameRejected,

@@ -8,6 +8,32 @@ All notable changes to IRONBLOOD are listed here. The format follows
 
 ### Added
 
+- 2026-12-28: main-menu **END CURRENT RUN** option while a saved run is in
+  progress. It states that it clears saved progress so you can pick a new
+  Viking, asks for confirmation in a plain dialog (`END CURRENT RUN?`), then
+  clears the saved cycle, bosses, boons and active-run flag. The leaderboard,
+  best score, name, difficulty and boon history stay untouched; the ended
+  run's score is not recorded. More menu room: the button and its plain helper
+  text sit in the CYCLE row only while a run exists.
+- 2026-12-28: saved solo runs lock their Viking. The save gains `runActive`
+  (set when a real solo run starts and cleared on death, Saga Complete, quit
+  or END CURRENT RUN). While it is set, the title class cards are disabled
+  with a `VIKING LOCKED FOR THIS RUN` label and the chosen card reads
+  `LOCKED IN`; `Core.canChangeClass(state, runInProgress)` blocks changes,
+  `pickLobbyClass` and `confirmJoinPick` do not overwrite the locked solo
+  class from a duel lobby, unstarted co-op lobby or join picker. Opening or
+  joining a co-op lobby no longer resets the solo saga before the raid starts,
+  so leaving it keeps the saved run and its locked Viking; the picked raid
+  class saves when the raid begins and the solo run ends. Old saves migrate by inferring
+  an active run from boss progress or a later cycle (never from a completed
+  cycle at `highestBoss === bossCount`).
+- 2026-12-28: charge sprites now brighten clearly as the charge builds: a
+  stronger additive tint, an 8-way colour rim, and a wide radial glow in the
+  weapon colour grow with `chargeStateFor(p, t).k`. The ready state pulses the
+  same glow; the last 2 s of the 4 s ready window flash hard at 5 Hz between
+  white-hot (`colA 1`, `hotA .9`, full glow) and dim (`colA .14`, `hotA .02`).
+  The vector fallback matches. Charge timing, ready cue, expiry and co-op
+  snapshot fields are unchanged; no pose or stance change.
 - 2026-12-28: main-menu online player count (`3 playing now`) from real open
   connections. `js/presence.js` keeps a session heartbeat every 5 s while the
   menu is visible (15 s during a run or in a hidden tab) with the tiny

@@ -618,7 +618,7 @@ test('old 8-boss saves still load, keep progress, and new bosses cap at 10', () 
 test('parseSave fills defaults for an empty object or array', () => {
   const out = C.parseSave('{}', SAVE_OPTS);
   assert.deepEqual(out, {
-    cycle: 1, highestBoss: 0, upgrades: [], name: '', nameRejected: false,
+    cycle: 1, highestBoss: 0, runActive: false, upgrades: [], name: '', nameRejected: false,
     class: 'bjorn', difficulty: 'normal', blood: true, bestScore: 0,
     musicVol: 100, sfxVol: 100, boonsSeen: [], boonsPicked: []
   });
@@ -801,6 +801,29 @@ test('canChangeClass locks the class while paused, playing or picking a boon', (
   assert.equal(C.canChangeClass('menu'), true);
   assert.equal(C.canChangeClass('lobby'), true);
   assert.equal(C.canChangeClass('joining'), true);
+});
+
+test('a saved run in progress locks class changes in every state until it ends', () => {
+  for (const st of ['menu', 'lobby', 'joining', 'ended', 'connecting', 'paused', 'playing', 'upgrade', '', undefined]) {
+    assert.equal(C.canChangeClass(st, true), false, 'locked: ' + String(st));
+    assert.equal(C.canChangeClass(st, false), C.canChangeClass(st), 'false flag matches the old rule: ' + String(st));
+  }
+  assert.equal(C.canChangeClass('menu', false), true);
+  assert.equal(C.canChangeClass('playing', false), false);
+});
+
+test('parseSave tracks an active saved run and migrates old saves', () => {
+  assert.equal(C.parseSave('{}', SAVE_OPTS).runActive, false);
+  assert.equal(C.parseSave('{"highestBoss":1}', SAVE_OPTS).runActive, true, 'old mid-saga save is active');
+  assert.equal(C.parseSave('{"highestBoss":9}', SAVE_OPTS).runActive, true, 'old save before the last boss is active');
+  assert.equal(C.parseSave('{"highestBoss":10}', SAVE_OPTS).runActive, false, 'old Saga Complete save is not active');
+  assert.equal(C.parseSave('{"cycle":2,"highestBoss":0}', SAVE_OPTS).runActive, true, 'old save in a new cycle is active');
+  assert.equal(C.parseSave('{"cycle":2,"highestBoss":10}', SAVE_OPTS).runActive, false, 'old completed cycle is not active');
+  assert.equal(C.parseSave('{"runActive":true}', SAVE_OPTS).runActive, true, 'explicit active run at boss 1');
+  assert.equal(C.parseSave('{"runActive":false,"highestBoss":4}', SAVE_OPTS).runActive, false, 'explicit end wins over legacy progress');
+  assert.equal(C.parseSave('{"runActive":true,"highestBoss":10}', SAVE_OPTS).runActive, false, 'Saga Complete is never active');
+  assert.equal(C.parseSave('{"runActive":"yes","highestBoss":3}', SAVE_OPTS).runActive, true, 'non-boolean flag falls back to legacy inference');
+  assert.equal(C.parseSave('{"runActive":1,"cycle":1}', SAVE_OPTS).runActive, false, 'non-boolean flag with no progress is inactive');
 });
 
 test('volumePanelKey shows sliders only when SOUND is on and a menu is open', () => {

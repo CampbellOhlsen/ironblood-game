@@ -69,9 +69,11 @@ Rules:
   only, stale-row cleanup at most every 30 s) and shows the returned count in
   `#menuPresence`. No count is invented; a dropped connection shows `player
   count unavailable`, and an unchanged count never rewrites the live region.
-- `IB.Sprites` builds and caches charge tint frames (`chargeTintFrame`) from
-  `IB.Draw.chargeStateFor` and layers them over the normal player pose (no
-  silhouette or pose swap). `IB.BossFx` owns the real enemy shot strips
+- `IB.Sprites` builds and caches charge tint frames (`chargeTintFrame`) and
+  silhouette-punched rim frames (`chargeRimFrame`) from `IB.Draw.chargeStateFor`
+  and layers them over the normal player pose as a bright additive tint, a
+  cached colour rim and a radial outer glow (no silhouette or pose swap); the
+  last 2 s flash hard on and off. `IB.BossFx` owns the real enemy shot strips
   (`spell_*`), Skarn's bone/skeleton strips and `FALL_ART` (head-first sky-rain
   rotation). `art.js`'s `spawnSkarn` draws those real sprites with a vector
   fallback. In `game.js`, `setBtnText` keeps button icons; `.end-scroll` +
@@ -227,8 +229,11 @@ Timeline and teardown rules:
   updates local fields (`syncNameFields`), the local player (`applyLocalName`)
   and the guest lobby row (`updateGuestRoster`). Lobby class picks go through
   `publishLobbyClass`; the pause screen has no class picker and
-  `IB.Core.canChangeClass` locks the class while playing, paused or picking a
-  boon. Leaderboard co-op records add an optional `party` array rendered by
+  `IB.Core.canChangeClass(state, runInProgress)` locks the class while playing,
+  paused, picking a boon, or while a saved solo run is in progress. The title
+  cards are disabled and labelled locked; `#endRunBtn` in the CYCLE row opens
+  the `#endRunConfirm` alert dialog, and `confirmEndRun()` calls
+  `resetSagaProgress()` only (no leaderboard, best score or run record write). Leaderboard co-op records add an optional `party` array rendered by
   `runRowHtml` / `runNameCell` / `runPartyHtml` with every name escaped.
 - The volume panel shows only on the title or pause screen while SOUND is on
   (`IB.Core.volumePanelKey`); `audio.js` caches `#volPanel`, `#menu` and
@@ -275,7 +280,9 @@ Timeline and teardown rules:
   when no flame pixels), `tints` in `fxart.js` (keyed by sheet + colour) and
   `IB.Sprites` sheets are bounded and never re-created per frame.
 - **Save data** lives in `localStorage`: `ironblood.save.v2` (saga save,
-  including per-player boon history `boonsSeen` / `boonsPicked`),
+  including per-player boon history `boonsSeen` / `boonsPicked` and the
+  active-run flag `runActive`, set on solo run start and cleared on death,
+  Saga Complete, quit/end run and co-op reset),
   `ironblood.best` (best score) and `ironblood.runs.v1` (leaderboard, capped
   and sorted by `IB.Core.sortRuns`: score desc, newest first, id). PvP never
   writes run, best or saga data.
@@ -324,7 +331,7 @@ free of browser globals so Node can test them with no dependencies.
 Everything that needs a DOM, canvas, audio context or RTCPeerConnection is
 verified in the browser.
 
-Current suite: 117 tests pass; `js/core.js` coverage is 100 % lines, 94.04 %
+Current suite: 121 tests pass; `js/core.js` coverage is 100 % lines, 94.12 %
 branches and 100 % functions. `tests/presence.test.cjs` checks the count text,
 fallback words, heartbeat/leave/error handling, hidden-menu cadence, no repeat
 announcements for an unchanged count and the worker logic with a fake D1
@@ -348,5 +355,5 @@ Part B for the 2026-12-27 stage log and results.
 | Online player count | `js/presence.js`, `presence/worker.js`, `presence/manifest.json` |
 | Save format | `js/core.js` `parseSave` + `SAVE_OPTS` in `js/game.js` |
 | Wire format | `snap*` helpers, `hostHandle*` / `HOST_HANDLERS` and `applySnapshot*` / `SNAPSHOT_SCREENS` in `js/game.js`, then `docs/API.md` |
-| Pause class lock / volume panel | `IB.Core.canChangeClass` / `volumePanelKey`; `setSavedClass`, `hostHandleClass`, `js/audio.js` `syncPanel` |
+| Class lock / end current run / volume panel | `IB.Core.canChangeClass` / `volumePanelKey`; `hasRunInProgress`, `syncClassLock`, `syncRunControls`, `confirmEndRun`, `setSavedClass`, `hostHandleClass`, `js/audio.js` `syncPanel` |
 | Co-op name / lobby rules | `IB.Core.resolvePlayerName` / `cleanParty` / `partyFromRun`; `setSavedName`, `hostHandleJoin/Name/Class`, `renderRunBoard` |

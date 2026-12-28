@@ -2656,10 +2656,11 @@
   }
 
   /* ---- model charge state: the sprite keeps its normal stance and its
-     normal idle/run animation while charging. Charge shows only as a tint on
-     the sprite itself, in the class weapon's colours, growing stronger as the
-     charge builds. A ready charge pulses; in the last 2 seconds before it
-     fades the sprite tint flashes as a warning. The charge bar and all ground
+     normal idle/run animation while charging. Charge shows as a brighter
+     colour tint and outer glow on the sprite itself, in the class weapon's
+     colours, growing clearly stronger as the charge builds. A ready charge
+     pulses; in the last 2 seconds before it fades the sprite flashes hard
+     between white-hot and dim as a warning. The charge bar and all ground
      tells stay unchanged. ---- */
   const CHARGE_WEAPON = {
     sword:   { col: '#cfe4f7', hot: '#ffffff', edge: '#8fc6ef', glow: '#6aa8e0' },
@@ -2825,18 +2826,23 @@
       if (!pose.behind) drawHeldWeapon(c, pose, p);
       drawGripHand(c, pose.hx, pose.hy);
     }
-    // Vector fallback (no sprite sheet): show the same charge tint as a soft
+    // Vector fallback (no sprite sheet): show the same charge glow and bright
     // additive colour wash over the normal-stance body, with no pose change.
     if (chg && !p.dead) {
       const pal = chg.pal || {};
-      const col = pal.col || '#ffffff', hot = pal.hot || '#ffffff';
-      let a;
-      if (chg.warn) a = chg.flash ? .52 : .12;
-      else if (chg.ready) a = .38 + .16 * (chg.pulse || 0);
-      else a = .10 + .36 * (chg.k || 0);
+      const col = pal.col || '#ffffff', hot = pal.hot || '#ffffff', glow = pal.glow || col;
+      let a, halo, rad;
+      if (chg.warn) { a = chg.flash ? 1 : .12; halo = chg.flash ? .95 : .05; rad = chg.flash ? 80 : 48; }
+      else if (chg.ready) { const pu = chg.pulse || 0; a = .80 + .14 * pu; halo = .78 + .22 * pu; rad = 64 + 12 * pu; }
+      else { const k = chg.k || 0; a = .22 + .62 * k; halo = .16 + .68 * k; rad = 48 + 26 * k; }
       c.save(); c.globalCompositeOperation = 'lighter';
-      ell(c, 0, -68, 38, 56, rgba(col, a * .55));
-      ell(c, 0, -68, 19, 30, rgba(hot, a * .4));
+      const hg = c.createRadialGradient(0, -68, 4, 0, -68, rad);
+      hg.addColorStop(0, rgba(hot, halo * .9));
+      hg.addColorStop(.45, rgba(glow, halo * .55));
+      hg.addColorStop(1, rgba(glow, 0));
+      c.fillStyle = hg; c.beginPath(); c.ellipse(0, -68, rad, rad * .9, 0, 0, TAU); c.fill();
+      ell(c, 0, -68, 40, 58, rgba(col, a * .68));
+      ell(c, 0, -68, 20, 31, rgba(hot, a * .5));
       c.restore();
     }
     }

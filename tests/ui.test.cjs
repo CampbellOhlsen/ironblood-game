@@ -75,8 +75,30 @@ test('charged attacks wait for the hold delay and the model shows charging and r
   assert.match(sprites, /var f = frameAt\(a, idx\);/);
   assert.match(sprites, /blit\(c, id, a, idx, tint\);/);
   assert.match(sprites, /if \(chg\) drawChargeTint\(c, id, tint, f, chg\);/);
-  assert.match(sprites, /colA = chg\.flash \? \.52 : \.10;/);
-  assert.match(sprites, /hotA = chg\.flash \? \.38 : 0;/);
+  // Strong build-up glow and a hard 5 Hz warning flash between white-hot and dim.
+  assert.match(sprites, /colA = chg\.flash \? 1 : \.12;/);
+  assert.match(sprites, /hotA = chg\.flash \? \.9 : \.02;/);
+  assert.match(sprites, /glowA = chg\.flash \? 1 : \.05;/);
+  assert.match(sprites, /rimA = chg\.flash \? 1 : \.05;/);
+  assert.match(sprites, /rimPx = chg\.flash \? 4 : 1;/);
+  assert.match(sprites, /glowR = \.72;/);
+  assert.match(sprites, /colA = \.22 \+ \.62 \* k;/);
+  assert.match(sprites, /hotA = \.04 \+ \.32 \* k \* k;/);
+  assert.match(sprites, /glowA = \.16 \+ \.74 \* k;/);
+  assert.match(sprites, /rimA = \.40 \+ \.60 \* k;/);
+  assert.match(sprites, /rimPx = \.8 \+ 2\.2 \* k;/);
+  assert.match(sprites, /colA = \.80 \+ \.14 \* pu;/);
+  assert.match(sprites, /hotA = \.34 \+ \.18 \* pu;/);
+  assert.match(sprites, /glowA = \.76 \+ \.24 \* pu;/);
+  assert.match(sprites, /rimA = \.90 \+ \.10 \* pu;/);
+  assert.match(sprites, /function tintRgba\(hex, a\)/);
+  assert.match(sprites, /function chargeRimFrame\(id, frameImg, f, color, radius\)/);
+  assert.match(sprites, /g\.globalCompositeOperation = 'destination-out';/);
+  assert.match(sprites, /createRadialGradient\(gx, gy, gr \* \.10, gx, gy, gr\)/);
+  assert.match(sprites, /for \(var e = 0; e < 8; e\+\+\)/);
+  assert.match(art, /halo = chg\.flash \? \.95 : \.05;/);
+  assert.match(art, /rad = chg\.flash \? 80 : 48;/);
+  assert.match(art, /hg\.addColorStop\(0, rgba\(hot, halo \* \.9\)\);/);
   assert.match(sprites, /function chargeTintFrame\(id, frameImg, f, color\)/);
   assert.match(sprites, /g\.getImageData\(0, 0, d\.cw, d\.ch\)/);
   assert.match(sprites, /px\[i\] = Math\.round\(px\[i\] \* cr\);/);
@@ -617,8 +639,8 @@ test('PvP 1v1 duel uses the co-op room flow with two fighters and a separate rem
   assert.match(game, /net\.pvp = !!data\.pv;/);
   const join = game.match(/function joinRoom\(rawCode, classId\)\s*\{([\s\S]*?)\n\}/);
   assert.ok(join, 'joinRoom found');
-  assert.ok(!/resetSagaProgress/.test(join[1]), 'a PvP guest keeps the solo saga; co-op resets on welcome');
-  assert.match(game, /if \(!net\.pvp\) resetSagaProgress\(\);/);
+  assert.ok(!/resetSagaProgress/.test(join[1]), 'a PvP guest keeps the solo saga; a co-op guest resets when the raid starts');
+  assert.match(game, /const lockedSolo = hasRunInProgress\(\);\n\s*if \(!net\.pvp && !lockedSolo\) resetSagaProgress\(\);/);
   // Third joiner is refused, and a duel in progress refuses new joins.
   assert.match(game, /if \(net\.pvp && game\.state !== 'lobby'\) \{ safeSend\(conn, \{ t: 'busy', pv: 1 \}\); closeConnSoon\(conn, 160\); return; \}/);
   assert.match(game, /if \(players\.length >= maxPlayers\(\)\) \{ rejectFullConn\(conn\); return; \}/);
@@ -686,11 +708,13 @@ test('PvP duels are host-authoritative, use class combat on the floor plane and 
   // Heartbeat fallback if the socket hangs during a duel.
   assert.match(game, /if \(now - \(e\.lastSeen \|\| now\) > 7000\)/);
   assert.match(game, /now - net\.lastHostSeenAt > 7000/);
-  // Leaving PvP keeps the solo saga; co-op leaving still resets it.
+  // Leaving PvP keeps the solo saga; leaving a co-op raid still resets it,
+  // but leaving an unstarted co-op lobby keeps the saved solo run.
   const go = game.match(/function goToMenu\(message, kind\)\s*\{([\s\S]*?)\n\}/);
   assert.ok(go, 'goToMenu found');
   assert.match(go[1], /const wasPvp = !!net\.pvp;/);
-  assert.match(go[1], /if \(\(wasHost \|\| wasGuest\) && !wasPvp\) resetSagaProgress\(\);/);
+  assert.match(go[1], /const coopUnstarted = game\.state === 'lobby' \|\| game\.state === 'connecting';/);
+  assert.match(go[1], /if \(\(wasHost \|\| wasGuest\) && !wasPvp && !coopUnstarted\) resetSagaProgress\(\);/);
   assert.match(go[1], /net\.pvp = false; net\.lastHostSeenAt = 0;/);
   assert.match(game, /if \(net\.mode !== 'guest' && game\.practice == null && !net\.pvp\) resetSagaProgress\(\);/);
 });
@@ -987,7 +1011,7 @@ test('every title and pause button has a clear inline icon and dynamic labels ke
     assert.match(b, /<span class="btn-label"[^>]*>[^<]+<\/span>/, '#' + id + ' keeps its text in .btn-label');
   }
   // The extra end-screen / ledger buttons share the same icon style.
-  for (const id of ['againBtn', 'endMenuBtn', 'leaveEndBtn', 'lbBackBtn', 'lbSummaryBtn', 'duelRematchBtn', 'duelMenuBtn', 'lobbyStartBtn', 'lobbyLeaveBtn', 'joinPickConfirm', 'joinPickCancel', 'copyLinkBtn']) {
+  for (const id of ['againBtn', 'endMenuBtn', 'leaveEndBtn', 'lbBackBtn', 'lbSummaryBtn', 'duelRematchBtn', 'duelMenuBtn', 'lobbyStartBtn', 'lobbyLeaveBtn', 'joinPickConfirm', 'joinPickCancel', 'copyLinkBtn', 'endRunBtn', 'endRunYesBtn', 'endRunNoBtn']) {
     assert.match(buttonHtml(html, id), /<svg class="btn-ico"/, '#' + id + ' has an icon');
   }
   assert.match(buttonHtml(html, 'pauseBtn'), /<svg class="hud-ico" viewBox="0 0 24 24"/, '#pauseBtn has a pause icon');
@@ -1010,6 +1034,97 @@ test('every title and pause button has a clear inline icon and dynamic labels ke
   assert.match(css, /\.btn-ico \{[^}]*width: 1\.16em;[^}]*height: 1\.16em;[^}]*stroke: currentColor;[^}]*transform: skewX\(3deg\);/);
   assert.match(css, /\.btn-mini \{\n  display: inline-flex;/);
   assert.match(css, /\.hud-pause \.hud-ico \{ width: 1\.05em; height: 1\.05em; display: block; \}/);
+});
+
+test('a saved solo run locks the Viking picker until death, Saga Complete or an explicit end', () => {
+  const html = read('index.html'), css = read('style.css'), game = read('js/game.js'), core = read('js/core.js');
+  // Save flag: false by default, copied from the save, set at run start, and cleared on every run end.
+  assert.match(game, /cycle: 1, upgrades: \[\], highestBoss: 0, runActive: false,/);
+  assert.match(game, /out\.runActive = s\.runActive;/);
+  const fresh = game.match(/function applyFreshSaga\(\)\s*\{([\s\S]*?)\n\}/);
+  assert.ok(fresh, 'applyFreshSaga found');
+  assert.match(fresh[1], /save\.runActive = false;/);
+  assert.match(game, /function hasRunInProgress\(\) \{ return save\.runActive === true && save\.highestBoss < BOSS_COUNT; \}/);
+  assert.match(game, /if \(net\.mode === 'solo' && prac == null\) \{ save\.runActive = true; writeSave\(\); \}/);
+  const end = game.match(/function endGame\(victory\) \{([\s\S]*?)\n\}/);
+  assert.ok(end, 'endGame found');
+  assert.match(end[1], /if \(victory && !practice && net\.mode === 'solo'\) \{\n\s*\/\/ Saga Complete ends the run: the cycle is conquered and the Viking unlocks\.\n\s*save\.highestBoss = BOSS_COUNT;\n\s*save\.runActive = false;\n\s*writeSave\(\);\n\s*\}/);
+  assert.match(end[1], /if \(!victory && !practice && net\.mode !== 'guest'\) resetSagaProgress\(\);/);
+  const quit = game.match(/function confirmQuitRun\(\)\s*\{([\s\S]*?)\n\}/);
+  assert.ok(quit && /if \(net\.mode !== 'guest' && game\.practice == null && !net\.pvp\) resetSagaProgress\(\);/.test(quit[1]));
+  // Core rule: a locked run refuses every class change, in every state.
+  assert.match(core, /function canChangeClass\(state, runInProgress\) \{\n\s*return !runInProgress && state !== 'paused'/);
+  // Title picker: locked label, disabled cards, chosen card marked LOCKED IN, event guard.
+  assert.match(html, /<div class="class-pick-label" id="classPickLabel">CHOOSE YOUR VIKING<\/div>/);
+  assert.match(game, /function syncClassLock\(\) \{/);
+  assert.match(game, /classPickEl\.classList\.toggle\('locked', locked\);/);
+  assert.match(game, /VIKING LOCKED FOR THIS RUN · END THE RUN TO CHANGE/);
+  assert.match(game, /card\.disabled = locked;/);
+  assert.match(game, /card\.setAttribute\('aria-disabled', locked \? 'true' : 'false'\);/);
+  assert.match(game, /if \(!cls \|\| !canChangeClass\(game\.state, hasRunInProgress\(\)\)\) return;/);
+  assert.match(game, /if \(!card \|\| card\.disabled \|\| !canChangeClass\(game\.state, hasRunInProgress\(\)\)\) return;/);
+  assert.match(css, /\.class-pick\.locked \.class-card:not\(\.on\) \{[^}]*opacity: \.4;/);
+  assert.match(css, /\.class-card:disabled \{ cursor: not-allowed; \}/);
+  assert.match(css, /\.class-pick\.locked \.class-card\.on::after \{ content: "LOCKED IN"; \}/);
+  // A duel lobby, unstarted co-op lobby or join picker never overwrites the
+  // locked solo Viking; the co-op host's raid pick saves when the raid starts.
+  assert.match(game, /if \(!hasRunInProgress\(\)\) \{ save\.class = cls\.id; writeSave\(\); \}/);
+  assert.match(game, /if \(!hasRunInProgress\(\)\) \{ save\.class = clsId; writeSave\(\); \}/);
+  const host = game.match(/function hostOpen\(\) \{([\s\S]*?)\n\}/);
+  assert.ok(host, 'hostOpen found');
+  assert.ok(!/resetSagaProgress|applyFreshSaga/.test(host[1]), 'opening a co-op lobby keeps the saved solo run');
+  assert.match(host[1], /game\.cycle = 1;/);
+  assert.match(game, /if \(coopHost\) \{\n\s*applyFreshSaga\(\);/);
+  assert.match(game, /const raidClass = players\[0\] && CLASS_BY_ID\[players\[0\]\.classId\] \? players\[0\]\.classId : null;/);
+  assert.match(game, /if \(raidClass && raidClass !== save\.class\) \{ save\.class = raidClass; writeSave\(\); \}/);
+  assert.match(game, /const lockedSolo = hasRunInProgress\(\);\n\s*if \(!net\.pvp && !lockedSolo\) resetSagaProgress\(\);\n\s*if \(!net\.pvp && !lockedSolo && net\.pickClass && CLASS_BY_ID\[net\.pickClass\]\) \{ save\.class = net\.pickClass; writeSave\(\); \}/);
+  const snapPlay = game.match(/function applySnapshotPlaying\(s, prevState\) \{([\s\S]*?)\n\}/);
+  assert.ok(snapPlay, 'applySnapshotPlaying found');
+  assert.match(snapPlay[1], /if \(!net\.pvp && \(prevState === 'lobby' \|\| prevState === 'menu' \|\| prevState === 'connecting'\)\) \{/);
+  assert.match(snapPlay[1], /resetSagaProgress\(\);\n\s*if \(raidClass && raidClass !== save\.class\) \{ save\.class = raidClass; writeSave\(\); \}/);
+});
+
+test('the main menu offers END CURRENT RUN with a plain confirm and keeps leaderboard and records', () => {
+  const html = read('index.html'), css = read('style.css'), game = read('js/game.js');
+  // Button and plain helper text sit in the menu save row, hidden until a run exists.
+  assert.match(html, /<button class="btn-mini menu-end-run hidden" id="endRunBtn" type="button" aria-haspopup="dialog" aria-controls="endRunConfirm" title="Clear the saved run so you can pick a new Viking and start fresh\.">[\s\S]*?<span class="btn-label">END CURRENT RUN<\/span><\/button>/);
+  assert.match(html, /<span class="menu-end-note hidden" id="menuEndNote">CLEARS SAVED PROGRESS SO YOU CAN PICK A NEW VIKING<\/span>/);
+  // Confirm dialog says exactly what is cleared, what stays and what happens to the score.
+  assert.match(html, /<div class="run-end-overlay hidden" id="endRunConfirm">\s*<div class="run-end-card" role="alertdialog" aria-modal="true" aria-labelledby="endRunTitle" aria-describedby="endRunText">/);
+  assert.match(html, /<div class="quit-title" id="endRunTitle">END CURRENT RUN\?<\/div>/);
+  assert.match(html, /id="endRunText">[^<]*clears your saved run: cycle, bosses and boons reset to the start\.[^<]*pick a new Viking and start fresh\.[^<]*leaderboard and best score stay\.[^<]*score is not recorded\.<\/div>/);
+  assert.match(html, /id="endRunYesBtn" type="button">[\s\S]*?<span class="btn-label">YES, END CURRENT RUN<\/span>/);
+  assert.match(html, /id="endRunNoBtn" type="button">[\s\S]*?<span class="btn-label">KEEP THIS RUN<\/span>/);
+  assert.match(css, /\.run-end-overlay \{[^}]*position: absolute;[^}]*inset: 0;[^}]*z-index: 20;/);
+  assert.match(css, /\.run-end-card \{[^}]*max-height: 92vh;[^}]*overflow-y: auto;/);
+  // The option appears only in the menu while a run is in progress; start says CONTINUE.
+  assert.match(game, /const showEnd = game\.state === 'menu' && hasRunInProgress\(\);/);
+  assert.match(game, /if \(endRunBtn\) endRunBtn\.classList\.toggle\('hidden', !showEnd\);/);
+  assert.match(game, /if \(menuEndNoteEl\) menuEndNoteEl\.classList\.toggle\('hidden', !showEnd\);/);
+  assert.match(game, /hasRunInProgress\(\) \|\| save\.highestBoss > 0\) \? 'CONTINUE THE SAGA' : 'PLAY SOLO'/);
+  // Confirm clears only the saved saga; it never records a run or changes the best score or board.
+  const confirm = game.match(/function confirmEndRun\(\)\s*\{([\s\S]*?)\n\}/);
+  assert.ok(confirm, 'confirmEndRun found');
+  assert.match(confirm[1], /if \(game\.state !== 'menu' \|\| !hasRunInProgress\(\)\) \{ showEndRunConfirm\(false\); return; \}/);
+  assert.match(confirm[1], /resetSagaProgress\(\);/);
+  assert.match(confirm[1], /refreshBestLabels\(\);/);
+  assert.match(confirm[1], /syncSecondaryClassPickers\(\);/);
+  assert.match(confirm[1], /setMenuStatus\('Current run ended\. Pick a Viking and start fresh\.', 'ok'\);/);
+  assert.equal(/recordEndRun|recordRun|saveBest|bestScore\s*=/.test(confirm[1]), false, 'ending a run never touches the leaderboard or records');
+  // Wiring: button opens the confirm, No cancels, Yes ends, Save returns focus.
+  assert.match(game, /if \(endRunBtn\) endRunBtn\.addEventListener\('click', \(\) => \{ if \(game\.state === 'menu' && hasRunInProgress\(\)\) showEndRunConfirm\(true\); \}\);/);
+  assert.match(game, /if \(endRunYesBtn\) endRunYesBtn\.addEventListener\('click', confirmEndRun\);/);
+  assert.match(game, /if \(endRunNoBtn\) endRunNoBtn\.addEventListener\('click', \(\) => showEndRunConfirm\(false\)\);/);
+  assert.match(game, /if \(endRunConfirmEl\) endRunConfirmEl\.addEventListener\('click', \(e\) => \{ if \(e\.target === endRunConfirmEl\) showEndRunConfirm\(false\); \}\);/);
+  assert.match(game, /if \(endRunConfirmEl\) endRunConfirmEl\.classList\.add\(\x27hidden\x27\);\n\s*endEl\.classList\.add/);
+  // Keyboard guard: Enter cannot start a run behind the dialog; Escape and P cancel it.
+  const key = game.match(/function onKeyDown\(e\) \{([\s\S]*?)\n\}/);
+  assert.ok(key, 'onKeyDown found');
+  assert.match(key[1], /const endRunOpen = game\.state === 'menu' && endRunConfirmEl && !endRunConfirmEl\.classList\.contains\('hidden'\);/);
+  assert.match(key[1], /if \(endRunOpen\) \{\n\s*if \(e\.code === 'Escape' \|\| e\.code === 'KeyP'\) \{ e\.preventDefault\(\); showEndRunConfirm\(false\); return; \}/);
+  assert.match(key[1], /if \(\(e\.code === 'Enter' \|\| e\.code === 'NumpadEnter'\) && tag !== 'button'\) \{ e\.preventDefault\(\); return; \}/);
+  // The button keeps its inline icon and label span.
+  assert.match(buttonHtml(html, 'endRunBtn'), /<svg class="btn-ico"[\s\S]*?<span class="btn-label">END CURRENT RUN<\/span>/);
 });
 
 test('every co-op snapshot carries the full charge tint state', () => {

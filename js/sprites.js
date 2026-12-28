@@ -129,10 +129,18 @@
   // multiplied by the weapon colour, so every highlight and shadow of the
   // sprite stays readable. The copy is added over the normal sprite with
   // 'lighter', so brightness and colour grow with the charge instead of
-  // replacing the sprite with a flat silhouette. In the last 2 s of the
-  // ready window the tint flashes hard between white-hot and a dim charge
-  // colour as a warning.
+  // replacing the sprite with a flat silhouette. A soft outer glow and a
+  // cached colour rim draw only around the edge of the sprite, so the build-up
+  // and ready state are clearly visible without washing out the class art.
+  // In the last 2 s of the ready window the sprite and glow flash hard
+  // between white-hot and dim as a warning.
   var tintCache = {};
+  var rimCache = {};
+  function tintRgba(hex, a) {
+    var h = String(hex || '#ffffff');
+    if (!/^#[0-9a-f]{6}$/i.test(h)) return 'rgba(255,255,255,' + (a || 0) + ')';
+    return 'rgba(' + parseInt(h.slice(1, 3), 16) + ',' + parseInt(h.slice(3, 5), 16) + ',' + parseInt(h.slice(5, 7), 16) + ',' + (a || 0) + ')';
+  }
   function chargeTintFrame(id, frameImg, f, color) {
     var d = DATA[id];
     if (!d) return null;
@@ -165,36 +173,96 @@
     tintCache[key] = cv;
     return cv;
   }
+  // A cached rim copy: the tinted frame shifted in 8 directions, with the
+  // original silhouette punched out, so only an outline outside the sprite is
+  // drawn. The radius is a whole source-pixel step (1..3), which keeps the
+  // cache small and lets the outline grow and flash with the charge.
+  function chargeRimFrame(id, frameImg, f, color, radius) {
+    var d = DATA[id];
+    if (!d) return null;
+    var r = Math.max(1, Math.min(5, Math.round(radius || 1)));
+    var key = id + ':' + (frameImg ? 'c' : 'r') + f + ':' + (color || 'w') + ':' + r;
+    if (key in rimCache) return rimCache[key];
+    rimCache[key] = null;
+    var base = chargeTintFrame(id, frameImg, f, color);
+    if (!base) return null;
+    var cv = document.createElement('canvas');
+    cv.width = d.cw; cv.height = d.ch;
+    var g = cv.getContext('2d');
+    if (!g) return null;
+    g.imageSmoothingEnabled = false;
+    for (var e = 0; e < 8; e++) {
+      var ea = e * Math.PI / 4;
+      g.drawImage(base, Math.round(Math.cos(ea) * r), Math.round(Math.sin(ea) * r));
+    }
+    g.globalCompositeOperation = 'destination-out';
+    g.drawImage(base, 0, 0);
+    g.globalCompositeOperation = 'source-over';
+    rimCache[key] = cv;
+    return cv;
+  }
   function drawChargeTint(c, id, frameImg, f, chg) {
     var d = DATA[id];
     if (!d || !chg) return;
     var pal = chg.pal || {};
     var col = pal.col || '#ffffff', hot = pal.hot || '#ffffff';
     var k = clamp(chg.k || 0, 0, 1);
-    var colA, hotA;
+    var colA, hotA, glowA, rimA, rimPx, glowR;
     if (chg.warn) {
-      colA = chg.flash ? .52 : .10;
-      hotA = chg.flash ? .38 : 0;
+      // Last 2 s of the ready window: hard 5 Hz flash between white-hot and dim.
+      colA = chg.flash ? 1 : .12;
+      hotA = chg.flash ? .9 : .02;
+      glowA = chg.flash ? 1 : .05;
+      rimA = chg.flash ? 1 : .05;
+      rimPx = chg.flash ? 4 : 1;
+      glowR = .72;
     } else if (chg.ready) {
-      colA = .48 + .14 * (chg.pulse || 0);
-      hotA = .24 + .14 * (chg.pulse || 0);
+      var pu = chg.pulse || 0;
+      colA = .80 + .14 * pu;
+      hotA = .34 + .18 * pu;
+      glowA = .76 + .24 * pu;
+      rimA = .90 + .10 * pu;
+      rimPx = 2.6 + .8 * pu;
+      glowR = .62 + .08 * pu;
     } else {
-      colA = .08 + .44 * k;
-      hotA = .02 + .16 * k * k;
+      colA = .22 + .62 * k;
+      hotA = .04 + .32 * k * k;
+      glowA = .16 + .74 * k;
+      rimA = .40 + .60 * k;
+      rimPx = .8 + 2.2 * k;
+      glowR = .50 + .18 * k;
     }
     var baseAlpha = c.globalAlpha;
     var colCv = chargeTintFrame(id, frameImg, f, col);
     var hotCv = chargeTintFrame(id, frameImg, f, hot);
+    var rimCv = chargeRimFrame(id, frameImg, f, col, rimPx);
     c.save();
     c.imageSmoothingEnabled = false;
     c.globalCompositeOperation = 'lighter';
+    // Wide soft glow behind and around the fighter, in the weapon's colours.
+    var gx = (d.cw * 0.5 - d.ax) * d.s, gy = (d.ch * 0.5 - d.ay) * d.s;
+    var gr = Math.max(d.cw, d.ch) * d.s * glowR;
+    var grad = c.createRadialGradient(gx, gy, gr * .10, gx, gy, gr);
+    grad.addColorStop(0, tintRgba(col, Math.min(1, glowA * .92)));
+    grad.addColorStop(.38, tintRgba(hot, Math.min(1, glowA * .58)));
+    grad.addColorStop(.72, tintRgba(col, Math.min(1, glowA * .32)));
+    grad.addColorStop(1, tintRgba(col, 0));
+    c.globalAlpha = baseAlpha;
+    c.fillStyle = grad;
+    c.beginPath(); c.ellipse(gx, gy, gr, gr * .88, 0, 0, Math.PI * 2); c.fill();
+    var ox = -d.ax * d.s, oy = -d.ay * d.s, dw = d.cw * d.s, dh = d.ch * d.s;
+    // Colour rim outside the silhouette, then the brightened body on top.
+    if (rimCv && rimA > 0) {
+      c.globalAlpha = baseAlpha * Math.min(1, rimA);
+      c.drawImage(rimCv, ox, oy, dw, dh);
+    }
     if (colCv && colA > 0) {
-      c.globalAlpha = baseAlpha * colA;
-      c.drawImage(colCv, -d.ax * d.s, -d.ay * d.s, d.cw * d.s, d.ch * d.s);
+      c.globalAlpha = baseAlpha * Math.min(1, colA);
+      c.drawImage(colCv, ox, oy, dw, dh);
     }
     if (hotCv && hotA > 0) {
-      c.globalAlpha = baseAlpha * hotA;
-      c.drawImage(hotCv, -d.ax * d.s, -d.ay * d.s, d.cw * d.s, d.ch * d.s);
+      c.globalAlpha = baseAlpha * Math.min(1, hotA);
+      c.drawImage(hotCv, ox, oy, dw, dh);
     }
     c.restore();
   }
