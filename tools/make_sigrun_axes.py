@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
-"""Build three axe candidate sheets for Sigrun from the CC0 Hero Knight 2 frames.
+"""Build Sigrun's axe sheets from the CC0 Hero Knight 2 frames.
 
-The live sheet (assets/sprites/sigrun.png) is never changed. Candidates are
-written to assets/sprites/candidates/ with the same 90x65 cell grid and the
-same 50-frame vertical strip layout, so a candidate can be dropped in as a
-one-file swap once the owner picks one.
+The original sword sheet is kept as assets/sprites/sigrun_sword_base.png so
+this tool can rebuild the axe edits without overwriting its own source. The
+owner picked the double-bit axe: this tool writes that sheet to the live
+assets/sprites/sigrun.png, refreshes its class portrait, and also keeps the
+three candidate previews in assets/sprites/candidates/ for reference. Every
+sheet uses the same 90x65 cell grid and 50-frame vertical strip layout.
 
 Source art: LuizMelo, Hero Knight 2 (CC0 1.0), see CREDITS.md.
 Run from the project root:  python3 tools/make_sigrun_axes.py
@@ -16,8 +18,11 @@ import os
 from PIL import Image, ImageDraw
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-SRC = os.path.join(ROOT, "assets", "sprites", "sigrun.png")
+SRC = os.path.join(ROOT, "assets", "sprites", "sigrun_sword_base.png")
 OUT_DIR = os.path.join(ROOT, "assets", "sprites", "candidates")
+LIVE = os.path.join(ROOT, "assets", "sprites", "sigrun.png")
+PORTRAIT = os.path.join(ROOT, "assets", "classes", "sigrun.png")
+PORTRAIT_CROP = (22, 23, 56, 64)  # idle frame 0, full body with the double-bit axe
 
 CW, CH = 90, 65
 FRAMES = 50
@@ -285,6 +290,12 @@ def main():
         path = os.path.join(OUT_DIR, name)
         sheet.save(path, optimize=True)
         print("wrote", os.path.relpath(path, ROOT), sheet.size)
+    selected = Image.open(os.path.join(OUT_DIR, "sigrun_axe_double.png")).convert("RGBA")
+    selected.save(LIVE, optimize=True)
+    print("wrote", os.path.relpath(LIVE, ROOT), selected.size)
+    os.makedirs(os.path.dirname(PORTRAIT), exist_ok=True)
+    selected.crop(PORTRAIT_CROP).save(PORTRAIT, optimize=True)
+    print("wrote", os.path.relpath(PORTRAIT, ROOT), selected.crop(PORTRAIT_CROP).size)
 
 
 if __name__ == "__main__":

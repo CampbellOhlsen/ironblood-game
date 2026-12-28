@@ -66,7 +66,7 @@ test('charged attacks wait for the hold delay and the model shows charging and r
   for (const k of ['sword', 'axe', 'spear', 'unarmed']) assert.match(art, new RegExp(k + ':\\s*\\{ col:'));
   assert.match(art, /const ready = k >= \.999;/);
   assert.match(art, /const remaining = ready \? Math\.max\(0, win - readyT\) : 0;/);
-  assert.match(art, /const warn = ready && remaining <= warnAt;/);
+  assert.match(art, /const warn = ready && warnAt > 0 && remaining <= warnAt;/);
   assert.match(art, /const flash = warn && \(Math\.floor\(\(t \|\| 0\) \* 10\) % 2 === 0\);/);
   assert.match(art, /warn: warn, flash: flash \};/);
   // The charge draws as an additive colour tint over the same unmodified sprite.
@@ -75,30 +75,33 @@ test('charged attacks wait for the hold delay and the model shows charging and r
   assert.match(sprites, /var f = frameAt\(a, idx\);/);
   assert.match(sprites, /blit\(c, id, a, idx, tint\);/);
   assert.match(sprites, /if \(chg\) drawChargeTint\(c, id, tint, f, chg\);/);
-  // Strong build-up glow and a hard 5 Hz warning flash between white-hot and dim.
-  assert.match(sprites, /colA = chg\.flash \? 1 : \.12;/);
-  assert.match(sprites, /hotA = chg\.flash \? \.9 : \.02;/);
-  assert.match(sprites, /glowA = chg\.flash \? 1 : \.05;/);
-  assert.match(sprites, /rimA = chg\.flash \? 1 : \.05;/);
-  assert.match(sprites, /rimPx = chg\.flash \? 4 : 1;/);
-  assert.match(sprites, /glowR = \.72;/);
-  assert.match(sprites, /colA = \.22 \+ \.62 \* k;/);
-  assert.match(sprites, /hotA = \.04 \+ \.32 \* k \* k;/);
-  assert.match(sprites, /glowA = \.16 \+ \.74 \* k;/);
-  assert.match(sprites, /rimA = \.40 \+ \.60 \* k;/);
-  assert.match(sprites, /rimPx = \.8 \+ 2\.2 \* k;/);
-  assert.match(sprites, /colA = \.80 \+ \.14 \* pu;/);
-  assert.match(sprites, /hotA = \.34 \+ \.18 \* pu;/);
-  assert.match(sprites, /glowA = \.76 \+ \.24 \* pu;/);
-  assert.match(sprites, /rimA = \.90 \+ \.10 \* pu;/);
+  // Toned-down build-up tint and edge, with the hard 5 Hz warning flash kept.
+  assert.match(sprites, /var orb = Math\.max\(0, tn\('charge\.orbSize', 0\)\);/);
+  assert.match(sprites, /if \(orb > 0 && orbA > 0 && strength > 0\) \{/);
+  assert.match(sprites, /colA = chg\.flash \? fk : \.06;/);
+  assert.match(sprites, /hotA = chg\.flash \? \.78 \* fk : \.01;/);
+  assert.match(sprites, /rimA = chg\.flash \? fk : \.02;/);
+  assert.match(sprites, /rimPx = chg\.flash \? 3\.2 : \.5;/);
+  assert.match(sprites, /colA = \.14 \+ \.34 \* k;/);
+  assert.match(sprites, /hotA = \.03 \+ \.13 \* k \* k;/);
+  assert.match(sprites, /rimA = \.30 \+ \.32 \* k;/);
+  assert.match(sprites, /rimPx = \.6 \+ 1\.3 \* k;/);
+  assert.match(sprites, /colA = \.55 \+ \.10 \* pu;/);
+  assert.match(sprites, /hotA = \.18 \+ \.10 \* pu;/);
+  assert.match(sprites, /rimA = \.62 \+ \.10 \* pu;/);
+  assert.match(sprites, /rimPx = 1\.7 \+ \.5 \* pu;/);
   assert.match(sprites, /function tintRgba\(hex, a\)/);
   assert.match(sprites, /function chargeRimFrame\(id, frameImg, f, color, radius\)/);
   assert.match(sprites, /g\.globalCompositeOperation = 'destination-out';/);
-  assert.match(sprites, /createRadialGradient\(gx, gy, gr \* \.10, gx, gy, gr\)/);
   assert.match(sprites, /for \(var e = 0; e < 8; e\+\+\)/);
-  assert.match(art, /halo = chg\.flash \? \.95 : \.05;/);
-  assert.match(art, /rad = chg\.flash \? 80 : 48;/);
-  assert.match(art, /hg\.addColorStop\(0, rgba\(hot, halo \* \.9\)\);/);
+  assert.match(art, /if \(orb > 0\) \{/);
+  assert.match(art, /a = chg\.flash \? Math\.min\(1, fk\) : \.06; halo = chg\.flash \? Math\.min\(1, \.85 \* fk\) : \.02;/);
+  assert.match(art, /rad = \(chg\.flash \? 58 : 40\) \* Math\.max\(\.2, gSt\);/);
+  assert.match(art, /hg\.addColorStop\(0, rgba\(hot, oa \* \.9\)\);/);
+  // Full-charge particles are spawned from the player in the weapon colour.
+  assert.match(game, /function spawnChargeParticlesFor\(p, dt\)/);
+  assert.match(game, /if \(!tuneOn\('charge\.particles', true\)\) return null;/);
+  assert.match(game, /for \(const p of players\) spawnChargeParticlesFor\(p, dt\);/);
   assert.match(sprites, /function chargeTintFrame\(id, frameImg, f, color\)/);
   assert.match(sprites, /g\.getImageData\(0, 0, d\.cw, d\.ch\)/);
   assert.match(sprites, /px\[i\] = Math\.round\(px\[i\] \* cr\);/);
@@ -123,7 +126,7 @@ test('charged attacks wait for the hold delay and the model shows charging and r
   // Projectiles fly above the floor on the screen travel angle (no floor squash on the sprite), with a ground shadow.
   assert.match(fx, /const ang = \(vx \|\| vy\) \? Math\.atan2\(vy, vx\) : Math\.atan2\(Math\.sin\(p\.ang \|\| 0\) \* GYS, Math\.cos\(p\.ang \|\| 0\)\);/);
   assert.match(fx, /const spec = IB\.Core && IB\.Core\.projectileShadowSpec/);
-  assert.match(fx, /drawProjectileShadow\(c, p\.x, p\.y, spec\.radius, spec\.alpha\);/);
+  assert.match(fx, /drawProjectileShadow\(c, p\.x, p\.y, spec\.radius \* shadowMul, spec\.alpha\);/);
   assert.match(fx, /let shadowStamp = null;/);
   assert.match(fx, /c\.drawImage\(stamp, -radius, -radius, radius \* 2, radius \* 2\);/);
   assert.match(fx, /lightning:   \{ src: 'assets\/fx\/lightning\.png'/);
@@ -501,7 +504,9 @@ test('player attacks, aim, dash, lunge, block and weapon pose use the floor plan
   assert.ok(blk && /c\.translate\(p\.x, p\.y\);\n\s*c\.scale\(1, GYS\);/.test(blk[1]));
   const blockAim = art.match(/function blockAim\(p\)\s*\{([\s\S]*?)\n  \}/);
   assert.ok(blockAim && /if \(typeof p\.aimAngle === 'number' && isFinite\(p\.aimAngle\)\) return p\.aimAngle;/.test(blockAim[1]));
-  assert.match(art, /const aim = Math\.atan2\(Math\.sin\(blockAim\(p\)\) \* GYS, Math\.cos\(blockAim\(p\)\)\);/);
+  assert.equal(/drawPlayerShield|function drawPlayerShield/.test(art), false, 'no blocking shield asset is drawn');
+  assert.match(art, /function blockRingPalette\(p\) \{[\s\S]*?CHARGE_WEAPON\[wid\][\s\S]*?markers\.blockColor/);
+  assert.match(art, /function drawPlayerBlockArc\(c, p, t\) \{[\s\S]*?Dark backing ring[\s\S]*?c\.arc\(0, 0, R, 0, TAU\); c\.stroke\(\);[\s\S]*?c\.arc\(0, 0, R, aim - half, aim \+ half, false\); c\.stroke\(\);/);
   // Weapon pose keeps floor angles (y squashed once), for thrusts and the resting arm.
   const pose = art.match(/function weaponPose\(p, t\)\s*\{([\s\S]*?)\n  \}/);
   assert.ok(pose, 'weaponPose found');
@@ -671,7 +676,7 @@ test('PvP 1v1 duel uses the co-op room flow with two fighters and a separate rem
 test('PvP duels are host-authoritative, use class combat on the floor plane and never touch the saga or leaderboards', () => {
   const game = read('js/game.js');
   // Host runs the normal player simulation (charge, block, dash, attacks) with no stage or hazards.
-  assert.match(game, /if \(net\.pvp\) \{\n\s*game\.runTime \+= dt;\n\s*for \(const p of players\) updatePlayer\(p, dt\);\n\s*updateBursts\(dt\);\n\s*return;\n\s*\}/);
+  assert.match(game, /if \(net\.pvp\) \{\n\s*game\.runTime \+= dt;\n\s*for \(const p of players\) updatePlayer\(p, dt\);\n\s*for \(const p of players\) spawnChargeParticlesFor\(p, dt\);\n\s*updateBursts\(dt\);\n\s*return;\n\s*\}/);
   assert.match(game, /function inMud\(p\) \{\n\s*if \(net\.pvp \|\| game\.arena !== 0\) return false;/);
   assert.match(game, /function onIce\(p\) \{\n\s*if \(net\.pvp \|\| game\.arena !== 1\) return false;/);
   assert.match(game, /\/\/ Duel auto-aim always points at the other fighter on the floor plane\.[\s\S]{0,240}Core\.screenToFloorAngle\(t\.x - p\.x, t\.y - p\.y\)/);
@@ -948,7 +953,7 @@ test('airborne projectile rendering lifts sprites along the height axis with a s
   assert.match(fx, /const glowGrads = new WeakMap\(\);/);
   const draw = fx.slice(fx.indexOf('function drawProjectile(c, p) {'), fx.indexOf('function drawRing(c, r, t) {'));
   assert.match(draw, /const spec = IB\.Core && IB\.Core\.projectileShadowSpec/);
-  assert.match(draw, /drawProjectileShadow\(c, p\.x, p\.y, spec\.radius, spec\.alpha\);/);
+  assert.match(draw, /drawProjectileShadow\(c, p\.x, p\.y, spec\.radius \* shadowMul, spec\.alpha\);/);
   assert.match(draw, /c\.fillStyle = projectileGlow\(c, col, vr\);/);
   assert.match(draw, /c\.translate\(p\.x, p\.y - flight\.lift\);/);
   assert.match(draw, /const ang = \(vx \|\| vy\) \? Math\.atan2\(vy, vx\)/);
@@ -1038,6 +1043,7 @@ test('dash keeps an attack that is already running and never starts a new attack
     STILL: { x: 0, y: 0 },
     Core: { aimScreenDir: () => ({ x: 1, y: 0 }) },
     game: { state: 'playing' },
+    tuneNum: (k, d) => d,
     setPlayerFacing() {},
     spawnDust() {}, smokePuff() {}, afterimages: [], Math
   };
@@ -1203,7 +1209,7 @@ test('every co-op snapshot carries the full charge tint state', () => {
   assert.match(game, /p\.charging = !!o\.cg; p\.chargeT = o\.cgt \|\| 0; p\.chargeHoldT = o\.chd \|\| 0; p\.chargeReadyT = o\.crt \|\| 0; p\.chargeExpiredHold = !!o\.cex;/);
   // The guest's local prediction uses the same ready timer and expired-hold rule.
   const guest = game.slice(game.indexOf('function guestLocalUpdate'), game.indexOf('const lp = getLocalPlayer();', game.indexOf('function guestLocalUpdate')));
-  assert.match(guest, /Core\.chargeReadyStep\(p\.chargeReadyT \|\| 0, dt, CHARGE_READY_WINDOW, CHARGE_WARN_TIME\)/);
+  assert.match(guest, /Core\.chargeReadyStep\(p\.chargeReadyT \|\| 0, dt, chargeWindowFor\(\), chargeWarnFor\(\)\)/);
   assert.match(guest, /p\.charging = false; p\.chargeT = 0; p\.chargeHoldT = 0; p\.chargeReadyT = 0; p\.chargeExpiredHold = true;/);
 });
 
@@ -1314,13 +1320,51 @@ test('main menu shows a real live player count with clear digits and safe fallba
   assert.match(game, /function showMenu\(\) \{[\s\S]*?refreshPresence\(\);/);
 });
 
-test('Sigrún axe candidates are three distinct, ready-to-swap sheets and the live sprite is unchanged', () => {
+test('Sigrún axe boons use matching 32x32 axe icons while other weapons keep the default icons', () => {
+  const game = read('js/game.js');
+  const names = ['whetstone', 'fury', 'thirst'];
+  const crypto = require('node:crypto');
+  const sha = (rel) => crypto.createHash('sha256').update(fs.readFileSync(path.join(root, rel))).digest('hex');
+  for (const name of names) {
+    const rel = 'assets/icons/boons/axe/' + name + '.png';
+    const png = pngInfo(rel);
+    assert.equal(png.w, 32, name + ' axe boon width');
+    assert.equal(png.h, 32, name + ' axe boon height');
+    assert.ok(png.bytes > 120, name + ' axe boon has real pixel data');
+    assert.notEqual(sha(rel), sha('assets/icons/boons/' + name + '.png'), name + ' axe boon differs from the default icon');
+    assert.notEqual(sha(rel), sha('assets/icons/boons/axe/' + names[(names.indexOf(name) + 1) % 3] + '.png'), name + ' axe boon is a distinct icon');
+  }
+  const src = game.slice(game.indexOf('const AXE_BOON_ICONS = {'), game.indexOf('function boonNumHtml('));
+  const ctx = {};
+  vm.runInNewContext(src + '\nglobalThis.__icons = { boonIconSrc, boonIconHtml };', ctx);
+  const I = ctx.__icons, W = { sword: { id: 'sword' }, axe: { id: 'axe' }, spear: { id: 'spear' }, unarmed: { id: 'unarmed' } };
+  for (const name of names) {
+    assert.equal(I.boonIconSrc({ id: name }, W.axe), 'assets/icons/boons/axe/' + name + '.png', 'axe ' + name + ' icon');
+    for (const wid of ['sword', 'spear', 'unarmed']) {
+      assert.equal(I.boonIconSrc({ id: name }, W[wid]), 'assets/icons/boons/' + name + '.png', wid + ' keeps default ' + name + ' icon');
+    }
+  }
+  assert.equal(I.boonIconSrc({ id: 'boots' }, W.axe), 'assets/icons/boons/boots.png', 'neutral boons keep the shared icon for axe');
+  assert.equal(I.boonIconSrc({ id: 'stagger' }, W.axe), 'assets/icons/boons/stagger.png');
+  assert.equal(I.boonIconSrc(null, W.axe), '');
+  assert.match(I.boonIconHtml({ id: 'whetstone' }, W.axe), /src="assets\/icons\/boons\/axe\/whetstone\.png" alt="" width="32" height="32"/);
+  assert.match(I.boonIconHtml({ id: 'whetstone' }, W.sword), /src="assets\/icons\/boons\/whetstone\.png" alt="" width="32" height="32"/);
+  assert.match(game, /`<span class="upgrade-rune">\$\{boonIconHtml\(u, weapon\)\}<\/span>` \+/);
+  assert.match(game, /`<b class="boon-ico">\$\{boonIconHtml\(u, weapon\)\}<\/b>` \+/);
+  assert.match(read('tools/make_axe_boon_icons.py'), /OUT_DIR = os\.path\.join\(SRC_DIR, "axe"\)/);
+  assert.match(read('CREDITS.md'), /assets\/icons\/boons\/axe\//);
+});
+
+test('Sigrún uses the chosen double-bit axe sheet in every frame with a matching class portrait', () => {
   const fsCrypto = require('node:crypto');
   const sha = (rel) => fsCrypto.createHash('sha256').update(fs.readFileSync(path.join(root, rel))).digest('hex');
-  const liveHash = '5a982b6773ca755321a4f9989d2656fc1d0630d3d28a950b78ae44ae901c3d9c';
-  assert.equal(sha('assets/sprites/sigrun.png'), liveHash, 'live Sigrún sheet stays byte-identical until the owner picks');
+  const liveHash = '1147a1e63f563372dcfac28392089a09ffe29097fe450fcba65fce2efd0e4a3a';
+  const baseHash = '5a982b6773ca755321a4f9989d2656fc1d0630d3d28a950b78ae44ae901c3d9c';
+  assert.equal(sha('assets/sprites/sigrun.png'), liveHash, 'live Sigrún sheet is the selected double-bit axe');
+  assert.equal(sha('assets/sprites/candidates/sigrun_axe_double.png'), liveHash, 'live sheet matches the chosen candidate');
+  assert.equal(sha('assets/sprites/sigrun_sword_base.png'), baseHash, 'original sword source sheet is kept for the tool');
   const names = ['sigrun_axe_bearded.png', 'sigrun_axe_dane.png', 'sigrun_axe_double.png'];
-  const hashes = new Set([liveHash]);
+  const hashes = new Set([baseHash]);
   for (const name of names) {
     const rel = 'assets/sprites/candidates/' + name;
     const png = pngInfo(rel);
@@ -1328,44 +1372,71 @@ test('Sigrún axe candidates are three distinct, ready-to-swap sheets and the li
     assert.equal(png.h, 3250, name + ' 50 frames × 65 px');
     assert.ok(png.bytes > 4000, name + ' has real pixel data');
     const h = sha(rel);
-    assert.equal(hashes.has(h), false, name + ' is distinct from the live sheet and the other candidates');
+    assert.equal(hashes.has(h), false, name + ' is distinct from the base sheet and the other candidates');
     hashes.add(h);
   }
   assert.equal(hashes.size, 4);
-  // The hit-flash frame (38) must not keep the original white sword silhouette.
+  // Every one of the 50 frames carries axe pixels (differs from the sword base),
+  // including the white hit-flash frame 38, which must include the axe silhouette.
   const liveImg = decodeRgbaPng('assets/sprites/sigrun.png');
-  const frame38 = (img) => {
+  const baseImg = decodeRgbaPng('assets/sprites/sigrun_sword_base.png');
+  const framePixels = (img, frame) => {
     const out = [];
     for (let y = 0; y < 65; y++) for (let x = 0; x < 90; x++) {
-      const i = ((38 * 65 + y) * 90 + x) * 4;
+      const i = ((frame * 65 + y) * 90 + x) * 4;
       out.push([img.data[i], img.data[i + 1], img.data[i + 2], img.data[i + 3]]);
     }
     return out;
   };
-  const live38 = frame38(liveImg);
-  for (const name of names) {
-    const px = frame38(decodeRgbaPng('assets/sprites/candidates/' + name));
-    let maskDiff = 0, opaque = 0, white = 0;
-    for (let i = 0; i < px.length; i++) {
-      const a = px[i][3] > 0, la = live38[i][3] > 0;
-      if (a !== la) maskDiff++;
-      if (a) { opaque++; if (px[i][0] === 255 && px[i][1] === 255 && px[i][2] === 255) white++; }
+  for (let f = 0; f < 50; f++) {
+    const live = framePixels(liveImg, f), base = framePixels(baseImg, f);
+    let pixelDiff = 0;
+    for (let i = 0; i < live.length; i++) {
+      const a = live[i], b = base[i];
+      if (a[0] !== b[0] || a[1] !== b[1] || a[2] !== b[2] || a[3] !== b[3]) pixelDiff++;
     }
-    assert.ok(maskDiff >= 20, name + ' hit-flash frame 38 replaces the sword silhouette (diff ' + maskDiff + ')');
-    assert.equal(white, opaque, name + ' hit-flash frame 38 stays a full white silhouette');
+    assert.ok(pixelDiff >= 20, 'frame ' + f + ' shows the axe edit over the sword sheet (diff ' + pixelDiff + ')');
   }
+  const live38 = framePixels(liveImg, 38), base38 = framePixels(baseImg, 38);
+  let maskDiff = 0, opaque = 0, white = 0;
+  for (let i = 0; i < live38.length; i++) {
+    const a = live38[i][3] > 0, la = base38[i][3] > 0;
+    if (a !== la) maskDiff++;
+    if (a) { opaque++; if (live38[i][0] === 255 && live38[i][1] === 255 && live38[i][2] === 255) white++; }
+  }
+  assert.ok(maskDiff >= 20, 'hit-flash frame 38 replaces the sword silhouette with the axe (diff ' + maskDiff + ')');
+  assert.equal(white, opaque, 'hit-flash frame 38 stays a full white silhouette including the axe');
+  // Class portrait is cut from the new live sheet's idle frame 0, full body and axe.
+  const portrait = pngInfo('assets/classes/sigrun.png');
+  assert.equal(portrait.w, 34); assert.equal(portrait.h, 41);
+  const portraitImg = decodeRgbaPng('assets/classes/sigrun.png');
+  const livePx = liveImg.data, portPx = portraitImg.data;
+  let portraitDiff = 0;
+  for (let y = 0; y < 41; y++) for (let x = 0; x < 34; x++) {
+    const li = ((y + 23) * 90 + (x + 22)) * 4, pi = (y * 34 + x) * 4;
+    assert.equal(portPx[pi], livePx[li], 'portrait alpha red ' + x + ',' + y);
+    assert.equal(portPx[pi + 1], livePx[li + 1]);
+    assert.equal(portPx[pi + 2], livePx[li + 2]);
+    assert.equal(portPx[pi + 3], livePx[li + 3]);
+    if (portPx[pi + 3] && livePx[li] === 150 && livePx[li + 1] === 206 && livePx[li + 2] === 248) portraitDiff++;
+  }
+  assert.ok(portraitDiff > 0, 'class portrait contains the axe edge highlight');
   assert.match(read('tools/make_sigrun_axes.py'), /if i == HIT_FLASH_FRAME:[\s\S]*?out\.paste\(white_silhouette\(nxt\), \(0, i \* CH\)\)/);
   const sprites = read('js/sprites.js'), credits = read('CREDITS.md'), game = read('js/game.js'), html = read('index.html');
   assert.match(sprites, /"sigrun":\{"sheet":"assets\/sprites\/sigrun\.png","cw":90,"ch":65,"ax":39\.0,"ay":63,"s":3\.385,/);
-  assert.equal(/candidates\//.test(sprites + game + html), false, 'candidates are preview-only and not wired into the live game');
+  assert.equal(/candidates\//.test(sprites + game + html), false, 'candidates stay out of the live runtime path');
+  assert.equal(/sigrun_sword_base/.test(sprites + game + html), false, 'the sword base is source material only');
   for (const name of names) assert.ok(credits.includes(name), name + ' credited');
   assert.match(credits, /tools\/make_sigrun_axes\.py/);
-  assert.match(credits, /live `assets\/sprites\/sigrun\.png` sheet is unchanged until the/);
+  assert.match(credits, /double-bit axe/);
+  assert.match(credits, /sigrun_sword_base\.png/);
   const tool = read('tools/make_sigrun_axes.py');
-  assert.match(tool, /SRC = os\.path\.join\(ROOT, "assets", "sprites", "sigrun\.png"\)/);
+  assert.match(tool, /SRC = os\.path\.join\(ROOT, "assets", "sprites", "sigrun_sword_base\.png"\)/);
   assert.match(tool, /Image\.open\(SRC\)/);
-  assert.match(tool, /OUT_DIR = os\.path\.join\(ROOT, "assets", "sprites", "candidates"\)/);
-  assert.equal(/save\(SRC|save\(os\.path\.join\(ROOT, "assets", "sprites", "sigrun/.test(tool), false, 'tool never overwrites the live sheet');
+  assert.match(tool, /LIVE = os\.path\.join\(ROOT, "assets", "sprites", "sigrun\.png"\)/);
+  assert.match(tool, /selected\.save\(LIVE, optimize=True\)/);
+  assert.match(tool, /PORTRAIT = os\.path\.join\(ROOT, "assets", "classes", "sigrun\.png"\)/);
+  assert.equal(/save\(SRC/.test(tool), false, 'tool never overwrites its sword source sheet');
 });
 
 test('charge tint and rim caches enforce the 400-entry bound and release old canvases', () => {

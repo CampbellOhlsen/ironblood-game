@@ -12,6 +12,26 @@
   const D = IB.Draw || {};
   const clamp = D.clamp || ((v, a, b) => Math.max(a, Math.min(b, v)));
   const TAU = Math.PI * 2;
+  function tuneNum(key, def) {
+    const T = IB.Tune;
+    const v = T ? T[key] : undefined;
+    return typeof v === 'number' && isFinite(v) ? v : def;
+  }
+  function tuneColor(key, def) {
+    const T = IB.Tune;
+    const v = T ? T[key] : undefined;
+    return typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v) ? v.toLowerCase() : def;
+  }
+  function hexRgb(hex) {
+    const h = String(hex || '#b7ff5a').replace('#', '');
+    const n = parseInt(h.length === 3 ? h[0] + h[0] + h[1] + h[1] + h[2] + h[2] : h, 16);
+    return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  }
+  function pkRgba(hex, a) { const c = hexRgb(hex); return 'rgba(' + c[0] + ',' + c[1] + ',' + c[2] + ',' + a + ')'; }
+  function mixHex(a, b, t) {
+    const ca = hexRgb(a), cb = hexRgb(b);
+    return '#' + [0, 1, 2].map(function (i) { return Math.round(ca[i] + (cb[i] - ca[i]) * t).toString(16).padStart(2, '0'); }).join('');
+  }
 
   const DATA = IB.EnemySpritesData || {};
   const images = {}, loaded = {};
@@ -104,14 +124,15 @@
     const top = -(d ? d.targetH + (d.hover || 0) : 108) - 16;
     // Spawn-in: the foe claws up out of the ground (clipped at the feet line)
     // with fresh earth and a hot seam. With reduced motion it is a plain fade.
-    const SPAWN_T = IB.ENEMY_SPAWN_T || .55;
+    const SPAWN_T = (IB.ENEMY_SPAWN_T || .55) * Math.max(.05, tuneNum('spawn.timing', 1));
     const spt = e.spawnT == null ? SPAWN_T : e.spawnT;
     const spawning = spt < SPAWN_T;
     const sk = spawning ? clamp(spt / SPAWN_T, 0, 1) : 1;
     const reduced = spawning && reducedMotion();
+    const shOp = clamp(tuneNum('markers.shadowOpacity', 1), 0, 1), shSz = Math.max(.1, tuneNum('markers.shadowSize', 1));
     c.save();
     c.translate(e.x, e.y);
-    if (d) D.ell(c, 0, 4, (d.shadowR || 26) * (spawning ? .5 + .5 * sk : 1), (d.shadowR || 26) * .34, 'rgba(0,0,0,.44)');
+    if (d) D.ell(c, 0, 4, (d.shadowR || 26) * shSz * (spawning ? .5 + .5 * sk : 1), (d.shadowR || 26) * shSz * .34, 'rgba(0,0,0,' + (.44 * shOp).toFixed(3) + ')');
     if (spawning) {
       if (!reduced) {
         c.save();
@@ -204,14 +225,18 @@
     const pop = Math.min(1, age * 5);
     const bob = Math.sin(t * 3.1 + (k.seed || 0)) * 4;
     const y = -26 - bob;
+    const pkCol = tuneColor('fx.pickupColor', '#b7ff5a');
+    const pkLight = mixHex(pkCol, '#ffffff', .45);
+    const pkSize = Math.max(.1, tuneNum('fx.pickupSize', 1));
     c.save();
     c.translate(k.x, k.y);
+    c.scale(pkSize, pkSize);
     // soft ground glow
     c.save();
     c.globalCompositeOperation = 'lighter';
     c.globalAlpha = (.38 + Math.sin(t * 4 + (k.seed || 0)) * .12) * blink;
     const g = c.createRadialGradient(0, 0, 2, 0, 0, 44);
-    g.addColorStop(0, 'rgba(183,255,90,.55)'); g.addColorStop(.55, 'rgba(183,255,90,.18)'); g.addColorStop(1, 'rgba(183,255,90,0)');
+    g.addColorStop(0, pkRgba(pkCol, .55)); g.addColorStop(.55, pkRgba(pkCol, .18)); g.addColorStop(1, pkRgba(pkCol, 0));
     c.save(); c.scale(1, .42); c.fillStyle = g; c.beginPath(); c.arc(0, 0, 44, 0, TAU); c.fill(); c.restore();
     c.restore();
     D.ell(c, 0, 2, 17, 6, 'rgba(0,0,0,.45)');
@@ -221,7 +246,7 @@
       const sx = Math.sin(i * 2.1 + (k.seed || 0) + age * 1.3) * (14 + i * 3);
       const sy = -8 - ph * 52;
       c.globalAlpha = (1 - ph) * .85 * blink;
-      c.fillStyle = i % 2 ? '#d8ff9a' : '#b7ff5a';
+      c.fillStyle = i % 2 ? pkLight : pkCol;
       c.beginPath(); c.arc(sx, sy, 1.6 + (i % 2), 0, TAU); c.fill();
     }
     c.globalAlpha = blink;

@@ -201,7 +201,7 @@ so every co-op screen shows the same colour. Shapes and timings are unchanged.
 | `drawTelegraph(c, tg)` / `drawMarkerRim(c, tg)` | Ground danger marker fill and its crisp outline pass. |
 | `drawRing(c, r, t)` / `drawMarkerRingRim(c, r)` | Expanding ring markers. |
 | `drawGhost(c, ghost)` | Dash afterimage. |
-| `drawPlayer(c, p, t, opts)` | Player body and weapon in the normal stance; `opts.showLabel` draws the co-op name tag. When the player is charging, the sprite receives the `chargeStateFor(p, t)` bright tint, colour rim and outer glow through `IB.Sprites.drawPlayer` (the vector fallback adds a radial glow and additive colour wash), so there is no pose change or ring. |
+| `drawPlayer(c, p, t, opts)` | Player body and weapon in the normal stance; `opts.showLabel` draws the co-op name tag. When the player is charging, the sprite receives the `chargeStateFor(p, t)` toned-down tint and colour rim through `IB.Sprites.drawPlayer` (an optional big orb is drawn only when `charge.orbSize > 0`; the vector fallback matches), so there is no pose change or ring. While blocking, a weapon-colour ring and bright front arc are drawn at the feet (`drawBlockRing`); no shield sprite is drawn. |
 | `drawPlayerAttack(c, p, t)` | Attack arc/thrust/chop effect. |
 | `drawBoss(c, b, t)` / `drawBreath(c, b, t)` | Boss body and breath attack. The boss is translated exactly to `(b.x, b.y)`; there is no dying offset sway or hop, so death frames play in place. |
 | `drawBossSpawnFx(...)` | Boss spawn-in effect. |
@@ -225,20 +225,24 @@ in the module-level `tintCache` keyed by `id`, clean/raw frame and colour;
 punched out (`destination-out`), so the cost of the rim does not grow with
 charge. Both tint and rim caches are capped at 400 entries (oldest evicted),
 and boss attack frame variants are precomputed once per sheet rather than
-rebuilt on each draw. `drawChargeTint` draws a radial halo in the weapon colours and
-composites that rim plus colour and white-hot copies with `'lighter'`, using
-alpha weights from `chargeStateFor`. Building charge grows colour alpha from
-`.22` to `.84`, hot `.04` to `.36`, glow `.16` to `.90`, rim `.40` to `1`,
-rim thickness from 1 to 3 source px, and glow radius from `.50` to `.68`;
-ready pulses colour `.80–.94`, hot `.34–.52`, glow `.76–1`, rim `.90–1`,
-rim thickness 3 to 4 source px, and glow radius `.62–.70`; the last 2 s warn
-flash is hard 5 Hz: lit beat `colA 1`, `hotA .9`, glow `1`, rim `1` at 4
-source px with `glowR .72`, dark beat `colA .12`, `hotA .02`, glow `.05`,
-rim `.05` at 1 source px. It never replaces the sprite with a flat silhouette
-and never changes pose, scale or position.
+rebuilt on each draw. `drawChargeTint` composites the cached colour rim plus colour and white-hot
+copies with `'lighter'`, using alpha weights from `chargeStateFor`; the big
+orb (a radial gradient in the weapon colours) is drawn only when
+`charge.orbSize > 0` (default 0 = off). Building charge grows colour alpha
+from `.14` to `.48`, hot `.03` to `.16`, rim `.30` to `.62` and rim thickness
+from `.6` to `1.9` source px (toned down from the earlier glow). Ready pulses
+colour `.55–.65`, hot `.18–.28`, rim `.62–.72`, thickness `1.7–2.2` source px;
+the last 2 s warn flash is hard 5 Hz: lit beat `colA 1`, `hotA .78`, rim `1`
+at `3.2` source px, dark beat `colA .06`, `hotA .01`, rim `.02` at `.5`
+source px. Developer settings `charge.glowOpacity`, `charge.glowStrength`,
+`charge.edgeBrightness`, `charge.flashStrength` and `charge.tintColor` scale
+these values live. Full-charge particles are spawned from the player in the
+weapon colour (`charge.particles`, size, speed, count, lifetime, colour) by
+`game.js`. It never replaces the sprite with a flat silhouette and never
+changes pose, scale or position.
 
 `tintRgba(hex, a)` is the private helper that turns a `#rrggbb` charge colour
-and alpha into a canvas `rgba()` string for the glow gradient.
+and alpha into a canvas `rgba()` string for the optional orb gradient.
 
 ## 5. `IB.EnemyArt` (`js/enemyart.js`)
 
@@ -495,3 +499,35 @@ Sending rates and omission rules:
 
 Snapshot versioning: fields are only added, never renamed without updating
 `applySnapshot()`, `buildSnapshot()` and this table.
+
+
+## 13. `IB.Settings`, `IB.Tune` and `IB.DevPanel` (`js/settings.js`, `js/devpanel.js`)
+
+`js/settings.js` defines the 52-key developer settings registry in `IB.Settings`:
+`storageKey`, `devName`, `groups`, `defs` (each `{ group, key, label, type,
+default, min?, max?, step?, unit?, auto?, autoNote?, onLabel? }`), `tune`,
+`isDevName(name)` (true only for `'Cam'`), `get(key)`, `set(key, raw)`
+(clamped and rounded range, `#rrggbb` colour, boolean toggle), `reset()`,
+`beginSession()`, `validate(key, raw)`, `exportObject()`, `exportJson()`,
+`formatValue(def, value)`, `onChange(fn)` and `changedKeys()`.
+`beginSession()` restores every default and clears stored overrides at page
+load, so changes last until reload. `IB.Tune` holds live key values read by
+`game.js`, `art.js`, `sprites.js`, `fxart.js` and `enemyart.js`
+(`tuneNum`/`tuneOn`/`tuneColor`/`tuneAuto` helpers fall back to the default
+when `IB.Tune` is not loaded). Only keys that differ from their defaults are
+stored, under `localStorage['ironblood.devSettings']`, as one JSON object
+`{ "<key>": { "default": <default>, "value": <value> } }`. `exportJson()`
+pretty-prints that object with two-space indentation (or `{}` when nothing
+changed).
+
+`js/devpanel.js` exposes `IB.DevPanel` with `toggle()`, `open()`, `close()`,
+`isOpen()`, `isBuilt()`, `refresh()`. The DOM (`#devPanel`) is built lazily on
+the first `open()`, which only the gated F4 handler calls after
+`isDevName(enteredName)`. It contains 52 controls with `#devSet_<key>` ids,
+current-value `<span data-val-for="key">` readouts, Reset / Copy / Download
+buttons, the read-only `#devJson` box, and a scrolling group list. Panel
+events stop propagation so game input never sees them, while F4 keydown is
+allowed to bubble so F4 closes the panel from a focused control. While open,
+`frame()` in `game.js` pauses the simulation (only `netTick`, reset
+accumulator, one `render()`), and game key/pointer handlers return early
+through `devPanelOpen()`.

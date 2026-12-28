@@ -384,7 +384,7 @@ test('presence worker validates origins, cleanup intervals and body shape', asyn
   const T = mod.__test;
   assert.ok(T && typeof T.originAllowed === 'function' && typeof T.cleanupInterval === 'function');
   for (const origin of [
-    'https://campbellohlsen.github.io', 'https://game.github.io', 'https://team-1.github.io',
+    'https://ironblood-game.github.io', 'https://game.github.io', 'https://team-1.github.io',
     'https://pv-test.freebuff.site', 'https://a.b.freebuff.site',
     'http://localhost:3000', 'http://127.0.0.1:5173'
   ]) assert.equal(T.originAllowed(origin), true, origin);

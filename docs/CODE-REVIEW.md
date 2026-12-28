@@ -4,7 +4,8 @@ Review date: 2026-12-27 (follow-up changes 2026-12-28 are listed in
 [CHANGELOG.md](../CHANGELOG.md): charge tint and ready window, real enemy shot
 sprites, head-first sky rain, dash attack rule, button icons, Skarn spawn
 sprites, scrollable Saga Complete/ledger cards with Quit, guest snapshot list
-pooling, six legacy function rewrites, and the presence Worker tests).
+pooling, six legacy function rewrites, the presence Worker tests, and Part E:
+charge glow rework, Sigrún double-bit axe, block ring and F4 developer panel).
 Part D at the end of this file records the latest state; earlier Part A/B/C
 tables are kept as their original baselines.
 Baseline: commit `655848d` (tree identical to `7f66d8b`)
@@ -842,14 +843,15 @@ Online live smoke (separate browser contexts, public PeerJS broker):
   this workspace.
 - Still open: all ten arena canvases are prebuilt at boot (bounded, prevents a
   first-frame hitch), and `js/game.js` remains one shell. See Part D.
-- The axe candidates are intentionally not swapped live; the live Sigrún
-  sprite stays byte-identical until the owner picks one.
+- The live Sigrún sprite now uses the double-bit axe (see Part E); the bearded
+  and dane candidate sheets stay previews only.
 
 ## Part D. 2026-12-28 legacy refactor, snapshot pooling and Worker pass
 
 Baseline: Part C final state. This pass keeps all features, balance, art,
 audio, save format and wire format the same. The live Sigrún sprite and the
-three axe candidate sheets in `assets/sprites/candidates/` are untouched.
+three axe candidate sheets in `assets/sprites/candidates/` were untouched in
+Part D (the double-bit swap followed in Part E).
 
 ### Legacy functions rewritten (exception list updated)
 
@@ -915,8 +917,8 @@ so they are left for a future pass that changes them.
 
 ### Tests and coverage
 
-- `node --test tests/*.test.cjs`: **147 tests, 147 pass, 0 fail** — core 73,
-  perf 6, presence 12, UI 48, refactor 8.
+- `node --test tests/*.test.cjs`: **147 tests, 147 pass, 0 fail** (at the end
+  of Part D) — core 73, perf 6, presence 12, UI 48, refactor 8.
 - `npm run test:coverage`: 73 core tests; `js/core.js` 100 % lines, 94.80 %
   branches, 100 % functions (unchanged).
 - `tests/refactor.test.cjs` (new) proves the refactors keep behaviour: class
@@ -948,9 +950,10 @@ so they are left for a future pass that changes them.
 Deployed build checked on `https://campbellohlsen.github.io/ironblood-game/`
 with cache-busting query. Live SHA-256 matched local files for `index.html`,
 `style.css`, `js/game.js`, `js/core.js`, `js/presence.js`, `js/art.js`,
-`assets/sprites/sigrun.png` (unchanged `5a982b67...`) and the three axe
-candidate sheets (unchanged `13837e42...`, `faeb3652...`, `1147a1e6...`);
-zero console or page errors in every check.
+`assets/sprites/sigrun.png` (unchanged `5a982b67...` at the end of Part D;
+swapped to the double-bit sheet in Part E) and the three axe candidate sheets
+(unchanged `13837e42...`, `faeb3652...`, `1147a1e6...`); zero console or page
+errors in every check.
 
 **All ten boss deaths, desktop 1280×720 and phone 844×390 touch.** On the live
 page each boss was created with `makeBoss`, placed at a fixed death point
@@ -1007,3 +1010,67 @@ SHA-256 of the game files, worker source, tests, docs, Sigrún sprite and axe
 candidates matched the committed files; co-op and PvP were fresh rooms on
 that final deploy, and the `js/game.js` change since the earlier build was
 only the repeated-Shift keyboard guard fix (no visual change).
+
+## Part E. 2026-12-28 charge glow, Sigrún double-bit axe, block ring and F4 developer panel
+
+Baseline: Part D final state. Every other feature, class stat, attack, balance
+number, co-op wire field and the Cloudflare Worker are unchanged. No code or
+asset uses the project owner's name in game text, placeholders or tests (the
+presence worker test now uses `https://ironblood-game.github.io`).
+
+### Changes
+
+1. **Charge glow.** The giant orb is removed by default (`charge.orbSize`
+   default 0, kept as an optional developer setting). The normal-stance tint
+   and bright rim are toned down (new weights in `js/sprites.js`
+   `drawChargeTint`); the vector fallback in `js/art.js` matches. Once the
+   charge is full, `spawnChargeParticlesFor` emits small weapon-colour
+   particles (3.6–6.4 px, rising and fading) from the player. The 4 s ready
+   window and 5 Hz hard flash in the last 2 s are unchanged.
+2. **Sigrún double-bit axe.** `tools/make_sigrun_axes.py` now reads the
+   original sword sheet kept at `assets/sprites/sigrun_sword_base.png`, writes
+   the three candidates, the live `assets/sprites/sigrun.png` (double-bit,
+   sha256 `1147a1e6...`) and the class portrait crop
+   `assets/classes/sigrun.png` (34×41). All 50 frames have the axe in hand;
+   frame 38 is the white hit-flash silhouette built from frame 39. New
+   `tools/make_axe_boon_icons.py` builds `assets/icons/boons/axe/
+   {whetstone,fury,thirst}.png` (32×32, CC BY 4.0 pixel edits of the pack
+   icons); `AXE_BOON_ICONS`/`boonIconSrc`/`boonIconHtml` in `js/game.js`
+   select them for Sigrún's axe upgrades/boons only. Class, stats and attacks
+   are unchanged.
+3. **Blocking.** `Art.drawPlayerShield` and its shield asset path are removed.
+   `drawBlockRing` draws a clear ring with a bright front arc at the feet in
+   the player's weapon colour (with a dark backing for contrast) for every
+   playable class; block mechanics, right-click/touch input and 75% front
+   damage reduction are unchanged. The ring colour is tunable with
+   `markers.blockColor`.
+4. **F4 developer settings.** New `js/settings.js` (52-key registry, defaults,
+   ranges/colours/toggles, `IB.Settings`, `IB.Tune`, changed-only JSON
+   localStorage `ironblood.devSettings`) and `js/devpanel.js` (lazy
+   `#devPanel` with value readouts, Reset, Copy changed JSON, Download JSON,
+   read-only JSON box). `js/game.js` gates F4 strictly on
+   `devGateName() === 'Cam'` (no panel DOM built, no panel code, no hint for
+   any other name), lets F4 bubble from focused controls so it closes, pauses
+   the simulation and input while open, and keeps `onKeyDown` under 10
+   decisions via `devKeyGuard`. `js/art.js`, `js/sprites.js`, `js/fxart.js`,
+   `js/enemyart.js` and `js/game.js` read the live tuning values for charge,
+   markers/shadows, effects, projectiles, camera/scene brightness, speeds and
+   spawn timing. The panel fits 844×390 phone landscape and scrolls.
+
+### Tests and coverage
+
+- `node --test tests/*.test.cjs`: **156 tests, 156 pass, 0 fail** — core 73,
+  perf 6, presence 12, UI 49, refactor 8, settings 8.
+- `tests/settings.test.cjs` (new, 8 tests): strict `Cam` gate (other names get
+  no panel, no reload, no hints), 52-key registry defaults/ranges/colours and
+  every key wired to its consumer, changed-only JSON export/storage shape,
+  reset and no auto-load, F4 handler/static guards, lazy panel controls,
+  copy/download/reset, event isolation and F4 bubbling.
+- `tests/ui.test.cjs` (49 tests) adds the live double-bit sheet hash, an
+  every-frame axe diff check, the axe boon icon variants and updated charge,
+  block-ring, particle and projectile-shadow checks. `js/core.js` coverage is
+  unchanged at 100 % lines, 94.80 % branches and 100 % functions.
+
+### Live verification
+
+_Pending final deployment: filled in after the GitHub Pages deploy._

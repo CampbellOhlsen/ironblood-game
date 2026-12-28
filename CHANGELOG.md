@@ -8,6 +8,35 @@ All notable changes to IRONBLOOD are listed here. The format follows
 
 ### Added
 
+- 2026-12-28: charge glow rework, Sigrún double-bit axe, block ring and F4
+  developer settings. **Charge:** the giant charge orb is gone by default (kept
+  as optional `charge.orbSize`, default 0) and the weapon-colour tint and bright
+  edge are toned down; at full charge small weapon-colour particles drift up
+  and fade off the player, and the 4 s ready window with its hard last-2 s
+  flash is unchanged. **Sigrún:** the live `assets/sprites/sigrun.png` sheet
+  and `assets/classes/sigrun.png` portrait now use the double-bit axe built by
+  `tools/make_sigrun_axes.py` from the original sword source
+  `assets/sprites/sigrun_sword_base.png`; every one of the 50 frames carries
+  the axe (including the hit-flash silhouette), charge/dash/block reuse those
+  poses, and `assets/icons/boons/axe/{whetstone,fury,thirst}.png` (built by
+  `tools/make_axe_boon_icons.py`) give Sigrún's axe boons matching icons on
+  upgrade cards and HUD boons. Class, stats and attacks are unchanged.
+  **Blocking:** the shield sprite is removed; blocking keeps the same input and
+  75% front damage reduction, and a clear weapon-colour ring with a bright
+  front arc now sits at the player's feet on every arena floor. **Developer
+  panel:** F4 opens/closes a lazy `IB.DevPanel` without reload, gated strictly
+  on the entered name being exactly `Cam` (other names get no panel DOM, hint
+  or panel code); the fight pauses and game input is blocked while open.
+  `js/settings.js` defines 52 live settings (`IB.Settings`/`IB.Tune`) covering
+  charge effects, marker colours/shadows, effect colours/sizes, projectile
+  height/shadow/speed/size, camera/scene, and player/dash/attack/enemy/boss/
+  projectile speeds plus spawn timing, each with a value readout. Reset, Copy
+  changed JSON, Download JSON (`ironblood-dev-settings.json`) and a read-only
+  JSON box are included; only changed keys are saved in `localStorage`
+  (`ironblood.devSettings`) as `{ "key": { "default": ..., "value": ... } }`.
+  The panel fits and scrolls in phone landscape. Tests grow to 156 (73 core,
+  6 perf, 12 presence, 49 UI, 8 refactor, 8 new settings); the Cloudflare
+  Worker, wire format and game balance are untouched.
 - 2026-12-28: legacy gameplay refactor, guest snapshot object pooling and
   presence Worker hardening. Six documented exception functions —
   `bindEvents`, `onKeyDown`, `updatePlayer`, `updateBoss`, `updateEnemies`

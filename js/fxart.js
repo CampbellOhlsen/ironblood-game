@@ -15,6 +15,11 @@
   const TAU = IB.TAU, GYS = IB.GYS;
   const clamp = (v, a, b) => (v < a ? a : (v > b ? b : v));
   const rgba = IB.Draw.rgba;
+  function tuneNum(key, def) {
+    const T = IB.Tune;
+    const v = T ? T[key] : undefined;
+    return typeof v === 'number' && isFinite(v) ? v : def;
+  }
 
   // Reference box used by all the tuned in-game scales below.
   const F = 64;
@@ -310,13 +315,16 @@
     const ang = (vx || vy) ? Math.atan2(vy, vx) : Math.atan2(Math.sin(p.ang || 0) * GYS, Math.cos(p.ang || 0));
     // Real sprites read better with a glow at least as wide as the sprite;
     // this visual radius never touches the hit radius p.r used by combat.
-    const vr = sh.proj ? Math.max(p.r || 12, 15) : (p.r || 12);
+    const sizeMul = Math.max(.1, tuneNum('projectile.size', 1));
+    const liftMul = Math.max(0, tuneNum('projectile.height', 1));
+    const shadowMul = Math.max(.05, tuneNum('projectile.shadowSize', 1));
+    const vr = (sh.proj ? Math.max(p.r || 12, 15) : (p.r || 12)) * sizeMul;
     const spec = IB.Core && IB.Core.projectileShadowSpec
       ? IB.Core.projectileShadowSpec(p.r, p.age, p.seed)
       : { lift: 42, scale: .8, radius: Math.max(10, ((p.r || 12) + 4) * .8), alpha: .56 };
-    const flight = { lift: spec.lift, shadow: spec.scale };
+    const flight = { lift: spec.lift * liftMul, shadow: spec.scale };
     // Ground shadow at the shot's floor point: moves with it, shrinks when higher.
-    drawProjectileShadow(c, p.x, p.y, spec.radius, spec.alpha);
+    drawProjectileShadow(c, p.x, p.y, spec.radius * shadowMul, spec.alpha);
     if (p.trail) {
       const n = p.trail.length;
       for (let i = 0; i < n; i++) {
@@ -324,7 +332,7 @@
         const back = (n - 1 - i) / 60;
         const tf = IB.Core && IB.Core.projectileFlight ? IB.Core.projectileFlight(Math.max(0, (p.age || 0) - back), p.seed) : flight;
         c.fillStyle = rgba(col, k * .24);
-        c.beginPath(); c.ellipse(tr.x, tr.y - tf.lift, vr * k * .72, vr * k * .72 * .85, 0, 0, TAU); c.fill();
+        c.beginPath(); c.ellipse(tr.x, tr.y - tf.lift * liftMul, vr * k * .72, vr * k * .72 * .85, 0, 0, TAU); c.fill();
       }
     }
     c.save();
@@ -349,7 +357,7 @@
     draw(c, id, 0, 0, {
       frame,
       rot,
-      scale: sh.proj || (id === 'fireball' ? 1.16 : (id === 'darkbolt' ? 1.08 : 1.3)),
+      scale: (sh.proj || (id === 'fireball' ? 1.16 : (id === 'darkbolt' ? 1.08 : 1.3))) * sizeMul,
       color: col
     });
     c.restore();
@@ -359,7 +367,7 @@
   /* ---- expanding ground rings: a ring of wind blades ---- */
   function drawRing(c, r, t) {
     if (!loaded.wind) return false;
-    const mst = IB.Draw && IB.Draw.markerStyle ? IB.Draw.markerStyle(r.style) : null;
+    const mst = IB.Draw && IB.Draw.markerStyle ? IB.Draw.markerStyle(r.style, 'ring') : null;
     const col = mst ? mst.color : (r.color || '#ff8a3a');
     const radius = r.r;
     if (radius < 8) return false;

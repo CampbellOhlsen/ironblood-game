@@ -215,34 +215,47 @@
   function drawChargeTint(c, id, frameImg, f, chg) {
     var d = DATA[id];
     if (!d || !chg) return;
+    var T = IB.Tune || {};
+    function tn(k, def) { var v = T[k]; return typeof v === 'number' && isFinite(v) ? v : def; }
     var pal = chg.pal || {};
     var col = pal.col || '#ffffff', hot = pal.hot || '#ffffff';
     var k = clamp(chg.k || 0, 0, 1);
-    var colA, hotA, glowA, rimA, rimPx, glowR;
+    var opacity = Math.max(0, tn('charge.glowOpacity', 1));
+    var strength = Math.max(0, tn('charge.glowStrength', 1));
+    var edge = Math.max(0, tn('charge.edgeBrightness', 1));
+    var flashS = Math.max(0, tn('charge.flashStrength', 1));
+    var orb = Math.max(0, tn('charge.orbSize', 0));
+    var colA, hotA, rimA, rimPx, orbA, orbR;
     if (chg.warn) {
-      // Last 2 s of the ready window: hard 5 Hz flash between white-hot and dim.
-      colA = chg.flash ? 1 : .12;
-      hotA = chg.flash ? .9 : .02;
-      glowA = chg.flash ? 1 : .05;
-      rimA = chg.flash ? 1 : .05;
-      rimPx = chg.flash ? 4 : 1;
-      glowR = .72;
+      // Last seconds of the ready window: hard 5 Hz flash between white-hot and dim.
+      var fk = Math.min(1, flashS);
+      colA = chg.flash ? fk : .06;
+      hotA = chg.flash ? .78 * fk : .01;
+      rimA = chg.flash ? fk : .02;
+      rimPx = chg.flash ? 3.2 : .5;
+      orbA = (chg.flash ? .9 : .05) * fk;
+      orbR = (chg.flash ? .55 : .32) * strength;
     } else if (chg.ready) {
       var pu = chg.pulse || 0;
-      colA = .80 + .14 * pu;
-      hotA = .34 + .18 * pu;
-      glowA = .76 + .24 * pu;
-      rimA = .90 + .10 * pu;
-      rimPx = 2.6 + .8 * pu;
-      glowR = .62 + .08 * pu;
+      colA = .55 + .10 * pu;
+      hotA = .18 + .10 * pu;
+      rimA = .62 + .10 * pu;
+      rimPx = 1.7 + .5 * pu;
+      orbA = .55 + .12 * pu;
+      orbR = .48 + .06 * pu;
     } else {
-      colA = .22 + .62 * k;
-      hotA = .04 + .32 * k * k;
-      glowA = .16 + .74 * k;
-      rimA = .40 + .60 * k;
-      rimPx = .8 + 2.2 * k;
-      glowR = .50 + .18 * k;
+      colA = .14 + .34 * k;
+      hotA = .03 + .13 * k * k;
+      rimA = .30 + .32 * k;
+      rimPx = .6 + 1.3 * k;
+      orbA = .20 + .35 * k;
+      orbR = .42 + .12 * k;
     }
+    colA = Math.min(1, colA * opacity);
+    hotA = Math.min(1, hotA * opacity * edge);
+    rimA = Math.min(1, rimA * opacity * edge);
+    rimPx = Math.max(.5, rimPx * strength * (.75 + .25 * edge));
+    orbA = Math.min(1, orbA * opacity);
     var baseAlpha = c.globalAlpha;
     var colCv = chargeTintFrame(id, frameImg, f, col);
     var hotCv = chargeTintFrame(id, frameImg, f, hot);
@@ -250,29 +263,31 @@
     c.save();
     c.imageSmoothingEnabled = false;
     c.globalCompositeOperation = 'lighter';
-    // Wide soft glow behind and around the fighter, in the weapon's colours.
     var gx = (d.cw * 0.5 - d.ax) * d.s, gy = (d.ch * 0.5 - d.ay) * d.s;
-    var gr = Math.max(d.cw, d.ch) * d.s * glowR;
-    var grad = c.createRadialGradient(gx, gy, gr * .10, gx, gy, gr);
-    grad.addColorStop(0, tintRgba(col, Math.min(1, glowA * .92)));
-    grad.addColorStop(.38, tintRgba(hot, Math.min(1, glowA * .58)));
-    grad.addColorStop(.72, tintRgba(col, Math.min(1, glowA * .32)));
-    grad.addColorStop(1, tintRgba(col, 0));
-    c.globalAlpha = baseAlpha;
-    c.fillStyle = grad;
-    c.beginPath(); c.ellipse(gx, gy, gr, gr * .88, 0, 0, Math.PI * 2); c.fill();
+    // Optional big orb: off by default (orbSize 0); the slider adds it back.
+    if (orb > 0 && orbA > 0 && strength > 0) {
+      var gr = Math.max(d.cw, d.ch) * d.s * orbR * orb;
+      var grad = c.createRadialGradient(gx, gy, gr * .10, gx, gy, gr);
+      grad.addColorStop(0, tintRgba(col, Math.min(1, orbA * .92)));
+      grad.addColorStop(.38, tintRgba(hot, Math.min(1, orbA * .58)));
+      grad.addColorStop(.72, tintRgba(col, Math.min(1, orbA * .32)));
+      grad.addColorStop(1, tintRgba(col, 0));
+      c.globalAlpha = baseAlpha;
+      c.fillStyle = grad;
+      c.beginPath(); c.ellipse(gx, gy, gr, gr * .88, 0, 0, Math.PI * 2); c.fill();
+    }
     var ox = -d.ax * d.s, oy = -d.ay * d.s, dw = d.cw * d.s, dh = d.ch * d.s;
-    // Colour rim outside the silhouette, then the brightened body on top.
+    // Colour rim outside the silhouette, then the toned-down body tint on top.
     if (rimCv && rimA > 0) {
-      c.globalAlpha = baseAlpha * Math.min(1, rimA);
+      c.globalAlpha = baseAlpha * rimA;
       c.drawImage(rimCv, ox, oy, dw, dh);
     }
     if (colCv && colA > 0) {
-      c.globalAlpha = baseAlpha * Math.min(1, colA);
+      c.globalAlpha = baseAlpha * colA;
       c.drawImage(colCv, ox, oy, dw, dh);
     }
     if (hotCv && hotA > 0) {
-      c.globalAlpha = baseAlpha * Math.min(1, hotA);
+      c.globalAlpha = baseAlpha * hotA;
       c.drawImage(hotCv, ox, oy, dw, dh);
     }
     c.restore();

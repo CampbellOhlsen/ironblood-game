@@ -17,16 +17,18 @@ index.html
        1. js/vendor/peerjs.min.js                  (co-op/PvP transport, MIT)
        2. js/namefilter.js    window.IBNameFilter  (blocked-name check)
        3. js/core.js          window.IB.Core       (pure rules, also CommonJS)
-       4. js/art.js           window.IB.Art / IB.Draw (characters, markers, HUD art)
-       5. js/sprites.js       window.IB.Sprites    (sprite sheets + animator)
-       6. js/fxart.js         window.IB.BossFx     (pixel FX strips, shot shadows)
-       7. js/bossart.js       window.IB.BossArt    (boss body art)
-       8. js/arenaart.js      window.IB.ArenaArt   (arenas, weather)
-       9. js/enemysprites.js  window.IB.EnemySpritesData (generated data)
-      10. js/enemyart.js      window.IB.EnemyArt   (stage foes, pickups)
-      11. js/audio.js         window.IB.Audio      (Web Audio sound + music)
-      12. js/presence.js      window.IB.Presence   (online count heartbeat + menu badge)
-      13. js/game.js          simulation, input, UI, co-op, save
+       4. js/settings.js      window.IB.Settings / IB.Tune (dev settings registry + store)
+       5. js/art.js           window.IB.Art / IB.Draw (characters, markers, HUD art)
+       6. js/sprites.js       window.IB.Sprites    (sprite sheets + animator)
+       7. js/fxart.js         window.IB.BossFx     (pixel FX strips, shot shadows)
+       8. js/bossart.js       window.IB.BossArt    (boss body art)
+       9. js/arenaart.js      window.IB.ArenaArt   (arenas, weather)
+      10. js/enemysprites.js  window.IB.EnemySpritesData (generated data)
+      11. js/enemyart.js      window.IB.EnemyArt   (stage foes, pickups)
+      12. js/audio.js         window.IB.Audio      (Web Audio sound + music)
+      13. js/presence.js      window.IB.Presence   (online count heartbeat + menu badge)
+      14. js/devpanel.js      window.IB.DevPanel   (lazy F4 settings panel)
+      15. js/game.js          simulation, input, UI, co-op, save
 ```
 
 `js/art.js` loads before the art modules it calls at draw time (it reads
@@ -55,6 +57,8 @@ audio/presence modules to exist.
    PeerJS (vendor) ◄── used by game.js online co-op + PvP sections
    IB.Presence   ◄── menu badge; game.js calls refreshNow() on run start/menu return
    presence/worker.js (Cloudflare Worker + D1) ◄── called by IB.Presence
+   IB.Settings / IB.Tune ◄── read by game.js, art.js, sprites.js, fxart.js, enemyart.js
+   IB.DevPanel   ◄── calls IB.Settings; created only by the gated F4 handler
 ```
 
 Rules:
@@ -83,15 +87,40 @@ Rules:
   with no dying offset; the Skarn death frames in `assets/sprites/skarn.png`
   were shifted by `tools/build_sprites.py` (`nudges.death` source pixels
   `(4, 93)`) so they sit on the same feet row as his idle frames.
-- **Sigrún axe candidates:** `assets/sprites/candidates/sigrun_axe_*.png` are
-  preview-only sheets built by `tools/make_sigrun_axes.py`; no runtime module
-  references them, and the live `assets/sprites/sigrun.png` stays unchanged
-  until the owner picks one.
+- **Sigrún double-bit axe:** the live `assets/sprites/sigrun.png` (and the
+  class portrait `assets/classes/sigrun.png`) now carry the double-bit axe,
+  built by `tools/make_sigrun_axes.py` from the original sword source
+  `assets/sprites/sigrun_sword_base.png`. All 50 frames (idle, run, three
+  attacks, hit, hit-flash and death) were rebuilt with the axe in hand; charge,
+  dash and block reuse these poses. `assets/icons/boons/axe/{whetstone,fury,
+  thirst}.png` (built by `tools/make_axe_boon_icons.py`) are the axe variants
+  shown on Sigrún upgrade cards and HUD boons; other weapons keep the shared
+  pack icons. The bearded and dane sheets in `assets/sprites/candidates/` are
+  previews only and no runtime module references them or the sword base file.
 - `IB.Sprites` builds and caches charge tint frames (`chargeTintFrame`) and
   silhouette-punched rim frames (`chargeRimFrame`) from `IB.Draw.chargeStateFor`
-  and layers them over the normal player pose as a bright additive tint, a
-  cached colour rim and a radial outer glow (no silhouette or pose swap); the
-  last 2 s flash hard on and off. `IB.BossFx` owns the real enemy shot strips
+  and layers them over the normal player pose as a toned-down additive tint,
+  a cached colour rim and (only when the optional orb is enabled) a radial
+  glow (no silhouette or pose swap); full charge emits small weapon-colour
+  rising particles and the last 2 s flash hard on and off. Blocking draws a
+  weapon-colour ring with a bright front arc at the player's feet
+  (`Art.drawBlockRing` in the `drawPlayer` path); the old shield sprite is
+  removed. Both read the developer tuning values through `IB.Tune`.
+- **Developer settings:** `js/settings.js` holds the 52-key registry and
+  initialises every `IB.Tune` entry to its default at load. `IB.Settings.set`
+  clamps ranges, validates `#rrggbb` colours and toggles, writes only changed
+  keys to `localStorage['ironblood.devSettings']` as `{ key: { default, value } }`
+  and notifies listeners; `exportJson()` pretty-prints that object and
+  `reset()` clears storage and restores defaults. `js/devpanel.js` builds the
+  panel DOM lazily only when `IB.DevPanel.open()` is called by the F4 handler
+  after `devGateName() === 'Cam'`; other names never build the panel. Opening
+  pauses the fight: `frame()` runs only `netTick`, resets the accumulator,
+  renders once and returns while the panel is open, and game pointer/key
+  handlers early-return through `devPanelOpen()`. Panel events stop
+  propagation so slider drags never attack, and F4 keydown bubbles from
+  focused controls so F4 still closes the panel. The exported JSON is the
+  same text shown in `#devJson`, copied to the clipboard and downloaded as
+  `ironblood-dev-settings.json`. `IB.BossFx` owns the real enemy shot strips
   (`spell_*`), Skarn's bone/skeleton strips and `FALL_ART` (head-first sky-rain
   rotation). `art.js`'s `spawnSkarn` draws those real sprites with a vector
   fallback. In `game.js`, `setBtnText` keeps button icons; `.end-scroll` +
@@ -117,6 +146,7 @@ frame(now)
   │     └─ host: hostSendSnapshot() at most every SNAP_MS (50 ms); full when
   │              IB.Core.needsFullSnapshot() says so (structure change or 1 s)
   ├─ if guest: data handler → applySnapshot (players, boss, entities, screen)
+  ├─ if dev panel open: netTick only, acc = 0, syncFxWarmPlan, render, return
   ├─ syncHud()                                  (DOM writes only on change)
   └─ render()                                   (canvas draw, depth-sorted)
 ```
@@ -343,6 +373,7 @@ loops. The cached layers keep the same shapes, colours and animation.
               ──► tests/perf.test.cjs   (micro-benchmarks with time ceilings)
   js/presence.js ──► tests/presence.test.cjs (client + worker logic)
   refactor helpers ──► tests/refactor.test.cjs (structure, VM behaviour)
+  js/settings.js + js/devpanel.js ──► tests/settings.test.cjs (gate, registry, JSON, reset)
   static wiring ──► tests/ui.test.cjs   (DOM/script wiring + security checks)
   browser only ──► manual + scripted checks at 1280×720 and 844×390
               ──► tools/browser-perf.js (rAF frame sampling via DevTools)
@@ -355,10 +386,10 @@ free of browser globals so Node can test them with no dependencies.
 Everything that needs a DOM, canvas, audio context or RTCPeerConnection is
 verified in the browser.
 
-Current suite: 147 tests pass; `js/core.js` coverage is 100 % lines, 94.80 %
+Current suite: 156 tests pass; `js/core.js` coverage is 100 % lines, 94.80 %
 branches and 100 % functions (`tests/core.test.cjs` 73, `tests/ui.test.cjs`
-48, `tests/presence.test.cjs` 12, `tests/perf.test.cjs` 6,
-`tests/refactor.test.cjs` 8).
+49, `tests/presence.test.cjs` 12, `tests/perf.test.cjs` 6,
+`tests/refactor.test.cjs` 8, `tests/settings.test.cjs` 8).
 `tests/presence.test.cjs` checks the count text, fallback words,
 heartbeat/leave/error handling, HTTP/JSON/network/timeout failures, in-flight
 refresh collapsing, late replies after stop, hidden-menu cadence, no repeat
@@ -375,10 +406,15 @@ pause class lock, volume panel rule, snapshot buffers, timer cleanup, guarded
 sends, escaped leaderboard rows, guest wire sanitising and `Core.safeColor`
 sinks, single `IB.BOSS_PAL` export, single-pass Fafnir flame, per-round FX
 planning and prewarm eviction (including canvas release and on-demand
-fallback), the three axe candidate sheets and unchanged live sheet hash, the
-Skarn sheet feet anchor, connection/audio/accessibility hardening, and static
-security checks (no inline handlers, external scripts, `eval`, `new Function`,
-`document.write` or webhook URLs). See `docs/CODE-REVIEW.md` Part B for the
+fallback), the live double-bit axe sheet hash and every-frame axe presence,
+the axe boon icon variants, the Skarn sheet feet anchor,
+connection/audio/accessibility hardening, and static security checks (no
+inline handlers, external scripts, `eval`, `new Function`, `document.write`
+or webhook URLs). `tests/settings.test.cjs` covers the strict `Cam` gate
+(including that no panel DOM or settings code runs for other names), the
+52-key registry defaults/ranges/colours and consumer wiring, changed-only
+JSON export and localStorage shape, reset/reload behaviour and the lazy panel
+controls, isolation and F4 handling. See `docs/CODE-REVIEW.md` Part B for the
 2026-12-27 stage log and Part C for the 2026-12-28 quality pass.
 
 ## 9. Where to make common changes
@@ -393,7 +429,8 @@ security checks (no inline handlers, external scripts, `eval`, `new Function`,
 | Online player count | `js/presence.js`, `presence/worker.js`, `presence/manifest.json` |
 | Save format | `js/core.js` `parseSave` + `SAVE_OPTS` in `js/game.js` |
 | Projectile visuals | `IB.Core.projectileFlight`, `js/fxart.js` `drawProjectile`/`drawProjectileShadow`, vector fallback in `js/art.js` |
-| Sigrún axe swap (after pick) | `tools/make_sigrun_axes.py`, chosen sheet copied over `assets/sprites/sigrun.png`, `CREDITS.md`/`CHANGELOG.md` note |
+| Sigrún axe (double-bit is live) | `tools/make_sigrun_axes.py` writes the live `assets/sprites/sigrun.png` and portrait from `assets/sprites/sigrun_sword_base.png`; `tools/make_axe_boon_icons.py` writes `assets/icons/boons/axe/`; `CREDITS.md`/`CHANGELOG.md` note |
+| Developer settings / F4 panel | `js/settings.js` (registry, `IB.Tune` keys, storage, JSON), `js/devpanel.js` (lazy panel), `devGateName`/`devPanelOpen`/`handleDevPanelKey` and the `frame()` pause guard in `js/game.js`; tests in `tests/settings.test.cjs` |
 | Wire format | `snap*` helpers, `hostHandle*` / `HOST_HANDLERS` and `applySnapshot*` / `SNAPSHOT_SCREENS` in `js/game.js`, then `docs/API.md` |
 | Class lock / end current run / volume panel | `IB.Core.canChangeClass` / `volumePanelKey`; `hasRunInProgress`, `syncClassLock`, `syncRunControls`, `confirmEndRun`, `setSavedClass`, `hostHandleClass`, `js/audio.js` `syncPanel` |
 | Co-op name / lobby rules | `IB.Core.resolvePlayerName` / `cleanParty` / `partyFromRun`; `setSavedName`, `hostHandleJoin/Name/Class`, `renderRunBoard` |

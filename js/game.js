@@ -376,10 +376,22 @@ function boonDesc(u, w, n) {
   const wp = w || WEAPONS.sword;
   return typeof u.desc === 'function' ? u.desc(wp, Math.max(1, n || 1)) : u.desc;
 }
-// 32x32 pixel-art boon icon from assets/icons/boons/<id>.png.
-function boonIconHtml(u) {
+// 32x32 pixel-art boon icon from assets/icons/boons/<id>.png. Sigrun's
+// double-bit axe uses matching axe icons for the weapon-shaped boons.
+const AXE_BOON_ICONS = {
+  whetstone: 'assets/icons/boons/axe/whetstone.png',
+  fury: 'assets/icons/boons/axe/fury.png',
+  thirst: 'assets/icons/boons/axe/thirst.png'
+};
+function boonIconSrc(u, w) {
   if (!u) return '';
-  return `<img class="boon-img" src="assets/icons/boons/${u.id}.png" alt="" width="32" height="32" draggable="false">`;
+  const wid = (w && w.id) || 'sword';
+  if (wid === 'axe' && AXE_BOON_ICONS[u.id]) return AXE_BOON_ICONS[u.id];
+  return `assets/icons/boons/${u.id}.png`;
+}
+function boonIconHtml(u, w) {
+  if (!u) return '';
+  return `<img class="boon-img" src="${boonIconSrc(u, w)}" alt="" width="32" height="32" draggable="false">`;
 }
 // Wrap every number in a boon effect (with its + or × and its trailing unit)
 // so it can be shown big and bright gold: +15 is large, % is smaller.
@@ -426,10 +438,11 @@ function attackStats(p, type) {
   const cfg = chain[type] || chain[0];
   const st = (p && p.stats) || emptyStats();
   const shape = cfg.shape === 'line' ? 'line' : 'cone';
+  const wu = Math.max(.05, tuneNum('speed.attackWindup', 1));
   const out = {
     shape,
-    dur: cfg.dur / st.atkSpd,
-    hitAt: cfg.hitAt / st.atkSpd,
+    dur: cfg.dur / st.atkSpd * wu,
+    hitAt: cfg.hitAt / st.atkSpd * wu,
     damage: Math.max(1, Math.round(cfg.damage * st.dmg * (1 + (st.pierce || 0)) * (1 + ((st.counter || 0) > 0 && p.counterT > 0 ? st.counter : 0)))),
     range: 0, arc: 0, width: 0,
     heavy: !!cfg.heavy, lunge: cfg.lunge, slow: cfg.slow
@@ -481,7 +494,7 @@ const BLOCK_HEAVY_DMG = 22;        // raw damage at or above this counts as a he
 if (window.IB) { window.IB.CHARGE_CFG = CHARGE_CFG; window.IB.STAM_MAX = STAM_MAX; window.IB.CHARGE_HOLD_DELAY = CHARGE_HOLD_DELAY; window.IB.CHARGE_READY_WINDOW = CHARGE_READY_WINDOW; window.IB.CHARGE_WARN_TIME = CHARGE_WARN_TIME; }
 function chargeFullFor(p) {
   const id = p && p.weapon && CHARGE_CFG[p.weapon.id] ? p.weapon.id : 'sword';
-  return CHARGE_CFG[id].full;
+  return CHARGE_CFG[id].full * Math.max(.05, tuneNum('charge.time', 1));
 }
 // tier 2 = full heavy hit; tier 1 = medium hit with k (0..1) toward full.
 function chargedAttackStats(p, tier, k) {
@@ -1212,7 +1225,7 @@ function tickEnemyTimers(e, dt) {
 }
 
 function advanceEnemySpawn(e, dt) {
-  if (e.spawnT >= ENEMY_SPAWN_T) return false;
+  if (e.spawnT >= ENEMY_SPAWN_T * Math.max(.05, tuneNum('spawn.timing', 1))) return false;
   // Clawing out of the ground: harmless and does not act yet. Its first-attack
   // timer still ticks, so the first strike lands at about the old time.
   const was = e.spawnT;
@@ -1309,6 +1322,7 @@ function separateEnemy(e, dt) {
 function updateEnemy(e, dt) {
   tickEnemyTimers(e, dt);
   if (advanceEnemySpawn(e, dt)) return;
+  dt *= Math.max(.05, tuneNum('speed.enemy', 1));
   if (e.staggerT > 0) { e.staggerT -= dt; e.moving = false; return; }
   e.stateT += dt;
   const tgt = nearestAlive(e.x, e.y);
@@ -1325,7 +1339,7 @@ function updateStage(dt) {
   if (!game.stageActive) return;
   if (enemies.length > 0) { game.stageClearT = 0; return; }
   if (game.stageClearT <= 0) {
-    game.stageClearT = (game.stageWave || 0) === 0 ? .8 : .9;
+    game.stageClearT = ((game.stageWave || 0) === 0 ? .8 : .9) * Math.max(.05, tuneNum('spawn.timing', 1));
     projectiles = []; telegraphs = []; rings = [];
     if (net.mode === 'host') hostSendSnapshot();
     return;
@@ -1659,25 +1673,27 @@ function addParticle(opt) {
   return p;
 }
 
-function sparkBurst(x, y, color, count, speed) {
+function sparkBurst(x, y, color, count, speed, sizeMul) {
   speed = speed || 420;
+  const sm = sizeMul == null ? 1 : sizeMul;
   for (let i = 0; i < count; i++) {
     const a = rand(0, TAU), s = rand(speed * .3, speed);
     addParticle({
-      x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 40, life: rand(.22, .5), size: rand(2, 5.2),
+      x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 40, life: rand(.22, .5), size: rand(2, 5.2) * sm,
       color: Math.random() < .35 ? '#fff1cf' : color, shape: 'spark', grav: 430, drag: 2.4
     });
   }
 }
 
-function emberBurst(x, y, color, count, speed, spread, dir) {
+function emberBurst(x, y, color, count, speed, spread, dir, sizeMul) {
   speed = speed || 320; spread = spread == null ? TAU : spread; dir = dir || 0;
+  const sm = sizeMul == null ? 1 : sizeMul;
   for (let i = 0; i < count; i++) {
     const a = spread >= TAU ? rand(0, TAU) : dir + rand(-spread / 2, spread / 2);
     const s = rand(speed * .25, speed);
     addParticle({
       x: x + rand(-5, 5), y: y + rand(-5, 5), vx: Math.cos(a) * s, vy: Math.sin(a) * s,
-      life: rand(.3, .8), size: rand(3, 7), color: i % 3 === 0 ? '#ffe4a3' : color, shape: 'ember', grav: -90, drag: 2.2
+      life: rand(.3, .8), size: rand(3, 7) * sm, color: i % 3 === 0 ? '#ffe4a3' : color, shape: 'ember', grav: -90, drag: 2.2
     });
   }
 }
@@ -1692,12 +1708,13 @@ function smokePuff(x, y, color, count, size) {
   }
 }
 
-function shardBurst(x, y, color, count, speed) {
+function shardBurst(x, y, color, count, speed, sizeMul) {
   speed = speed || 360;
+  const sm = sizeMul == null ? 1 : sizeMul;
   for (let i = 0; i < count; i++) {
     const a = rand(0, TAU), s = rand(80, speed);
     addParticle({
-      x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 110, life: rand(.4, .85), size: rand(4, 10),
+      x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 110, life: rand(.4, .85), size: rand(4, 10) * sm,
       color: Math.random() < .42 ? '#3b2c21' : color, shape: 'shard', grav: 720, drag: .7, rot: rand(0, TAU), vr: rand(-9, 9)
     });
   }
@@ -1720,10 +1737,13 @@ function addFloating(x, y, text, color, size, weight, life) {
 function addSmoke(x, y, color, count, size) { smokePuff(x, y, color || '#6f5c4c', count || 6, size || 38); }
 
 function spawnDust(x, y, count) {
+  const dCol = tuneColor('fx.dustColor', '#8b7862');
+  const dSz = Math.max(.05, tuneNum('fx.dustSize', 1));
+  const dOp = Math.max(0, tuneNum('fx.dustOpacity', .38));
   for (let i = 0; i < (count || 2); i++) {
     addParticle({
       x: x + rand(-12, 12), y: y + rand(-3, 4), vx: rand(-45, 45), vy: rand(-36, -8),
-      life: rand(.25, .5), size: rand(9, 20), color: '#8b7862', shape: 'smoke', alpha: .38, drag: 3
+      life: rand(.25, .5), size: rand(9, 20) * dSz, color: dCol, shape: 'smoke', alpha: dOp, drag: 3
     });
   }
 }
@@ -1766,15 +1786,17 @@ function bossErupt(b) {
 
 function hitSparks(x, y, angle, heavy) {
   const n = heavy ? 16 : 9;
+  const hs = Math.max(.05, tuneNum('fx.hitSparkSize', 1));
+  const scol = tuneColor('fx.hitSparkColor', '#ff8a3d');
   for (let i = 0; i < n; i++) {
     const a = angle + rand(-1.25, 1.25), s = rand(140, heavy ? 620 : 480);
     addParticle({
       x: x + rand(-8, 8), y: y + rand(-8, 8), vx: Math.cos(a) * s, vy: Math.sin(a) * s - 70,
-      life: rand(.2, .48), size: rand(2.4, heavy ? 6 : 4.6), color: Math.random() < .42 ? '#ffe9b8' : '#ff8a3d',
+      life: rand(.2, .48), size: rand(2.4, heavy ? 6 : 4.6) * hs, color: Math.random() < .42 ? '#ffe9b8' : scol,
       shape: 'spark', grav: 460, drag: 2.6
     });
   }
-  emberBurst(x, y, '#ffb04d', heavy ? 8 : 4, 300, 1.8, angle);
+  emberBurst(x, y, scol, heavy ? 8 : 4, 300, 1.8, angle, hs);
 }
 
 // Clang spark and light screen pulse for a blocked hit. A heavy (charged) hit
@@ -1815,7 +1837,9 @@ function applyGuestFx(list) {
     else if (f.t === 'impact') impactBurst(f.x, f.y, f.c, f.n);
     else if (f.t === 'hurt') { sparkBurst(f.x, f.y, '#ff6a3a', 10, 380); shardBurst(f.x, f.y + 6, '#8c2a1c', 4, 260); spawnBlood(f.x, f.y + 2, f.a == null ? 0 : f.a, { dmg: f.d || 0, kind: 'player' }); }
     else if (f.t === 'kill') {
-      smokePuff(f.x, f.y + 25, '#3a2c24', 5, 48); shardBurst(f.x, f.y, '#8c7a66', 8, 300);
+      const dbCol = tuneAuto('fx.deathBurstColor', '');
+      const dbSz = Math.max(.05, tuneNum('fx.deathBurstSize', 1));
+      smokePuff(f.x, f.y + 25, dbCol || '#3a2c24', 5, 48 * dbSz); shardBurst(f.x, f.y, dbCol || '#8c7a66', 8, 300, dbSz);
       if (f.ek && IB.EnemyArt && IB.EnemyArt.death) IB.EnemyArt.death({ art: f.ek, x: f.ex == null ? f.x : f.ex, y: f.ey == null ? f.y : f.ey, seed: f.sd || 0, faceX: f.f || 1, kind: f.k });
     }
     else if (f.t === 'tele') {
@@ -1863,12 +1887,14 @@ function spawnBreathParticles(b, dt) {
 
 function spawnDeathBurst(b) {
   const cx = b.x + rand(-44, 44), cy = b.y - rand(20, 150);
-  const col = b.color || (b.key === 'fafnir' ? FAF.color : (b.key === 'syldr' ? SYL.color : '#ffb04d'));
-  sparkBurst(cx, cy, col, 9, 520);
-  emberBurst(cx, cy, col, 8, 320);
-  if (Math.random() < .5) smokePuff(cx, cy + 20, '#4d3d32', 2, 44);
+  const lvCol = tuneAuto('fx.levelUpColor', '');
+  const lvSz = Math.max(.05, tuneNum('fx.levelUpSize', 1));
+  const col = lvCol || b.color || (b.key === 'fafnir' ? FAF.color : (b.key === 'syldr' ? SYL.color : '#ffb04d'));
+  sparkBurst(cx, cy, col, 9, 520, lvSz);
+  emberBurst(cx, cy, col, 8, 320, undefined, undefined, lvSz);
+  if (Math.random() < .5) smokePuff(cx, cy + 20, '#4d3d32', 2, 44 * lvSz);
   if (Math.random() < .35) addParticle({
-    x: cx, y: cy, vx: rand(-150, 150), vy: rand(-300, -120), life: rand(.5, .9), size: rand(5, 10),
+    x: cx, y: cy, vx: rand(-150, 150), vy: rand(-300, -120), life: rand(.5, .9), size: rand(5, 10) * lvSz,
     color: '#3a2c23', shape: 'shard', grav: 700, drag: .6, rot: rand(0, TAU), vr: rand(-8, 8)
   });
 }
@@ -1887,6 +1913,11 @@ const BLOOD_COL = {
   foe: ['#ef3320', '#ff4a30', '#c21c12'],
   boss: ['#9c1613', '#b4211a', '#7a0d0b']
 };
+function bloodPalette(kind) {
+  const custom = tuneAuto('fx.bloodColor', '');
+  if (!custom) return BLOOD_COL[kind];
+  return [custom, mixHexColor(custom, '#ffffff', .35), mixHexColor(custom, '#000000', .3)];
+}
 function clearBlood() {
   for (let i = 0; i < BLOOD_MAX; i++) BLOOD_POOL[i].on = false;
   bloodAlive = 0; bloodNext = 0;
@@ -1896,7 +1927,8 @@ function spawnBlood(x, y, dir, opts) {
   opts = opts || {};
   const dmg = Math.max(1, opts.dmg || 10), heavy = !!opts.heavy, crit = !!opts.crit;
   const kind = opts.kind === 'player' ? 'player' : (opts.kind === 'boss' ? 'boss' : 'foe');
-  const pal = BLOOD_COL[kind];
+  const pal = bloodPalette(kind);
+  const bloodSz = Math.max(.05, tuneNum('fx.bloodSize', 1));
   // small taps get a few drops; heavy hits and crits add more; the count is capped
   let n = kind === 'player' ? 6 + Math.round(Math.min(6, dmg / 14)) : 4 + Math.round(Math.min(10, dmg / 15));
   if (heavy) n += 5;
@@ -1915,7 +1947,7 @@ function spawnBlood(x, y, dir, opts) {
     d.vx = Math.cos(a) * s;
     d.vy = Math.sin(a) * s * .6 - rand(80, 210) * (big ? 1.15 : 1);
     d.life = rand(.3, .5); d.maxLife = d.life;
-    d.size = (boss ? rand(4.4, 8.2) : (kind === 'player' ? rand(3.2, 5.6) : rand(3.6, 6.6))) * (big ? 1.15 : 1);
+    d.size = (boss ? rand(4.4, 8.2) : (kind === 'player' ? rand(3.2, 5.6) : rand(3.6, 6.6))) * (big ? 1.15 : 1) * bloodSz;
     d.col = pal[(Math.random() * pal.length) | 0];
     d.grav = boss ? 860 : 780;
   }
@@ -1985,7 +2017,7 @@ function tryDashFor(p, mv) {
   }
   const l = Math.hypot(dx, dy) || 1;
   p.dashDir = { x: dx / l, y: dy / l };
-  p.dashT = .2; p.dashCd = 1.05 * (p.stats ? p.stats.dashCd : 1); p.ghostT = 0;
+  p.dashT = .2 * Math.max(.05, tuneNum('speed.dashDuration', 1)); p.dashCd = 1.05 * (p.stats ? p.stats.dashCd : 1); p.ghostT = 0;
   // A dash never cancels a swing already in progress: the attack plays out to
   // the end. startAttackFor blocks any new attack while dashT > 0.
   p.queued = false; p.charging = false; p.chargeT = 0; p.chargeHoldT = 0; p.chargeReadyT = 0; p.chargeExpiredHold = false; p.tapQueued = 0;
@@ -2119,8 +2151,10 @@ function killEnemy(e) {
   if (idx >= 0) enemies.splice(idx, 1);
   game.stageKilled = Math.min(game.stageTotal, game.stageKilled + 1);
   // No ring of fire on death: only a little dust and falling debris.
-  smokePuff(e.x, e.y - 30, '#3a2c24', 4, 34);
-  shardBurst(e.x, e.y - 40, '#8c7a66', 6, 280);
+  const dbCol = tuneAuto('fx.deathBurstColor', '');
+  const dbSz = Math.max(.05, tuneNum('fx.deathBurstSize', 1));
+  smokePuff(e.x, e.y - 30, dbCol || '#3a2c24', 4, 34 * dbSz);
+  shardBurst(e.x, e.y - 40, dbCol || '#8c7a66', 6, 280, dbSz);
   spawnDust(e.x, e.y, 4);
   game.shake = Math.max(game.shake, 8);
   addFloating(e.x, e.y - 84, 'FOE SLAIN', '#ffd27a', 24, 800, .8);
@@ -2159,7 +2193,7 @@ function doMeleeHit(p, a) {
   for (let ei = enemies.length - 1; ei >= 0; ei--) {
     const e = enemies[ei];
     if (!e) continue;
-    if (e.spawnT < ENEMY_SPAWN_T) {
+    if (e.spawnT < ENEMY_SPAWN_T * Math.max(.05, tuneNum('spawn.timing', 1))) {
       // Still clawing out of the ground: cannot be hit and takes no damage.
       if (game.time - (e.blockT == null ? -9 : e.blockT) > .4) {
         e.blockT = game.time;
@@ -2329,10 +2363,12 @@ function updateRings(dt) {
 
 function updateProjectiles(dt) {
   let w = 0;
+  const pspeed = Math.max(.05, tuneNum('projectile.speed', 1));
+  const phgt = Math.max(0, tuneNum('projectile.height', 1));
   for (let i = 0; i < projectiles.length; i++) {
     const p = projectiles[i];
     p.age += dt;
-    p.x += p.vx * dt; p.y += p.vy * dt;
+    p.x += p.vx * pspeed * dt; p.y += p.vy * pspeed * dt;
     // Reuse the oldest trail point instead of allocating a new object per frame.
     if (p.trail.length >= 9) { const q = p.trail.shift(); q.x = p.x; q.y = p.y; p.trail.push(q); }
     else p.trail.push({ x: p.x, y: p.y });
@@ -2340,7 +2376,7 @@ function updateProjectiles(dt) {
       // Trail embers leave the airborne sprite, not its floor shadow point.
       const fl = Core.projectileFlight(p.age, p.seed);
       addParticle({
-        x: p.x + rand(-4, 4), y: p.y - fl.lift + rand(-4, 4), vx: rand(-26, 26) - p.vx * .08, vy: rand(-60, -10),
+        x: p.x + rand(-4, 4), y: p.y - fl.lift * phgt + rand(-4, 4), vx: rand(-26, 26) - p.vx * .08, vy: rand(-60, -10),
         life: rand(.2, .45), size: rand(2, 4.5), color: p.color, shape: 'ember', grav: -30, drag: 2
       });
     }
@@ -2598,7 +2634,7 @@ function upgradeOptionHtml(id, i, lp, weapon, lpPicked) {
   const now = owned ? boonDesc(u, weapon, owned) : '';
   return upgradeCardOpenHtml(i, lpPicked, mine, u.color) +
     `<span class="upgrade-key">${i + 1}</span>` +
-    `<span class="upgrade-rune">${boonIconHtml(u)}</span>` +
+    `<span class="upgrade-rune">${boonIconHtml(u, weapon)}</span>` +
     `<span class="upgrade-name">${escapeHtml(nm)}${upgradeCountHtml(owned)}</span>` +
     `<span class="upgrade-desc">${boonNumHtml(total)}</span>` +
     upgradeNowHtml(weapon, owned, now) +
@@ -4376,7 +4412,7 @@ function updateBossIntro(b, dt) {
   b.introT += dt;
   // The moment the lord breaks through the ground: dirt, embers, shake and a ground ring.
   if (wasIntro < 0 && b.introT >= 0) bossErupt(b);
-  if (b.introT >= BOSS_SPAWN_T) { b.state = 'idle'; b.cd = .25; }
+  if (b.introT >= BOSS_SPAWN_T * Math.max(.05, tuneNum('spawn.timing', 1))) { b.state = 'idle'; b.cd = .25; }
   setBossFace(b);
 }
 
@@ -4460,6 +4496,7 @@ function updateBoss(b, dt) {
   tickBossTimers(b, dt);
   if (b.state === 'intro') { updateBossIntro(b, dt); return; }
   if (b.state === 'dying') { updateBossDying(b, dt); return; }
+  dt *= Math.max(.05, tuneNum('speed.boss', 1));
   updateBossBreath(b, dt);
   if (tryStartPendingRage(b)) return;
   const step = BOSS_STATE_STEPS[b.state];
@@ -4474,6 +4511,78 @@ function tickPlayerTimers(p, dt) {
   if (p.counterT > 0) p.counterT = Math.max(0, p.counterT - dt);
   p.flashT = Math.max(0, p.flashT - dt);
   if (p.dashCd > 0) p.dashCd = Math.max(0, p.dashCd - dt);
+}
+
+/* Developer tuning readers (IB.Tune is optional so isolated test sandboxes work). */
+function tuneNum(key, def) {
+  const T = (typeof IB !== 'undefined' && IB && IB.Tune) || null;
+  const v = T ? T[key] : undefined;
+  return typeof v === 'number' && isFinite(v) ? v : def;
+}
+function tuneOn(key, def) {
+  const T = (typeof IB !== 'undefined' && IB && IB.Tune) || null;
+  const v = T ? T[key] : undefined;
+  return typeof v === 'boolean' ? v : def;
+}
+function tuneColor(key, def) {
+  const T = (typeof IB !== 'undefined' && IB && IB.Tune) || null;
+  const v = T ? T[key] : undefined;
+  return typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v) ? v.toLowerCase() : def;
+}
+function tuneAuto(key, def) {
+  const v = tuneColor(key, '#ffffff');
+  return v === '#ffffff' ? def : v;
+}
+function mixHexColor(a, b, t) {
+  const pa = String(a || '#ffffff').replace('#', ''), pb = String(b || '#ffffff').replace('#', '');
+  const na = parseInt(pa.length === 3 ? pa[0] + pa[0] + pa[1] + pa[1] + pa[2] + pa[2] : pa, 16);
+  const nb = parseInt(pb.length === 3 ? pb[0] + pb[0] + pb[1] + pb[1] + pb[2] + pb[2] : pb, 16);
+  if (!isFinite(na) || !isFinite(nb)) return a;
+  const k = Math.max(0, Math.min(1, t));
+  const ch = (s) => Math.round(((na >> s) & 255) + (((nb >> s) & 255) - ((na >> s) & 255)) * k);
+  return '#' + [ch(16), ch(8), ch(0)].map((v) => v.toString(16).padStart(2, '0')).join('');
+}
+function chargeWindowFor() {
+  return Math.max(.1, tuneNum('charge.fullWindow', CHARGE_READY_WINDOW));
+}
+function chargeWarnFor() {
+  return Math.max(0, Math.min(chargeWindowFor(), tuneNum('charge.flashStart', CHARGE_WARN_TIME)));
+}
+function chargeParticleSpec(chg) {
+  if (!chg || !chg.ready) return null;
+  if (!tuneOn('charge.particles', true)) return null;
+  const rate = Math.max(0, tuneNum('charge.particleCount', 18));
+  if (rate <= 0) return null;
+  const custom = tuneAuto('charge.particleColor', '');
+  return {
+    rate: rate,
+    size: Math.max(.05, tuneNum('charge.particleSize', 1)),
+    speed: Math.max(.05, tuneNum('charge.particleSpeed', 1)),
+    life: Math.max(.05, tuneNum('charge.particleLife', .8)),
+    color: custom || chg.weaponCol || (chg.pal && chg.pal.col) || '#ffffff'
+  };
+}
+function spawnChargeParticlesFor(p, dt) {
+  if (!p || p.dead || !p.charging || !IB.Draw || typeof IB.Draw.chargeStateFor !== 'function') {
+    if (p) p.chargeFxAcc = 0;
+    return;
+  }
+  const spec = chargeParticleSpec(IB.Draw.chargeStateFor(p, game.time));
+  if (!spec) { p.chargeFxAcc = 0; return; }
+  p.chargeFxAcc = (p.chargeFxAcc || 0) + dt * spec.rate;
+  let n = Math.floor(p.chargeFxAcc);
+  if (n > 12) { n = 12; p.chargeFxAcc = 0; } else p.chargeFxAcc -= n;
+  for (let i = 0; i < n; i++) {
+    const bright = Math.random() < .3;
+    addParticle({
+      x: p.x + rand(-28, 28), y: p.y - rand(18, 112),
+      vx: rand(-16, 16), vy: -rand(28, 64) * spec.speed,
+      life: spec.life * rand(.75, 1.15),
+      size: rand(3.6, 6.4) * spec.size,
+      color: bright ? mixHexColor(spec.color, '#ffffff', .45) : spec.color,
+      shape: 'ember', grav: -14, drag: .55, alpha: .95
+    });
+  }
 }
 
 function updatePlayerAim(p) {
@@ -4563,7 +4672,7 @@ function advanceHeldCharge(p, dt) {
     if (p.stam <= 0) cancelExhaustedCharge(p);
     return;
   }
-  const ready = Core.chargeReadyStep(p.chargeReadyT || 0, dt, CHARGE_READY_WINDOW, CHARGE_WARN_TIME);
+  const ready = Core.chargeReadyStep(p.chargeReadyT || 0, dt, chargeWindowFor(), chargeWarnFor());
   p.chargeReadyT = ready.readyT;
   if (ready.expired) expireFullCharge(p);
 }
@@ -4625,10 +4734,11 @@ function regenPlayerStamina(p, dt) {
 }
 
 function updateDashMotion(p, dt) {
+  const dashSp = DASH_SPEED * Math.max(.05, tuneNum('speed.dash', 1));
   p.dashT -= dt;
   p.ghostT -= dt;
-  p.x += p.dashDir.x * DASH_SPEED * dt;
-  p.y += p.dashDir.y * DASH_SPEED * dt;
+  p.x += p.dashDir.x * dashSp * dt;
+  p.y += p.dashDir.y * dashSp * dt;
   if (p.ghostT <= 0) {
     p.ghostT = .035;
     if (!p.netIsRemote) { spawnGhost(p); spawnDust(p.x, p.y, 1); }
@@ -4644,7 +4754,7 @@ function playerAttackSlow(p) {
 
 function playerMoveSpeed(p) {
   const stats = p.stats ? p.stats.speed : 1;
-  return PLAYER_SPEED * stats * playerAttackSlow(p);
+  return PLAYER_SPEED * stats * playerAttackSlow(p) * Math.max(.05, tuneNum('speed.player', 1));
 }
 
 function movePlayerOnIce(p, mv, sp, dt) {
@@ -4796,6 +4906,7 @@ function updateGame(dt) {
   if (net.pvp) {
     game.runTime += dt;
     for (const p of players) updatePlayer(p, dt);
+    for (const p of players) spawnChargeParticlesFor(p, dt);
     updateBursts(dt);
     return;
   }
@@ -4807,6 +4918,7 @@ function updateGame(dt) {
   }
 
   for (const p of players) updatePlayer(p, dt);
+  for (const p of players) spawnChargeParticlesFor(p, dt);
   if (game.stageActive) updateEnemies(dt);
   if (boss) updateBoss(boss, dt);
   if (game.state !== 'playing') return;
@@ -5265,7 +5377,7 @@ function renderBoons(lp) {
     const nm = boonName(u, weapon);
     const eff = boonDesc(u, weapon, n);
     return `<span class="boon" style="--u-col:${u.color}" title="${escapeHtml(nm)} ×${n}: ${escapeHtml(eff)}">` +
-      `<b class="boon-ico">${boonIconHtml(u)}</b>` +
+      `<b class="boon-ico">${boonIconHtml(u, weapon)}</b>` +
       `<span class="boon-txt"><span class="boon-name">${escapeHtml(nm)} <i>×${n}</i></span>` +
       `<span class="boon-eff">${boonNumHtml(eff)}</span></span></span>`;
   }).join('');
@@ -6720,7 +6832,7 @@ function applySnapshotEnemies(fo) {
     e.id = o.i; e.kind = kind; e.seed = o.sd || 0; e.x = o.x; e.y = o.y;
     e.hp = o.hp; e.maxHp = o.mhp; e.faceX = o.fx || 1; e.state = o.st || 'idle'; e.stateT = o.stt || 0;
     e.moving = !!o.mv; e.walkT = o.wt || 0; e.flashT = o.fl || 0;
-    e.spawnT = typeof o.sp === 'number' ? o.sp : ENEMY_SPAWN_T;
+    e.spawnT = typeof o.sp === 'number' ? o.sp : ENEMY_SPAWN_T * Math.max(.05, tuneNum('spawn.timing', 1));
     nextEnemies.push(e);
   }
   enemies = nextEnemies;
@@ -7095,7 +7207,7 @@ function guestLocalUpdate(dt) {
         p.chargeReadyT = 0;
         p.stam = Math.max(0, (p.stam == null ? STAM_MAX : p.stam) - STAM_DRAIN * dt);
       } else {
-        const ready = Core.chargeReadyStep(p.chargeReadyT || 0, dt, CHARGE_READY_WINDOW, CHARGE_WARN_TIME);
+        const ready = Core.chargeReadyStep(p.chargeReadyT || 0, dt, chargeWindowFor(), chargeWarnFor());
         p.chargeReadyT = ready.readyT;
         if (ready.expired) {
           p.charging = false; p.chargeT = 0; p.chargeHoldT = 0; p.chargeReadyT = 0; p.chargeExpiredHold = true;
@@ -7111,9 +7223,10 @@ function guestLocalUpdate(dt) {
   }
   }
   const lp = getLocalPlayer();
+  if (lp && game.state === 'playing') spawnChargeParticlesFor(lp, dt);
   if (lp && !lp.dead && game.state === 'playing' && lp.dashT <= 0) {
     const mv = getMoveInput();
-    const sp = PLAYER_SPEED * (lp.stats ? lp.stats.speed : 1) * (lp.attack ? (lp.attack.slow != null ? lp.attack.slow : (lp.attack.type === 2 ? .22 : .48)) : 1);
+    const sp = PLAYER_SPEED * Math.max(.05, tuneNum('speed.player', 1)) * (lp.stats ? lp.stats.speed : 1) * (lp.attack ? (lp.attack.slow != null ? lp.attack.slow : (lp.attack.type === 2 ? .22 : .48)) : 1);
     lp.x = clamp(lp.x + mv.x * sp * dt, ARENA.cx - ARENA.rx + 22, ARENA.cx + ARENA.rx - 22);
     lp.y = clamp(lp.y + mv.y * sp * dt, ARENA.cy - ARENA.ry + 22, ARENA.cy + ARENA.ry - 22);
     lp.moving = Math.hypot(mv.x, mv.y) > .12;
@@ -7318,13 +7431,37 @@ function drawFighters(c, EA) {
   }
 }
 
+function cameraView() {
+  return {
+    zoom: Math.max(.5, tuneNum('camera.zoom', 1)),
+    y: tuneNum('camera.height', 0),
+    shake: Math.max(0, tuneNum('camera.shake', 1))
+  };
+}
+
 function render() {
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   ctx.clearRect(0, 0, W, H);
+  const cam = cameraView();
+  const floorB = Math.max(.1, tuneNum('scene.floorBrightness', 1));
   ctx.save();
-  if (game.shake > 0) ctx.translate(rand(-game.shake, game.shake), rand(-game.shake, game.shake) * .75);
-  Art.drawBackdrop(ctx, game.time, game.arena);
-  Art.drawGroundFx(ctx, game.arena, game.time);
+  if (game.shake > 0 && cam.shake > 0) {
+    const sh = game.shake * cam.shake;
+    ctx.translate(rand(-sh, sh), rand(-sh, sh) * .75);
+  }
+  ctx.translate(W / 2, H / 2 + cam.y);
+  ctx.scale(cam.zoom, cam.zoom);
+  ctx.translate(-W / 2, -H / 2);
+  if (floorB !== 1 && 'filter' in ctx) {
+    ctx.save();
+    ctx.filter = 'brightness(' + floorB.toFixed(3) + ')';
+    Art.drawBackdrop(ctx, game.time, game.arena);
+    Art.drawGroundFx(ctx, game.arena, game.time);
+    ctx.restore();
+  } else {
+    Art.drawBackdrop(ctx, game.time, game.arena);
+    Art.drawGroundFx(ctx, game.arena, game.time);
+  }
   Art.drawBlood(ctx, BLOOD_POOL);
   for (let i = 0; i < telegraphs.length; i++) Art.drawTelegraph(ctx, telegraphs[i]);
   for (let i = 0; i < rings.length; i++) Art.drawRing(ctx, rings[i], game.time);
@@ -7349,8 +7486,9 @@ function render() {
 
   const lp = getLocalPlayer();
   weatherOpts.lowHp = !!(lp && !lp.dead && lp.hp <= lp.maxHp * .3);
-  weatherOpts.redFlash = Math.min(1.25, game.redFlash);
-  weatherOpts.blockFlash = Math.min(1, game.blockFlash || 0);
+  const flashK = Math.max(0, tuneNum('fx.screenFlash', 1));
+  weatherOpts.redFlash = Math.min(1.25, game.redFlash * flashK);
+  weatherOpts.blockFlash = Math.min(1, (game.blockFlash || 0) * flashK);
   weatherOpts.arena = game.arena;
   Art.drawWeather(ctx, game.time, weatherOpts);
 }
@@ -7361,8 +7499,11 @@ function render() {
 function canvasPos(e) {
   const r = canvas.getBoundingClientRect();
   if (!r.width || !r.height) return;
-  input.mx = (e.clientX - r.left) / r.width * W;
-  input.my = (e.clientY - r.top) / r.height * H;
+  const cam = cameraView();
+  const sx = (e.clientX - r.left) / r.width * W;
+  const sy = (e.clientY - r.top) / r.height * H;
+  input.mx = (sx - W / 2) / cam.zoom + W / 2;
+  input.my = (sy - H / 2 - cam.y) / cam.zoom + H / 2;
 }
 
 function isModifiedKey(e) { return e.ctrlKey || e.metaKey || e.altKey; }
@@ -7494,10 +7635,43 @@ function handlePlayingKey(e) {
   if (isArrowKey(e.code) || isAttackKey(e.code)) e.preventDefault();
 }
 
+/* F4 developer panel gate. The name must be exactly the dev name; for every
+   other name nothing runs and no hint is shown. Panel code is only touched
+   after the gate passes. */
+function devGateName() {
+  const active = typeof document !== 'undefined' ? document.activeElement : null;
+  if (active && (active === menuNameEl || active === lobbyNameEl)) return active.value;
+  const lp = typeof getLocalPlayer === 'function' ? getLocalPlayer() : null;
+  if (lp && lp.name) return lp.name;
+  if (game.state === 'menu' && menuNameEl) return menuNameEl.value;
+  if ((game.state === 'lobby' || game.state === 'joining') && lobbyNameEl) return lobbyNameEl.value;
+  return (save && save.name) || '';
+}
+function devPanelOpen() {
+  if (!IB.Settings || typeof IB.Settings.isDevName !== 'function') return false;
+  if (!IB.Settings.isDevName(devGateName())) return false;
+  return !!(IB.DevPanel && typeof IB.DevPanel.isOpen === 'function' && IB.DevPanel.isOpen());
+}
+function handleDevPanelKey(e) {
+  if (e.code !== 'F4') return false;
+  if (!IB.Settings || typeof IB.Settings.isDevName !== 'function') return false;
+  if (!IB.Settings.isDevName(devGateName())) return false;
+  e.preventDefault();
+  if (e.repeat) return true;
+  if (IB.DevPanel && typeof IB.DevPanel.toggle === 'function') IB.DevPanel.toggle();
+  resetInput();
+  return true;
+}
+
+function devKeyGuard(e) {
+  return handleDevPanelKey(e) || devPanelOpen();
+}
+
 const KEY_GUARDS = [handleQuitConfirmKey, handleEndRunConfirmKey, handleJoiningKey, handleLeaderboardKey, handleDuelEndKey];
 
 function onKeyDown(e) {
   if (isModifiedKey(e)) return;
+  if (devKeyGuard(e)) return;
   const tag = activeKeyTag(e);
   if (isTextFieldTag(tag)) { handleTextFieldKey(e, tag); return; }
   for (const guard of KEY_GUARDS) if (guard(e, tag)) return;
@@ -7520,6 +7694,7 @@ function onWindowMouseMove(e) {
 }
 
 function onWindowMouseDown(e) {
+  if (devPanelOpen()) return;
   if (game.state !== 'playing' || e.target !== canvas) return;
   if (e.button === 2) {
     // right mouse button: hold to block, release to drop the block
@@ -7724,6 +7899,7 @@ function joyMove(e) {
 }
 
 function joyStart(e) {
+  if (devPanelOpen()) return;
   if (joyState.id !== null) return;
   joyState.id = e.pointerId;
   const r = joyState.zone.getBoundingClientRect();
@@ -7752,6 +7928,7 @@ function bindTouchJoystick() {
 }
 
 function onAxePointerDown(e) {
+  if (devPanelOpen()) return;
   e.preventDefault();
   input.touchAttack = true; document.getElementById('axeBtn').classList.add('down');
   input.touchAtkAt = performance.now();
@@ -7768,9 +7945,10 @@ function onAxePointerUp() {
   axeEnd();
 }
 
-function onDashPointerDown(e) { e.preventDefault(); tryDash(); }
+function onDashPointerDown(e) { if (devPanelOpen()) return; e.preventDefault(); tryDash(); }
 
 function onBlockPointerDown(e) {
+  if (devPanelOpen()) return;
   e.preventDefault();
   input.touchBlock = true; document.getElementById('blockBtn').classList.add('down');
   try { document.getElementById('blockBtn').setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
@@ -7826,6 +8004,13 @@ function frame(now) {
 
   netTick();
 
+  // F4 dev panel: keep rendering live previews, but freeze attacks and movement.
+  if (devPanelOpen()) {
+    acc = 0;
+    syncFxWarmPlan();
+    render();
+    return;
+  }
 
   if (net.mode === 'guest') {
     if (game.state === 'playing' || game.state === 'paused') {
@@ -7925,6 +8110,7 @@ function prewarmCaches() {
 }
 function boot() {
   sizeCanvas();
+  if (IB.Settings && typeof IB.Settings.beginSession === 'function') IB.Settings.beginSession();
   if (Art.build) Art.build();
   bindEvents();
   initBloodToggle();

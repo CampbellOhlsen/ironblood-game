@@ -228,6 +228,7 @@ test('class attacks keep each weapon shape, damage, timing, charge tier and coun
   const ctx = {
     Core: { CHARGE_HOLD_DELAY: Core.CHARGE_HOLD_DELAY, CHARGE_READY_WINDOW: Core.CHARGE_READY_WINDOW, CHARGE_WARN_TIME: Core.CHARGE_WARN_TIME },
     clamp: Core.clamp,
+    tuneNum: (k, d) => d,
     window: { IB: {} }
   };
   vm.createContext(ctx);
@@ -436,6 +437,7 @@ test('boss state machine keeps intro, idle, cast, recover, rage phase, breath an
   let nearest = { x: 200, y: 220 };
   const ctx = {
     BOSS_ATTACK_MIN_GAP: 2.1, BOSS_SPAWN_T: 1.35, game: { shake: 0 },
+    tuneNum: (k, d) => d,
     nearestAlive() { return nearest; },
     bd() { return 10; },
     rand(a, b) { return (a + b) / 2; },
@@ -522,6 +524,7 @@ test('enemy waves keep spawn order, hard-wave set, timers, melee/ranged states, 
   const ctx = {
     Core,
     clamp: Core.clamp,
+    tuneNum: (k, d) => d,
     ENEMY_SPAWN_T: .55, GYS: .56, STAGE_FOE_SRC: { cat: 'enemies', key: 'stage', name: 'STAGE FOES', color: '#c65a3a' },
     STAGE_SPOTS: [[320, 336], [640, 312], [960, 342], [468, 300], [812, 304], [560, 400]],
     players: [{ x: 640, y: 600 }],
