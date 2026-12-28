@@ -14,6 +14,27 @@
   const ENV = IB.ENV || { ice: [], vents: [], fissures: [], stormstones: [] };
   const ax = ARENA.cx, ay = ARENA.cy, arx = ARENA.rx, ary = ARENA.ry;
   const canvases = [null, null, null, null, null];
+  const gradCaches = new WeakMap();
+  /* Live frames reuse one radial gradient per shape and context. Moving
+     glows translate the context to their centre; animated brightness uses
+     globalAlpha with unit-alpha stops. Build-time gradients stay uncached. */
+  function cachedGrad(c, key, make) {
+    let cache = gradCaches.get(c);
+    if (!cache) { cache = new Map(); gradCaches.set(c, cache); }
+    let g = cache.get(key);
+    if (!g) {
+      if (cache.size >= 64) cache.clear();
+      g = make(c); cache.set(key, g);
+    }
+    return g;
+  }
+  function radialGrad(c, key, x0, y0, r0, x1, y1, r1, stops) {
+    return cachedGrad(c, key, (ctx) => {
+      const g = ctx.createRadialGradient(x0, y0, r0, x1, y1, r1);
+      for (const s of stops) g.addColorStop(s[0], s[1]);
+      return g;
+    });
+  }
 
   const C = {
     frozen: { braziers: [[122, 352], [1158, 352]], flame: ['#2b7ad6', '#5fc4ff', '#c2f2ff', '#ffffff'], glow: '120,190,255' },
@@ -156,9 +177,10 @@
     c.save();
     c.globalCompositeOperation = 'lighter';
     const gs = glowSize || 130;
-    const gl = c.createRadialGradient(x + sway * .4, y - 18, 4, x + sway * .4, y - 18, gs);
-    gl.addColorStop(0, 'rgba(' + glowRgb + ',.34)'); gl.addColorStop(.4, 'rgba(' + glowRgb + ',.13)'); gl.addColorStop(1, 'rgba(' + glowRgb + ',0)');
-    c.fillStyle = gl; c.beginPath(); c.arc(x + sway * .4, y - 18, gs, 0, TAU); c.fill();
+    const gl = radialGrad(c, 'flame:' + glowRgb + ':' + gs, 0, 0, 4, 0, 0, gs,
+      [[0, 'rgba(' + glowRgb + ',.34)'], [.4, 'rgba(' + glowRgb + ',.13)'], [1, 'rgba(' + glowRgb + ',0)']]);
+    c.save(); c.translate(x + sway * .4, y - 18);
+    c.fillStyle = gl; c.beginPath(); c.arc(0, 0, gs, 0, TAU); c.fill(); c.restore();
     c.globalCompositeOperation = 'source-over';
     const shape = (w, h, sw, fill, alpha) => {
       c.fillStyle = fill; c.globalAlpha = alpha;
@@ -356,16 +378,18 @@
     c.save(); c.globalCompositeOperation = 'lighter';
     for (const b of C.frozen.braziers) {
       const fl = .82 + Math.sin(t * 9 + b[0]) * .08 + Math.sin(t * 17 + b[0]) * .05;
-      const g = c.createRadialGradient(b[0], b[1] - 6, 10, b[0], b[1] - 6, 260);
-      g.addColorStop(0, 'rgba(120,190,255,' + (.18 * fl) + ')'); g.addColorStop(.42, 'rgba(70,130,220,' + (.07 * fl) + ')'); g.addColorStop(1, 'rgba(30,70,160,0)');
-      c.fillStyle = g; c.beginPath(); c.ellipse(b[0], b[1], 290, 90, 0, 0, TAU); c.fill();
+      const g = radialGrad(c, 'brazier:frozen', 0, 0, 10, 0, 0, 260,
+        [[0, 'rgba(120,190,255,1)'], [.42, 'rgba(70,130,220,' + (.07 / .18) + ')'], [1, 'rgba(30,70,160,0)']]);
+      c.save(); c.globalAlpha = .18 * fl; c.translate(b[0], b[1] - 6);
+      c.fillStyle = g; c.beginPath(); c.ellipse(0, 6, 290, 90, 0, 0, TAU); c.fill(); c.restore();
     }
     for (let i = 0; i < 3; i++) {
       const x = 300 + i * 330 + Math.sin(t * .35 + i * 1.7) * 70;
       const a = .05 + .035 * Math.sin(t * .9 + i * 2.1);
-      const g = c.createRadialGradient(x, 150, 10, x, 150, 230);
-      g.addColorStop(0, 'rgba(120,255,205,' + a + ')'); g.addColorStop(.5, 'rgba(110,140,255,' + (a * .6) + ')'); g.addColorStop(1, 'rgba(80,80,255,0)');
-      c.fillStyle = g; c.beginPath(); c.ellipse(x, 150, 260, 120, 0, 0, TAU); c.fill();
+      const g = radialGrad(c, 'aurora:frozen', 0, 0, 10, 0, 0, 230,
+        [[0, 'rgba(120,255,205,1)'], [.5, 'rgba(110,140,255,.6)'], [1, 'rgba(80,80,255,0)']]);
+      c.save(); c.globalAlpha = a; c.translate(x, 150);
+      c.fillStyle = g; c.beginPath(); c.ellipse(0, 0, 260, 120, 0, 0, TAU); c.fill(); c.restore();
     }
     c.restore();
     c.save();
@@ -538,9 +562,10 @@
     c.save(); c.globalCompositeOperation = 'lighter';
     for (const b of C.drowned.braziers) {
       const fl = .82 + Math.sin(t * 9 + b[0]) * .08 + Math.sin(t * 17 + b[0]) * .05;
-      const g = c.createRadialGradient(b[0], b[1] - 6, 10, b[0], b[1] - 6, 260);
-      g.addColorStop(0, 'rgba(110,255,220,' + (.16 * fl) + ')'); g.addColorStop(.42, 'rgba(50,180,160,' + (.06 * fl) + ')'); g.addColorStop(1, 'rgba(20,90,90,0)');
-      c.fillStyle = g; c.beginPath(); c.ellipse(b[0], b[1], 290, 90, 0, 0, TAU); c.fill();
+      const g = radialGrad(c, 'brazier:drowned', 0, 0, 10, 0, 0, 260,
+        [[0, 'rgba(110,255,220,1)'], [.42, 'rgba(50,180,160,' + (.06 / .16) + ')'], [1, 'rgba(20,90,90,0)']]);
+      c.save(); c.globalAlpha = .16 * fl; c.translate(b[0], b[1] - 6);
+      c.fillStyle = g; c.beginPath(); c.ellipse(0, 6, 290, 90, 0, 0, TAU); c.fill(); c.restore();
     }
     for (let i = 0; i < 7; i++) {
       const yy = 176 + ((t * 150 + i * 29) % 150);
@@ -735,14 +760,16 @@
     c.save(); c.globalCompositeOperation = 'lighter';
     for (const b of C.doom.braziers) {
       const fl = .82 + Math.sin(t * 9 + b[0]) * .08 + Math.sin(t * 17 + b[0]) * .05;
-      const g = c.createRadialGradient(b[0], b[1] - 6, 10, b[0], b[1] - 6, 270);
-      g.addColorStop(0, 'rgba(255,130,50,' + (.2 * fl) + ')'); g.addColorStop(.42, 'rgba(220,80,30,' + (.08 * fl) + ')'); g.addColorStop(1, 'rgba(120,30,10,0)');
-      c.fillStyle = g; c.beginPath(); c.ellipse(b[0], b[1], 300, 94, 0, 0, TAU); c.fill();
+      const g = radialGrad(c, 'brazier:doom', 0, 0, 10, 0, 0, 270,
+        [[0, 'rgba(255,130,50,1)'], [.42, 'rgba(220,80,30,.4)'], [1, 'rgba(120,30,10,0)']]);
+      c.save(); c.globalAlpha = .2 * fl; c.translate(b[0], b[1] - 6);
+      c.fillStyle = g; c.beginPath(); c.ellipse(0, 6, 300, 94, 0, 0, TAU); c.fill(); c.restore();
     }
     const mx = 1000, my = 108, pul = .8 + .2 * Math.sin(t * 1.7);
-    const cg = c.createRadialGradient(mx, my, 56, mx, my, 150);
-    cg.addColorStop(0, 'rgba(255,150,60,' + (.16 * pul) + ')'); cg.addColorStop(.5, 'rgba(230,80,24,' + (.08 * pul) + ')'); cg.addColorStop(1, 'rgba(150,40,10,0)');
-    c.fillStyle = cg; c.beginPath(); c.arc(mx, my, 150, 0, TAU); c.fill();
+    const cg = radialGrad(c, 'moon:doom', 0, 0, 56, 0, 0, 150,
+      [[0, 'rgba(255,150,60,1)'], [.5, 'rgba(230,80,24,.5)'], [1, 'rgba(150,40,10,0)']]);
+    c.save(); c.globalAlpha = .16 * pul; c.translate(mx, my);
+    c.fillStyle = cg; c.beginPath(); c.arc(0, 0, 150, 0, TAU); c.fill(); c.restore();
     for (let i = 0; i < 8; i++) {
       const yy = 150 + ((t * 130 + i * 23) % 96);
       const xx = 426 + i * 42 / 7;
@@ -753,9 +780,10 @@
       const k = ((i * .173 + t * (.02 + (i % 3) * .007)) % 1);
       const x = ((i * 271.3 + Math.sin(t * .4 + i) * 60) % W);
       const y = 470 - k * 330;
-      const g2 = c.createRadialGradient(x, y, 2, x, y, 46);
-      g2.addColorStop(0, 'rgba(80,40,30,' + ((1 - k) * .1) + ')'); g2.addColorStop(1, 'rgba(40,20,16,0)');
-      c.fillStyle = g2; c.beginPath(); c.arc(x, y, 46, 0, TAU); c.fill();
+      const g2 = radialGrad(c, 'ember:doom', 0, 0, 2, 0, 0, 46,
+        [[0, 'rgba(80,40,30,1)'], [1, 'rgba(40,20,16,0)']]);
+      c.save(); c.globalAlpha = (1 - k) * .1; c.translate(x, y);
+      c.fillStyle = g2; c.beginPath(); c.arc(0, 0, 46, 0, TAU); c.fill(); c.restore();
     }
     c.restore();
     const f = C.doom;
@@ -942,25 +970,27 @@
     if (flash > .02) {
       c.fillStyle = 'rgba(216,236,190,' + (flash * .24) + ')';
       c.fillRect(0, 0, W, 420);
-      const fg = c.createRadialGradient(900, 128, 10, 900, 128, 380);
-      fg.addColorStop(0, 'rgba(255,244,180,' + (flash * .5) + ')'); fg.addColorStop(1, 'rgba(180,210,140,0)');
-      c.fillStyle = fg; c.fillRect(500, 0, 800, 460);
+      const fg = radialGrad(c, 'flash:storm', 0, 0, 10, 0, 0, 380,
+        [[0, 'rgba(255,244,180,1)'], [1, 'rgba(180,210,140,0)']]);
+      c.save(); c.globalAlpha = flash * .5; c.translate(900, 128);
+      c.fillStyle = fg; c.fillRect(-400, -128, 800, 460); c.restore();
     }
     for (const b of C.storm.braziers) {
       const fl = .82 + Math.sin(t * 9 + b[0]) * .08 + Math.sin(t * 17 + b[0]) * .05;
-      const g = c.createRadialGradient(b[0], b[1] - 6, 10, b[0], b[1] - 6, 260);
-      g.addColorStop(0, 'rgba(246,214,96,' + (.18 * fl) + ')'); g.addColorStop(.42, 'rgba(170,170,70,' + (.07 * fl) + ')'); g.addColorStop(1, 'rgba(70,80,24,0)');
-      c.fillStyle = g; c.beginPath(); c.ellipse(b[0], b[1], 290, 90, 0, 0, TAU); c.fill();
+      const g = radialGrad(c, 'brazier:storm', 0, 0, 10, 0, 0, 260,
+        [[0, 'rgba(246,214,96,1)'], [.42, 'rgba(170,170,70,' + (.07 / .18) + ')'], [1, 'rgba(70,80,24,0)']]);
+      c.save(); c.globalAlpha = .18 * fl; c.translate(b[0], b[1] - 6);
+      c.fillStyle = g; c.beginPath(); c.ellipse(0, 6, 290, 90, 0, 0, TAU); c.fill(); c.restore();
     }
     // the ward stones pulse on the ground at their feet
     const stones = ENV.stormstones || [];
     for (let i = 0; i < stones.length; i++) {
       const s = stones[i];
       const p = .55 + .45 * Math.sin(t * 3.1 + i * 1.7);
-      const g = c.createRadialGradient(s.x, s.y, 4, s.x, s.y, 86);
-      g.addColorStop(0, 'rgba(255,238,150,' + (.24 * p) + ')'); g.addColorStop(.45, 'rgba(190,210,90,' + (.12 * p) + ')'); g.addColorStop(1, 'rgba(90,110,40,0)');
-      c.save(); c.translate(s.x, s.y); c.scale(1, GYS); c.translate(-s.x, -s.y);
-      c.fillStyle = g; c.beginPath(); c.arc(s.x, s.y, 86, 0, TAU); c.fill(); c.restore();
+      const g = radialGrad(c, 'stone:storm', 0, 0, 4, 0, 0, 86,
+        [[0, 'rgba(255,238,150,1)'], [.45, 'rgba(190,210,90,.5)'], [1, 'rgba(90,110,40,0)']]);
+      c.save(); c.translate(s.x, s.y); c.scale(1, GYS); c.globalAlpha = .24 * p;
+      c.fillStyle = g; c.beginPath(); c.arc(0, 0, 86, 0, TAU); c.fill(); c.restore();
     }
     // drifting storm motes
     for (let i = 0; i < 22; i++) {
@@ -985,8 +1015,8 @@
     for (const ic of ENV.ice) {
       c.save(); c.translate(ic.x, ic.y); c.scale(1, ic.ry / ic.rx);
       const R = ic.rx;
-      const g = c.createRadialGradient(-R * .25, -R * .3, R * .1, 0, 0, R);
-      g.addColorStop(0, 'rgba(214,242,255,.82)'); g.addColorStop(.5, 'rgba(150,212,244,.62)'); g.addColorStop(.84, 'rgba(92,160,206,.42)'); g.addColorStop(1, 'rgba(80,150,200,0)');
+      const g = radialGrad(c, 'ice:' + R, -R * .25, -R * .3, R * .1, 0, 0, R,
+        [[0, 'rgba(214,242,255,.82)'], [.5, 'rgba(150,212,244,.62)'], [.84, 'rgba(92,160,206,.42)'], [1, 'rgba(80,150,200,0)']]);
       c.fillStyle = g; c.beginPath(); c.arc(0, 0, R, 0, TAU); c.fill();
       c.strokeStyle = 'rgba(240,252,255,.55)'; c.lineWidth = 5; c.setLineDash([18, 12]); c.beginPath(); c.arc(0, 0, R * .9, 0, TAU); c.stroke(); c.setLineDash([]);
       c.strokeStyle = 'rgba(255,255,255,.6)'; c.lineWidth = 8; c.lineCap = 'round';
@@ -1021,14 +1051,14 @@
       const v = ENV.vents[i];
       const pulse = .55 + .45 * Math.sin(t * 2.6 + i * 1.3);
       c.save(); c.translate(v.x, v.y); c.scale(1, GYS);
-      const g = c.createRadialGradient(-8, -8, 4, 0, 0, 44);
-      g.addColorStop(0, '#3f5a52'); g.addColorStop(.62, '#22362f'); g.addColorStop(1, '#0c1815');
+      const g = radialGrad(c, 'vent:base', -8, -8, 4, 0, 0, 44,
+        [[0, '#3f5a52'], [.62, '#22362f'], [1, '#0c1815']]);
       c.fillStyle = g; c.beginPath(); c.arc(0, 0, 42, 0, TAU); c.fill();
       c.strokeStyle = '#06100d'; c.lineWidth = 5; c.beginPath(); c.arc(0, 0, 42, 0, TAU); c.stroke();
       c.strokeStyle = 'rgba(120,200,180,.28)'; c.lineWidth = 2.4; c.beginPath(); c.arc(0, 0, 35, 0, TAU); c.stroke();
-      c.save(); c.globalCompositeOperation = 'lighter';
-      const gg = c.createRadialGradient(0, 0, 4, 0, 0, 62);
-      gg.addColorStop(0, 'rgba(90,255,220,' + (.3 * pulse) + ')'); gg.addColorStop(1, 'rgba(40,160,150,0)');
+      c.save(); c.globalCompositeOperation = 'lighter'; c.globalAlpha = .3 * pulse;
+      const gg = radialGrad(c, 'vent:glow', 0, 0, 4, 0, 0, 62,
+        [[0, 'rgba(90,255,220,1)'], [1, 'rgba(40,160,150,0)']]);
       c.fillStyle = gg; c.beginPath(); c.arc(0, 0, 62, 0, TAU); c.fill();
       c.restore();
       runeGlyph(c, i + 2, 17, 'rgba(150,255,235,' + (.55 + pulse * .4) + ')', 4.6);
@@ -1089,9 +1119,10 @@
     // low bog mist drifting over the turf
     for (let i = 0; i < 7; i++) {
       const x = ax + Math.sin(t * .22 + i * 1.7) * 320, y = 350 + (i % 3) * 74;
-      const g = c.createRadialGradient(x, y, 8, x, y, 170);
-      g.addColorStop(0, 'rgba(190,214,160,.08)'); g.addColorStop(1, 'rgba(190,214,160,0)');
-      c.fillStyle = g; c.beginPath(); c.ellipse(x, y, 180, 32, 0, 0, TAU); c.fill();
+      const g = radialGrad(c, 'mist:storm', 0, 0, 8, 0, 0, 170,
+        [[0, 'rgba(190,214,160,.08)'], [1, 'rgba(190,214,160,0)']]);
+      c.save(); c.translate(x, y); c.fillStyle = g;
+      c.beginPath(); c.ellipse(0, 0, 180, 32, 0, 0, TAU); c.fill(); c.restore();
     }
     const stones = ENV.stormstones || [];
     for (let i = 0; i < stones.length; i++) {
@@ -1109,9 +1140,10 @@
         c.lineTo(Math.cos(a - .05) * r2, Math.sin(a - .05) * r2);
       }
       c.stroke();
-      const g = c.createRadialGradient(0, 0, 4, 0, 0, 58);
-      g.addColorStop(0, 'rgba(255,238,150,' + (.26 * pulse) + ')'); g.addColorStop(1, 'rgba(120,140,50,0)');
-      c.fillStyle = g; c.beginPath(); c.arc(0, 0, 58, 0, TAU); c.fill();
+      const g = radialGrad(c, 'stoneFx:storm', 0, 0, 4, 0, 0, 58,
+        [[0, 'rgba(255,238,150,1)'], [1, 'rgba(120,140,50,0)']]);
+      c.save(); c.globalAlpha = .26 * pulse;
+      c.fillStyle = g; c.beginPath(); c.arc(0, 0, 58, 0, TAU); c.fill(); c.restore();
       c.restore();
       for (let k = 0; k < 2; k++) {
         const ph = ((t * .46 + i * .21 + k * .5) % 1);
@@ -1184,9 +1216,10 @@
     c.save(); c.globalCompositeOperation = 'lighter';
     for (let i = 0; i < 4; i++) {
       const x = 180 + i * 320 + Math.sin(t * .14 + i * 1.4) * 80, y = 380 + (i % 2) * 70;
-      const g = c.createRadialGradient(x, y, 10, x, y, 290);
-      g.addColorStop(0, 'rgba(90,190,172,.09)'); g.addColorStop(1, 'rgba(90,190,172,0)');
-      c.fillStyle = g; c.beginPath(); c.ellipse(x, y, 310, 52, 0, 0, TAU); c.fill();
+      const g = radialGrad(c, 'weather:drowned', 0, 0, 10, 0, 0, 290,
+        [[0, 'rgba(90,190,172,.09)'], [1, 'rgba(90,190,172,0)']]);
+      c.save(); c.translate(x, y); c.fillStyle = g;
+      c.beginPath(); c.ellipse(0, 0, 310, 52, 0, 0, TAU); c.fill(); c.restore();
     }
     c.restore();
   }
@@ -1245,9 +1278,10 @@
     c.save(); c.globalCompositeOperation = 'lighter';
     for (let i = 0; i < 4; i++) {
       const x = 160 + i * 330 + Math.sin(t * .16 + i * 1.5) * 90, y = 392 + (i % 2) * 66;
-      const g = c.createRadialGradient(x, y, 10, x, y, 300);
-      g.addColorStop(0, 'rgba(240,220,110,' + (.07 + flash * .12) + ')'); g.addColorStop(1, 'rgba(150,170,80,0)');
-      c.fillStyle = g; c.beginPath(); c.ellipse(x, y, 320, 52, 0, 0, TAU); c.fill();
+      const g = radialGrad(c, 'weather:storm', 0, 0, 10, 0, 0, 300,
+        [[0, 'rgba(240,220,110,1)'], [1, 'rgba(150,170,80,0)']]);
+      c.save(); c.globalAlpha = .07 + flash * .12; c.translate(x, y); c.fillStyle = g;
+      c.beginPath(); c.ellipse(0, 0, 320, 52, 0, 0, TAU); c.fill(); c.restore();
     }
     c.restore();
   }

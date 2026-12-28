@@ -155,12 +155,55 @@ test('arenaart keeps its API and produces identical build and live draw calls af
   IB.ArenaArt.buildAll();
   assert.deepEqual(builds.map((b) => b.log.length), [2836, 8539, 2956, 2654], 'four static backdrops keep the same draw work');
   assert.equal(fnv(JSON.stringify(builds.map((b) => b.log))), 'b5748a4d', 'same RNG order and same pixels for every arena');
+  const isGrad = (e) => /create(?:Radial|Linear)Gradient/.test(String(e[0]));
+  let gradFirst = 0, gradSecond = 0;
   for (let arena = 1; arena <= 4; arena++) {
+    const start = log.length;
     IB.ArenaArt.drawBackdrop(ctx, arena, .7);
     IB.ArenaArt.drawWeather(ctx, arena, .7, {});
     IB.ArenaArt.drawWeatherGrade(ctx, arena);
     IB.ArenaArt.drawGroundFx(ctx, arena, .7);
+    gradFirst += log.slice(start).filter(isGrad).length;
   }
-  assert.equal(log.length, 3531);
-  assert.equal(fnv(JSON.stringify(log)), 'b82df4d4', 'same live weather, grade and ground FX calls');
+  /* Round 4: live radial gradients are now cached per context and shape.
+     Moving glows and brightness use transforms and globalAlpha, so a first
+     frame creates a few gradients (plus the four static grades) and every
+     later frame creates none. This intentionally changes the live call log
+     and hash from 3531 / b82df4d4; the build log stays [2836, 8539, 2956,
+     2654] / b5748a4d above. */
+  assert.ok(gradFirst > 0, 'first live frame builds its cached gradients');
+  assert.equal(log.length, 3591);
+  assert.equal(fnv(JSON.stringify(log)), 'a1afc5eb', 'live weather, grade and ground FX calls after caching');
+  const start2 = log.length;
+  for (let arena = 1; arena <= 4; arena++) {
+    IB.ArenaArt.drawBackdrop(ctx, arena, .7);
+    IB.ArenaArt.drawWeather(ctx, arena, .7, {});
+    IB.ArenaArt.drawGroundFx(ctx, arena, .7);
+  }
+  gradSecond = log.slice(start2).filter(isGrad).length;
+  assert.equal(gradSecond, 0, 'second live frame allocates no gradients');
+  // The colour grade is baked once per arena by Art.build, not per frame;
+  // its 5 static gradients (doom has a linear horizon plus a vignette) are
+  // still allowed when the bake calls it.
+  const start3 = log.length;
+  for (let arena = 1; arena <= 4; arena++) IB.ArenaArt.drawWeatherGrade(ctx, arena);
+  assert.equal(log.slice(start3).filter(isGrad).length, 5, 'static grades keep their one-time gradients');
+});
+
+test('arenaart live gradient cache is per context and empty on later frames', () => {
+  const { IB } = loadModule('js/arenaart.js');
+  IB.ArenaArt.buildAll();
+  const a = makeCtx(), b = makeCtx();
+  const live = (c, t) => {
+    IB.ArenaArt.drawBackdrop(c, 4, t);
+    IB.ArenaArt.drawWeather(c, 4, t, {});
+    IB.ArenaArt.drawGroundFx(c, 4, t);
+  };
+  live(a.ctx, 1.3); live(b.ctx, 1.3);
+  const countGrad = (l) => l.filter((e) => /create(?:Radial|Linear)Gradient/.test(String(e[0]))).length;
+  assert.ok(countGrad(a.log) > 0 && countGrad(b.log) > 0, 'each context builds its own cached gradients');
+  const am = a.log.length, bm = b.log.length;
+  live(a.ctx, 1.5); live(b.ctx, 1.5);
+  assert.equal(countGrad(a.log.slice(am)), 0, 'context A reuses its gradients');
+  assert.equal(countGrad(b.log.slice(bm)), 0, 'context B reuses its gradients');
 });
