@@ -8,6 +8,13 @@ All notable changes to IRONBLOOD are listed here. The format follows
 
 ### Added
 
+- 2026-12-28: main-menu online player count (`3 playing now`) from real open
+  connections. `js/presence.js` keeps a session heartbeat every 4 s with the
+  tiny Cloudflare Worker + D1 service in `presence/` (15 s expiry; leave on
+  page hide). The count updates live while the menu is open, refreshes on
+  page load, run start and menu return, shows `0 playing now` for a real zero,
+  and shows `player count unavailable` when the connection drops without
+  blocking play. Digits use Barlow Condensed with tabular numerals.
 - 2026-12-28: charge shown as a colour/brightness tint on the normal-stance
   player sprite in the weapon's colours (no crouch, glow pose or halo). A full
   charge is ready for 4 s (`Core.CHARGE_READY_WINDOW`) and the last 2 s

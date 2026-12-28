@@ -2,7 +2,8 @@
 
 Modules are plain scripts that publish one object on `window.IB` (except
 `IBNameFilter`, which publishes on `window` directly). Load order is listed in
-`docs/ARCHITECTURE.md`. Only `IB.Core` is usable from Node.
+`docs/ARCHITECTURE.md`. `IB.Core` and the helpers in `js/presence.js` are
+usable from Node for tests.
 
 ## 1. `IB.Core` (`js/core.js`)
 
@@ -285,7 +286,30 @@ Generated sprite metadata per foe id: `{ anims: { idle, move, attack, death },
 hover, targetH, shadowR, id, sheet, cw, ch, ax, ay, s, frames, idleH }`.
 Regenerate with `tools/build_enemy_sprites.py`.
 
-## 11. `js/game.js` boundaries
+## 11. `IB.Presence` (`js/presence.js`)
+
+The main-menu online player count. `js/presence.js` can also be loaded with
+`require()` in Node for its pure helpers and the injectable client.
+
+| Export | Meaning |
+|---|---|
+| `ENDPOINT` | `https://ironblood-presence-qga9kt-preview.freebuff.site/presence` |
+| `HEARTBEAT_MS` | `4000` ms between heartbeats while the page is open |
+| `formatPresence(state, count)` | `online` → `"<n> playing now"` (whole number ≥ 0, default 0); `checking` → `"checking players..."`; anything else → `"player count unavailable"`. |
+| `parsePresenceResponse(data)` | Whole count from `{ count }` replies, or `null` for malformed/negative/non-number replies. |
+| `validSessionId(id)` | True for 8–64 characters of `A–Z a–z 0–9 _ -`. |
+| `createPresence({ endpoint, heartbeatMs, timeoutMs, fetch, onChange, sessionId })` | Injectable client returning `start()`, `stop()`, `refreshNow()`, `getState()` (`checking`/`online`/`offline`), `getCount()`, `getText()`, `getSessionId()`. `start()` sends immediately, schedules heartbeats, refreshes on focus/pageshow/visible, and sends `{ id, leave: true }` on pagehide/stop. |
+
+Browser object `IB.Presence`: `start()`, `stop()`, `refreshNow()`, `state()`,
+`count()`, `text()` plus the helpers above. On load it binds `#menuPresence`
+and `#menuPresenceText`, sets `data-state` to `checking`, `online` or
+`offline`, and writes the text only from a real service reply. `game.js`
+`refreshPresence()` calls `IB.Presence.refreshNow()` from `startGame()` and
+`showMenu()`. The worker (`presence/worker.js`) stores rows in D1
+`presence(id, last_seen)`, serves `POST /presence` (heartbeat / leave),
+`GET /presence` (count) and CORS, and deletes rows older than 15 s.
+
+## 12. `js/game.js` boundaries
 
 `game.js` is the application shell. It exposes a few globals that debugging
 and browser checks rely on:
@@ -300,7 +324,8 @@ and browser checks rely on:
 | `hostSendSnapshot()`, `guestSendInput(force)`, `applySnapshot(s)` | Online send/receive entry points; `hostSendSnapshot` runs at most every `SNAP_MS` (50 ms), `guestSendInput` at most every `INPUT_MS` (50 ms) plus urgent taps/dashes. |
 | `pvpOpen()`, `startPvpMatch()`, `duelRematch()`, `showDuelEnd(info, guest)` | PvP room creation, host round start, rematch request/start and the duel result overlay (`#duelEnd`). `showDuelEnd` never records runs or touches the save saga. |
 
-End/UI helpers: `setBtnText(btn, labelEl, text)` writes only a button's
+End/UI helpers: `refreshPresence()` refreshes the main-menu online count;
+`setBtnText(btn, labelEl, text)` writes only a button's
 `.btn-label` span so its inline `.btn-ico` icon survives dynamic labels
 (`startBtnLabel`, `againBtnLabel`, `quitBtnLabel`, `lbBackLabel`,
 `leaveEndLabel`). `#end .end-card` holds `.end-scroll` (scrolling body) plus a

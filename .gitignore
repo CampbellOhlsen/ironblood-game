@@ -1,6 +1,7 @@
 # local preview build output
 /freebuff-sites-build/
 shots/
+presence/.site-id
 
 # dependencies and logs
 node_modules/

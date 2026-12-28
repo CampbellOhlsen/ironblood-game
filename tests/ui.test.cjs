@@ -1100,3 +1100,31 @@ test('Saga Complete and the victory ledger fit, scroll inside the card, and offe
   assert.match(game, /openLeaderboard\(run\.id, 'victory'\)/);
   assert.match(game, /if \(lbSummaryBtn\) lbSummaryBtn\.classList\.toggle\('hidden', !victory\);/);
 });
+
+test('main menu shows a real live player count with clear digits and safe fallback text', () => {
+  const html = read('index.html'), css = read('style.css'), game = read('js/game.js'), presence = read('js/presence.js');
+  const menu = html.slice(html.indexOf('<section class="screen" id="menu"'), html.indexOf('</section>', html.indexOf('<section class="screen" id="menu"')));
+  assert.match(menu, /<div class="menu-presence" id="menuPresence" role="status" aria-live="polite" data-state="checking" title="Players with the game open right now">/);
+  assert.match(menu, /<span class="presence-dot" aria-hidden="true"><\/span><span class="presence-text" id="menuPresenceText">checking players\.\.\.<\/span>/);
+  assert.ok(html.indexOf('js/presence.js') > 0 && html.indexOf('js/presence.js') < html.indexOf('js/game.js'), 'presence loads before the game script');
+  assert.match(presence, /const ENDPOINT = 'https:\/\/ironblood-presence-qga9kt-preview\.freebuff\.site\/presence';/);
+  assert.match(presence, /const HEARTBEAT_MS = 4000;/);
+  assert.equal(/Math\.random/.test(presence), false, 'the player count never uses random values');
+  assert.equal(/localStorage|sessionStorage/.test(presence), false, 'the count is not cached or faked in storage');
+  assert.match(presence, /const data = await send\(\{ id: sessionId \}, false\);/);
+  assert.match(presence, /if \(n === null\) setOffline\(\); else setOnline\(n\);/);
+  assert.match(presence, /textContent = label;/);
+  assert.match(presence, /function formatPresence\(state, count\) \{/);
+  // The badge uses the condensed UI font (clear 3 vs S) with tabular digits, never the display font.
+  const badgeCss = css.slice(css.indexOf('.menu-presence {'), css.indexOf('.menu-kicker {'));
+  assert.match(badgeCss, /font-family: var\(--cond\);/);
+  assert.equal(/Metal Mania|var\(--display\)/.test(badgeCss), false, 'count digits never use the decorative display font');
+  assert.match(badgeCss, /font-size: clamp\(13\.5px, calc\(var\(--s\) \* 1\.15\), 18px\);/);
+  assert.match(badgeCss, /\.presence-text \{ font-variant-numeric: tabular-nums; font-feature-settings: "tnum" 1; \}/);
+  assert.equal(/transform:/.test(badgeCss.slice(0, badgeCss.indexOf('.presence-dot {'))), false, 'count text is never skewed or rotated');
+  assert.match(badgeCss, /\.menu-presence\[data-state="online"\] \.presence-dot \{[\s\S]*?background: var\(--moss\);/);
+  // Menu return and run start refresh the count at once; the heartbeat keeps running.
+  assert.match(game, /function refreshPresence\(\) \{\n  if \(IB\.Presence && typeof IB\.Presence\.refreshNow === 'function'\) IB\.Presence\.refreshNow\(\);\n\}/);
+  assert.match(game, /function startGame\(practiceIndex\) \{[\s\S]*?refreshPresence\(\);/);
+  assert.match(game, /function showMenu\(\) \{[\s\S]*?refreshPresence\(\);/);
+});

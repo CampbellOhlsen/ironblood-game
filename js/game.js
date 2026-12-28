@@ -667,6 +667,10 @@ function setBtnText(btn, labelEl, text) {
   if (labelEl) labelEl.textContent = text;
   else if (btn) btn.textContent = text;
 }
+/** Ask the live player count to refresh at once (menu return, run start). */
+function refreshPresence() {
+  if (IB.Presence && typeof IB.Presence.refreshNow === 'function') IB.Presence.refreshNow();
+}
 
 const isTouch = (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) || (navigator.maxTouchPoints || 0) > 0;
 if (isTouch) document.body.classList.add('touch');
@@ -2732,6 +2736,7 @@ function startGame(practiceIndex) {
   if (net.mode === 'guest') return;
   if (namePickNeeded()) { promptForName(); return; }
   if (net.pvp) { startPvpMatch(); return; }
+  refreshPresence();
   const coopHost = net.mode === 'host';
   // A co-op run always starts clean: no carried boons, picks, boss progress,
   // score, kills or health, even if the host has a solo saga in progress.
@@ -4894,6 +4899,7 @@ function showMenu() {
   hud.setAttribute('aria-hidden', 'true');
   touchUI.classList.add('hidden');
   game.state = 'menu';
+  refreshPresence();
   syncNameInputs();
   syncSecondaryClassPickers();
   syncDifficultyPicker();

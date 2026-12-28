@@ -1,7 +1,9 @@
 # IRONBLOOD Architecture
 
 IRONBLOOD is a static HTML5 canvas game: one page, plain scripts, no build
-step, no runtime dependencies except the vendored PeerJS client for co-op and PvP duels.
+step, and no runtime dependencies except the vendored PeerJS client for co-op
+and PvP duels. The main-menu player count calls a tiny Cloudflare Worker + D1
+service in `presence/` so the static page can show a real live count.
 This document explains how the pieces fit together, where state lives, and
 which rules apply when you change the code.
 
@@ -23,7 +25,8 @@ index.html
        9. js/arenaart.js      window.IB.ArenaArt   (arenas, weather)
       10. js/art.js           window.IB.Art / IB.Draw (characters, markers, HUD art)
       11. js/audio.js         window.IB.Audio      (Web Audio sound + music)
-      12. js/game.js          simulation, input, UI, co-op, save
+      12. js/presence.js      window.IB.Presence   (online count heartbeat + menu badge)
+      13. js/game.js          simulation, input, UI, co-op, save
 ```
 
 `js/art.js` must load after the art modules because it reads `IB.BossFx`,
@@ -49,6 +52,8 @@ expects `IB.Core` to exist.
 
    IBNameFilter  ◄── used by game.js and core.js callers for name checks
    PeerJS (vendor) ◄── used by game.js online co-op + PvP sections
+   IB.Presence   ◄── menu badge; game.js calls refreshNow() on run start/menu return
+   presence/worker.js (Cloudflare Worker + D1) ◄── called by IB.Presence
 ```
 
 Rules:
@@ -58,6 +63,10 @@ Rules:
   value and paint.
 - `IB.Core` has no browser dependencies and is the only file loaded by Node
   tests.
+- `IB.Presence` is independent of the PeerJS co-op transport. It sends a
+  heartbeat to `presence/worker.js` (D1 table `presence`, 15 s expiry) and
+  shows the returned count in `#menuPresence`. No count is invented; a dropped
+  connection shows `player count unavailable`.
 - `IB.Sprites` builds and caches charge tint frames (`chargeTintFrame`) from
   `IB.Draw.chargeStateFor` and layers them over the normal player pose (no
   silhouette or pose swap). `IB.BossFx` owns the real enemy shot strips
@@ -300,6 +309,7 @@ loops. The cached layers keep the same shapes, colours and animation.
 ```
   js/core.js  ──► tests/core.test.cjs   (unit, edge, integration)
               ──► tests/perf.test.cjs   (micro-benchmarks with time ceilings)
+  js/presence.js ──► tests/presence.test.cjs (client + worker logic)
   static wiring ──► tests/ui.test.cjs   (DOM/script wiring + security checks)
   browser only ──► manual + scripted checks at 1280×720 and 844×390
               ──► tools/browser-perf.js (rAF frame sampling via DevTools)
@@ -312,8 +322,10 @@ free of browser globals so Node can test them with no dependencies.
 Everything that needs a DOM, canvas, audio context or RTCPeerConnection is
 verified in the browser.
 
-Current suite: 109 tests pass; `js/core.js` coverage is 100 % lines, 94.04 %
-branches and 100 % functions. `tests/ui.test.cjs` checks the pause class lock,
+Current suite: 116 tests pass; `js/core.js` coverage is 100 % lines, 94.04 %
+branches and 100 % functions. `tests/presence.test.cjs` checks the count text,
+fallback words, heartbeat/leave/error handling and the worker logic with a
+fake D1 binding. `tests/ui.test.cjs` checks the pause class lock,
 volume panel rule, snapshot buffers, timer cleanup, guarded sends, escaped
 leaderboard rows, single `IB.BOSS_PAL` export, single-pass Fafnir flame,
 per-round FX planning and prewarm eviction (including canvas release and
@@ -330,6 +342,7 @@ Part B for the 2026-12-27 stage log and results.
 | New stage/boss tuning | `BOSSES`, `ARENAS`, `ENEMY_SETS` in `js/game.js` |
 | Blocked names | `js/namefilter.js` |
 | HUD layout or menu text | `index.html`, `style.css` |
+| Online player count | `js/presence.js`, `presence/worker.js`, `presence/manifest.json` |
 | Save format | `js/core.js` `parseSave` + `SAVE_OPTS` in `js/game.js` |
 | Wire format | `snap*` helpers, `hostHandle*` / `HOST_HANDLERS` and `applySnapshot*` / `SNAPSHOT_SCREENS` in `js/game.js`, then `docs/API.md` |
 | Pause class lock / volume panel | `IB.Core.canChangeClass` / `volumePanelKey`; `setSavedClass`, `hostHandleClass`, `js/audio.js` `syncPanel` |

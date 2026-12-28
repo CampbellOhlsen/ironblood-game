@@ -332,6 +332,45 @@ body::before {
 }
 @keyframes menuIn { from { opacity: 0; transform: translateY(calc(var(--s) * 1.5)); } to { opacity: 1; transform: none; } }
 
+/* Live player count: absolute at the top-left so it never shifts the menu flow. */
+.menu-presence {
+  position: absolute;
+  top: calc(var(--s) * 1.35);
+  left: calc(var(--s) * 1.7);
+  z-index: 4;
+  display: inline-flex;
+  align-items: center;
+  gap: calc(var(--s) * .42);
+  padding: calc(var(--s) * .34) calc(var(--s) * .75) calc(var(--s) * .28);
+  border: 1px solid rgba(182, 166, 136, .34);
+  background: rgba(8, 9, 9, .74);
+  box-shadow: 0 2px 0 rgba(0, 0, 0, .55);
+  font-family: var(--cond);
+  font-weight: 700;
+  font-size: clamp(13.5px, calc(var(--s) * 1.15), 18px);
+  line-height: 1;
+  letter-spacing: .08em;
+  color: rgba(234, 220, 192, .84);
+  text-shadow: 0 1px 0 #000;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.menu-presence[data-state="online"] { color: #f3e7d0; }
+.menu-presence[data-state="offline"] { color: rgba(182, 166, 136, .68); border-color: rgba(182, 166, 136, .2); }
+.presence-dot {
+  flex: 0 0 auto;
+  width: .52em;
+  height: .52em;
+  border-radius: 50%;
+  background: var(--ash);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, .7);
+}
+.menu-presence[data-state="online"] .presence-dot {
+  background: var(--moss);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, .7), 0 0 .45em rgba(183, 255, 90, .55);
+}
+.presence-text { font-variant-numeric: tabular-nums; font-feature-settings: "tnum" 1; }
+
 .menu-kicker {
   font-family: var(--serif);
   font-weight: 700;

@@ -63,6 +63,9 @@
 
     <!-- Title screen -->
     <section class="screen" id="menu" aria-label="Main menu">
+      <div class="menu-presence" id="menuPresence" role="status" aria-live="polite" data-state="checking" title="Players with the game open right now">
+        <span class="presence-dot" aria-hidden="true"></span><span class="presence-text" id="menuPresenceText">checking players...</span>
+      </div>
       <div class="menu-inner">
         <div class="menu-kicker">THE SAGA OF THE DAMNED</div>
         <h1 class="logo">IRONBLOOD</h1>
@@ -344,6 +347,7 @@
   <script src="js/enemysprites.js"></script>
   <script src="js/enemyart.js"></script>
   <script src="js/audio.js"></script>
+  <script src="js/presence.js"></script>
   <script src="js/game.js"></script>
 </body>
 </html>
