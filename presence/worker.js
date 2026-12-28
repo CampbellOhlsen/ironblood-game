@@ -5,11 +5,17 @@
  * heartbeat with a random session id. The service stores the last time it saw
  * each session, drops sessions older than TTL_MS, and returns the number of
  * live sessions. No number is invented: the count comes only from rows that
- * were refreshed by real connections.
+ * were refreshed by real connections from an allowed game origin.
  */
 
-const TTL_MS = 15000;
+const TTL_MS = 20000;
+const CLEANUP_MS = 30000;
 const ID_RE = /^[A-Za-z0-9_-]{8,64}$/;
+const ALLOWED_ORIGINS = [
+  /^https:\/\/[a-z0-9-]+\.github\.io$/,
+  /^https:\/\/[a-z0-9-]+(\.[a-z0-9-]+)*\.freebuff\.site$/,
+  /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/
+];
 const CORS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
@@ -18,10 +24,15 @@ const CORS = {
 };
 
 let schemaReady = false;
+let lastCleanupAt = 0;
+
 async function ensureSchema(env) {
   if (schemaReady) return;
   await env.PRESENCE_DB.prepare(
     'CREATE TABLE IF NOT EXISTS presence (id TEXT PRIMARY KEY, last_seen INTEGER NOT NULL)'
+  ).run();
+  await env.PRESENCE_DB.prepare(
+    'CREATE INDEX IF NOT EXISTS idx_presence_last_seen ON presence(last_seen)'
   ).run();
   schemaReady = true;
 }
@@ -36,12 +47,24 @@ function json(data, status) {
   });
 }
 
+function originAllowed(origin) {
+  if (typeof origin !== 'string' || !origin) return false;
+  for (const re of ALLOWED_ORIGINS) if (re.test(origin)) return true;
+  return false;
+}
+
+async function cleanupStale(env, now) {
+  const every = Number(env.PRESENCE_CLEANUP_MS) > 0 ? Number(env.PRESENCE_CLEANUP_MS) : CLEANUP_MS;
+  if (lastCleanupAt && now - lastCleanupAt < every) return;
+  lastCleanupAt = now;
+  await env.PRESENCE_DB.prepare('DELETE FROM presence WHERE last_seen < ?').bind(now - TTL_MS).run();
+}
+
 async function liveCount(env, now) {
-  const cutoff = now - TTL_MS;
-  await env.PRESENCE_DB.prepare('DELETE FROM presence WHERE last_seen < ?').bind(cutoff).run();
+  await cleanupStale(env, now);
   const row = await env.PRESENCE_DB.prepare(
     'SELECT COUNT(*) AS n FROM presence WHERE last_seen >= ?'
-  ).bind(cutoff).first();
+  ).bind(now - TTL_MS).first();
   const n = Number(row && row.n);
   return Number.isFinite(n) && n >= 0 ? Math.floor(n) : 0;
 }
@@ -52,6 +75,9 @@ async function handlePresence(request, env) {
     return json({ count: await liveCount(env, now), ttlMs: TTL_MS });
   }
   if (request.method !== 'POST') return json({ error: 'method_not_allowed' }, 405);
+  if (!originAllowed(request.headers.get('origin') || '')) {
+    return json({ error: 'origin_not_allowed' }, 403);
+  }
 
   let raw = '';
   try { raw = await request.text(); } catch (err) { return json({ error: 'bad_body' }, 400); }

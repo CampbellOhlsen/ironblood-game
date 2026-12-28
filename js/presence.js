@@ -9,7 +9,8 @@
   'use strict';
 
   const ENDPOINT = 'https://ironblood-presence-qga9kt-preview.freebuff.site/presence';
-  const HEARTBEAT_MS = 4000;
+  const HEARTBEAT_MS = 5000;
+  const HIDDEN_HEARTBEAT_MS = 15000;
   const REQUEST_TIMEOUT_MS = 7000;
   const TEXT_CHECKING = 'checking players...';
   const TEXT_UNAVAILABLE = 'player count unavailable';
@@ -19,11 +20,11 @@
 
   /** Plain words for the menu badge for each connection state. */
   function formatPresence(state, count) {
-    if (state === 'online') {
-      const n = typeof count === 'number' && isFinite(count) && count >= 0 ? Math.floor(count) : 0;
-      return n + ' ' + TEXT_PLAYING;
+    if (state === 'online' && typeof count === 'number' && isFinite(count) && count >= 0) {
+      return Math.floor(count) + ' ' + TEXT_PLAYING;
     }
-    return state === 'checking' ? TEXT_CHECKING : TEXT_UNAVAILABLE;
+    if (state === 'checking') return TEXT_CHECKING;
+    return TEXT_UNAVAILABLE;
   }
 
   /** Read a count from a service reply; null when the reply is not a usable count. */
@@ -34,7 +35,7 @@
     return Math.floor(n);
   }
 
-  /** Session ids are random and safe to put in the service URL/body. */
+  /** Session ids are random and safe to put in the service body. */
   function validSessionId(id) {
     return typeof id === 'string' && ID_RE.test(id);
   }
@@ -55,11 +56,22 @@
     return 's-' + out;
   }
 
+  /** The count runs at full speed while the main menu is visible, slower otherwise. */
+  function defaultActive() {
+    const doc = root.document;
+    if (!doc) return true;
+    if (doc.visibilityState === 'hidden') return false;
+    const menu = doc.getElementById('menu');
+    return !menu || !menu.classList.contains('hidden');
+  }
+
   function createPresence(options) {
     const opts = options || {};
     const endpoint = opts.endpoint || ENDPOINT;
     const heartbeatMs = opts.heartbeatMs > 0 ? opts.heartbeatMs : HEARTBEAT_MS;
+    const hiddenMs = opts.hiddenHeartbeatMs > 0 ? opts.hiddenHeartbeatMs : HIDDEN_HEARTBEAT_MS;
     const timeoutMs = opts.timeoutMs > 0 ? opts.timeoutMs : REQUEST_TIMEOUT_MS;
+    const isActive = typeof opts.isActive === 'function' ? opts.isActive : defaultActive;
     const fetchFn = opts.fetch || (typeof root.fetch === 'function' ? root.fetch.bind(root) : null);
     const onChange = typeof opts.onChange === 'function' ? opts.onChange : function () {};
 
@@ -70,11 +82,21 @@
     let inFlight = false;
     let pending = false;
     let stopped = true;
+    let lastEmit = '';
 
     function text() { return formatPresence(state, count); }
-    function notify() { onChange(text(), state, count); }
-    function setOnline(n) { state = 'online'; count = n; notify(); }
-    function setOffline() { state = 'offline'; count = null; notify(); }
+
+    // Only tell the page when the words, state or number really change, so a
+    // polite live region is not re-announced on every unchanged heartbeat.
+    function emit() {
+      const label = text();
+      const key = state + '|' + (count === null ? '' : count) + '|' + label;
+      if (key === lastEmit) return;
+      lastEmit = key;
+      onChange(label, state, count);
+    }
+    function setOnline(n) { state = 'online'; count = n; emit(); }
+    function setOffline() { state = 'offline'; count = null; emit(); }
 
     async function send(payload, keepalive) {
       if (!fetchFn) throw new Error('fetch unavailable');
@@ -99,7 +121,7 @@
 
     function schedule() {
       if (stopped || timer) return;
-      timer = setTimeout(function () { timer = 0; beat(); }, heartbeatMs);
+      timer = setTimeout(function () { timer = 0; beat(); }, isActive() ? heartbeatMs : hiddenMs);
     }
 
     async function beat() {
@@ -154,8 +176,8 @@
       if (!stopped) return;
       const given = validSessionId(opts.sessionId) ? opts.sessionId : null;
       sessionId = given || makeSessionId();
-      stopped = false; state = 'checking'; count = null;
-      notify();
+      stopped = false; state = 'checking'; count = null; lastEmit = '';
+      emit();
       bind(root.document, 'visibilitychange', handleVisibility);
       bind(root, 'focus', refreshNow);
       bind(root, 'pageshow', refreshNow);
@@ -189,6 +211,7 @@
   const api = {
     ENDPOINT: ENDPOINT,
     HEARTBEAT_MS: HEARTBEAT_MS,
+    HIDDEN_HEARTBEAT_MS: HIDDEN_HEARTBEAT_MS,
     formatPresence: formatPresence,
     parsePresenceResponse: parsePresenceResponse,
     validSessionId: validSessionId,
@@ -204,25 +227,22 @@
     const badge = root.document.getElementById('menuPresence');
     const textEl = root.document.getElementById('menuPresenceText');
     if (!badge || !textEl) return;
+    let shownState = badge.dataset.state || 'checking';
+    let shownText = textEl.textContent;
     current = createPresence({
       onChange: function (label, state) {
-        textEl.textContent = label;
-        badge.dataset.state = state;
+        if (state !== shownState) { badge.dataset.state = state; shownState = state; }
+        if (label !== shownText) { textEl.textContent = label; shownText = label; }
       }
     });
-    root.IB.Presence = {
-      ENDPOINT: ENDPOINT,
-      HEARTBEAT_MS: HEARTBEAT_MS,
-      formatPresence: formatPresence,
-      parsePresenceResponse: parsePresenceResponse,
-      validSessionId: validSessionId,
+    root.IB.Presence = Object.assign({}, api, {
       start: function () { if (current) current.start(); },
       stop: function () { if (current) current.stop(); },
       refreshNow: function () { if (current) current.refreshNow(); },
       state: function () { return current ? current.getState() : 'offline'; },
       count: function () { return current ? current.getCount() : null; },
       text: function () { return current ? current.getText() : TEXT_UNAVAILABLE; }
-    };
+    });
     current.start();
   }
 

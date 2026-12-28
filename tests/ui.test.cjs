@@ -1108,7 +1108,9 @@ test('main menu shows a real live player count with clear digits and safe fallba
   assert.match(menu, /<span class="presence-dot" aria-hidden="true"><\/span><span class="presence-text" id="menuPresenceText">checking players\.\.\.<\/span>/);
   assert.ok(html.indexOf('js/presence.js') > 0 && html.indexOf('js/presence.js') < html.indexOf('js/game.js'), 'presence loads before the game script');
   assert.match(presence, /const ENDPOINT = 'https:\/\/ironblood-presence-qga9kt-preview\.freebuff\.site\/presence';/);
-  assert.match(presence, /const HEARTBEAT_MS = 4000;/);
+  assert.match(presence, /const HEARTBEAT_MS = 5000;/);
+  assert.match(presence, /const HIDDEN_HEARTBEAT_MS = 15000;/);
+  assert.match(presence, /if \(key === lastEmit\) return;/, 'unchanged counts are not re-announced');
   assert.equal(/Math\.random/.test(presence), false, 'the player count never uses random values');
   assert.equal(/localStorage|sessionStorage/.test(presence), false, 'the count is not cached or faked in storage');
   assert.match(presence, /const data = await send\(\{ id: sessionId \}, false\);/);

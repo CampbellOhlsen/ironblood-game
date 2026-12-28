@@ -64,9 +64,11 @@ Rules:
 - `IB.Core` has no browser dependencies and is the only file loaded by Node
   tests.
 - `IB.Presence` is independent of the PeerJS co-op transport. It sends a
-  heartbeat to `presence/worker.js` (D1 table `presence`, 15 s expiry) and
-  shows the returned count in `#menuPresence`. No count is invented; a dropped
-  connection shows `player count unavailable`.
+  heartbeat (5 s while the menu is visible, 15 s otherwise) to
+  `presence/worker.js` (D1 table `presence`, 20 s expiry, allowed game origins
+  only, stale-row cleanup at most every 30 s) and shows the returned count in
+  `#menuPresence`. No count is invented; a dropped connection shows `player
+  count unavailable`, and an unchanged count never rewrites the live region.
 - `IB.Sprites` builds and caches charge tint frames (`chargeTintFrame`) from
   `IB.Draw.chargeStateFor` and layers them over the normal player pose (no
   silhouette or pose swap). `IB.BossFx` owns the real enemy shot strips
@@ -322,10 +324,11 @@ free of browser globals so Node can test them with no dependencies.
 Everything that needs a DOM, canvas, audio context or RTCPeerConnection is
 verified in the browser.
 
-Current suite: 116 tests pass; `js/core.js` coverage is 100 % lines, 94.04 %
+Current suite: 117 tests pass; `js/core.js` coverage is 100 % lines, 94.04 %
 branches and 100 % functions. `tests/presence.test.cjs` checks the count text,
-fallback words, heartbeat/leave/error handling and the worker logic with a
-fake D1 binding. `tests/ui.test.cjs` checks the pause class lock,
+fallback words, heartbeat/leave/error handling, hidden-menu cadence, no repeat
+announcements for an unchanged count and the worker logic with a fake D1
+binding (origin checks, 413/405/503 included). `tests/ui.test.cjs` checks the pause class lock,
 volume panel rule, snapshot buffers, timer cleanup, guarded sends, escaped
 leaderboard rows, single `IB.BOSS_PAL` export, single-pass Fafnir flame,
 per-round FX planning and prewarm eviction (including canvas release and

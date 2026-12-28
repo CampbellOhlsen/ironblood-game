@@ -9,9 +9,11 @@ All notable changes to IRONBLOOD are listed here. The format follows
 ### Added
 
 - 2026-12-28: main-menu online player count (`3 playing now`) from real open
-  connections. `js/presence.js` keeps a session heartbeat every 4 s with the
-  tiny Cloudflare Worker + D1 service in `presence/` (15 s expiry; leave on
-  page hide). The count updates live while the menu is open, refreshes on
+  connections. `js/presence.js` keeps a session heartbeat every 5 s while the
+  menu is visible (15 s during a run or in a hidden tab) with the tiny
+  Cloudflare Worker + D1 service in `presence/` (20 s expiry; leave on page
+  hide; allowed game origins only for POSTs). Unchanged counts do not rewrite
+  the live region. The count updates live while the menu is open, refreshes on
   page load, run start and menu return, shows `0 playing now` for a real zero,
   and shows `player count unavailable` when the connection drops without
   blocking play. Digits use Barlow Condensed with tabular numerals.

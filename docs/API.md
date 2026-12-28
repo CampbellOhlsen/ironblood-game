@@ -294,20 +294,23 @@ The main-menu online player count. `js/presence.js` can also be loaded with
 | Export | Meaning |
 |---|---|
 | `ENDPOINT` | `https://ironblood-presence-qga9kt-preview.freebuff.site/presence` |
-| `HEARTBEAT_MS` | `4000` ms between heartbeats while the page is open |
-| `formatPresence(state, count)` | `online` → `"<n> playing now"` (whole number ≥ 0, default 0); `checking` → `"checking players..."`; anything else → `"player count unavailable"`. |
+| `HEARTBEAT_MS` | `5000` ms between heartbeats while the menu is visible |
+| `HIDDEN_HEARTBEAT_MS` | `15000` ms between heartbeats during a run or in a hidden tab |
+| `formatPresence(state, count)` | `online` with a whole number ≥ 0 → `"<n> playing now"`; `checking` → `"checking players..."`; anything else (including online with no usable count) → `"player count unavailable"`. |
 | `parsePresenceResponse(data)` | Whole count from `{ count }` replies, or `null` for malformed/negative/non-number replies. |
 | `validSessionId(id)` | True for 8–64 characters of `A–Z a–z 0–9 _ -`. |
-| `createPresence({ endpoint, heartbeatMs, timeoutMs, fetch, onChange, sessionId })` | Injectable client returning `start()`, `stop()`, `refreshNow()`, `getState()` (`checking`/`online`/`offline`), `getCount()`, `getText()`, `getSessionId()`. `start()` sends immediately, schedules heartbeats, refreshes on focus/pageshow/visible, and sends `{ id, leave: true }` on pagehide/stop. |
+| `createPresence({ endpoint, heartbeatMs, hiddenHeartbeatMs, timeoutMs, fetch, onChange, sessionId, isActive })` | Injectable client returning `start()`, `stop()`, `refreshNow()`, `getState()` (`checking`/`online`/`offline`), `getCount()`, `getText()`, `getSessionId()`. `start()` sends immediately, schedules heartbeats (slower when `isActive()` is false, default: menu hidden or page hidden), refreshes on focus/pageshow/visible, and sends `{ id, leave: true }` on pagehide/stop. `onChange` fires only when the label, state or number changes. |
 
 Browser object `IB.Presence`: `start()`, `stop()`, `refreshNow()`, `state()`,
 `count()`, `text()` plus the helpers above. On load it binds `#menuPresence`
 and `#menuPresenceText`, sets `data-state` to `checking`, `online` or
-`offline`, and writes the text only from a real service reply. `game.js`
-`refreshPresence()` calls `IB.Presence.refreshNow()` from `startGame()` and
-`showMenu()`. The worker (`presence/worker.js`) stores rows in D1
-`presence(id, last_seen)`, serves `POST /presence` (heartbeat / leave),
-`GET /presence` (count) and CORS, and deletes rows older than 15 s.
+`offline`, and changes the text only when the real service reply changes.
+`game.js` `refreshPresence()` calls `IB.Presence.refreshNow()` from
+`startGame()` and `showMenu()`. The worker (`presence/worker.js`) stores rows in
+D1 `presence(id, last_seen)` (with a `last_seen` index), serves `POST
+/presence` (heartbeat / leave; allowed game Origin required), `GET /presence`
+(count) and CORS, ignores rows older than 20 s and deletes stale rows at most
+every 30 s.
 
 ## 12. `js/game.js` boundaries
 

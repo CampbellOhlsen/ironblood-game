@@ -14,15 +14,15 @@ test('presence text uses plain words for live, zero, checking and dropped states
   assert.equal(P.formatPresence('online', 1), '1 playing now');
   assert.equal(P.formatPresence('online', 0), '0 playing now');
   assert.equal(P.formatPresence('online', 12.9), '12 playing now');
-  assert.equal(P.formatPresence('online', null), '0 playing now');
-  assert.equal(P.formatPresence('online', -4), '0 playing now');
+  assert.equal(P.formatPresence('online', null), 'player count unavailable');
+  assert.equal(P.formatPresence('online', -4), 'player count unavailable');
   assert.equal(P.formatPresence('checking', null), 'checking players...');
   assert.equal(P.formatPresence('offline', null), 'player count unavailable');
   assert.equal(P.formatPresence('offline', 3), 'player count unavailable');
 });
 
 test('presence responses must carry a real non-negative number', () => {
-  assert.equal(P.parsePresenceResponse({ count: 0, ttlMs: 15000 }), 0);
+  assert.equal(P.parsePresenceResponse({ count: 0, ttlMs: 20000 }), 0);
   assert.equal(P.parsePresenceResponse({ count: 7 }), 7);
   assert.equal(P.parsePresenceResponse({ count: 3.8 }), 3);
   for (const bad of [null, undefined, {}, { count: '3' }, { count: -1 }, { count: NaN }, { count: Infinity }, [], '3']) {
@@ -30,6 +30,8 @@ test('presence responses must carry a real non-negative number', () => {
   }
   assert.equal(P.validSessionId('s-0123456789abcdef'), true);
   assert.equal(P.validSessionId('12345678'), true);
+  assert.equal(P.HEARTBEAT_MS, 5000);
+  assert.equal(P.HIDDEN_HEARTBEAT_MS, 15000);
   assert.equal(P.validSessionId('short'), false);
   assert.equal(P.validSessionId('has space 123'), false);
   assert.equal(P.validSessionId('x'.repeat(65)), false);
@@ -43,9 +45,9 @@ test('presence client registers at once, updates from replies, refreshes and lea
   const fakeFetch = async (url, init) => {
     const body = JSON.parse(init.body);
     calls.push({ url, body, init });
-    if (body.leave) return { ok: true, json: async () => ({ count: leaveCount, ttlMs: 15000 }) };
+    if (body.leave) return { ok: true, json: async () => ({ count: leaveCount, ttlMs: 20000 }) };
     const count = replies.length ? replies.shift() : 0;
-    return { ok: true, json: async () => ({ count, ttlMs: 15000 }) };
+    return { ok: true, json: async () => ({ count, ttlMs: 20000 }) };
   };
   const updates = [];
   const p = P.createPresence({
@@ -100,7 +102,7 @@ test('presence client updates on its heartbeat timer and recovers from a dropped
     const body = JSON.parse(init.body);
     calls.push(body);
     if (fail) throw new Error('network down');
-    return { ok: true, json: async () => ({ count: calls.length, ttlMs: 15000 }) };
+    return { ok: true, json: async () => ({ count: calls.length, ttlMs: 20000 }) };
   };
   const updates = [];
   const p = P.createPresence({
@@ -145,6 +147,37 @@ test('presence client rejects a malformed service reply and stays offline', asyn
   p.stop();
 });
 
+test('presence client slows down outside the menu and never re-notifies an unchanged count', async () => {
+  const activeCalls = [];
+  let active = true;
+  const fakeFetch = async (url, init) => {
+    const body = JSON.parse(init.body);
+    activeCalls.push(body);
+    return { ok: true, json: async () => ({ count: 1, ttlMs: 20000 }) };
+  };
+  const updates = [];
+  const p = P.createPresence({
+    endpoint: 'https://example.test/presence', heartbeatMs: 20, hiddenHeartbeatMs: 90,
+    isActive: () => active, fetch: fakeFetch,
+    onChange: (text, state, count) => updates.push({ text, state, count })
+  });
+  p.start();
+  await delay(95);
+  assert.ok(activeCalls.length >= 3, 'full-speed heartbeat while the menu is visible');
+  assert.equal(updates.length, 2, 'checking then the first online count only; unchanged counts do not re-announce');
+  assert.equal(updates[1].text, '1 playing now');
+  const beforeHidden = activeCalls.length;
+  active = false;
+  p.refreshNow();
+  await delay(150);
+  const hiddenCalls = activeCalls.length - beforeHidden;
+  assert.ok(hiddenCalls >= 1 && hiddenCalls <= 3, 'slower heartbeat while the menu is hidden');
+  assert.equal(updates.length, 2, 'still no repeated announcements for the same count');
+  p.stop();
+  await delay(15);
+  assert.equal(activeCalls[activeCalls.length - 1].leave, true);
+});
+
 function makeFakeD1() {
   const rows = new Map();
   const db = {
@@ -154,7 +187,7 @@ function makeFakeD1() {
       const stmt = {
         bind(...values) { args = values; return stmt; },
         async run() {
-          if (/^CREATE TABLE/.test(sql)) return {};
+          if (/^CREATE (TABLE|INDEX)/.test(sql)) return {};
           if (/^INSERT INTO presence \(id, last_seen\) VALUES \(\?, \?\) ON CONFLICT/.test(sql)) {
             assert.equal(/ON CONFLICT\(id\) DO UPDATE SET last_seen = excluded\.last_seen/.test(sql), true);
             rows.set(args[0], args[1]);
@@ -187,14 +220,18 @@ function makeFakeD1() {
 
 test('presence worker counts live heartbeats, removes leavers and drops stale rows', async () => {
   const src = fs.readFileSync(path.join(root, 'presence/worker.js'), 'utf8');
-  assert.match(src, /const TTL_MS = 15000;/);
+  assert.match(src, /const TTL_MS = 20000;/);
+  assert.match(src, /const CLEANUP_MS = 30000;/);
   assert.match(src, /'Access-Control-Allow-Origin': '\*'/);
+  assert.ok(src.indexOf('function originAllowed') > 0 && src.indexOf("request.headers.get('origin')") > 0, 'POST heartbeats check Origin');
   assert.equal(/Math\.random/.test(src), false, 'the service never invents a random count');
   const worker = (await import('data:text/javascript;base64,' + Buffer.from(src).toString('base64'))).default;
   const db = makeFakeD1();
-  const env = { PRESENCE_DB: db };
-  const call = async (method, route, body) => {
-    const init = { method, headers: { 'content-type': 'text/plain;charset=UTF-8', origin: 'https://example.test' } };
+  const env = { PRESENCE_DB: db, PRESENCE_CLEANUP_MS: 1 };
+  const call = async (method, route, body, origin) => {
+    const headers = { 'content-type': 'text/plain;charset=UTF-8' };
+    if (origin !== null) headers.origin = origin || 'http://localhost:3000';
+    const init = { method, headers };
     if (body !== undefined) init.body = typeof body === 'string' ? body : JSON.stringify(body);
     const res = await worker.fetch(new Request('https://presence.test' + route, init), env);
     const data = await res.json().catch(() => null);
@@ -204,7 +241,7 @@ test('presence worker counts live heartbeats, removes leavers and drops stale ro
   const first = await call('GET', '/presence');
   assert.equal(first.status, 200);
   assert.equal(first.data.count, 0);
-  assert.equal(first.data.ttlMs, 15000);
+  assert.equal(first.data.ttlMs, 20000);
   assert.equal(first.headers.get('access-control-allow-origin'), '*');
   assert.equal(first.headers.get('cache-control'), 'no-store');
 
@@ -218,8 +255,16 @@ test('presence worker counts live heartbeats, removes leavers and drops stale ro
   assert.equal(leave.data.count, 1);
   assert.equal(db.rows.has('session-alpha-01'), false);
 
-  // A crashed tab leaves an old row behind; the next heartbeat clears it.
+  // A heartbeat without an allowed game origin is refused and changes nothing.
+  const badOrigin = await call('POST', '/presence', { id: 'session-gamma-3' }, 'https://evil.example');
+  assert.equal(badOrigin.status, 403);
+  assert.equal(badOrigin.data.error, 'origin_not_allowed');
+  assert.equal((await call('POST', '/presence', { id: 'session-gamma-3' }, null)).status, 403);
+  assert.equal((await call('GET', '/presence')).data.count, 1);
+
+  // A crashed tab leaves an old row behind; the count ignores it and cleanup removes it.
   db.rows.set('old-crashed-tab', Date.now() - 60000);
+  await delay(3);
   const fresh = await call('POST', '/presence', { id: 'session-beta-002' });
   assert.equal(fresh.data.count, 1);
   assert.equal(db.rows.has('old-crashed-tab'), false);
@@ -227,7 +272,9 @@ test('presence worker counts live heartbeats, removes leavers and drops stale ro
   assert.equal((await call('POST', '/presence', { id: 'x' })).status, 400);
   assert.equal((await call('POST', '/presence', 'not json')).status, 400);
   assert.equal((await call('POST', '/presence', { id: 'x'.repeat(70) })).status, 400);
-  assert.equal((await call('POST', '/presence', { id: 'valid-id-123', leave: true }, )).status, 200);
+  assert.equal((await call('POST', '/presence', 'x'.repeat(300))).status, 413);
+  assert.equal((await call('PUT', '/presence', { id: 'valid-id-123' })).status, 405);
+  assert.equal((await call('POST', '/presence', { id: 'valid-id-123', leave: true })).status, 200);
   const opt = await worker.fetch(new Request('https://presence.test/presence', { method: 'OPTIONS' }), env);
   assert.equal(opt.status, 204);
   assert.equal(opt.headers.get('access-control-allow-methods'), 'GET, POST, OPTIONS');
@@ -236,4 +283,10 @@ test('presence worker counts live heartbeats, removes leavers and drops stale ro
   assert.equal(health.data.ok, true);
   const missing = await call('GET', '/nope');
   assert.equal(missing.status, 404);
+
+  // A broken database reports unavailable instead of inventing a count.
+  const broken = { prepare() { throw new Error('db down'); } };
+  const failed = await worker.fetch(new Request('https://presence.test/presence', { method: 'GET' }), { PRESENCE_DB: broken });
+  assert.equal(failed.status, 503);
+  assert.equal((await failed.json()).error, 'unavailable');
 });

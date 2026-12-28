@@ -15,7 +15,7 @@ The fifth arena, **The Storm-Howe**, holds the last two lords. Its ward stones c
 - **Dash (passes through danger):** Shift or Space. Dashing keeps any attack already in progress and lets it finish; no new attack or charge starts while the dash is active (a press during the dash waits until it ends).
 - **Block:** hold the right mouse button (or hold the BLOCK button on a phone) to guard the front, and release to drop the block. A hit from the front loses 75% of its damage and causes no knockback, hurt flash or red screen flash; a hit from behind ignores the block. Each blocked hit costs a little stamina (12, or 18 for a heavy hit); when stamina runs out the guard breaks and drops until you release and press block again. Blocking cancels a charge, and you cannot start a charge while the block is held. The guarded front is about 200 degrees around where you aim. A blocked hit shows a clang spark and a light gold screen pulse; blocking a heavy (charged) hit shows a bigger burst and a stronger pulse. In co-op the host decides every blocked hit, and the snapshot sends each player's block state, stamina and the blocked-hit effect so every screen shows the same guard.
 - On a phone, turn the screen sideways and use the on-screen stick, BLOCK, DASH and weapon (STRIKE / SWORD / SPEAR) buttons. Hold BLOCK to guard the front, and hold the STRIKE button to charge and release it to strike.
-- **Online player count:** the main menu shows `N playing now` (for example `3 playing now`) from real open game connections. Each open page sends a heartbeat every 4 s to the tiny presence service in `presence/`; sessions older than 15 s are dropped, and closing a tab removes its session at once. The count updates live while the menu is open and refreshes on page load, on run start and on return to the menu. A real zero shows `0 playing now`; if the service cannot be reached the badge shows `player count unavailable` and the game stays playable. The digits use Barlow Condensed with tabular numerals so `3` reads clearly as a number.
+- **Online player count:** the main menu shows `N playing now` (for example `3 playing now`) from real open game connections. Each open page sends a heartbeat every 5 s while the menu is visible (every 15 s during a run or in a hidden tab) to the tiny presence service in `presence/`; sessions older than 20 s are dropped, and closing a tab removes its session at once. Heartbeats must come from an allowed game origin (`https://...github.io` game page, `*.freebuff.site` previews or localhost). The count updates live while the menu is open and refreshes on page load, on run start and on return to the menu. A real zero shows `0 playing now`; if the service cannot be reached the badge shows `player count unavailable` and the game stays playable. The digits use Barlow Condensed with tabular numerals so `3` reads clearly as a number.
 - **Solo:** press PLAY SOLO (or Enter) on the title screen.
 - **Co-op:** press HOST CO-OP and share the room code or invite link, or join with a code. In the raid lobby (host or join) each player can type a username: it is checked by the name filter ("That name is not allowed. Please pick another." if refused), the last good name is remembered in the save, and an empty field uses the class name. Your name shows above your character for every player in the raid. A guest picks their class before joining. Each player keeps their own class, sprite, weapon and weapon boons. Co-op uses the public PeerJS broker, so the game itself is still a static site. Co-op keeps 60 fps by sending snapshots at most 20 times a second with only the data that changed (a full refresh once a second) and guest input at most 20 times a second plus a 5 Hz heartbeat, with no per-frame allocations in the update and draw loops. When the whole party loses, every player's boons, health, stamina, score, kills and leftover boon picks clear on every screen; the same fresh state applies when the host starts a new run or cycle, quits, or a guest leaves and rejoins. A solo run keeps its boons only when it resumes a saga still in progress.
 - **PvP 1v1 duel:** press PVP 1V1 on the title screen to open a duel room, then share its code or invite link. The same room flow as co-op is used: the host creates the room, the rival joins with the code or link and picks a class and name. A duel has exactly two fighters (a third joiner is refused). Both fighters start apart in the Ashen Pit with their class's normal attacks, charge, block and dash, no boons and no arena hazards. The HUD shows both names and health bars: your bar at top left, your rival's bar at top centre, both rows in the party list, and name tags over both fighters. The host runs the fight; the first fighter to reach 0 HP loses the round. The round-over screen shows VICTORY or DEFEAT, both names, a REMATCH button (Enter) and RETURN TO MAIN MENU (Esc). Either fighter can press REMATCH: the guest asks the host and the host starts the next round. If a fighter leaves or drops, the other sees a clear OPPONENT LEFT or THE HOST LEFT screen and can return to the menu. Duels never touch the solo saga, boons, best score or leaderboards. In a duel the host's pause also pauses the guest, while the guest's pause only offers LEAVE THE DUEL.
@@ -99,7 +99,7 @@ render.yaml           Render Blueprint (static site named "ironblood")
 The test suite uses Node's built-in runner (Node 20+) and needs no install:
 
 ```sh
-npm test                # 116 tests: unit, edge, integration, presence, UI wiring/security and perf budgets
+npm test                # 117 tests: unit, edge, integration, presence, UI wiring/security and perf budgets
 npm run test:coverage   # line/branch coverage for js/core.js
 ```
 
@@ -116,14 +116,15 @@ buffers, timer cleanup, guarded sends, escaped leaderboard rows, single
 boss palette export, single-pass Fafnir flame, per-round FX plan and prewarm
 eviction/release, no inline handlers, external scripts, unsafe sinks or
 webhook URLs). `tests/presence.test.cjs` covers the menu count text and
-fallback words, heartbeat/leave/error behaviour, and the real `presence/worker.js`
+fallback words, heartbeat/leave/error behaviour, hidden-menu cadence, no
+repeat announcements for an unchanged count, and the real `presence/worker.js`
 logic against a fake D1 database (heartbeats, leave, stale-row expiry, bad ids,
-CORS). `tests/perf.test.cjs` keeps the hot pure helpers and the 20 Hz
+origin checks, CORS, 413/405/503). `tests/perf.test.cjs` keeps the hot pure helpers and the 20 Hz
 co-op helpers inside generous time budgets.
 
 The suite also covers the extra hard wave rules, unseen-boon weighting and saved history, floor-plane aim/hit/block helpers, the new 0.18 s charge hold delay, `inFloorLine`/`inFloorCone` floor-plane enemy markers, the stamina bar and pause-name rules, the ten-boss rotation/scaling/cycle and leaderboard counts, the two new lords and stages, and the PvP room, host-authoritative combat, HUD, rematch and disconnect wiring.
 
-Current result: 116 tests pass; `js/core.js` is at 100 % lines, 94.04 %
+Current result: 117 tests pass; `js/core.js` is at 100 % lines, 94.04 %
 branches and 100 % functions.
 
 The browser-only code (loop, canvas, audio, PeerJS, DOM) is checked in a real
@@ -182,7 +183,7 @@ changes.
 ## Hosting
 
 - **GitHub Pages** serves this repo from `main`, root folder: https://campbellohlsen.github.io/ironblood-game/
-- **Online player count:** a tiny Cloudflare Worker with a D1 table, hosted on Freebuff Sites (preview) at https://ironblood-presence-qga9kt-preview.freebuff.site. Source and manifest are in `presence/` (`worker.js`, `manifest.json`, `schema.sql`, D1 binding `PRESENCE_DB`); the client endpoint is the `ENDPOINT` constant in `js/presence.js`. `GET /presence` returns the current live count; `POST /presence` records a heartbeat or leaves with `{"id":"...","leave":true}`. Sessions expire after 15 s.
+- **Online player count:** a tiny Cloudflare Worker with a D1 table, hosted on Freebuff Sites (preview) at https://ironblood-presence-qga9kt-preview.freebuff.site. Source and manifest are in `presence/` (`worker.js`, `manifest.json`, `schema.sql`, D1 binding `PRESENCE_DB`); the client endpoint is the `ENDPOINT` constant in `js/presence.js`. `GET /presence` returns the current live count; `POST /presence` records a heartbeat or leaves with `{"id":"...","leave":true}`. Sessions expire after 20 s; POST heartbeats must carry an allowed game Origin header, and cleanup removes stale rows at most every 30 s.
 - **Render** can serve the same repo as a free static site from `render.yaml`: service name `ironblood`, publish path `.`, no build command.
   If the name `ironblood` is already taken on Render, change `name:` in `render.yaml` to `ironblood-game` and push; the address becomes https://ironblood-game.onrender.com.
 
