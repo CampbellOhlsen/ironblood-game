@@ -8,6 +8,37 @@ All notable changes to IRONBLOOD are listed here. The format follows
 
 ### Added
 
+- 2026-12-28: audit round 5: arena 0 hot-path gradient cache, long-task
+  timeline, full arena pixel baseline and relay-only co-op under loss.
+  **Arena 0 hot path:** `js/art.js` now reuses torch glow, torch flame, fog,
+  mud, low-HP wash and block-wash gradients through a per-context
+  `WeakMap`/`Map` (`hotGradCaches`, `cachedGrad`, `cachedRadial`), with the
+  exact fresh low-HP wash fallback when red > 1 and eviction at 32 keys. A
+  live arena 0 frame drops from **9 to 0** radial gradients (1,800 over 200
+  frames to 0); the first frame builds 5 and the first wash frame 2. Two new
+  tests in `tests/art-splits.test.cjs` cover reuse and eviction (suite grows
+  to **205 tests**; core coverage stays 100 % lines, 99.81 % branches, 100 %
+  functions). **Long Tasks:** a 20m 18.9s real-input session (12 chunks,
+  Halvar Easy cycle-2 all-ten clear, score 606,868) recorded **3** session
+  long tasks, longest **52 ms**, p95 **52 ms**, avg 51.33 ms, total 154 ms;
+  page-load 2 tasks (101/80 ms) excluded; no recurring frame task, so no fix
+  was indicated. **Pixel diff:** all 75 deterministic frames (15 per arena,
+  t=0–8 s) across arenas 0–4 were compared with the stored pre-round-4
+  baseline: 2,875,068 / 69,120,000 pixels differ (4.16 %), max channel delta
+  **3/255**, no regression above the expected alpha-quantisation rounding
+  from cached gradients (arena 0 max 1, arena 1 max 2, arena 2 max 1,
+  arena 3 max 2, arena 4 max 3). **Co-op mobile conditions:** a real
+  relay-only TURN path through two rstream evaluation credentials used a
+  nominated relay/relay UDP pair on both peers; sustained 20 % data-channel
+  message loss for 20 s and a 9 s mid-fight blackout both recovered with
+  matching health, score and positions, no send errors and no console/page
+  errors. Physical phone and real mobile radio/SCTP loss were unavailable;
+  loss/blackout were injected at the data-channel layer. **Live checks:**
+  all four classes (unarmed/spear/sword/axe), F4 gate/panel, ready flash
+  (600 ms), 1280×720, 2560×1440, 844×390 touch, all five practice arenas,
+  leaderboard (21 runs, rank #1), PvP duel (pause sync and guest leave) and
+  zero console errors or failed requests. Remaining gaps and evidence are in
+  `docs/CODE-REVIEW.md` Part K and `shots/_audit5-*.json`.
 - 2026-12-28: audit round 4: cached live arena gradients and deeper live checks.
   **Arena hot path:** `js/arenaart.js` now reuses one radial gradient per
   shape, colour and size in a per-context `WeakMap`/`Map` (`cachedGrad` /

@@ -209,7 +209,14 @@ mid `#ffe07a`, hot `#fff6d0`) and Níðhöggr barrow moss (`#9fce58`, mid
 colours. The host sends the attack colour in the snapshot (`c`, `hc`, `sm`),
 so every co-op screen shows the same colour. Shapes and timings are unchanged.
 
-`IB.Art` is the drawing facade used by `game.js`:
+`IB.Art` is the drawing facade used by `game.js`. Arena 0 (the menu and
+Ashen Pit backdrop) reuses one gradient per shape and canvas context in a
+`WeakMap`/`Map` (`hotGradCaches`, `cachedGrad`, `cachedRadial`): torch glow,
+torch flame, fog, mud (keyed by mud radius), low-HP wash and block wash. The
+low-HP wash falls back to a fresh gradient when `red > 1`; the cache clears at
+32 keys. Build-time gradients stay uncached. The first live arena 0 frame
+builds 5 gradients, the first wash frame builds 2, and later frames build 0.
+Arenas 1–4 use the `IB.ArenaArt` gradient cache described in section 7.
 
 | Method | Notes |
 |---|---|

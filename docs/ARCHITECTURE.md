@@ -444,6 +444,17 @@ golden (`[2836, 8539, 2956, 2654]`, hash `b5748a4d`) and intentionally record
 the round-4 live golden update (`3591`, hash `a1afc5eb`, previously `3531` /
 `b82df4d4`) with assertions that later live frames allocate zero gradients.
 
+`js/art.js` applies the same idea to arena 0 (the menu and Ashen Pit
+backdrop): `hotGradCaches` is a per-context `WeakMap` of `Map` caches used by
+`cachedGrad` / `cachedRadial` for torch glow, torch flame, fog, mud (keyed by
+radius), low-HP wash and block wash. The low-HP wash uses a fresh gradient
+when `red > 1`, and a full cache (32 keys) is cleared before a new key is
+added. Build-time gradients stay uncached. The first live frame builds 5
+gradients, the first wash frame builds 2 and later live frames build 0
+(measured with 200 frames: 1,800 gradients before, 0 after).
+`tests/art-splits.test.cjs` covers cache reuse and the 32-key eviction, and
+the arena pixel diff records only rounding-level differences (max 3/255).
+
 ## 8. Testing boundary
 
 ```
@@ -471,13 +482,13 @@ free of browser globals so Node can test them with no dependencies.
 Everything that needs a DOM, canvas, audio context or RTCPeerConnection is
 verified in the browser.
 
-Current suite: 202 tests pass; `js/core.js` coverage is 100 % lines, 99.81 %
+Current suite: 205 tests pass; `js/core.js` coverage is 100 % lines, 99.81 %
 branches and 100 % functions (`tests/core.test.cjs` 77, `tests/ui.test.cjs`
 50, `tests/presence.test.cjs` 18, `tests/perf.test.cjs` 6,
 `tests/refactor.test.cjs` 8, `tests/settings.test.cjs` 8,
 `tests/leaderboard.test.cjs` 4, `tests/leaderboard-state.test.cjs` 2,
-`tests/readyflash.test.cjs` 3, `tests/art-splits.test.cjs` 4,
-`tests/boss-arena-splits.test.cjs` 3, `tests/game-splits.test.cjs` 7,
+`tests/readyflash.test.cjs` 3, `tests/art-splits.test.cjs` 6,
+`tests/boss-arena-splits.test.cjs` 4, `tests/game-splits.test.cjs` 7,
 `tests/small-splits.test.cjs` 3, `tests/sprite-fx-splits.test.cjs` 4,
 `tests/round3-integration.test.cjs` 4, `tests/complexity.test.cjs` 1).
 `tests/round3-integration.test.cjs` covers save failure and recovery, cross-tab
@@ -513,8 +524,9 @@ or webhook URLs). `tests/settings.test.cjs` covers the strict `Cam` gate
 54-key registry defaults/ranges/colours and consumer wiring, changed-only
 JSON export and localStorage shape, reset/reload behaviour and the lazy panel
 controls, isolation and F4 handling. See `docs/CODE-REVIEW.md` Part B for the
-2026-12-27 stage log, Part C for the 2026-12-28 quality pass, and Part I for
-the 2026-12-28 audit round 3.
+2026-12-27 stage log, Part C for the 2026-12-28 quality pass, Part I for the
+2026-12-28 audit round 3, Part J for audit round 4 and Part K for audit
+round 5 (long tasks, arena pixel diff and relay-only co-op under loss).
 
 ## 9. Where to make common changes
 

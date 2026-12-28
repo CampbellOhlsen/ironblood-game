@@ -154,7 +154,7 @@ GET/POST, run sanitising, size caps and origin rules), plus streamed request-bod
 `tests/perf.test.cjs` (6 tests) keeps the hot pure helpers, projectile flight
 and the 20 Hz co-op helpers inside generous time budgets. The round-2 split
 guards cover the extracted helpers and their behaviour: `tests/art-splits.test.cjs`
-(4 tests), `tests/boss-arena-splits.test.cjs` (3), `tests/game-splits.test.cjs`
+(6 tests), `tests/boss-arena-splits.test.cjs` (3), `tests/game-splits.test.cjs`
 (7), `tests/small-splits.test.cjs` (3) and `tests/sprite-fx-splits.test.cjs`
 (4). `tests/complexity.test.cjs` (1 test) scans every named function in
 `js/*.js` (except the generated data-only `js/enemysprites.js`) and
@@ -163,8 +163,8 @@ Part A heuristic (1 + `if`/`for`/`while`/`case`/`catch` + `&&`/`||`/`?`).
 
 The suite also covers the extra hard wave rules, unseen-boon weighting and saved history, floor-plane aim/hit/block helpers, the new 0.18 s charge hold delay, `inFloorLine`/`inFloorCone` floor-plane enemy markers, the stamina bar and pause-name rules, the ten-boss rotation/scaling/cycle and leaderboard counts, the two new lords and stages, the run-in-progress class lock and main-menu end-run confirm, and the PvP room, host-authoritative combat, HUD, rematch and disconnect wiring.
 
-Current result: 203 tests pass (core 77, leaderboard 4, leaderboard state 2,
-ready flash 3, perf 6, presence 18, UI 50, refactor 8, settings 8, art splits 4,
+Current result: 205 tests pass (core 77, leaderboard 4, leaderboard state 2,
+ready flash 3, perf 6, presence 18, UI 50, refactor 8, settings 8, art splits 6,
 boss/arena splits 4, game splits 7, small-module splits 3, sprite/fx splits 4,
 round-3 integration 4, complexity 1); `js/core.js` is at 100 % lines, 99.81 %
 branches and 100 % functions. The Worker and D1 schema are deployed on Freebuff Sites (preview)
@@ -183,7 +183,7 @@ host + guest co-op smoke test, a two-context PvP duel through the public
 PeerJS broker (create room, join by code and invite link, fight to a win,
 rematch, pause sync, and both disconnect directions), and a live player-count
 check with two and three open pages going up and back down, zero and dropped
-connection fallback text, and the count badge at desktop and phone widths. Audit round 4 repeated the live browser checks with a real-input 20+ minute solo session, a real-input ten-boss clear under the Halvar class (rank #1 on the live board), 4× and 6× CPU throttling, Slow 3G asset loading, flaky co-op join/drop recovery, a ~3-minute title/paused idle run, and a cache-busted check of the arena gradient cache. See `docs/CODE-REVIEW.md` Part J. `tools/browser-perf.js` adds an
+connection fallback text, and the count badge at desktop and phone widths. Audit round 4 repeated the live browser checks with a real-input 20+ minute solo session, a real-input ten-boss clear under the Halvar class (rank #1 on the live board), 4× and 6× CPU throttling, Slow 3G asset loading, flaky co-op join/drop recovery, a ~3-minute title/paused idle run, and a cache-busted check of the arena gradient cache. Audit round 5 added the arena 0 live gradient cache (0 gradients per later frame), a 20-minute real-input Long Tasks timeline, a 75-frame pixel diff of all five arenas against the stored baseline, relay-only co-op with 20 % data-channel loss and a 9 s blackout, a PvP duel smoke check, and live perf, desktop, 2560×1440 and phone touch checks. See `docs/CODE-REVIEW.md` Parts J and K. `tools/browser-perf.js` adds an
 `IRONBLOOD_PERF(ms)` frame-time probe to the page for the update/draw loop:
 
 ```js

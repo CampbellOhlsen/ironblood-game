@@ -1818,3 +1818,218 @@ same-session comparison.
     the Worker/D1 production publish and any work on bosses below 50% are left
     alone as requested. No new functional defect remains from this round's
     checks.
+
+## Part K. 2026-12-28 audit round 5: arena 0 gradient cache, long-task timeline, full arena pixel baseline and relay-only co-op under loss
+
+### Findings and fixes
+
+- **Arena 0 live gradients were allocated every frame.** `js/art.js` now
+  reuses torch glow, torch flame, fog, mud (keyed by mud radius), low-HP wash
+  and block wash in a per-context `WeakMap`/`Map` (`hotGradCaches`,
+  `cachedGrad`, `cachedRadial`). Moving glows translate the context to their
+  centre and animated brightness uses `globalAlpha` with fixed stops; the
+  low-HP wash keeps an exact fresh-gradient fallback when `red > 1`. A full
+  cache clears at 32 keys. Controlled arena 0 draw (200 frames): **1,800**
+  gradients before (9/frame), **0** after (0/frame); the first live frame
+  builds 5 gradients and the first wash frame builds 2. The controlled draw
+  timing was 0.220 ms before and 0.249 ms after, so this round claims no
+  speedup; the gain is the removed per-frame gradient allocations. Two new
+  tests in `tests/art-splits.test.cjs` cover reuse and the 32-key eviction;
+  the suite grows to **205 tests**.
+- **No recurring frame task in the 20-minute timeline.** The Long Tasks API
+  recorded only 3 session tasks (51, 51 and 52 ms), none recurring and none
+  tied to a single frame path; no fix was indicated. The two page-load tasks
+  are excluded from the session numbers and are reported below.
+- **Every animated arena frame was pixel-diffed against the stored baseline.**
+  All 75 frames (15 times per arena, arenas 0–4) differ only by the expected
+  rounding from cached radial gradients: 2,875,068 / 69,120,000 pixels
+  (4.16 %) differ, maximum channel delta **3/255**, and no frame exceeds 3.
+  Arena 0 was cached in this round (max delta 1); arenas 1–4 were cached in
+  round 4 (max deltas 1–3). No visual regression or structural art change
+  was found, so no art fix was needed.
+- **Co-op relay, sustained loss and long dropout passed.** A real
+  relay-only TURN path through the rstream evaluation service selected a
+  nominated relay/relay UDP candidate pair on both peers. With 20 % data
+  channel message loss injected both ways for 20 s and a 9 s mid-fight total
+  blackout, both peers stayed `playing`, recovered matching health, score and
+  positions, kept the relay connection, and logged no send errors or page,
+  console or request errors. Physical phones and real mobile radio/SCTP loss
+  were not available; the loss and blackout were injected at the
+  data-channel layer on the real relay path (gap listed below).
+- **Tests.** Full suite: **205 tests, 205 pass, 0 fail** (core 77, leaderboard 4,
+  leaderboard state 2, ready flash 3, perf 6, presence 18, UI 50, refactor 8,
+  settings 8, art splits 6, boss/arena splits 4, game splits 7, small-module
+  splits 3, sprite/fx splits 4, round-3 integration 4, complexity 1).
+  `npm run test:coverage`: `js/core.js` **100 % lines, 99.81 % branches, 100 %
+  functions**; the complexity guard passes.
+
+### Long Tasks API timeline (live site, 20-minute real-input session)
+
+Real keyboard and mouse input only, 12 chunks, active **1,218,902 ms
+(20m 18.9s)**, Halvar Easy cycle-2 clear of all 10 bosses, score **606,868**,
+18 boons; the shared board then showed 21 runs with this run at #1. The
+session completed with 0 page errors and 0 console errors. Raw data:
+`shots/_audit5-session.json` and `shots/_audit5-longtasks.json`.
+
+| Set | Tasks | Longest | p95 | Avg | Total |
+|---|---:|---:|---:|---:|---:|
+| Session (active input) | **3** | **52 ms** | **52 ms** | 51.33 ms | 154 ms |
+| Page load (excluded) | 2 | 101 ms | 101 ms | 90.5 ms | 181 ms |
+| All observed | 5 | 101 ms | 101 ms | 67 ms | 335 ms |
+
+The 3 session tasks were 51 ms near the round-4 transition and 51/52 ms
+during Níðhöggr in window 10; all attribution was `self` / `window` /
+`unknown`. There was no repeating per-frame or per-round pattern, so no
+performance fix was indicated. A separate 1280×720 live perf context showed
+two buffered page-load tasks (118/96 ms), matching the page-load-only
+pattern; see Performance below.
+
+### Pixel-by-pixel arena diff against the stored baseline
+
+Stored baseline: 15 deterministic frames per arena at `t = 0, 0.25, 0.5, 0.75,
+1, 1.5, 2, 2.5, 3, 3.5, 4, 5, 6, 7, 8` for arenas 0–4 in
+`shots/_arena-baseline/` (pre-round-4 arena art; round-3 source saved in
+`shots/_arenaart-round3-baseline.js`). Captured from the cache-busted live
+build after deploy with `tools/_audit5-frames.cjs`
+(`IB.Art.build`, `drawBackdrop`, `drawGroundFx`, `drawWeather` with
+`lowHp:false, redFlash:0, blockFlash:0`).
+
+| Arena | Frames | Pixels checked | Diff pixels | Diff % | Max channel delta |
+|---|---:|---:|---:|---:|---:|
+| 0 (Ashen Pit) | 15 | 13,824,000 | 184,311 | 1.333 % | 1/255 |
+| 1 | 15 | 13,824,000 | 1,193,106 | 8.631 % | 2/255 |
+| 2 | 15 | 13,824,000 | 336,127 | 2.431 % | 1/255 |
+| 3 | 15 | 13,824,000 | 344,210 | 2.490 % | 2/255 |
+| 4 | 15 | 13,824,000 | 817,314 | 5.912 % | 3/255 |
+| **All** | **75** | **69,120,000** | **2,875,068** | **4.160 %** | **3/255** |
+
+The differences are expected: arenas 1–4 use cached live radial gradients
+introduced on purpose in round 4, and arena 0 now uses the same cache from
+this round. Reusing a gradient changes only alpha-composited colour rounding
+by 1–3 channel values; there are no moved shapes, missing elements, colour
+changes or other regressions above the 3/255 threshold. A pre-deploy check of
+local patched `js/art.js` against the old live arena 0 art also showed max
+delta 1/255 (`shots/_audit5-pixel-arena0-local-vs-live.json`). Raw final
+results: `shots/_audit5-pixel-live-final-arena01.json`,
+`...arena23.json`, `...arena4.json` and `...-all.json`; arena 1–4 pre-deploy
+results are in `shots/_audit5-pixel-live-round4-arena*.json`.
+
+### Co-op under real relay conditions, sustained loss and long dropout
+
+Two separate fresh browser contexts on the live site; host and guest joined
+through the public PeerJS broker, then played a real-input co-op raid with
+two separate rstream evaluation TURN credentials (one per peer; the
+one-credential attempt gave the host no relay candidates because the
+public evaluation allocation was already in use). Both peers ran with
+`iceTransportPolicy:'relay'`; their only local candidates were
+`relay:udp:turn:aws-global-1.c.rstream.io:3478?transport=udp`, and both
+connections had a nominated, succeeded candidate pair with
+`localType: relay` and `remoteType: relay`. Raw data:
+`shots/_audit5-coop-relay-loss-dropout.json`.
+
+- **Start:** both pages `playing`; 2 players (HOSTA Bjorn 135 HP, GUESTB
+  Halvar 125 HP); host and guest start positions and HP matched exactly
+  (max deltas 0).
+- **Sustained 20 % loss for 20 s:** message drop was injected into both
+  directions at the data-channel layer (send wrapper and incoming PeerJS
+  handler; 20 % independent draw per message). Both peers stayed `playing`
+  at every 5 s sample; HP and score stayed in sync (host and guest
+  `[90,51]`, score 1,722 after the wait); the largest sampled position delta
+  during the loss run was 10.2 px, and after settling it was 0.0 / 0.1 / 0.3
+  px. Observed drops were 17–21 % per side/direction (expected for 20 %
+  random dropping). No send errors.
+- **9 s mid-fight blackout:** all application messages were dropped both
+  ways for 9 s while both pages received real input. Both pages stayed
+  `playing`; host and guest health diverged while isolated (host `[78,41]`,
+  guest `[90,51]` at the 9.7 s sample). After the blackout ended and 3 s of
+  normal messages, both showed `[72,36]`, score 1,722, and player position
+  deltas 0.0; the relay connections remained connected. No send errors.
+- **Errors:** 0 page errors, 0 console errors and 0 failed requests on host
+  and guest across both phases.
+
+### Deploy and live checks after deploy
+
+- **Code deploy:** commit `3dd37b9cde807a947caddba908e92cf54b2b7232`
+  (`js/art.js` + `tests/art-splits.test.cjs`) is on `main`; the GitHub Pages
+  build reported `built`. Cache-busted live `js/art.js` SHA-256
+  `8687f17d99f309f5c8a0fd03550966ab9d2624b95ec4d1d2ffdac28ac5b8c6f2`
+  matched local. Documentation is published in a separate follow-up docs
+  commit.
+- **Desktop 1280×720, all four classes (fresh contexts, real clicks/keys):**
+  Bjorn/RUNE unarmed reached 0.42, Astrid/BRYN spear 0.58, Halvar/SKADI sword
+  0.74 and Sigrun/TORA axe 0.96; all reached full charge, the ready window
+  and flash marker, and attacked after release. Halvar's reload showed
+  `CONTINUE THE SAGA`, `runActive:true`, and clicking resumed `playing`. No
+  errors or failed requests. Saved in `shots/_audit5-live-classes-f4.json`.
+- **F4 developer panel and live ready flash:** F4 on a fresh context without
+  the developer gate name left the panel unbuilt; with the gate name it
+  opened with 54 inputs / 54 definitions. `charge.readyFlashMs=600` and
+  `charge.readyFlash=1.4` set through `#devSet_charge_readyFlashMs` /
+  `#devSet_charge_readyFlash` read back, and F4 closed. On the live run with
+  a 600 ms flash, `readyFlash=1.106` at age 0.067 s and 0 later; screenshot
+  `shots/_r5-ready-flash-600ms.png` (viewed; bright glow on the player).
+  Saved in `shots/_audit5-live-classes-f4.json` and
+  `shots/_audit5-live-ready-2560-lb.json`.
+- **2560×1440:** viewport 2560×1440, page scroll size 2560×1440, canvas
+  2560×1440; Astrid started playing. Screenshots
+  `shots/_r5-menu-2560x1440.png` and `shots/_r5-live-2560x1440.png`.
+- **Leaderboard live:** opened with 21 runs, header `SHARED ONLINE · 21
+  RUNS`, #1 `SKADI HALVAR 2 EASY 606,868 10/10 28 Dec 2026`; screenshot
+  `shots/_r5-leaderboard.png`.
+- **Phone 844×390 touch:** touch controls visible and inside the viewport
+  (no scroll); a real CDP touch moved x 640 → 859.7; BLOCK went `true` →
+  `false`; STRIKE held to `chargeT 0.96`, `readyT 0.1`, `readyFlash 0.386`
+  at age 0.083 s, and release attacked (`attack:true`, state `playing`).
+  Screenshots `shots/_r5-ready-flash-phone.png` and
+  `shots/_r5-live-phone.png` (viewed). No errors. Saved in
+  `shots/_audit5-live-phone-arenas.json`.
+- **All five practice arenas:** seeding `save.name='QA'`,
+  `save.highestBoss=10`, `save.runActive=false`, `save.upgrades=[]` and real
+  clicks on `.practice-chip[data-practice="0|2|4|6|8"]` produced `game.arena`
+  0–4 and `game.practice` 0/2/4/6/8, state `playing`, round index matching
+  the practice boss, and the `NORMAL · PRACTICE` HUD row on arena 0. The
+  boss appears only after the two pre-boss stage waves, so a harness that
+  waits for the boss too early times out; the arena itself is already set
+  and rendered at start. Screenshots: `shots/_r5-arena0-desktop.png` through
+  `shots/_r5-arena4-desktop.png`.
+- **PvP live:** two contexts created and joined a duel room
+  (`PVP DUEL 1V1` / `START THE DUEL`), started in arena 0 with both
+  `pvp:true`, 2 players (HOSTP Bjorn 135 HP, GUESTP Halvar 125 HP), solo
+  `runActive` stayed false. Real movement/attack inputs hurt the host to 106
+  HP with host and guest positions matching (within 0.1 px); Escape paused
+  both pages and resumed both; closing the guest context ended the duel
+  cleanly. Zero page/console errors and failed requests. Screenshot:
+  `shots/_r5-pvp.png`; raw data: `shots/_audit5-live-pvp.json`.
+
+### Performance (live after deploy)
+
+- **Live gameplay, 1280×720, 6 s real-input run:** 354 rAF frames, average
+  **16.85 ms**, p50 **16.7 ms**, p95 **16.7 ms**, max 33.4 ms, **59.3 fps**;
+  424.5 2D canvas draw operations per frame (clearRect, drawImage, fill,
+  stroke, fillRect, strokeRect, fillText/strokeText; this is a Canvas 2D
+  game, so there are no WebGL draw calls). JS heap sampled 6,294–14,525 KB
+  (last 8,288 KB) across the run; two buffered long tasks (118/96 ms) were
+  page-load tasks. State stayed `playing`, `runActive:true`, no page errors,
+  console errors or failed requests. Raw data:
+  `shots/_audit5-live-perf.json`.
+- **Arena 0 controlled draw:** 200 frames before/after, 1,800 → 0 radial
+  gradients; average draw 0.220 → 0.249 ms (timing unchanged within noise;
+  no speedup claimed). Raw data: `shots/_audit5-arena0-perf.json`.
+- **Long tasks:** the 20-minute real-input session recorded 3 tasks
+  (max 52 ms, p95 52 ms) with no recurring frame task; see the timeline
+  above and `shots/_audit5-longtasks.json`.
+
+### What is left for round 6
+
+- Physical low-end phones and real mobile radio/SCTP packet loss were not
+  available. Relay-only TURN was real and selected relay/relay UDP pairs;
+  the 20 % loss and 9 s blackout were injected at the app data-channel layer
+  because the cloud Linux Chromium environment cannot impair an already-open
+  WebRTC UDP flow with CDP network emulation. Touch at 844×390 was real CDP
+  touch input in that desktop Chromium, not mobile hardware.
+- Temporary rstream TURN credentials expire after one hour; they were used
+  only for the live test and are not stored in the repository.
+- The Worker/D1 production publish and any work on bosses under 50 % were
+  left untouched as requested. No new functional defect, art regression,
+  leak, long-task pattern or co-op recovery failure remains from this
+  round's checks.
