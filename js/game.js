@@ -478,8 +478,39 @@ function applyUpgrade(p, id) {
   p.maxHp = newMax;
   if (!p.dead && gain > 0) p.hp = Math.min(p.maxHp, p.hp + gain);
 }
-/* Boon card rolls are pure rules and live in js/core.js (unit tested). */
-function rollUpgradesFor(p, n) { return Core.rollUpgradesFor(p && p.classId, n, Math.random); }
+/* Boon card rolls are pure rules and live in js/core.js (unit tested).
+   Each player's own offered history lifts the chance of unseen boons. */
+function rollUpgradesFor(p, n) { return Core.rollUpgradesFor(p && p.classId, n, Math.random, p && p.boonsSeen); }
+const sameIdList = (a, b) => Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((v, i) => v === b[i]);
+/** Persist one device's boon history (seen + picked) into the saga save. */
+function saveBoonHistory(seen, picked) {
+  const ns = Core.cleanBoonList(seen, UPGRADE_IDS);
+  const np = Core.cleanBoonList(picked, UPGRADE_IDS);
+  if (sameIdList(save.boonsSeen, ns) && sameIdList(save.boonsPicked, np)) return false;
+  save.boonsSeen = ns; save.boonsPicked = np;
+  writeSave();
+  return true;
+}
+/** Give a local player this device's saved boon history (class-independent). */
+function seedPlayerBoonHistory(p) {
+  if (!p) return;
+  p.boonsSeen = Core.cleanBoonList(save.boonsSeen, UPGRADE_IDS);
+  p.boonsPicked = Core.cleanBoonList(save.boonsPicked, UPGRADE_IDS);
+}
+/** Add the offered cards to this player's seen history. */
+function markBoonOffered(p, ids) {
+  if (!p || !Array.isArray(ids)) return;
+  if (!Array.isArray(p.boonsSeen)) p.boonsSeen = [];
+  for (const id of ids) if (id && p.boonsSeen.indexOf(id) === -1) p.boonsSeen.push(id);
+  if (net.mode !== 'guest' && p === players[0]) saveBoonHistory(p.boonsSeen, p.boonsPicked);
+}
+/** Add the chosen boon to this player's picked history. */
+function markBoonPicked(p, id) {
+  if (!p || !id) return;
+  if (!Array.isArray(p.boonsPicked)) p.boonsPicked = [];
+  if (p.boonsPicked.indexOf(id) === -1) p.boonsPicked.push(id);
+  if (net.mode !== 'guest' && p === players[0]) saveBoonHistory(p.boonsSeen, p.boonsPicked);
+}
 
 /* ------------------------------------------------------------
    DOM
@@ -613,7 +644,7 @@ function defaultPlayerName(slot, classId) {
   return CLASSES[(((slot | 0) % CLASSES.length) + CLASSES.length) % CLASSES.length].name;
 }
 function defaultSave() {
-  return { cycle: 1, upgrades: [], highestBoss: 0, bestScore: 0, name: '', class: 'bjorn', difficulty: 'normal', blood: true, musicVol: 100, sfxVol: 100 };
+  return { cycle: 1, upgrades: [], highestBoss: 0, bestScore: 0, name: '', class: 'bjorn', difficulty: 'normal', blood: true, musicVol: 100, sfxVol: 100, boonsSeen: [], boonsPicked: [] };
 }
 function loadSave() {
   const out = defaultSave();
@@ -638,6 +669,8 @@ function loadSave() {
   out.blood = s.blood;
   out.musicVol = s.musicVol;
   out.sfxVol = s.sfxVol;
+  out.boonsSeen = s.boonsSeen;
+  out.boonsPicked = s.boonsPicked;
   out.bestScore = Math.max(out.bestScore, s.bestScore);
   return out;
 }
@@ -958,6 +991,7 @@ function createPlayer(netId, slot, isLocal, classId) {
     netId, slot, classId: cls.id, name: ownName, title: cls.role, color: pal.accent, palette: pal.art, weapon: wp,
     isLocal: !!isLocal, netIsRemote: !isLocal,
     upgrades: [], stats: statsFor([], cls.id), upgradePick: null, upgradeChoices: null, counterT: 0,
+    boonsSeen: [], boonsPicked: [],
     x: SPAWN_POINTS[slot][0], y: SPAWN_POINTS[slot][1], knockX: 0, knockY: 0,
     hp: 100 + (statsFor([], cls.id).hp || 0), maxHp: 100 + (statsFor([], cls.id).hp || 0), r: 20,
     aimAngle: -Math.PI / 2, aimX: 0, aimY: -1, faceX: 1, faceAng: 0,
@@ -2309,6 +2343,7 @@ function beginUpgradePhase() {
   for (const p of players) {
     p.upgradePick = null;
     p.upgradeChoices = rollUpgradesFor(p, 3);
+    markBoonOffered(p, p.upgradeChoices);
   }
   game.upgradeChoices = (players[0] && players[0].upgradeChoices) || [];
   game.upgradeAt = performance.now();
@@ -2411,6 +2446,7 @@ function hostSetPick(p, i) {
   const choice = ((p && p.upgradeChoices) || [])[i];
   if (!p || !choice || p.upgradePick) return;
   p.upgradePick = choice;
+  markBoonPicked(p, choice);
   if (hostCheckUpgradeDone()) return;
   renderUpgradeScreen();
   if (net.mode === 'host') hostSendSnapshot();
@@ -2431,6 +2467,7 @@ function finishUpgradePhase() {
   let keptPick = null;
   for (const p of players) {
     if (p.upgradePick) {
+      markBoonPicked(p, p.upgradePick);
       applyUpgrade(p, p.upgradePick);
       if (p === local) keptPick = p.upgradePick;
     }
@@ -2590,6 +2627,8 @@ function startGame(practiceIndex) {
   for (const p of players) {
     if (coopHost) {
       resetPlayerRunState(p);
+      // The host keeps this device's boon history; guests brought theirs on join.
+      if (p.isLocal && p.slot === 0) seedPlayerBoonHistory(p);
     } else if (p.isLocal && p.slot === 0 && net.mode !== 'guest') {
       const cls = classFor(save.class);
       const pal = PALETTES[cls.palette] || PALETTES[0];
@@ -2597,6 +2636,7 @@ function startGame(practiceIndex) {
       p.color = pal.accent; p.palette = pal.art;
       p.name = save.name || cls.name;
       p.upgrades = save.upgrades.slice();
+      seedPlayerBoonHistory(p);
       p.stats = statsFor(p.upgrades, p.classId);
       p.maxHp = 100 + p.stats.hp; p.hp = p.maxHp; p.upgradePick = null; p.upgradeChoices = null; p.counterT = 0;
     } else {
@@ -5038,6 +5078,9 @@ function hostHandleJoin(conn, data, entry) {
   if (joinRes.rejected) { rejectGuestName(conn, true); return; }
   const p = createPlayer(nextNetId++, slot, false, data.cl);
   p.name = joinRes.name;
+  // The guest brings its own seen/picked history so weighting is personal.
+  p.boonsSeen = Core.cleanBoonList(data.bs, UPGRADE_IDS);
+  p.boonsPicked = Core.cleanBoonList(data.bp, UPGRADE_IDS);
   players.push(p);
   net.conns.set(conn.peer, { conn, player: p });
   resendWelcome(conn, p);
@@ -5135,6 +5178,7 @@ function onGuestJoined(p, slot) {
   } else if (game.state === 'upgrade') {
     p.upgradePick = null;
     p.upgradeChoices = rollUpgradesFor(p, 3);
+    markBoonOffered(p, p.upgradeChoices);
     renderUpgradeScreen();
     hostSendSnapshot();
   } else if (game.state === 'ended') {
@@ -5197,6 +5241,8 @@ function snapPlayer(p, full) {
     o.up = p.upgrades || [];
     o.pk = p.upgradePick || null;
     o.uc = p.upgradeChoices || null;
+    o.bs = p.boonsSeen || [];
+    o.bp = p.boonsPicked || [];
   }
   return o;
 }
@@ -5297,7 +5343,7 @@ let structSigBuf = '';
 function structSigNow() {
   let sig = game.state + '|';
   for (const p of players) {
-    sig += p.netId + ':' + p.slot + ':' + p.name + ':' + (p.classId || '') + ':' + (p.upgrades ? p.upgrades.join(',') : '') + ':' + (p.upgradePick || '') + ':' + (p.upgradeChoices ? p.upgradeChoices.join(',') : '') + '|';
+    sig += p.netId + ':' + p.slot + ':' + p.name + ':' + (p.classId || '') + ':' + (p.upgrades ? p.upgrades.join(',') : '') + ':' + (p.upgradePick || '') + ':' + (p.upgradeChoices ? p.upgradeChoices.join(',') : '') + ':' + (p.boonsSeen ? p.boonsSeen.join(',') : '') + ':' + (p.boonsPicked ? p.boonsPicked.join(',') : '') + '|';
   }
   return sig;
 }
@@ -5416,7 +5462,7 @@ function connectGuestToHost() {
   net.joinAttempts++;
   conn.on('open', () => {
     if (net.conn !== conn || net.mode !== 'guest') return;
-    safeSend(conn, { t: 'join', name: save.name || '', cl: net.pickClass || 'bjorn' });
+    safeSend(conn, { t: 'join', name: save.name || '', cl: net.pickClass || 'bjorn', bs: save.boonsSeen || [], bp: save.boonsPicked || [] });
     setMenuStatus(`Reaching room ${net.code}...`, '');
   });
   conn.on('data', (data) => {
@@ -5556,6 +5602,12 @@ function applySnapshotPlayers(s, myId) {
     // uc is sent only on full snapshots; an explicit null clears leftover choices.
     if (Object.prototype.hasOwnProperty.call(o, 'uc')) p.upgradeChoices = Array.isArray(o.uc) ? o.uc.slice() : null;
     else p.upgradeChoices = old ? old.upgradeChoices : null;
+    // The host owns each player's boon history; keep this device's save in step.
+    if (p.isLocal && Array.isArray(o.bs)) {
+      p.boonsSeen = Core.cleanBoonList(o.bs, UPGRADE_IDS);
+      p.boonsPicked = Core.cleanBoonList(o.bp, UPGRADE_IDS);
+      saveBoonHistory(p.boonsSeen, p.boonsPicked);
+    }
     if (o.atk) {
       const cgTier = o.atk.cg || 0;
       const ast = cgTier ? chargedAttackStats(p, cgTier, o.atk.ck || 0) : attackStats(p, o.atk.ty);

@@ -415,6 +415,46 @@
     bjorn: { own: [['counter', 5], ['fury', 4], ['boots', 3], ['wind', 2], ['thirst', 2]], common: ['vigor', 'hide', 'whetstone', 'ruin', 'bane', 'reach'] }
   };
 
+  /* A boon the player has not been offered yet is this many times as likely
+     as one already seen. The base pool weights and the common-card rule stay
+     exactly as before, so a fully experienced player sees the old odds. */
+  const BOON_UNSEEN_MULT = 2;
+
+  /**
+   * Build a set of boon ids from a seen/picked history. Accepts an array, a
+   * Set or nothing; non-string entries and duplicates are ignored.
+   * @param {Iterable<string>|null|undefined} list
+   * @returns {Set<string>}
+   */
+  function boonSet(list) {
+    const set = new Set();
+    if (!list || typeof list === 'string' || typeof list[Symbol.iterator] !== 'function') return set;
+    for (const id of list) if (typeof id === 'string' && id) set.add(id);
+    return set;
+  }
+
+  /**
+   * Sanitise one boon history list for saves and network messages. Keeps
+   * valid ids only, removes duplicates and preserves first-seen order.
+   * @param {*} raw raw stored value
+   * @param {string[]} [validIds] valid boon ids; omitted means any non-empty string
+   * @param {number} [cap=500] maximum list length
+   * @returns {string[]}
+   */
+  function cleanBoonList(raw, validIds, cap) {
+    if (!Array.isArray(raw)) return [];
+    const valid = Array.isArray(validIds) ? new Set(validIds) : null;
+    const limit = Math.max(0, cap == null ? SAVE_UPGRADES_MAX : parseInt(cap, 10) || 0);
+    const seen = new Set(), out = [];
+    for (const id of raw) {
+      if (out.length >= limit) break;
+      if (typeof id !== 'string' || !id || seen.has(id)) continue;
+      if (valid && !valid.has(id)) continue;
+      seen.add(id); out.push(id);
+    }
+    return out;
+  }
+
   /**
    * Pick one id from weighted [id, weight] entries.
    * @param {Array<[string, number]>} entries
@@ -450,12 +490,15 @@
    * Roll the n boon cards shown to a player of the given class.
    * The first card always comes from the class pool, the second too when two
    * or more cards are drawn, and the last card is a common boon 1 time in 4.
+   * A boon missing from the player's seen history is BOON_UNSEEN_MULT times
+   * as likely as an already seen boon; base weights are unchanged.
    * @param {string} classId class id ('bjorn' | 'astrid' | 'halvar' | 'sigrun')
    * @param {number} n number of cards
    * @param {() => number} [rng] random source returning 0..1
+   * @param {Iterable<string>|null} [seen] boon ids this player has been offered
    * @returns {string[]} distinct boon ids
    */
-  function rollUpgradesFor(classId, n, rng) {
+  function rollUpgradesFor(classId, n, rng, seen) {
     const rand = rng || Math.random;
     const pool = Object.prototype.hasOwnProperty.call(BOON_POOLS, classId) ? BOON_POOLS[classId] : BOON_POOLS.halvar;
     const own = pool.own;
@@ -463,8 +506,10 @@
     for (const e of own) ownIds[e[0]] = true;
     const common = [];
     for (const id of pool.common) if (!ownIds[id]) common.push([id, 1]);
+    const seenSet = boonSet(seen);
+    const withHistory = (entries) => entries.map(e => [e[0], e[1] * (seenSet.has(e[0]) ? 1 : BOON_UNSEEN_MULT)]);
     const out = [];
-    const leftOf = (entries) => entries.filter(e => out.indexOf(e[0]) === -1);
+    const leftOf = (entries) => withHistory(entries.filter(e => out.indexOf(e[0]) === -1));
     const takeOwn = () => {
       const id = weightedPick(leftOf(own), rand);
       if (id) out.push(id);
@@ -617,6 +662,9 @@
         if (validUpgrades.has(id) && upgrades.length < SAVE_UPGRADES_MAX) upgrades.push(id);
       }
     }
+    const validIds = Array.isArray(opts.upgradeIds) ? opts.upgradeIds : null;
+    const boonsSeen = cleanBoonList(s.boonsSeen, validIds, SAVE_UPGRADES_MAX);
+    const boonsPicked = cleanBoonList(s.boonsPicked, validIds, SAVE_UPGRADES_MAX);
     return {
       cycle: clamp(parseInt(s.cycle, 10) || 1, 1, 999),
       highestBoss: clamp(parseInt(s.highestBoss, 10) || 0, 0, bossCount),
@@ -628,7 +676,9 @@
       blood: s.blood !== false,
       bestScore: Math.max(0, parseInt(s.bestScore, 10) || 0),
       musicVol: parseVolume(s.musicVol),
-      sfxVol: parseVolume(s.sfxVol)
+      sfxVol: parseVolume(s.sfxVol),
+      boonsSeen,
+      boonsPicked
     };
   }
 
@@ -768,14 +818,14 @@
   }
 
   return {
-    GYS, NAME_MAX, BOON_SCALE, BOON_POOLS, VOLUME_DEFAULT, STAGE_WAVES,
+    GYS, NAME_MAX, BOON_SCALE, BOON_POOLS, BOON_UNSEEN_MULT, VOLUME_DEFAULT, STAGE_WAVES,
     clamp, lerp, angDiff, formatScore, formatTime, escapeHtml, cleanPlayerName, normalizeRoomCode,
     resolvePlayerName, cleanParty, partyFromRun, freshSaga, canChangeClass, volumePanelKey,
     partyKey, leaderboardRunNote, inputSignature, needsFullSnapshot,
     cycleHpMul, cycleDmgMul, cycleSpeedMul, cycleUpText, coopVictoryCopy, stageWaveSpec,
     fxFightPlan, fxPrewarmPlan,
     boonPowerOf, boonScaleFor, boonScalePct, hasBoonScale,
-    weightedPick, rollPool, rollUpgradesFor,
+    weightedPick, rollPool, rollUpgradesFor, boonSet, cleanBoonList,
     inCircle, inLine, inCone, inRing,
     sortRuns, parseSave, parseVolume
   };

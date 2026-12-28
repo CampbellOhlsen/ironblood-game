@@ -308,6 +308,42 @@ test('BossFx prewarm releases tints outside the new plan and leaves on-demand fa
   assert.equal(st.offPlan, 1);
 });
 
+test('unseen boon history is weighted per player, saved locally and synced in co-op', () => {
+  const game = read('js/game.js'), core = read('js/core.js');
+  assert.match(core, /const BOON_UNSEEN_MULT = 2;/);
+  assert.match(core, /function rollUpgradesFor\(classId, n, rng, seen\)/);
+  assert.match(core, /const seenSet = boonSet\(seen\);/);
+  assert.match(core, /const leftOf = \(entries\) => withHistory\(entries\.filter\(e => out\.indexOf\(e\[0\]\) === -1\)\);/);
+  assert.match(core, /else if \(ownLeft\(\) && rand\(\) < \.75\)/);
+  assert.ok(!/rand\(\) < \.75[^\n]*seen/.test(core), 'common-card rule is unchanged');
+  // Save format and migration.
+  assert.match(game, /musicVol: 100, sfxVol: 100, boonsSeen: \[\], boonsPicked: \[\] \};/);
+  assert.match(game, /out\.boonsSeen = s\.boonsSeen;\n\s*out\.boonsPicked = s\.boonsPicked;/);
+  const fresh = game.match(/function applyFreshSaga\(\)\s*\{([\s\S]*?)\n\}/);
+  assert.ok(fresh, 'applyFreshSaga found');
+  assert.ok(!/boonsSeen|boonsPicked/.test(fresh[1]), 'resetSagaProgress keeps boon history');
+  assert.match(game, /save\.boonsSeen = ns; save\.boonsPicked = np;\n\s*writeSave\(\);/);
+  // Players carry their own history; host seeds the local save and accepts the guest's list.
+  assert.match(game, /function rollUpgradesFor\(p, n\) \{ return Core\.rollUpgradesFor\(p && p\.classId, n, Math\.random, p && p\.boonsSeen\); \}/);
+  assert.match(game, /boonsSeen: \[\], boonsPicked: \[\],/);
+  assert.match(game, /const p = createPlayer\(nextNetId\+\+, slot, false, data\.cl\);\n\s*p\.name = joinRes\.name;\n[\s\S]{0,220}p\.boonsSeen = Core\.cleanBoonList\(data\.bs, UPGRADE_IDS\);\n\s*p\.boonsPicked = Core\.cleanBoonList\(data\.bp, UPGRADE_IDS\);/);
+  assert.match(game, /safeSend\(conn, \{ t: 'join', name: save\.name \|\| '', cl: net\.pickClass \|\| 'bjorn', bs: save\.boonsSeen \|\| \[\], bp: save\.boonsPicked \|\| \[\] \}\);/);
+  assert.match(game, /seedPlayerBoonHistory\(p\);/);
+  // Offered cards are marked when rolled; picks are marked when chosen or auto-picked.
+  const upgrade = game.match(/function beginUpgradePhase\(\)\s*\{([\s\S]*?)\n\}/);
+  assert.ok(upgrade && /p\.upgradeChoices = rollUpgradesFor\(p, 3\);\n\s*markBoonOffered\(p, p\.upgradeChoices\);/.test(upgrade[1]));
+  const pick = game.match(/function hostSetPick\(p, i\)\s*\{([\s\S]*?)\n\}/);
+  assert.ok(pick && /p\.upgradePick = choice;\n\s*markBoonPicked\(p, choice\);/.test(pick[1]));
+  const finish = game.match(/function finishUpgradePhase\(\)\s*\{([\s\S]*?)\n\}/);
+  assert.ok(finish && /if \(p\.upgradePick\) \{\n\s*markBoonPicked\(p, p\.upgradePick\);/.test(finish[1]));
+  const joined = game.match(/function onGuestJoined\(p, slot\)\s*\{([\s\S]*?)\n\}/);
+  assert.ok(joined && /p\.upgradeChoices = rollUpgradesFor\(p, 3\);\n\s*markBoonOffered\(p, p\.upgradeChoices\);/.test(joined[1]));
+  // Full snapshots carry history for the guest's local save and structure changes force a full snapshot.
+  assert.match(game, /o\.bs = p\.boonsSeen \|\| \[\];\n\s*o\.bp = p\.boonsPicked \|\| \[\];/);
+  assert.match(game, /\+ \(p\.boonsSeen \? p\.boonsSeen\.join\(','\) : ''\) \+ ':' \+ \(p\.boonsPicked \? p\.boonsPicked\.join\(','\) : ''\)/);
+  assert.match(game, /if \(p\.isLocal && Array\.isArray\(o\.bs\)\) \{\n\s*p\.boonsSeen = Core\.cleanBoonList\(o\.bs, UPGRADE_IDS\);\n\s*p\.boonsPicked = Core\.cleanBoonList\(o\.bp, UPGRADE_IDS\);\n\s*saveBoonHistory\(p\.boonsSeen, p\.boonsPicked\);/);
+});
+
 test('extra hard wave runs after wave 1, uses the boss enemy set and has its own HUD marker', () => {
   const html = read('index.html'), game = read('js/game.js'), css = read('style.css'), core = read('js/core.js');
   assert.match(html, /id="waveMarker"/);

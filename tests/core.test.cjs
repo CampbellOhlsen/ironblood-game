@@ -195,6 +195,104 @@ test('rollUpgradesFor gives every class n unique cards from its own pool', () =>
   }
 });
 
+test('unseen boons get a higher chance while base weights, stacking and uniqueness stay', () => {
+  assert.equal(C.BOON_UNSEEN_MULT, 2);
+  // Same rng: an unseen boon wins where no history would pick the seen one.
+  assert.equal(C.rollUpgradesFor('halvar', 1, () => 0.25, ['sweep'])[0], 'parry');
+  assert.equal(C.rollUpgradesFor('halvar', 1, () => 0.25)[0], 'sweep');
+  // All unseen and all seen give the same distribution as each other (old odds).
+  const h = C.BOON_POOLS.halvar;
+  const allOwn = h.own.map(e => e[0]);
+  for (let seed = 1; seed <= 40; seed++) {
+    const a = C.rollUpgradesFor('halvar', 3, lcg(seed * 31), []);
+    const b = C.rollUpgradesFor('halvar', 3, lcg(seed * 31), allOwn);
+    assert.deepEqual(a, b);
+  }
+  for (const cls of CLASS_IDS) {
+    const pool = C.BOON_POOLS[cls];
+    const own = pool.own.map(e => e[0]);
+    const common = pool.common.slice();
+    const valid = new Set(own.concat(common));
+    for (const seen of [[], own.slice(0, 1), own.slice(0, 4), own.concat(common)]) {
+      for (let seed = 1; seed <= 60; seed++) {
+        const cards = C.rollUpgradesFor(cls, 3, lcg(seed * 97 + seen.length), seen);
+        assert.equal(cards.length, 3);
+        assert.equal(new Set(cards).size, 3, 'never duplicate in one choice');
+        for (const id of cards) assert.ok(valid.has(id));
+      }
+    }
+  }
+  // With four own boons seen, unseen ruin (base 2) beats equally weighted seen whetstone (base 2).
+  const partial = ['sweep', 'parry', 'whetstone', 'reach'];
+  let ruin = 0, whet = 0, anyRepeat = 0, total = 12000;
+  const r = lcg(4242);
+  for (let i = 0; i < total; i++) {
+    const id = C.rollUpgradesFor('halvar', 1, r, partial)[0];
+    if (id === 'ruin') ruin++;
+    else if (id === 'whetstone') whet++;
+    if (partial.indexOf(id) !== -1) anyRepeat++;
+  }
+  assert.ok(ruin > whet * 1.5, `unseen ruin ${ruin} should beat seen whetstone ${whet}`);
+  assert.ok(ruin > total * 0.18 && ruin < total * 0.29, 'ruin near 4/17');
+  assert.ok(whet > total * 0.08 && whet < total * 0.16, 'whetstone near 2/17');
+  assert.ok(anyRepeat > total * 0.5, 'seen boons still appear sometimes');
+  // A fully experienced player still gets repeats (old weights), and every id stays reachable.
+  const seenAll = C.BOON_POOLS.halvar.own.map(e => e[0]).concat(C.BOON_POOLS.halvar.common);
+  const counts = {};
+  const r2 = lcg(777);
+  for (let i = 0; i < 6000; i++) {
+    const cards = C.rollUpgradesFor('halvar', 3, r2, seenAll);
+    for (const id of cards) counts[id] = (counts[id] || 0) + 1;
+  }
+  assert.ok(counts.sweep > counts.parry && counts.parry > counts.whetstone, 'base weights retained');
+  assert.ok(counts.vigor > 0 && counts.fury > 0, 'common cards still reachable');
+  // Fresh player variety: every boon in the pool appears across a few rolls.
+  const freshSeen = new Set();
+  const r3 = lcg(999);
+  for (let i = 0; i < 300; i++) for (const id of C.rollUpgradesFor('bjorn', 3, r3, [])) freshSeen.add(id);
+  const bjornPool = C.BOON_POOLS.bjorn.own.map(e => e[0]).concat(C.BOON_POOLS.bjorn.common);
+  for (const id of bjornPool) assert.ok(freshSeen.has(id), 'fresh card variety includes ' + id);
+  // Seen works with a Set too, and odd inputs fall back safely.
+  assert.deepEqual(C.rollUpgradesFor('halvar', 3, lcg(9), new Set(allOwn)), C.rollUpgradesFor('halvar', 3, lcg(9), allOwn));
+  assert.equal(C.rollUpgradesFor('halvar', 3, lcg(9), 'sweep').length, 3);
+  assert.equal(C.rollUpgradesFor('halvar', 3, lcg(9), null).length, 3);
+});
+
+test('cleanBoonList keeps unique valid ids in order and caps the list', () => {
+  assert.deepEqual(C.cleanBoonList(null, ['sweep']), []);
+  assert.deepEqual(C.cleanBoonList('sweep', ['sweep']), []);
+  assert.deepEqual(C.cleanBoonList(['sweep', 'bogus', 7, null, 'sweep', 'vigor', 'sweep'], ['sweep', 'vigor']), ['sweep', 'vigor']);
+  assert.deepEqual(C.cleanBoonList(['a', 'b', 'c', 'a', ''], null), ['a', 'b', 'c']);
+  assert.deepEqual(C.cleanBoonList(['a', 'b', 'c'], null, 2), ['a', 'b']);
+  assert.deepEqual(C.cleanBoonList(['a'], null, 0), []);
+  assert.deepEqual(C.cleanBoonList(['x', 'y'], []), []);
+});
+
+test('parseSave stores seen and picked boon history, validates it and migrates old saves', () => {
+  const old = C.parseSave('{"cycle":2}', SAVE_OPTS);
+  assert.deepEqual(old.boonsSeen, []);
+  assert.deepEqual(old.boonsPicked, []);
+  const raw = JSON.stringify({
+    boonsSeen: ['sweep', 'vigor', 'bogus', 7, 'sweep', 'hide'],
+    boonsPicked: ['vigor', 'vigor', 'nope', 'sweep']
+  });
+  const out = C.parseSave(raw, SAVE_OPTS);
+  assert.deepEqual(out.boonsSeen, ['sweep', 'vigor', 'hide']);
+  assert.deepEqual(out.boonsPicked, ['vigor', 'sweep']);
+  assert.notEqual(out.boonsSeen, out.boonsPicked);
+  const bad = C.parseSave(JSON.stringify({ boonsSeen: 'sweep', boonsPicked: { a: 1 } }), SAVE_OPTS);
+  assert.deepEqual(bad.boonsSeen, []);
+  assert.deepEqual(bad.boonsPicked, []);
+  const many = new Array(700).fill('sweep').concat(new Array(700).fill('vigor'));
+  const capped = C.parseSave(JSON.stringify({ boonsSeen: many, boonsPicked: many }), SAVE_OPTS);
+  assert.deepEqual(capped.boonsSeen, ['sweep', 'vigor']);
+  assert.deepEqual(capped.boonsPicked, ['sweep', 'vigor']);
+  // Reloading a written save gives the same history back.
+  const reload = C.parseSave(JSON.stringify(out), SAVE_OPTS);
+  assert.deepEqual(reload.boonsSeen, out.boonsSeen);
+  assert.deepEqual(reload.boonsPicked, out.boonsPicked);
+});
+
 test('rollUpgradesFor follows the documented rules at boundaries', () => {
   // rng 0 always takes the first weighted entry; rng near 1 takes the last.
   assert.deepEqual(C.rollUpgradesFor('halvar', 0, () => 0), []);
@@ -301,7 +399,7 @@ test('parseSave fills defaults for an empty object or array', () => {
   assert.deepEqual(out, {
     cycle: 1, highestBoss: 0, upgrades: [], name: '', nameRejected: false,
     class: 'bjorn', difficulty: 'normal', blood: true, bestScore: 0,
-    musicVol: 100, sfxVol: 100
+    musicVol: 100, sfxVol: 100, boonsSeen: [], boonsPicked: []
   });
   const arr = C.parseSave('[]', SAVE_OPTS);
   assert.equal(arr.cycle, 1);
