@@ -4437,7 +4437,7 @@
     c.fillStyle = bg; c.beginPath(); c.arc(0, 13.4, sw * 1.16, 0, TAU); c.fill();
     c.restore();
 
-    let alpha = 1, yOff = 0, xOff = 0;
+    let alpha = 1;
     let introK = 1;
     // Spawn-in: the lord claws up out of a hot rift in the ground. The body is
     // clipped at the feet line and rises from below, so it never pops in.
@@ -4447,16 +4447,14 @@
       const it = b.introT || 0;
       introK = clamp(it / 1.1, 0, 1);
       alpha = introReduced ? clamp(it / .35, 0, 1) : (it <= 0 ? 0 : 1);
-      yOff = 0;
     }
     if (b.state === 'dying') {
+      // Death stays exactly where the boss fell: fade in place, never slide or
+      // hop to another spot. The boss's own death frames play at (b.x, b.y).
       const k = clamp((b.dieT || 0) / 1.5, 0, 1);
       alpha = k > .72 ? clamp((1 - k) / .28, 0, 1) : 1;
-      xOff = Math.sin(t * 75 + k * 25) * 9 * k;
-      yOff = -k * 8;
     }
     c.globalAlpha = alpha;
-    c.translate(xOff, yOff);
     // Per-boss spawn animation (no ward, no fire ring, no hot ground ring).
     if (b.state === 'intro' && !introReduced) drawBossSpawnFx(c, b, t);
     let introClip = false;
@@ -4532,27 +4530,34 @@
   function drawProjectile(c, p) {
     // pixel-art projectile sprites; the vector orb below is the fallback
     if (!p.noSprite && IB.BossFx && IB.BossFx.drawProjectile && IB.BossFx.drawProjectile(c, p)) return;
+    // Same airborne lift and ground shadow as the sprite path: combat still
+    // uses the floor point (p.x, p.y); only the drawing is lifted.
+    const flight = IB.Core && IB.Core.projectileFlight ? IB.Core.projectileFlight(p.age, p.seed) : { lift: 42, shadow: .8 };
+    if (IB.BossFx && IB.BossFx.drawProjectileShadow) {
+      IB.BossFx.drawProjectileShadow(c, p.x, p.y, Math.max(10, (p.r || 12) + 4) * flight.shadow, Math.max(.36, Math.min(.56, .56 - (flight.lift - 38) * .004)));
+    }
+    const sy = p.y - flight.lift;
     if (p.trail) {
       for (let i = 0; i < p.trail.length; i++) {
         const tr = p.trail[i], k = (i + 1) / p.trail.length;
         c.fillStyle = rgba(p.color || '#ff8a3a', k * .22);
-        c.beginPath(); c.arc(tr.x, tr.y, p.r * k * .85, 0, TAU); c.fill();
+        c.beginPath(); c.arc(tr.x, tr.y - flight.lift * .9, p.r * k * .85, 0, TAU); c.fill();
       }
     }
     c.save();
     c.globalCompositeOperation = 'lighter';
-    const g = c.createRadialGradient(p.x, p.y, 1, p.x, p.y, p.r * 2.6);
+    const g = c.createRadialGradient(p.x, sy, 1, p.x, sy, p.r * 2.6);
     g.addColorStop(0, 'rgba(255,246,200,.95)'); g.addColorStop(.28, rgba(p.color || '#ff8a3a', .75)); g.addColorStop(1, rgba(p.color || '#ff8a3a', 0));
-    c.fillStyle = g; c.beginPath(); c.arc(p.x, p.y, p.r * 2.6, 0, TAU); c.fill();
+    c.fillStyle = g; c.beginPath(); c.arc(p.x, sy, p.r * 2.6, 0, TAU); c.fill();
     c.restore();
-    const core = c.createRadialGradient(p.x - p.r * .3, p.y - p.r * .35, 1, p.x, p.y, p.r);
+    const core = c.createRadialGradient(p.x - p.r * .3, sy - p.r * .35, 1, p.x, sy, p.r);
     core.addColorStop(0, '#fff7d6'); core.addColorStop(.5, p.color || '#ff9a3c'); core.addColorStop(1, p.dark || '#8a2a12');
-    c.fillStyle = core; c.beginPath(); c.arc(p.x, p.y, p.r, 0, TAU); c.fill();
+    c.fillStyle = core; c.beginPath(); c.arc(p.x, sy, p.r, 0, TAU); c.fill();
     c.strokeStyle = 'rgba(30,10,5,.65)'; c.lineWidth = 2.2; c.stroke();
     // spinning wisp
     c.strokeStyle = rgba(p.color || '#ffd792', .75); c.lineWidth = 2.4; c.lineCap = 'round';
     const a = (p.age || 0) * 9 + (p.seed || 0);
-    c.beginPath(); c.arc(p.x, p.y, p.r * 1.3, a, a + 1.3); c.stroke();
+    c.beginPath(); c.arc(p.x, sy, p.r * 1.3, a, a + 1.3); c.stroke();
   }
 
   function drawParticle(c, p) {

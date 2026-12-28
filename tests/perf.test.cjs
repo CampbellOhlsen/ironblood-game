@@ -76,6 +76,20 @@ test('perf: 1M boon scale computations stay fast (HUD and boss scaling path)', (
   assert.ok(ms < 4000, `1M boonScaleFor took ${ms.toFixed(1)} ms`);
 });
 
+test('perf: projectile flight and colour sanitising stay fast on the render path', () => {
+  let sum = 0, col = '';
+  const ms = timed(() => {
+    for (let i = 0; i < 300000; i++) {
+      const f = C.projectileFlight(i * 0.016, i % 7);
+      sum += f.lift + f.shadow;
+      col = C.safeColor(i % 2 === 0 ? '#ff8a3a' : 'bad;color:red', '#ffb066');
+    }
+  });
+  assert.ok(sum > 0);
+  assert.equal(col, '#ffb066');
+  assert.ok(ms < 1500, `300k flight/safeColor calls took ${ms.toFixed(1)} ms`);
+});
+
 test('perf: co-op input signatures and snapshot refresh checks stay fast (20 Hz path)', () => {
   // guestSendInput and hostSendSnapshot call these at up to 20 Hz per player.
   const msg = { x: 0.5, y: -0.5, a: 1.2, atk: true, blk: false, tap: 0, d: false };

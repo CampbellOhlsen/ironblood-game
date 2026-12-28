@@ -30,11 +30,13 @@ browser as `IB.Core` and in Node with `require('./js/core.js')`.
 | `clamp(v, a, b)` | number | `Math.max(a, Math.min(b, v))`. |
 | `lerp(a, b, t)` | number | Linear interpolation; `t` is not clamped. |
 | `angDiff(a, b)` | radians | Shortest signed angle from `b` to `a`, in `(-π, π]`. |
-| `formatScore(n)` | string | Thousands separators; truncates fractions. |
+| `formatScore(n)` | string | Thousands separators; rounds to a whole number; non-finite or non-numeric input → `'0'`. |
 | `formatTime(sec)` | string | `m:ss` with zero-padded seconds (60:00 for 3600). |
 | `escapeHtml(s)` | string | Escapes `& < > " '`; `null`/`undefined` → `''`. |
-| `cleanPlayerName(raw, maxLen = NAME_MAX)` | string | Drops control chars and `< >`, collapses spaces, trims, caps length. |
+| `safeColor(value, fallback = '#c65a3a')` | string | Returns `value` only when it is a plain `#rgb`, `#rgba`, `#rrggbb` or `#rrggbbaa` hex colour; otherwise returns a validated fallback. Used at every roster/party/ledger inline-style sink. |
+| `cleanPlayerName(raw, maxLen = NAME_MAX)` | string | Drops control chars and `< >`, collapses spaces, trims, caps length. A cap that is negative, `NaN` or zero returns `''`. |
 | `normalizeRoomCode(raw)` | string | Upper-case A–Z and 0–9 only, first 6 characters. |
+| `projectileFlight(age, seed)` | `{ lift, shadow }` | Visual-only projectile height and shadow scale from age and seed (`lift` 38–62 px, `shadow` 0.58–1). Combat hit tests still use the floor point `(x, y)`. |
 
 ### Cycle scaling
 
@@ -124,7 +126,7 @@ All coordinates are arena units. Shapes use the squashed ground ellipse
 |---|---|---|
 | `sortRuns(list)` | new array | Sort by `score` desc, then `at` desc, then `id` asc. Input is not mutated. |
 | `parseVolume(v)` | number | Saved volume percent: whole number 0–100; missing or invalid input gives `VOLUME_DEFAULT` (100). |
-| `parseSave(raw, opts)` | object or `null` | Parse a save JSON string. `null` for missing/unreadable input. `opts`: `{ upgradeIds, classIds, difficultyIds, bossCount, nameAllowed }`. Output: `{ cycle, highestBoss, runActive, upgrades, name, nameRejected, class, difficulty, blood, bestScore, musicVol, sfxVol, boonsSeen, boonsPicked }`. Clamps `cycle` 1–999, `highestBoss` 0–`bossCount`, caps `upgrades` at 500, drops unknown ids, sets `nameRejected` and clears `name` if `nameAllowed(name)` is false. `runActive` is true only below `bossCount`; an explicit boolean is kept, a missing or non-boolean flag falls back to old-save inference (`highestBoss > 0`, or `cycle > 1` with `highestBoss === 0`; a completed cycle at `highestBoss === bossCount` is inactive). Missing volume fields load as 100; missing boon history loads as `[]`. |
+| `parseSave(raw, opts)` | object or `null` | Parse a save JSON string. `null` for missing/unreadable input. `opts`: `{ upgradeIds, classIds, difficultyIds, bossCount, nameAllowed }` (`bossCount` must be a positive integer; invalid values fall back to 10). Output: `{ cycle, highestBoss, runActive, upgrades, name, nameRejected, class, difficulty, blood, bestScore, musicVol, sfxVol, boonsSeen, boonsPicked }`. Clamps `cycle` 1–999, `highestBoss` 0–`bossCount`, caps `upgrades` at 500, drops unknown ids, sets `nameRejected` and clears `name` if `nameAllowed(name)` is false. `runActive` is true only below `bossCount`; an explicit boolean is kept, a missing or non-boolean flag falls back to old-save inference (`highestBoss > 0`, or `cycle > 1` with `highestBoss === 0`; a completed cycle at `highestBoss === bossCount` is inactive). Missing volume fields load as 100; missing boon history loads as `[]`. |
 | `resolvePlayerName(raw, fallback, isAllowed)` | `{ name, rejected }` | Lobby name rule. Cleans `raw`; an empty field returns the cleaned `fallback` (or `'VIKING'`). If `isAllowed` is given and refuses the raw or cleaned name, returns the fallback with `rejected: true`. |
 | `cleanParty(list, classIds, maxPlayers = 4)` | array | Copies co-op party members as `{ name, cls, dmg }` with a clean name (`'VIKING'` fallback), a valid class id (first id or `'bjorn'`) and whole damage ≥ 0 (non-finite damage becomes 0). Non-arrays give `[]`. A cap of `0`, a negative number or `NaN` gives `[]`; fractional caps round down; `Infinity` means no cap. |
 | `partyFromRun(playerList, board)` | array | Party list for a finished run from the players and the damage board. Fewer than two players gives `[]` (solo). A missing or malformed `board.players` (non-object) counts as zero damage for everyone; non-object player entries are skipped. Names are cleaned by `cleanParty()` when stored. |
@@ -159,7 +161,7 @@ skipped until a user gesture unlocks the context.
 | `syncState()` | Align the mute button/label with saved state. |
 | `sfx(name)` | Play a one-shot sound (`'hit'`, `'menuClick'`, ...). Unknown names are ignored. |
 | `toggleMute()` | Flip the global mute flag and persist it. |
-| `isMuted()` | boolean |
+| `isMuted()` | boolean | True while sound is muted. The `#audioToggle` button keeps the stable name `Mute sound` and reflects state through `aria-pressed`. |
 | `setVolumes(music, sfx)` | Set the music and effects levels as whole percent 0–100 (clamped). Applies to the audio buses at once, updates the sliders, does not save. Returns `{ music, sfx }`. |
 | `getVolumes()` | Current levels as `{ music, sfx }` (percent 0–100). |
 | `onVolumeChange` | Optional callback `(music, sfx) => {}` called when the player moves a slider. `game.js` uses it to save the levels in the saga save. |
@@ -200,9 +202,9 @@ so every co-op screen shows the same colour. Shapes and timings are unchanged.
 | `drawGhost(c, ghost)` | Dash afterimage. |
 | `drawPlayer(c, p, t, opts)` | Player body and weapon in the normal stance; `opts.showLabel` draws the co-op name tag. When the player is charging, the sprite receives the `chargeStateFor(p, t)` bright tint, colour rim and outer glow through `IB.Sprites.drawPlayer` (the vector fallback adds a radial glow and additive colour wash), so there is no pose change or ring. |
 | `drawPlayerAttack(c, p, t)` | Attack arc/thrust/chop effect. |
-| `drawBoss(c, b, t)` / `drawBreath(c, b, t)` | Boss body and breath attack. |
+| `drawBoss(c, b, t)` / `drawBreath(c, b, t)` | Boss body and breath attack. The boss is translated exactly to `(b.x, b.y)`; there is no dying offset sway or hop, so death frames play in place. |
 | `drawBossSpawnFx(...)` | Boss spawn-in effect. |
-| `drawProjectile(c, p)` | Vector fallback when `IB.BossFx` has no strip. |
+| `drawProjectile(c, p)` | Vector fallback when `IB.BossFx` has no strip. Draws the floor shadow at `(p.x, p.y)`, then the shot lifted by `Core.projectileFlight(p.age, p.seed).lift`; older trail points are lifted too. |
 | `drawParticle(s)`, `drawParticles(c, list)`, `drawBlood(c, pool)` | Particles and pooled blood. |
 | `drawFloatingTexts(c, list)`, `drawBanner(c, banner, t)` | Combat text and banners. |
 
@@ -220,7 +222,9 @@ colour, keeping the frame's shading and alpha. Results (or `null`) are cached
 in the module-level `tintCache` keyed by `id`, clean/raw frame and colour;
 `chargeRimFrame` caches an 8-direction rim copy with the original silhouette
 punched out (`destination-out`), so the cost of the rim does not grow with
-charge. `drawChargeTint` draws a radial halo in the weapon colours and
+charge. Both tint and rim caches are capped at 400 entries (oldest evicted),
+and boss attack frame variants are precomputed once per sheet rather than
+rebuilt on each draw. `drawChargeTint` draws a radial halo in the weapon colours and
 composites that rim plus colour and white-hot copies with `'lighter'`, using
 alpha weights from `chargeStateFor`. Building charge grows colour alpha from
 `.22` to `.84`, hot `.04` to `.36`, glow `.16` to `.90`, rim `.40` to `1`,
@@ -238,7 +242,9 @@ and alpha into a canvas `rgba()` string for the glow gradient.
 ## 5. `IB.EnemyArt` (`js/enemyart.js`)
 
 Stage foes and pickups, backed by `IB.EnemySpritesData` and
-`assets/sprites/enemies/*.png`.
+`assets/sprites/enemies/*.png`. Health-bar gradients are cached per canvas
+context by foe kind/colour, and `liveAnim()` fills one scratch object per
+call instead of allocating an animation wrapper per enemy per frame.
 
 | Method | Notes |
 |---|---|
@@ -250,7 +256,8 @@ Stage foes and pickups, backed by `IB.EnemySpritesData` and
 ## 6. `IB.BossFx` (`js/fxart.js`)
 
 Pixel-art boss FX strips and telegraph styles. `sheets`, `sheet(id)`,
-`ready(id)`, `draw(...)`, `drawProjectile(c, p)`, `drawRing(c, r, t)`,
+`ready(id)`, `draw(...)`, `drawProjectile(c, p)`, `drawProjectileShadow(c, x, y, radius, alpha)`,
+`drawRing(c, r, t)`,
 `drawTelegraphUnder(c, tg)`, `drawTelegraphOver(c, tg)`,
 `drawBursts(c, bursts)`, plus the round warmer: `warm(id, color)` builds one
 tinted strip on demand, `prewarm(plan)` runs the queue one tint per task
@@ -266,8 +273,13 @@ DevWizard's *Pixelart Spells*) plus `skarn_bone` (4 frames, 10×10) and
 turns sky-rain strips head-first down (`fireball`, `spell_firebomb`, `spear`,
 `lightning`, `darkbolt`); `TELL.rock.fall` and `TELL.judge.fall` map the rock
 and judge tells to those strips while the circle marker and hit test are
-unchanged. `drawProjectile` uses `vr = sh.proj ? max(r, 15) : r` only for the
-visual radius of real shot sprites; projectile hit radius stays `r`. Each draw returns a truthy value
+unchanged. `drawProjectile` draws a soft squashed shadow at the shot's floor point
+(`radius = max(10, (r + 4) · flight.shadow)`, alpha fading slightly with
+height), then lifts the sprite by `flight.lift` along screen-up; facing follows
+the screen travel angle. Sky-rain `FALL_ART` shots keep their down-travel
+rotation and get a falling shadow that grows as they drop. `drawProjectile`
+uses `vr = sh.proj ? max(r, 15) : r` only for the visual radius of real shot
+sprites; projectile hit radius stays `r`. Each draw returns a truthy value
 when it drew, so the caller can fall back to vector art. `buildTint()` uses the named `STRONG_TINT`
 table (`'#b45cff'`: 0.42 Syldr, `'#d62828'`: 0.18 Fáfnir) for the high-tone
 white mix, so both boss families keep their hue in projectiles and bursts.
@@ -337,7 +349,7 @@ and browser checks rely on:
 | `save`, `writeSave()`, `loadSave()` | Save data (keys: `ironblood.save.v2`, `ironblood.best`, `ironblood.runs.v1`). |
 | `beginUpgradePhase()` | Opens the boon pick screen (used by tests). |
 | `net` | Online transport state: `{ peer, conn, conns, mode, code, status, welcome, myId, retryTimer, timeoutTimer, closeTimers, lastSnapAt, lastFullSnapAt, structSig, lastInputAt, lastInputSig, lastInputSentAt, pvp, lastHostSeenAt, ... }`. `conns` is a `Map` keyed by peer id (entries also track `lastSeen` for the PvP drop timeout); `closeTimers` is a `Set` of pending delayed connection closes. `pvp` selects the 2-fighter duel room and match rules. |
-| `hostSendSnapshot()`, `guestSendInput(force)`, `applySnapshot(s)` | Online send/receive entry points; `hostSendSnapshot` runs at most every `SNAP_MS` (50 ms), `guestSendInput` at most every `INPUT_MS` (50 ms) plus urgent taps/dashes. |
+| `hostSendSnapshot()`, `guestSendInput(force)`, `applySnapshot(s)` | Online send/receive entry points; `applySnapshot` validates `s`, `s.st` against `SNAPSHOT_SCREENS` and sanitises roster/board/end data before it reaches state or HTML; `hostSendSnapshot` runs at most every `SNAP_MS` (50 ms), `guestSendInput` at most every `INPUT_MS` (50 ms) plus urgent taps/dashes. |
 | `pvpOpen()`, `startPvpMatch()`, `duelRematch()`, `showDuelEnd(info, guest)` | PvP room creation, host round start, rematch request/start and the duel result overlay (`#duelEnd`). `showDuelEnd` never records runs or touches the save saga. |
 
 End/UI helpers: `refreshPresence()` refreshes the main-menu online count;
@@ -363,6 +375,12 @@ and `clearCloseTimers()`, `applyFreshSaga()`, `hideBoonHud()`, `hasOpenGuest()`,
 `findReusableSnapEnemy()`, `snapList()`, `HOST_HANDLERS` (join is handled first;
 `in`, `pick`, `name`, `class`, `bye`, `rematch` map to `hostHandleInput/Pick/Name/Class/Bye/Rematch`),
 `SNAPSHOT_SCREENS` (`lobby`, `playing`, `upgrade`, `paused`, `ended`),
+`finiteOr(v, fallback)`, `sanitizeBoardRow(r)`, `sanitizeBoard(b)`,
+`sanitizeRoster(list)`, `sanitizeEndInfo(info)` (guest wire sanitising,
+including `Core.safeColor` for every colour sink), `hostHandleBye()` closes the
+host connection after teardown, `onGuestConnClosed()` and the silent-host
+branch of `netTick()` call `destroyPeer()` when a duel host leaves, and
+guest combat timers only advance inside `if (game.state === 'playing')`,
 `refreshLobbyStatus()`, `runRowHtml()`, `runNameCell()`, `runPartyClasses()`,
 `runPartyHtml()`, `nameDraftAllowed()`, `syncNameFields()`, `applyLocalName()`,
 `updateGuestRoster()`, `publishLobbyClass()`, `replaceStaleConn()`, and
@@ -378,7 +396,7 @@ Host → guest snapshot built by `buildSnapshot()`:
 | `st, t, ri, sc, be, nb, ki, co, ct, mc, rt` | state, time, round index, score, best, new-best flag, kills, combo, combo timer, max combo, run time |
 | `shake, rf, bf` | screen shake, red flash, block flash |
 | `cy, ar, pr, df` | cycle, arena, practice index (`-1` = none), difficulty id |
-| `sg` | stage block `{ a: active, tot, kil, cl: clear timer, wv: wave (0 normal, 1 hard wave) }` |
+| `sg` | stage block `{ a: active, tot, kil, cl: clear timer, wv: wave (0 normal, 1 hard wave) }`; `wv` drives foe stats, while the pre-boss wave HUD/popups are hidden on every screen |
 | `fo, pk, ps` | stage foes (`snapEnemy`), pickups (`snapPickup`), players (`snapPlayer`) |
 | `b` | boss (`snapBoss`) or `null` |
 | `tg, rg, pj` | telegraphs (`snapTelegraph`), rings (`snapRing`), projectiles (`snapProjectile`) |

@@ -184,6 +184,7 @@ http_post() {
   curl -sS -o "$BODY" -D "$HEAD" -w '%{http_code}' \
     -X POST "$DISCORD_WEBHOOK_URL" \
     "${CONTENT_ARGS[@]}" \
+    --form-string 'allowed_mentions={"parse":[]}' \
     -F "file1=@$IMAGE;type=$MIME;filename=$ATTACH" 2>"$ERRS"
 }
 

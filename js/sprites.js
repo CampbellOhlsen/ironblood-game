@@ -18,6 +18,8 @@
     img.onerror = function () { loaded[id] = false; };
     img.src = DATA[id].sheet;
     images[id] = img;
+    // Precompute the multi-attack variants once instead of filtering every cast.
+    DATA[id].atkVariants = ['attack1', 'attack2', 'attack3'].filter(function (k) { return !!DATA[id].anims[k]; });
   });
   function ok(id) { return loaded[id] === true && images[id] && images[id].naturalWidth > 0; }
   function playerId(p) {
@@ -136,6 +138,19 @@
   // between white-hot and dim as a warning.
   var tintCache = {};
   var rimCache = {};
+  // Bound the per-frame charge tint/rim canvases; old entries are released.
+  function cacheStore(store, key, val, limit) {
+    if (!(key in store)) {
+      var keys = Object.keys(store);
+      if (keys.length >= limit) {
+        var old = keys[0], cv = store[old];
+        if (cv && cv.tagName === 'CANVAS') { try { cv.width = 0; cv.height = 0; } catch (e) { /* ignore */ } }
+        delete store[old];
+      }
+    }
+    store[key] = val;
+    return val;
+  }
   function tintRgba(hex, a) {
     var h = String(hex || '#ffffff');
     if (!/^#[0-9a-f]{6}$/i.test(h)) return 'rgba(255,255,255,' + (a || 0) + ')';
@@ -170,8 +185,7 @@
         g.putImageData(im, 0, 0);
       } catch (err) { /* tainted canvas: keep the plain frame copy */ }
     }
-    tintCache[key] = cv;
-    return cv;
+    return cacheStore(tintCache, key, cv, 400);
   }
   // A cached rim copy: the tinted frame shifted in 8 directions, with the
   // original silhouette punched out, so only an outline outside the sprite is
@@ -198,8 +212,7 @@
     g.globalCompositeOperation = 'destination-out';
     g.drawImage(base, 0, 0);
     g.globalCompositeOperation = 'source-over';
-    rimCache[key] = cv;
-    return cv;
+    return cacheStore(rimCache, key, cv, 400);
   }
   function drawChargeTint(c, id, frameImg, f, chg) {
     var d = DATA[id];
@@ -337,7 +350,7 @@
     } else if (b.state === 'cast') {
       var atk = d.anims.attack;
       if (!atk) {
-        var vars = ['attack1', 'attack2', 'attack3'].filter(function (k) { return !!d.anims[k]; });
+        var vars = d.atkVariants || [];
         if (vars.length) {
           if (b.__sprAct !== b.act || (b.__sprCastT || 0) > b.castT) {
             b.__sprAct = b.act;

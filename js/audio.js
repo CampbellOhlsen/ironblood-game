@@ -79,7 +79,8 @@
     if (!toggleBtn) return;
     toggleBtn.classList.toggle('muted', muted);
     toggleBtn.setAttribute('aria-pressed', muted ? 'true' : 'false');
-    toggleBtn.setAttribute('aria-label', muted ? 'Unmute sound' : 'Mute sound');
+    // Keep the toggle label stable; aria-pressed carries the on/off state.
+    toggleBtn.setAttribute('aria-label', 'Mute sound');
     toggleBtn.title = muted ? 'Sound off' : 'Sound on';
     if (labelEl) labelEl.textContent = muted ? 'SOUND OFF' : 'SOUND ON';
   }
@@ -160,6 +161,8 @@
         decodeErrors.push(path + ': ' + (err && err.message ? err.message : String(err)));
       }
     }));
+    // Decoded AudioBuffers are kept; the raw fetched copies are not needed any more.
+    rawReady.clear();
     ready = true;
     unlocking = false;
     applyMusic();
@@ -208,6 +211,10 @@
         og.cancelScheduledValues(now);
         og.setValueAtTime(og.value, now);
         og.linearRampToValueAtTime(0, now + 0.5);
+        old.src.onended = function () {
+          try { old.src.disconnect(); } catch (e) { /* ignore */ }
+          try { old.gain.disconnect(); } catch (e) { /* ignore */ }
+        };
         old.src.stop(now + 0.6);
       } catch (e) { /* ignore */ }
     }
@@ -274,6 +281,11 @@
       gain.gain.value = def.gain * (opts && opts.gain ? opts.gain : 1);
       src.connect(gain);
       gain.connect(sfxBus);
+      // Release the one-shot nodes as soon as playback ends so they do not pile up.
+      src.onended = function () {
+        try { src.disconnect(); } catch (e) { /* ignore */ }
+        try { gain.disconnect(); } catch (e) { /* ignore */ }
+      };
       src.start(now);
     } catch (err) {
       return false;

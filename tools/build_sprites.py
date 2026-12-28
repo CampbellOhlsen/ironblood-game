@@ -257,6 +257,9 @@ def main():
         # ---------------- bosses ----------------
         {
             "id": "skarn", "targetH": 212, "grade": (1.04, 6, 0.82, 2, 0.55, 0),
+            # The burn strip's frames sit low in their 74x160 cells; nudge the
+            # death frames back onto the idle feet anchor so Skarn dies in place.
+            "nudges": {"death": (4, 93)},
             "anims": {
                 "idle": dt(P(GOTH, "Hell-Beast-Files/PNG/without-stroke"), "hell-beast-idle.png", 55, 67, 8, True),
                 "run": dt(P(GOTH, "Hell-Beast-Files/PNG/without-stroke"), "hell-beast-idle.png", 55, 67, 11, True),
@@ -365,7 +368,8 @@ def main():
         manifest[spec["id"]] = m
         print("%-10s cell %4dx%-4d idleH %5.1f scale %.2f rows %d" % (
             spec["id"], m["cw"], m["ch"], m["idleH"], m["s"], len(m["anims"])))
-    with open(os.path.join(SRC, "sprites_manifest.json"), "w") as f:
+    os.makedirs(OUT, exist_ok=True)
+    with open(os.path.join(OUT, "sprites_manifest.json"), "w") as f:
         json.dump(manifest, f, indent=1)
     print("wrote", len(manifest), "sheets to", os.path.abspath(OUT))
 

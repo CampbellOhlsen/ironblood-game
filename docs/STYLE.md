@@ -9,6 +9,8 @@ dependencies at runtime. Follow this guide for every change in `js/`.
 - Semicolons at the end of statements.
 - Single quotes for strings, template literals for interpolation.
 - Keep lines under ~120 characters where practical.
+- Never use the project owner's real name in game text, placeholders, tests
+  or documentation prose; use in-world names and "the owner" in notes.
 - No trailing whitespace. An `.editorconfig` at the repo root mirrors these
   rules for editors.
 - No automatic reformatting of untouched code: format only what you change so

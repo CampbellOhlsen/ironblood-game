@@ -17,7 +17,7 @@ sound effects section below. License texts are in `assets/audio/licenses/`.
 | Bjorn (player look) | Medieval Warrior Pack 2 (`Idle`, `Run`, `Attack1-3` edited to remove the weapons so the attacks are bare-fisted, `Take Hit`, `Death`) | LuizMelo | https://luizmelo.itch.io/medieval-warrior-pack-2 | CC0 1.0 |
 | Astrið (player look) | Huntress (`Idle`, `Run`, `Attack1-3`, `Take hit`, `Death`) | LuizMelo | https://luizmelo.itch.io/huntress | CC0 1.0 |
 | Halvar (player look) | Medieval Warrior Pack 3 (`Idle`, `Run`, `Attack1-3`, `Get Hit`, `Death`) | LuizMelo | https://luizmelo.itch.io/medieval-warrior-pack-3 | CC0 1.0 |
-| Sigrún (player look) | Hero Knight 2 (`Idle`, `Run`, `Attack`, `Take Hit`, `Death`) | LuizMelo | https://luizmelo.itch.io/hero-knight-2 | CC0 1.0 |
+| Sigrún (player look) | Hero Knight 2 (`Idle`, `Run`, `Attack`, `Take Hit`, `Death`); three axe-swap candidates derived from the same CC0 frames are in `assets/sprites/candidates/` | LuizMelo | https://luizmelo.itch.io/hero-knight-2 | CC0 1.0 |
 | Skarn the Bonecrusher | Hell Beast (`hell-beast-idle`, `hell-beast-breath`, `hell-beast-burn`) from *Gothicvania Patreon's Collection* | ansimuz | https://opengameart.org/content/gothicvania-patreons-collection | CC0 1.0 |
 | Syldr the Ash-Priestess | Evil Wizard 3 (`Idle`, `Run`, `Attack`, `Get hit`, `Death`) | LuizMelo | https://luizmelo.itch.io/evil-wizard-3 | CC0 1.0 |
 | Vargr the Winter-Fang | Canine White (`Idle`, `Run`, `Attack`, `Hit`, `Death`) from *Enemy Galore I* | Admurin | https://opengameart.org/content/enemy-galore-i | CC BY 4.0 |
@@ -197,6 +197,15 @@ CC0 packs need no credit; the authors are listed above as thanks.
   or Fly, Attack and Death frames; Skull's Fly strip is used for both its
   move and lunge attack because the pack has no separate Skull attack strip.
 - Skarn uses the `without-stroke` files of the Hell Beast set (the fuller body).
+  The burn strip's death frames sit low in their source cells, so
+  `tools/build_sprites.py` nudges them back onto the idle feet anchor; Skarn's
+  death animation therefore plays at the exact spot where he dies.
+- Sigrún's three axe candidates (`assets/sprites/candidates/sigrun_axe_bearded.png`,
+  `sigrun_axe_dane.png`, `sigrun_axe_double.png`) are edits of the CC0 Hero
+  Knight 2 frames made by `tools/make_sigrun_axes.py`: the sword blade is
+  removed and a broad bearded, long-handled dane or double-bit axe is drawn in
+  its place. The live `assets/sprites/sigrun.png` sheet is unchanged until the
+  owner picks a candidate. No AI image generator is used for these edits.
 - Mordred's attack uses frames 1, 2 and 4 of `Attack1-3` (the baked oversized
   slash frame is skipped; the game draws its own slash and tell).
 - Animations are chosen at runtime from the existing game state: idle, run,
@@ -231,6 +240,9 @@ CC0 packs need no credit; the authors are listed above as thanks.
 
 ## Licences of the packs
 
+- PeerJS (vendored at `js/vendor/peerjs.min.js`, co-op and PvP transport):
+  MIT License, Copyright (c) 2015 Michelle Bu and Eric Zhang. Full text in
+  `js/vendor/peerjs.LICENSE.txt`.
 - CC0 1.0 Universal: https://creativecommons.org/publicdomain/zero/1.0/
 - CC BY 4.0: https://creativecommons.org/licenses/by/4.0/
 - Enemy art licence texts and pack records: `assets/sprites/enemies/licenses/`

@@ -236,47 +236,60 @@
     return true;
   }
 
-  function glow(c, x, y, r, col, a) {
+  /* ---- soft floor shadow. Drawn on the squashed floor plane so it reads as
+     ground under an airborne shot or a sky-rain drop. ---- */
+  function drawProjectileShadow(c, x, y, radius, alpha) {
+    if (!(radius > 0) || !(alpha > 0)) return;
     c.save();
-    c.globalCompositeOperation = 'lighter';
-    const g = c.createRadialGradient(x, y, 1, x, y, r);
-    g.addColorStop(0, rgba(col, a));
-    g.addColorStop(.55, rgba(col, a * .4));
-    g.addColorStop(1, rgba(col, 0));
+    c.translate(x, y);
+    c.scale(1, GYS);
+    const g = c.createRadialGradient(0, 0, radius * .18, 0, 0, radius);
+    g.addColorStop(0, `rgba(0,0,0,${alpha.toFixed(3)})`);
+    g.addColorStop(.55, `rgba(0,0,0,${(alpha * .55).toFixed(3)})`);
+    g.addColorStop(1, 'rgba(0,0,0,0)');
     c.fillStyle = g;
-    c.beginPath(); c.arc(x, y, r, 0, TAU); c.fill();
+    c.beginPath(); c.arc(0, 0, radius, 0, TAU); c.fill();
     c.restore();
   }
 
   /* ---- projectiles: fireballs, water orbs, lances, storm-sparks and dark bolts.
-     Projectiles travel on the floor plane: their position is already a floor
-     point, so trails and sprites are drawn squashed by GYS and turned by the
-     floor azimuth. ---- */
+     Combat keeps each shot's position on the floor plane at (p.x, p.y). The
+     renderer lifts the sprite along the arena's height axis (screen up) and
+     draws a small soft shadow under it on the floor; the shadow shrinks as
+     the shot rises. Facing follows the on-screen travel direction. ---- */
   function drawProjectile(c, p) {
     const id = p.fx || 'fireball';
     if (!SHEETS[id] || !loaded[id]) return false;
     const sh = SHEETS[id];
     const col = p.color || '#ff8a3a';
-    const ang = p.ang != null ? p.ang : Math.atan2((p.vy || 0) / GYS, p.vx || 0);
+    const vx = p.vx || 0, vy = p.vy || 0;
+    // Screen travel angle (vy already includes the floor squash) so the art
+    // faces the direction the shot visibly flies. Fallback uses floor azimuth.
+    const ang = (vx || vy) ? Math.atan2(vy, vx) : Math.atan2(Math.sin(p.ang || 0) * GYS, Math.cos(p.ang || 0));
     // Real sprites read better with a glow at least as wide as the sprite;
     // this visual radius never touches the hit radius p.r used by combat.
     const vr = sh.proj ? Math.max(p.r || 12, 15) : (p.r || 12);
+    const flight = IB.Core && IB.Core.projectileFlight ? IB.Core.projectileFlight(p.age, p.seed) : { lift: 42, shadow: .8 };
+    // Ground shadow at the shot's floor point: moves with it, shrinks when higher.
+    drawProjectileShadow(c, p.x, p.y, Math.max(10, (p.r || 12) + 4) * flight.shadow, clamp(.56 - (flight.lift - 38) * .004, .36, .56));
     if (p.trail) {
-      for (let i = 0; i < p.trail.length; i++) {
-        const tr = p.trail[i], k = (i + 1) / p.trail.length;
-        c.fillStyle = rgba(col, k * .26);
-        c.beginPath(); c.ellipse(tr.x, tr.y, vr * k * .8, vr * k * .8 * GYS, 0, 0, TAU); c.fill();
+      const n = p.trail.length;
+      for (let i = 0; i < n; i++) {
+        const tr = p.trail[i], k = (i + 1) / n;
+        const back = (n - 1 - i) / 60;
+        const tf = IB.Core && IB.Core.projectileFlight ? IB.Core.projectileFlight(Math.max(0, (p.age || 0) - back), p.seed) : flight;
+        c.fillStyle = rgba(col, k * .24);
+        c.beginPath(); c.ellipse(tr.x, tr.y - tf.lift, vr * k * .72, vr * k * .72 * .85, 0, 0, TAU); c.fill();
       }
     }
     c.save();
-    c.translate(p.x, p.y);
+    c.translate(p.x, p.y - flight.lift);
     c.globalCompositeOperation = 'lighter';
-    const gg = c.createRadialGradient(0, 0, 1, 0, 0, vr * 2.6);
+    const gg = c.createRadialGradient(0, 0, 1, 0, 0, vr * 2.5);
     gg.addColorStop(0, rgba(col, .4)); gg.addColorStop(1, rgba(col, 0));
     c.fillStyle = gg;
-    c.save(); c.scale(1, GYS); c.beginPath(); c.arc(0, 0, vr * 2.6, 0, TAU); c.fill(); c.restore();
+    c.beginPath(); c.arc(0, 0, vr * 2.5, 0, TAU); c.fill();
     c.globalCompositeOperation = 'source-over';
-    c.scale(1, GYS);
     c.rotate(ang);
     let frame;
     if (id === 'darkbolt') {
@@ -287,8 +300,8 @@
       const tick = Math.floor((p.age || 0) * sh.fps + (p.seed || 0) * 2.7);
       frame = ((tick % sh.frames) + sh.frames) % sh.frames;
     }
-    // Inside the squashed floor frame, fireball/spear/darkbolt art already
-    // points along the local x axis; the water orb and rock spin in place.
+    // Fireball/spear/darkbolt art points along the local x axis; the water
+    // orb and rock spin in place.
     const rot = id === 'water' || sh.spin ? (p.age || 0) * (sh.spin || 2.4) : 0;
     draw(c, id, 0, 0, {
       frame,
@@ -400,6 +413,11 @@
         const span = Math.max(1, last - first + 1);
         const tick = Math.floor((tg.t || 0) * (fa.fps || sh.fps || 16));
         const frame = first + (((tick % span) + span) % span);
+        // Soft shadow on the floor under the falling shot: small while it is
+        // high, growing as it drops. The sprite still points down along its
+        // travel (FALL_ART rotation) and the hit area stays untouched.
+        const shR = clamp(tg.r * .22, 10, 34) * (.55 + .45 * p);
+        drawProjectileShadow(c, tg.x, tg.y, shR, .22 + .3 * p);
         // Head-first toward the ground (screen +y): the marker and hit area
         // still use the untouched circle at (tg.x, tg.y, tg.r).
         draw(c, info.fall, tg.x + Math.sin(tg.t * 7) * 5 * drop, y, {
@@ -483,6 +501,7 @@
     prewarm,
     prewarmStatus,
     draw,
+    drawProjectileShadow,
     drawProjectile,
     drawRing,
     drawTelegraphUnder,

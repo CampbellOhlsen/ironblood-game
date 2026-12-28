@@ -178,6 +178,71 @@ test('presence client slows down outside the menu and never re-notifies an uncha
   assert.equal(activeCalls[activeCalls.length - 1].leave, true);
 });
 
+test('presence client treats HTTP errors, bad JSON, thrown fetches and timeouts as unavailable', async () => {
+  const cases = [
+    async () => ({ ok: false, status: 503, json: async () => ({ count: 9 }) }),
+    async () => ({ ok: true, json: async () => { throw new SyntaxError('bad json'); } }),
+    async () => { throw new Error('network down'); },
+    async (url, init) => new Promise((resolve, reject) => {
+      if (init && init.signal) init.signal.addEventListener('abort', () => reject(new Error('aborted')));
+    })
+  ];
+  for (const fakeFetch of cases) {
+    const updates = [];
+    const p = P.createPresence({
+      endpoint: 'https://example.test/presence', heartbeatMs: 100000, timeoutMs: 10,
+      fetch: fakeFetch, onChange: (text, state, count) => updates.push({ text, state, count })
+    });
+    p.start();
+    await delay(35);
+    assert.equal(p.getState(), 'offline');
+    assert.equal(p.getCount(), null);
+    assert.equal(p.getText(), 'player count unavailable');
+    assert.equal(updates[updates.length - 1].text, 'player count unavailable');
+    p.stop();
+    await delay(5);
+  }
+});
+
+test('presence client collapses overlapping refreshes and ignores a reply that lands after stop', async () => {
+  const resolvers = [];
+  let calls = 0;
+  const fakeFetch = () => {
+    calls++;
+    return new Promise((resolve) => { resolvers.push(() => resolve({ ok: true, json: async () => ({ count: 4 }) })); });
+  };
+  const updates = [];
+  const p = P.createPresence({
+    endpoint: 'https://example.test/presence', heartbeatMs: 100000, fetch: fakeFetch,
+    onChange: (text, state, count) => updates.push({ text, state, count })
+  });
+  p.start();
+  assert.equal(calls, 1);
+  p.refreshNow();
+  p.refreshNow();
+  assert.equal(calls, 1, 'refresh during an in-flight request only marks one pending beat');
+  resolvers.shift()();
+  await delay(10);
+  assert.equal(p.getState(), 'online');
+  assert.equal(p.getCount(), 4);
+  assert.equal(calls, 2, 'the pending refresh runs once after the first reply');
+  assert.equal(updates.filter(u => u.state === 'online').length, 1, 'same count is not re-announced');
+
+  // Stop while the second heartbeat is still in flight: its late reply must not update state.
+  p.stop();
+  assert.equal(calls, 3, 'stop sends one best-effort leave request');
+  while (resolvers.length) resolvers.shift()();
+  await delay(10);
+  assert.equal(p.getState(), 'online');
+  assert.equal(p.getCount(), 4);
+  assert.equal(updates.filter(u => u.state === 'online').length, 1);
+
+  // A stopped client never schedules another heartbeat.
+  p.refreshNow();
+  await delay(15);
+  assert.equal(calls, 3);
+});
+
 function makeFakeD1() {
   const rows = new Map();
   const db = {

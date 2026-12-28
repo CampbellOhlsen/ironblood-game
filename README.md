@@ -21,10 +21,11 @@ The fifth arena, **The Storm-Howe**, holds the last two lords. Its ward stones c
 - **PvP 1v1 duel:** press PVP 1V1 on the title screen to open a duel room, then share its code or invite link. The same room flow as co-op is used: the host creates the room, the rival joins with the code or link and picks a class and name. A duel has exactly two fighters (a third joiner is refused). Both fighters start apart in the Ashen Pit with their class's normal attacks, charge, block and dash, no boons and no arena hazards. The HUD shows both names and health bars: your bar at top left, your rival's bar at top centre, both rows in the party list, and name tags over both fighters. The host runs the fight; the first fighter to reach 0 HP loses the round. The round-over screen shows VICTORY or DEFEAT, both names, a REMATCH button (Enter) and RETURN TO MAIN MENU (Esc). Either fighter can press REMATCH: the guest asks the host and the host starts the next round. If a fighter leaves or drops, the other sees a clear OPPONENT LEFT or THE HOST LEFT screen and can return to the menu. Duels never touch the solo saga, boons, best score or leaderboards. In a duel the host's pause also pauses the guest, while the guest's pause only offers LEAVE THE DUEL.
 - **Pick a class** on the title screen before you start: Bjorn (unarmed brawler), Astrið (spear huntress), Halvar (sword-skald) or Sigrún (axe rune-knight). Each class has its own sprite, weapon, strengths and weapon boons. The chosen class is saved with your saga. You can also change class in the co-op lobby before a raid; the sprite, weapon and weapon boons update at once. Once a solo run starts, the chosen Viking is locked for the whole run: the title-screen cards are disabled and the pause screen has no class picker. The lock lifts after a death, after Saga Complete, or when you end the run yourself. To end a saved run from the main menu, press END CURRENT RUN (shown while a run is in progress), read the confirm, and choose YES, END CURRENT RUN. This clears the saved cycle, bosses and boons back to the start so you can pick a new Viking and start fresh. Your leaderboard, best score and boon history stay as they are; the score of the ended run is not recorded. Ending a run from the pause menu's QUIT RUN also clears the saved run.
 - **Difficulty:** choose Easy, Normal or Hard on the title screen. Easy bosses are slower, weaker and attack less often; Hard bosses are faster, stronger and attack more often. The choice is saved, shown in the HUD and in the co-op lobby, and the host's choice sets the raid difficulty.
-- **Stages and pickups:** every boss is preceded by a stage of small foes with two waves. Wave 1 is the normal set; after it clears, a short HARD WAVE starts with the same boss-themed foe set, one more foe (up to 6) and tougher stats: 24% more health, 12% more damage, 8% faster movement, faster attacks and a shorter gap between attacks. It is a clear step up, not an unfair jump. The HUD wave marker shows `WAVE 1 OF 2 · HARD WAVE NEXT` and then `WAVE 2 OF 2 · HARD WAVE`, and a HARD WAVE banner announces the extra wave. Each stage has its own melee and ranged foe set, themed to the boss that waits at the end: Ashen Draugr, Cinder Brood, Winter Pack, Wyrmfire Brood, Drowned Court, Tide and Mist, Crimson Chorus, Iron and Forge, The Galebound, then Barrow Swarm. Clear both waves to reach the boss. The new set and its foe names are announced on the stage banner and the stage HUD. Health pickups appear now and then when Vikings are hurt; more players get more pickups, up to a cap, so the game does not get too easy. The pickup timer carries across both waves, and boons still come once per boss. In co-op the host runs both waves and the snapshot sends the current wave so every screen shows the same foes and marker.
+- **Stages and pickups:** every boss is preceded by a stage of small foes with two waves. Wave 1 is the normal set; after it clears, a short HARD WAVE starts with the same boss-themed foe set, one more foe (up to 6) and tougher stats: 24% more health, 12% more damage, 8% faster movement, faster attacks and a shorter gap between attacks. It is a clear step up, not an unfair jump. The pre-boss waves have no popup titles, no banners and no progress bars: the centre HUD stays hidden from the start of the stage until the boss arrives. The boss popup title and boss health bar are unchanged. Each stage has its own melee and ranged foe set, themed to the boss that waits at the end: Ashen Draugr, Cinder Brood, Winter Pack, Wyrmfire Brood, Drowned Court, Tide and Mist, Crimson Chorus, Iron and Forge, The Galebound, then Barrow Swarm. Clear both waves to reach the boss. Health pickups appear now and then when Vikings are hurt; more players get more pickups, up to a cap, so the game does not get too easy. The pickup timer carries across both waves, and boons still come once per boss. In co-op the host runs both waves and the snapshot sends the current wave so every screen shows the same foes.
 - Beat a boss to pick a boon. Boons stack (for example `SPEAR WHETSTONE ×3`) and each copy adds its full effect. Weapon boons match your class's weapon (sword, axe, spear or unarmed).
-- **Enemy shots, sky rain and boss spawns:** every ranged stage foe fires its own real CC0 spell sprite in its set colour (orb, fireball, ice lance, firebomb, dark orb, water orb, arcane bolt, rock sling, light bolt, plant missile). The projectile hit area, radius, speed, damage and colour are unchanged. Every boss sky-rain attack uses a real falling sprite turned head-first along its travel; the ground marker and hit circle are unchanged. Skarn the Bonecrusher's spawn raises a real skeleton and scattered bones (vector shapes remain only as a fallback when images cannot load).
+- **Enemy shots, sky rain and boss spawns:** every ranged stage foe fires its own real CC0 spell sprite in its set colour (orb, fireball, ice lance, firebomb, dark orb, water orb, arcane bolt, rock sling, light bolt, plant missile). Projectiles are drawn in the air above the arena floor along the same squashed camera axis the arena uses: the sprite is lifted off its ground point and a small soft shadow sits on the floor under it, shifts with the shot and shrinks as the shot rises. The real sprites and their facing are kept, and the hit area, radius, speed, damage, timing and colour are unchanged. Every boss sky-rain attack uses a real falling sprite turned head-first along its travel, with a falling shadow that grows as it drops; the ground marker and hit circle are unchanged. Skarn the Bonecrusher's spawn raises a real skeleton and scattered bones (vector shapes remain only as a fallback when images cannot load).
 - **Unseen boons:** each player has their own offered and picked boon history, saved in the saga save (`boonsSeen` and `boonsPicked`) and kept when a co-op guest joins. A boon you have not seen yet gets double weight in the roll, so fresh players see more variety while experienced players still see repeats sometimes. Base weights, class pools, the common-card rule, stacking and the rule that a choice never shows the same boon twice are unchanged. The history survives reloads and is synced by the host for each player in co-op.
+- **Sigrún axe candidates (not live yet):** Sigrún is listed as an axe fighter, so three swap-ready axe sheets are prepared from the same CC0 Hero Knight 2 frames by `tools/make_sigrun_axes.py`: a broad bearded axe, a long-handled dane axe and a double-bit axe in `assets/sprites/candidates/`. A side-by-side scene and battle-pose comparison is in `shots/sigrun-axe-candidates.png`. The dane axe is recommended: its long haft and classic Viking silhouette read clearly in idle, run and overhead frames and suit the lean rune-knight. The live `assets/sprites/sigrun.png` sheet, class, stats and attacks are unchanged until the owner picks one.
 - Each class draws most of its three cards from its own boon pool: Halvar leans to wide-arc and parry boons, Astrið to reach and piercing boons, Sigrún to heavy-hit and stagger boons, and Björn to speed and counter boons. Common boons that suit every weapon can still appear (about one card in four). Every boon works with every weapon. The pick screen shows your class mark above the cards. In co-op each player gets their own three cards from their own class pool.
 - **Weapons:** each weapon has its own attack animation, hit area and timing. The spear is a quick forward thrust with a long, narrow hit area. The sword is a wide swing arc across the front with medium reach. The axe is a slower, heavier overhead chop with a short, wide hit area. Unarmed strikes are fast, short jabs. Tapping the attack chains a light hit and a second hit. Each class has its own attack look: Halvar's sword leaves a pale steel arc, Astrið's spear a thin gold thrust line, Sigrún's axe a heavy ember-orange chop, and Björn's jabs short red-white impacts. A charged hit uses the same class colour, brighter and larger. In co-op every player sees each player's charge tint, warning flash, expiry and released hit.
 - **Arena floor attacks:** for all four classes, the swing arc, charge direction, dash direction, block facing, shield arc and attack effect follow the arena floor plane (the squashed ellipse of the arena), not the raw flat screen. Mouse aim is measured from your feet on that floor plane, auto-aim and touch use the same floor angle, and hit detection matches the drawn swing on the floor. A strike aimed at a point lands along that same line. Every enemy and boss attack follows the same floor plane: ground markers are flat on the floor, projectiles, cones, lines, circles, waves and falling attacks start at feet positions, travel along the floor axes and land where their marker shows, and the damage area matches the drawn floor shape. Boss and ranged-foe aim is measured on the floor plane. Looks, colours, timings, sizes and phases are unchanged; the host still decides hits and every co-op screen shows the same marker and hit.
@@ -85,7 +86,8 @@ js/vendor/peerjs.min.js  online co-op transport (MIT)
 assets/               sprites, FX strips, class portraits, audio
 tests/                Node tests (core.test.cjs, presence.test.cjs, perf.test.cjs, ui.test.cjs)
 presence/             tiny Cloudflare Worker + D1 online player count service
-tools/                asset build scripts, browser-perf.js, post_discord.sh
+tools/                asset build scripts (including make_sigrun_axes.py), browser-perf.js, post_discord.sh
+assets/sprites/candidates/  three Sigrún axe candidate sheets (preview only, not live)
 docs/                 CODE-REVIEW.md, ARCHITECTURE.md, API.md, STYLE.md
 package.json          npm test / test:coverage / serve (no dependencies)
 CHANGELOG.md          release history and breaking changes
@@ -99,32 +101,39 @@ render.yaml           Render Blueprint (static site named "ironblood")
 The test suite uses Node's built-in runner (Node 20+) and needs no install:
 
 ```sh
-npm test                # 121 tests: unit, edge, integration, presence, UI wiring/security and perf budgets
+npm test                # 134 tests: unit, edge, integration, presence, UI wiring/security and perf budgets
 npm run test:coverage   # line/branch coverage for js/core.js
 ```
 
-`tests/core.test.cjs` covers every `IB.Core` helper: cycle scaling, boon
-power and boss scaling, weighted boon rolls (all four classes, fixed RNG),
-ground hit shapes at centre/edge/outside points, run sorting, save parsing,
-name/HTML sanitising, co-op name resolution, party run records and fresh
-saga state, the co-op input signature and full-snapshot refresh rules, the
-class lock and volume-panel rules, boundary and malformed-input cases, plus
-integration tests from a saved run to the boss scale and from a finished
-party to a cleaned leaderboard record. `tests/ui.test.cjs` holds static
-wiring and security checks (pause class lock, volume panel, snapshot
-buffers, timer cleanup, guarded sends, escaped leaderboard rows, single
-boss palette export, single-pass Fafnir flame, per-round FX plan and prewarm
-eviction/release, no inline handlers, external scripts, unsafe sinks or
-webhook URLs). `tests/presence.test.cjs` covers the menu count text and
-fallback words, heartbeat/leave/error behaviour, hidden-menu cadence, no
-repeat announcements for an unchanged count, and the real `presence/worker.js`
-logic against a fake D1 database (heartbeats, leave, stale-row expiry, bad ids,
-origin checks, CORS, 413/405/503). `tests/perf.test.cjs` keeps the hot pure helpers and the 20 Hz
-co-op helpers inside generous time budgets.
+`tests/core.test.cjs` (72 tests) covers every `IB.Core` helper: cycle
+scaling, boon power and boss scaling, weighted boon rolls (all four classes,
+fixed RNG), ground hit shapes at centre/edge/outside points, run sorting,
+save parsing, name/HTML/colour sanitising, co-op name resolution, party run
+records and fresh saga state, the co-op input signature and full-snapshot
+refresh rules, projectile flight, the class lock and volume-panel rules,
+boundary and malformed-input cases (bad `bossCount`, negative/NaN caps,
+non-finite numbers, malformed parties and boon lists), plus integration tests
+from a saved run to the boss scale and from a finished party to a cleaned
+leaderboard record. `tests/ui.test.cjs` (47 tests) holds static wiring and
+security checks (pause class lock, volume panel, snapshot buffers, timer
+cleanup, guarded sends, escaped leaderboard rows, guest wire sanitising,
+colour sinks through `Core.safeColor`, single boss palette export,
+single-pass Fafnir flame, per-round FX plan and prewarm eviction/release,
+no inline handlers, external scripts, unsafe sinks or webhook URLs, the
+Sigrún axe candidate sheets and unchanged live sheet hash, and the shipped
+Skarn death-frame anchor decoded from the PNG). `tests/presence.test.cjs`
+(9 tests) covers the menu count text and fallback words,
+heartbeat/leave/error behaviour, HTTP/JSON/network/timeout failures,
+in-flight refresh collapsing and late replies after stop, hidden-menu
+cadence, no repeat announcements for an unchanged count, and the real
+`presence/worker.js` logic against a fake D1 database (heartbeats, leave,
+stale-row expiry, bad ids, origin checks, CORS, 413/405/503).
+`tests/perf.test.cjs` (6 tests) keeps the hot pure helpers, projectile flight
+and the 20 Hz co-op helpers inside generous time budgets.
 
 The suite also covers the extra hard wave rules, unseen-boon weighting and saved history, floor-plane aim/hit/block helpers, the new 0.18 s charge hold delay, `inFloorLine`/`inFloorCone` floor-plane enemy markers, the stamina bar and pause-name rules, the ten-boss rotation/scaling/cycle and leaderboard counts, the two new lords and stages, the run-in-progress class lock and main-menu end-run confirm, and the PvP room, host-authoritative combat, HUD, rematch and disconnect wiring.
 
-Current result: 121 tests pass; `js/core.js` is at 100 % lines, 94.12 %
+Current result: 134 tests pass; `js/core.js` is at 100 % lines, 94.76 %
 branches and 100 % functions.
 
 The browser-only code (loop, canvas, audio, PeerJS, DOM) is checked in a real
@@ -162,6 +171,8 @@ Core.floorMeleeHits({ shape: 'cone', angle: 0, arc: 0.9, range: 110 }, 0, 0, 90,
 Core.inCone(px, py, x, y, angle, half, reach); // hit test for a cone marker
 Core.resolvePlayerName('  RAGNAR ', 'ASTRID', isAllowed); // { name: 'RAGNAR', rejected: false }
 Core.cleanParty([{ name: '<b>FREYA</b>', cls: 'astrid', dmg: 42.6 }], ['bjorn', 'astrid']); // [{ name: 'bFREYA/b', cls: 'astrid', dmg: 43 }]
+Core.safeColor('#ff8a3a', '#c65a3a');        // '#ff8a3a' (only #rgb/#rgba/#rrggbb/#rrggbbaa pass)
+Core.projectileFlight(0.5, 2);               // { lift, shadow } visual height and floor-shadow scale
 Core.inputSignature({ x: 0.5, y: 0, a: 1.57, atk: true, blk: false, tap: 0, d: false }); // '0.5|0|1.57|1|0|0|0'
 Core.needsFullSnapshot('party', 'party', 1500, 500, 1000); // true (1 s refresh)
 Core.canChangeClass('paused');             // false
@@ -189,4 +200,4 @@ changes.
 
 ## Credits
 
-Character and stage-foe art, authors and licences are listed in [CREDITS.md](CREDITS.md). Enemy shot and sky-rain spell strips come from DevWizard (*Pixelart Spells*, CC0) and Skarn's spawn skeleton and bones from r0ar (*Skeleton Sprite*, CC0). The only CC BY 4.0 sources are Admurin (*Enemy Galore I*), chierit (*Elementals: Water Priestess*, *Boss: Frost Guardian* and *FREE Cthulu*), spuispuin (win jingle) and Matt Firth (shikashipx) / game-icons.net (boon icons); the rest are CC0. Fonts load from Google Fonts. Online co-op and PvP duels use PeerJS (MIT).
+Character and stage-foe art, authors and licences are listed in [CREDITS.md](CREDITS.md). Enemy shot and sky-rain spell strips come from DevWizard (*Pixelart Spells*, CC0) and Skarn's spawn skeleton and bones from r0ar (*Skeleton Sprite*, CC0). The only CC BY 4.0 sources are Admurin (*Enemy Galore I*), chierit (*Elementals: Water Priestess*, *Boss: Frost Guardian* and *FREE Cthulu*), spuispuin (win jingle) and Matt Firth (shikashipx) / game-icons.net (boon icons); the rest are CC0. Fonts load from Google Fonts. Online co-op and PvP duels use PeerJS (MIT; licence text in `js/vendor/peerjs.LICENSE.txt`). The Sigrún axe candidates use frames from LuizMelo's *Hero Knight 2* (CC0).

@@ -651,3 +651,108 @@ Behaviour checks at both widths and in co-op:
 - The old dispatch/gameplay functions listed above remain for a future pass; they are outside this feature set.
 - `applyVolumes()` still cancels scheduled gain values on each slider input; documented, no issue measured.
 - No change to look, gameplay, balance, boss colours, charge HUD size, leaderboard layout, pause rules, wire format or save format. Old saves and old solo run records keep working (covered by `parseSave` tests and browser save flows).
+
+## Part C. 2026-12-28 feature and quality pass
+
+Baseline: Part B end state, 124 tests (69 core, 5 perf, 7 presence, 43 UI),
+`js/core.js` 100 % lines / 94.20 % branches / 100 % functions. This pass added
+the five requested changes, then read every shipped file, tool, test and
+doc, and fixed the findings below. No new runtime dependency was added.
+
+### Features delivered
+
+1. **Airborne projectiles.** `IB.Core.projectileFlight(age, seed)` gives the
+   visual `lift` (38–62 px) and shadow scale (0.58–1). `IB.BossFx.drawProjectile`
+   and the `IB.Art.drawProjectile` vector fallback draw a soft squashed floor
+   shadow at the shot's floor point, then the licensed sprite lifted by `lift`
+   with facing from the screen travel angle; trail points are lifted with it.
+   Sky-rain `FALL_ART` rotations stay head-first down-travel and get a falling
+   shadow that grows as it drops. Combat still reads only the floor point:
+   hitboxes, damage, speed, timing, colours and arena size are unchanged.
+2. **Sigrún axe candidates.** `tools/make_sigrun_axes.py` builds three
+   distinct 90×3250 (50-frame) sheets from the same CC0 Hero Knight 2 frames
+   into `assets/sprites/candidates/`: broad bearded, long-handled dane and
+   double-bit axes. `shots/sigrun-axe-candidates.png` shows all three side by
+   side in the game scene and in a battle pose. The dane axe is recommended:
+   long haft, classic Viking silhouette, readable in idle/run/overhead, and
+   the slim head suits the lean rune-knight. The live
+   `assets/sprites/sigrun.png` hash is unchanged, no runtime file references
+   the candidates, and class stats/attacks are untouched.
+3. **Pre-boss wave UI removed.** `syncHudCentre` hides the whole centre HUD
+   (stage title, wave marker, stage bar, trial line) while `stageActive`;
+   pre-boss stages no longer queue a HARD WAVE banner or intro popup. Boss
+   intro banner, boss popup title/bar/trial line and PvP rival bar stay.
+4. **Boss death anchor.** Skarn's death frames sat low in their 74×160 source
+   cells (bottom row ~160 vs idle ~67). `tools/build_sprites.py` shifts them
+   into the 60×162 sheet cells by `(-4, -93)` and records
+   `"nudges": {"death": (4, 93)}` in Skarn's spec; the shipped sheet's idle and
+   death feet all end at row 66–67. `IB.Art.drawBoss` now translates once to
+   `(b.x, b.y)` with no dying `xOff` hop/sway. All ten bosses were rendered at
+   a fixed point through `dieT` 0 → 0.9 and their bounding boxes stayed
+   centred on that point.
+
+### Findings fixed (quality, performance, security, resources)
+
+| ID | Area | Fix |
+|---|---|---|
+| C01 | Memory | `IB.Sprites` tint and rim caches bounded to 400 entries (oldest evicted); boss attack frame variants precomputed per sheet instead of rebuilt every draw. |
+| C02 | Memory | `js/enemyart.js` `liveAnim()` fills one scratch object instead of allocating per enemy per frame; health-bar gradients cached per canvas context by kind/colour. |
+| C03 | Memory/resources | `js/audio.js` clears pooled raw buffers after decode and disconnects one-shot and outgoing music nodes on `ended`. |
+| C04 | Robustness | `Core.safeColor` allows only hex colours; `formatScore` rounds and returns `'0'` for non-finite input; `cleanPlayerName` rejects negative/NaN/0 caps; `parseSave` falls back to 10 for invalid `bossCount`; `partyFromRun` uses a separate damage map and tolerates malformed boards; boon-scale helpers tolerate bad `upgrades`/`power`. |
+| C05 | Security (XSS) | Guest wire data passed through `finiteOr`, `sanitizeBoardRow`, `sanitizeBoard`, `sanitizeRoster`, `sanitizeEndInfo`; snapshot `st` validated against `SNAPSHOT_SCREENS`; every roster/party/upgrade/ledger colour goes through `Core.safeColor` before an inline style sink. |
+| C06 | Concurrency/teardown | Host closes the socket after a `bye`; guest destroys PeerJS when the host leaves a duel or times out (7 s); guest combat timers only advance while `game.state === 'playing'` (host pause freezes them). |
+| C07 | Security/tooling | `tools/post_discord.sh` sends `allowed_mentions={"parse":[]}`; `tools/browser-perf.js` guards invalid/empty samples; `tools/build_sprites.py` writes `sprites_manifest.json` under `OUT`; `js/vendor/peerjs.LICENSE.txt` added and credited. |
+| C08 | Accessibility | Viewport no longer blocks pinch zoom; pause/touch buttons have explicit `type="button"`; hidden HUD pause button leaves tab order; SOUND/BLOOD toggles keep stable names with `aria-pressed`. |
+| C09 | Dead code/quality | Removed dead `hudCache` fields (`bossPhase`, `stagePct`, `wave`), dead `xOff`/`yOff` in `drawBoss`, unused `fxart.glow()`; refreshed stale `syncHudCentre` docstring; fixed missing checks in party/board helpers. |
+| C10 | Tests | 134 tests (core 72, perf 6, presence 9, UI 47); core coverage 100 % lines / 94.76 % branches / 100 % functions. Added core edge tests, flight/safeColor perf budget, presence error/timeout/in-flight/late-reply tests, Sigrún candidate hashes + live hash test, Skarn RGBA PNG feet-anchor decoder test, wire-sanitising and hardening static checks. |
+| C11 | Docs | README gameplay/architecture/testing examples, CHANGELOG entries and security/breaking notes, API helpers and fixed malformed `isMuted()` row, ARCHITECTURE true script load order and projectile/boss/candidate notes, CONTRIBUTING/STYLE owner-name and test rules, this Part C. |
+
+No new helper exceeds the 10-decision target: `finiteOr`, `safeColor`,
+`projectileFlight`, `liveAnim`, `healthBarGradient`, `sanitize*` and
+`drawProjectileShadow` are simple guard/loop helpers. Legacy dispatch and
+gameplay functions listed in B11 (`bindEvents`, `onKeyDown`, `updatePlayer`,
+`updateBoss`, `updateEnemies`, `renderUpgradeScreen`, etc.) remain above 10;
+they were not rewritten because their behaviour is covered and a broad
+rewrite would add gameplay risk without a measured problem.
+
+### Local browser verification (desktop + phone, clean console)
+
+Desktop 1280×720, isolated context, cache-busted local preview:
+
+- Pre-boss stage: `state: playing`, `stageActive: true`, `stageWave: 0`,
+  3 foes, centre HUD hidden, no banner, no boss. Screenshot
+  `shots/local-stage-nohud.png`.
+- Projectiles: 3 real sprite sheets drawn, shadow + lift visible
+  (`shots/local-projectiles.png`; crop inspection confirmed floor shadows at
+  all three shots, shrinking with age).
+- Boss arrival (`beginBossFight(0)`): centre HUD visible, boss `skarn` in
+  `intro`, title `SPAWNING · IMMUNE TO DAMAGE`, banner `THE ASHEN PIT`.
+  Screenshot `shots/local-boss-hud.png`.
+- Sigrún charge: holding J 1.15 s gives `charging: true`, `chargeT: 0.96`
+  (full), `chargeReadyT: 0.10`, stamina 74.87, bright glow visible in
+  `shots/local-charge.png`; release clears `charging`.
+
+Phone 844×390 (landscape, touch, isolated context): body `.touch`, touch UI
+visible, centre HUD hidden, `scrollY 0`, scrollHeight 390 = innerHeight;
+tapping AXE starts a light attack (`type: 0, charge: 0`); holding AXE 1.1 s
+reaches `chargeT: 0.96`; release produces `charge: 2` (full charged chop) and
+clears charging; pause shows the pause screen and hides touch UI. Screenshot
+`shots/local-phone.png`. Zero console errors or page errors in both contexts
+(apart from the filtered local Cloudflare beacon request).
+
+### Remaining trade-offs (not "nothing left")
+
+- Legacy large dispatch/gameplay functions above 10 decisions remain as
+  documented in B11; splitting them is a separate refactor.
+- Guest snapshot list buffers are reused in place, but individual wrapper
+  objects for pickups/telegraphs/rings/projectiles/bursts/texts are still
+  created per snapshot at 20 Hz. Player, enemy, boss and dash-direction reuse
+  stays; item-level pooling was not added because the allocation rate is small
+  and measured browser frame time stayed clean.
+- All ten arena canvases are prebuilt at boot; kept because it prevents a
+  first-frame hitch and the count is bounded.
+- Presence worker origin/rate/body limits live in the deployed Worker service,
+  which cannot be redeployed from this pass; the browser client was hardened
+  and tested for HTTP, JSON, network, timeout, in-flight and late-reply cases.
+- The axe candidates are intentionally not swapped live; the live Sigrún
+  sprite stays byte-identical until the owner picks one.

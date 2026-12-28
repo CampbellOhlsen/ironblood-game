@@ -528,6 +528,30 @@ test('chargeReadyStep keeps a full charge for 4 s, warns in the last 2 s and exp
   assert.equal(C.chargeReadyStep(0, NaN).expired, false);
 });
 
+test('projectileFlight lifts shots deterministically and shrinks the shadow with height', () => {
+  assert.equal(typeof C.projectileFlight, 'function');
+  // Clear air height above the floor at every age, including the spawn frame.
+  for (let i = 0; i <= 200; i++) {
+    const f = C.projectileFlight(i * 0.02, (i % 7) * 0.9);
+    assert.ok(f.lift >= 32 && f.lift <= 64, 'lift stays in a clear bounded range');
+    assert.ok(f.shadow >= 0.58 && f.shadow <= 0.94, 'shadow scale stays small and soft');
+  }
+  // Deterministic in (age, seed), so co-op peers draw the same height without wire fields.
+  assert.deepEqual(C.projectileFlight(0.37, 2.1), C.projectileFlight(0.37, 2.1));
+  assert.notDeepEqual(C.projectileFlight(0.37, 2.1), C.projectileFlight(0.37, 3.4));
+  // Height changes over the flight and the shadow shrinks as the shot gets higher.
+  const samples = [];
+  for (let i = 0; i <= 100; i++) samples.push(C.projectileFlight(i * 0.03, 0));
+  const lo = samples.reduce((a, b) => b.lift < a.lift ? b : a);
+  const hi = samples.reduce((a, b) => b.lift > a.lift ? b : a);
+  assert.ok(hi.lift - lo.lift > 20, 'the shot visibly rises and settles');
+  assert.ok(hi.shadow < lo.shadow, 'the higher shot has the smaller shadow');
+  // Boundary and bad inputs are safe.
+  assert.deepEqual(C.projectileFlight(-1, -2), C.projectileFlight(0, -2));
+  assert.ok(Number.isFinite(C.projectileFlight(NaN, NaN).lift));
+  assert.ok(Number.isFinite(C.projectileFlight(Infinity, undefined).shadow));
+});
+
 /* ---------------- floor-plane enemy attack helpers ---------------- */
 
 test('inFloorLine matches the squashed floor line marker, not a flat screen rectangle', () => {
@@ -1145,4 +1169,72 @@ test('fxFightPlan warms only the current round tints, including dash bursts, haz
   assert.deepEqual(C.fxFightPlan(null, null, { key: 'skarn' }), []);
   assert.deepEqual(C.fxFightPlan(styles, pal, null), []);
   assert.deepEqual(C.fxFightPlan(styles, pal, 'skarn'), []);
+});
+
+test('formatScore rounds to a whole number and never prints NaN for bad input', () => {
+  assert.equal(C.formatScore(undefined), '0');
+  assert.equal(C.formatScore(null), '0');
+  assert.equal(C.formatScore('nope'), '0');
+  assert.equal(C.formatScore(NaN), '0');
+  assert.equal(C.formatScore(Infinity), '0');
+  assert.equal(C.formatScore('1234.6'), '1,235');
+});
+
+test('safeColor accepts only plain hex colours and uses a safe fallback', () => {
+  assert.equal(C.safeColor('#abc', '#000000'), '#abc');
+  assert.equal(C.safeColor('#abcd', '#000000'), '#abcd');
+  assert.equal(C.safeColor('#a1b2c3', '#000000'), '#a1b2c3');
+  assert.equal(C.safeColor('#a1b2c3ff', '#000000'), '#a1b2c3ff');
+  for (const bad of ['red', 'rgb(1,2,3)', '#12', '#12345', '#gggggg', 'red;background:url(x)', '" onmouseover="alert(1)', null, undefined, 7, {}]) {
+    assert.equal(C.safeColor(bad, '#ffb066'), '#ffb066', 'bad colour ' + String(bad));
+  }
+  // A bad fallback is replaced too, so a caller can never inject through it.
+  assert.equal(C.safeColor(null, 'url(javascript:alert(1))'), '#c65a3a');
+  assert.equal(C.safeColor(null), '#c65a3a');
+});
+
+test('name, save and party helpers handle negative caps and malformed fields safely', () => {
+  assert.equal(C.cleanPlayerName('RAGNAR', -5), '');
+  assert.equal(C.cleanPlayerName('RAGNAR', 0), '');
+  assert.equal(C.cleanPlayerName('RAGNAR', NaN), '');
+  assert.equal(C.cleanPlayerName('RAGNAR', -Infinity), '');
+  assert.equal(C.cleanPlayerName('RAGNAR', 3), 'RAG');
+
+  // A bad bossCount must never turn highestBoss into NaN (which breaks the save UI).
+  for (const bossCount of ['ten', NaN, -1, 0, Infinity, null]) {
+    const opts = Object.assign({}, SAVE_OPTS, { bossCount });
+    const out = C.parseSave(JSON.stringify({ highestBoss: 7, cycle: 2, runActive: true }), opts);
+    assert.equal(out.highestBoss, 7, 'bossCount ' + String(bossCount));
+    assert.equal(out.runActive, true);
+  }
+  const saved = C.parseSave(JSON.stringify({ highestBoss: 99 }), SAVE_OPTS);
+  assert.equal(saved.highestBoss, 10);
+
+  const players = [
+    { netId: 1, name: '<b>RAGNAR</b>', classId: 'astrid' },
+    { netId: 2, name: '', classId: '<script>' },
+    { netId: 3, name: 'OLAF', classId: 'sigrun' },
+    { netId: 4, name: 'FREYA', classId: 'bjorn' }
+  ];
+  const board = { players: { 1: { amount: 'NaN' }, 2: { amount: -50 }, 3: { amount: Infinity }, 4: { amount: '41.6' } } };
+  assert.deepEqual(C.partyFromRun(players, board), [
+    { name: 'bRAGNAR/b', cls: 'astrid', dmg: 0 },
+    { name: 'VIKING', cls: 'bjorn', dmg: 0 },
+    { name: 'OLAF', cls: 'sigrun', dmg: 0 },
+    { name: 'FREYA', cls: 'bjorn', dmg: 42 }
+  ]);
+
+  assert.equal(C.boonPowerOf('vigor', UPGRADE_BY_ID), 0);
+  assert.equal(C.boonPowerOf(['nospec'], UPGRADE_BY_ID), 0.15);
+  assert.equal(C.boonPowerOf(['x'], { x: { power: 'bad' } }), 0.15);
+  assert.deepEqual(C.boonScaleFor({}, UPGRADE_BY_ID), { power: 0, stacks: 0, hpMul: 1, dmgMul: 1, speedMul: 1 });
+  const mixed = C.boonScaleFor([{ upgrades: 'vigor' }, { upgrades: ['vigor'] }, null], UPGRADE_BY_ID);
+  assert.ok(Math.abs(mixed.power - 0.15) < 1e-12);
+  assert.equal(mixed.stacks, 0.5);
+  assert.ok(Math.abs(mixed.hpMul - 1.06) < 1e-12 && Math.abs(mixed.dmgMul - 1.042) < 1e-12 && Math.abs(mixed.speedMul - 1.0105) < 1e-12);
+  assert.deepEqual(C.boonScalePct(null), { hp: 0, dmg: 0, speed: 0 });
+  assert.deepEqual(C.boonScalePct({ hpMul: 'bad', dmgMul: NaN }), { hp: 0, dmg: 0, speed: 0 });
+  assert.equal(C.hasBoonScale({ power: '0.5' }), false);
+  assert.equal(C.hasBoonScale({ power: Infinity }), false);
+  assert.equal(C.hasBoonScale({ power: 0.02 }), true);
 });

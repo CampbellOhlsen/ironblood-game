@@ -66,11 +66,15 @@
   }
 
   /**
-   * Format a score with US thousands separators.
+   * Round a score to a whole number and format it with US thousands separators.
+   * Non-finite values fall back to 0 so a bad wire value never prints NaN.
    * @param {number} n
    * @returns {string}
    */
-  function formatScore(n) { return Math.round(n).toLocaleString('en-US'); }
+  function formatScore(n) {
+    const v = Number(n);
+    return (Number.isFinite(v) ? Math.round(v) : 0).toLocaleString('en-US');
+  }
 
   /**
    * Format seconds as m:ss.
@@ -93,14 +97,29 @@
 
   /**
    * Clean a player name: drop control characters and angle brackets, trim,
-   * collapse spaces, cap at maxLen characters.
+   * collapse spaces, cap at maxLen characters. Negative or non-finite limits
+   * give an empty name instead of a surprising slice from the end.
    * @param {*} raw
    * @param {number} [maxLen=14]
    * @returns {string}
    */
   function cleanPlayerName(raw, maxLen) {
-    const cap = maxLen == null ? NAME_MAX : maxLen;
+    const n = maxLen == null ? NAME_MAX : Math.floor(Number(maxLen));
+    const cap = Number.isFinite(n) && n > 0 ? n : 0;
     return String(raw == null ? '' : raw).replace(/[\u0000-\u001f\u007f<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, cap);
+  }
+
+  /**
+   * Accept only a plain hex CSS colour (#rgb, #rgba, #rrggbb or #rrggbbaa).
+   * Any value that could break out of a style attribute falls back safely.
+   * @param {*} value candidate colour from data, snapshots or storage
+   * @param {string} [fallback='#c65a3a'] safe colour returned for bad input
+   * @returns {string}
+   */
+  function safeColor(value, fallback) {
+    const HEX = /^#(?:[0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
+    const fb = typeof fallback === 'string' && HEX.test(fallback) ? fallback : '#c65a3a';
+    return typeof value === 'string' && HEX.test(value) ? value : fb;
   }
 
   /**
@@ -165,12 +184,15 @@
   function partyFromRun(playerList, board) {
     if (!Array.isArray(playerList) || playerList.length < 2) return [];
     const raw = board && typeof board === 'object' ? board.players : null;
-    const dmg = raw && typeof raw === 'object' ? raw : {};
+    const dmgMap = raw && typeof raw === 'object' ? raw : {};
     const out = [];
     for (const p of playerList) {
       if (!p || typeof p !== 'object') continue;
-      const e = dmg[String(p.netId)];
-      out.push({ name: p.name, cls: p.classId || 'bjorn', dmg: Math.round((e && e.amount) || 0) });
+      const e = dmgMap[String(p.netId)];
+      const rawDmg = Number(e && e.amount);
+      const dmg = Number.isFinite(rawDmg) ? Math.max(0, Math.round(rawDmg)) : 0;
+      const cls = typeof p.classId === 'string' && /^[a-z]+$/.test(p.classId) ? p.classId : 'bjorn';
+      out.push({ name: cleanPlayerName(p.name) || 'VIKING', cls, dmg });
     }
     return out;
   }
@@ -363,9 +385,12 @@
    */
   function boonPowerOf(list, upgradeById) {
     let p = 0;
-    if (list) for (const id of list) {
+    if (Array.isArray(list)) for (const id of list) {
       const u = upgradeById && Object.prototype.hasOwnProperty.call(upgradeById, id) ? upgradeById[id] : null;
-      if (u) p += (u.power || 0.15);
+      if (u) {
+        const pw = Number(u.power);
+        p += Number.isFinite(pw) ? pw : 0.15;
+      }
     }
     return p;
   }
@@ -378,9 +403,11 @@
    */
   function boonScaleFor(playerList, upgradeById) {
     let sum = 0, n = 0, stacks = 0;
-    for (const p of (playerList || [])) {
+    const list = Array.isArray(playerList) ? playerList : [];
+    for (const p of list) {
       if (!p) continue;
-      sum += boonPowerOf(p.upgrades, upgradeById); stacks += (p.upgrades || []).length; n++;
+      const ups = Array.isArray(p.upgrades) ? p.upgrades : [];
+      sum += boonPowerOf(ups, upgradeById); stacks += ups.length; n++;
     }
     const power = n ? sum / n : 0;
     return {
@@ -397,11 +424,9 @@
    * @returns {{hp: number, dmg: number, speed: number}}
    */
   function boonScalePct(scale) {
-    return {
-      hp: Math.round((scale.hpMul - 1) * 100),
-      dmg: Math.round((scale.dmgMul - 1) * 100),
-      speed: Math.round((scale.speedMul - 1) * 100)
-    };
+    const s = scale && typeof scale === 'object' ? scale : {};
+    const pct = (mul) => (Number.isFinite(mul) ? Math.round((mul - 1) * 100) : 0);
+    return { hp: pct(s.hpMul), dmg: pct(s.dmgMul), speed: pct(s.speedMul) };
   }
 
   /**
@@ -409,7 +434,7 @@
    * @param {{power: number}|null|undefined} scale
    * @returns {boolean}
    */
-  function hasBoonScale(scale) { return !!scale && scale.power >= 0.02; }
+  function hasBoonScale(scale) { return !!scale && Number.isFinite(scale.power) && scale.power >= 0.02; }
 
   /* ------------------------------------------------------------
      BOON CARD ROLLS
@@ -679,6 +704,29 @@
   }
 
   /**
+   * Visual flight height and ground-shadow scale for a projectile. The arena
+   * uses a tilted floor (GYS): height is the screen-vertical axis, so the
+   * shot is drawn lifted above its floor point and its shadow stays on the
+   * floor under it. Purely deterministic from the shot's age and seed so
+   * co-op guests draw the same height without extra network fields. Combat
+   * never reads this; hitboxes, speed and timing stay on the floor point.
+   * @param {number} age seconds since the shot spawned
+   * @param {number} [seed] per-shot random seed
+   * @returns {{lift: number, shadow: number}} lift in screen px and shadow radius scale
+   */
+  function projectileFlight(age, seed) {
+    const a = Number.isFinite(age) && age > 0 ? age : 0;
+    const sd = Number.isFinite(seed) ? seed : 0;
+    // Rise for the first 1.4 s, then settle, with a small hover bob.
+    const rise = Math.sin(clamp(a / 1.4, 0, 1) * Math.PI);
+    const bob = Math.sin(a * 6.2 + sd * 1.7);
+    const lift = 38 + 20 * rise + 4 * bob;
+    // The higher the shot, the smaller and fainter its ground shadow.
+    const shadow = clamp(1 - (lift - 26) * .0095, .58, .94);
+    return { lift, shadow };
+  }
+
+  /**
    * Point inside a line marker drawn on the floor plane (scaled by GYS and
    * rotated by floor azimuth angle). The marker rectangle starts at (x, y)
    * and runs length floor units along angle, width floor units across it.
@@ -841,7 +889,8 @@
     const validUpgrades = new Set(Array.isArray(opts.upgradeIds) ? opts.upgradeIds : []);
     const classIds = Array.isArray(opts.classIds) ? opts.classIds : [];
     const diffIds = Array.isArray(opts.difficultyIds) ? opts.difficultyIds : [];
-    const bossCount = opts.bossCount == null ? 10 : opts.bossCount;
+    const rawBossCount = Number(opts.bossCount);
+    const bossCount = opts.bossCount != null && Number.isFinite(rawBossCount) && rawBossCount > 0 ? Math.floor(rawBossCount) : 10;
     const allowed = typeof opts.nameAllowed === 'function' ? opts.nameAllowed : null;
     const oldName = typeof s.name === 'string' ? cleanPlayerName(s.name, opts.nameMax) : '';
     const nameRejected = !!oldName && !!allowed && !allowed(oldName);
@@ -1040,7 +1089,7 @@
 
   return {
     GYS, NAME_MAX, CHARGE_HOLD_DELAY, CHARGE_READY_WINDOW, CHARGE_WARN_TIME, BOON_SCALE, BOON_POOLS, BOON_UNSEEN_MULT, VOLUME_DEFAULT, STAGE_WAVES,
-    clamp, lerp, angDiff, formatScore, formatTime, escapeHtml, cleanPlayerName, normalizeRoomCode,
+    clamp, lerp, angDiff, formatScore, formatTime, escapeHtml, cleanPlayerName, safeColor, normalizeRoomCode,
     resolvePlayerName, cleanParty, partyFromRun, freshSaga, canChangeClass, volumePanelKey,
     partyKey, leaderboardRunNote, inputSignature, needsFullSnapshot,
     cycleHpMul, cycleDmgMul, cycleSpeedMul, cycleUpText, coopVictoryCopy, stageWaveSpec,
@@ -1049,6 +1098,7 @@
     weightedPick, rollPool, rollUpgradesFor, boonSet, cleanBoonList,
     inCircle, inLine, inCone, inRing, inFloorLine, inFloorCone,
     aimScreenDir, screenToFloorAngle, floorToScreenAngle, floorMeleeHits, floorBlockFaces, chargeHoldStep, chargeReadyStep,
+    projectileFlight,
     sortRuns, parseSave, parseVolume
   };
 });

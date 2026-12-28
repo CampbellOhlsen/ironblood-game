@@ -15,14 +15,20 @@
   function ironbloodPerf(ms) {
     return new Promise((resolve) => {
       const deltas = [];
+      const rawMs = Number(ms);
+      const windowMs = Number.isFinite(rawMs) && rawMs > 0 ? rawMs : 4000;
       let last = performance.now();
-      const end = last + (ms || 4000);
+      const end = last + windowMs;
       function tick(now) {
         deltas.push(now - last);
         last = now;
         if (now < end) { requestAnimationFrame(tick); return; }
         const sorted = deltas.slice(1).sort((a, b) => a - b);
-        const avg = sorted.reduce((s, v) => s + v, 0) / (sorted.length || 1);
+        if (!sorted.length) {
+          resolve({ frames: 0, avgMs: 0, p50Ms: 0, p95Ms: 0, maxMs: 0, fps: 0 });
+          return;
+        }
+        const avg = sorted.reduce((s, v) => s + v, 0) / sorted.length;
         const pick = (q) => Math.round(sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * q))] * 10) / 10;
         resolve({
           frames: sorted.length,
@@ -30,7 +36,7 @@
           p50Ms: pick(0.5),
           p95Ms: pick(0.95),
           maxMs: pick(1),
-          fps: Math.round(1000 / avg * 10) / 10
+          fps: avg > 0 ? Math.round(1000 / avg * 10) / 10 : 0
         });
       }
       requestAnimationFrame(tick);

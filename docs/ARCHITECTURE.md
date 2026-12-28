@@ -14,24 +14,25 @@ index.html
   ├─ style.css                 page, HUD and menu styles
   ├─ Google Fonts              display + body fonts (graceful fallback)
   └─ <script> in load order:
-       1. js/namefilter.js    window.IBNameFilter  (blocked-name check)
-       2. js/core.js          window.IB.Core       (pure rules, also CommonJS)
-       3. js/vendor/peerjs.min.js                  (co-op transport, MIT)
-       4. js/enemysprites.js  window.IB.EnemySpritesData (generated data)
+       1. js/vendor/peerjs.min.js                  (co-op/PvP transport, MIT)
+       2. js/namefilter.js    window.IBNameFilter  (blocked-name check)
+       3. js/core.js          window.IB.Core       (pure rules, also CommonJS)
+       4. js/art.js           window.IB.Art / IB.Draw (characters, markers, HUD art)
        5. js/sprites.js       window.IB.Sprites    (sprite sheets + animator)
-       6. js/fxart.js         window.IB.BossFx     (pixel FX strips)
-       7. js/enemyart.js      window.IB.EnemyArt   (stage foes, pickups)
-       8. js/bossart.js       window.IB.BossArt    (boss body art)
-       9. js/arenaart.js      window.IB.ArenaArt   (arenas, weather)
-      10. js/art.js           window.IB.Art / IB.Draw (characters, markers, HUD art)
+       6. js/fxart.js         window.IB.BossFx     (pixel FX strips, shot shadows)
+       7. js/bossart.js       window.IB.BossArt    (boss body art)
+       8. js/arenaart.js      window.IB.ArenaArt   (arenas, weather)
+       9. js/enemysprites.js  window.IB.EnemySpritesData (generated data)
+      10. js/enemyart.js      window.IB.EnemyArt   (stage foes, pickups)
       11. js/audio.js         window.IB.Audio      (Web Audio sound + music)
       12. js/presence.js      window.IB.Presence   (online count heartbeat + menu badge)
       13. js/game.js          simulation, input, UI, co-op, save
 ```
 
-`js/art.js` must load after the art modules because it reads `IB.BossFx`,
-`IB.Sprites` and `IB.ArenaArt` at draw time. `js/game.js` loads last and
-expects `IB.Core` to exist.
+`js/art.js` loads before the art modules it calls at draw time (it reads
+`IB.BossFx`, `IB.Sprites`, `IB.BossArt` and `IB.ArenaArt` lazily inside draw
+functions), and `js/game.js` loads last and expects `IB.Core` and the art
+audio/presence modules to exist.
 
 ## 2. Module dependency graph
 
@@ -69,6 +70,23 @@ Rules:
   only, stale-row cleanup at most every 30 s) and shows the returned count in
   `#menuPresence`. No count is invented; a dropped connection shows `player
   count unavailable`, and an unchanged count never rewrites the live region.
+  Overlapping refreshes collapse to one pending beat, a reply landing after
+  `stop()` is ignored, and bad HTTP/JSON/network/timeout replies mark offline.
+- **Projectiles** stay floor-point hit circles in combat; only their drawing
+  is lifted. `IB.Core.projectileFlight(age, seed)` supplies the visual lift
+  and shadow scale, `IB.BossFx.drawProjectile`/`drawProjectileShadow` draw the
+  sprite at height with a soft floor shadow underneath (vector fallback in
+  `art.js` matches), and sky-rain `FALL_ART` keeps its down-travel rotation
+  with a growing falling shadow. No hitbox, damage, speed, timing or arena
+  value reads `projectileFlight`.
+- **Boss death anchor:** `IB.Art.drawBoss` translates once to `(b.x, b.y)`
+  with no dying offset; the Skarn death frames in `assets/sprites/skarn.png`
+  were shifted by `tools/build_sprites.py` (`nudges.death` source pixels
+  `(4, 93)`) so they sit on the same feet row as his idle frames.
+- **Sigrún axe candidates:** `assets/sprites/candidates/sigrun_axe_*.png` are
+  preview-only sheets built by `tools/make_sigrun_axes.py`; no runtime module
+  references them, and the live `assets/sprites/sigrun.png` stays unchanged
+  until the owner picks one.
 - `IB.Sprites` builds and caches charge tint frames (`chargeTintFrame`) and
   silhouette-punched rim frames (`chargeRimFrame`) from `IB.Draw.chargeStateFor`
   and layers them over the normal player pose as a bright additive tint, a
@@ -297,7 +315,7 @@ by DPR):
 1. `Art.drawBackdrop` (arena) and `Art.drawGroundFx`
 2. `Art.drawBlood` (pooled drops under everything)
 3. Ground markers: `Art.drawTelegraph`, `Art.drawRing`
-4. `Art.drawGhost` (dash afterimages), `Art.drawProjectile`, pickups
+4. `Art.drawGhost` (dash afterimages), `Art.drawProjectile` (soft floor shadow at `(p.x,p.y)` plus sprite lifted by `projectileFlight`), pickups
 5. `drawFighters()` — players, stage foes and the boss sorted by feet `y`
 6. `Art.drawMarkerRim` / `Art.drawMarkerRingRim` (danger edge stays visible)
 7. `Art.drawBreath`, `IB.BossFx.drawBursts`
@@ -331,17 +349,23 @@ free of browser globals so Node can test them with no dependencies.
 Everything that needs a DOM, canvas, audio context or RTCPeerConnection is
 verified in the browser.
 
-Current suite: 121 tests pass; `js/core.js` coverage is 100 % lines, 94.12 %
-branches and 100 % functions. `tests/presence.test.cjs` checks the count text,
-fallback words, heartbeat/leave/error handling, hidden-menu cadence, no repeat
+Current suite: 134 tests pass; `js/core.js` coverage is 100 % lines, 94.76 %
+branches and 100 % functions (`tests/core.test.cjs` 72, `tests/ui.test.cjs`
+47, `tests/presence.test.cjs` 9, `tests/perf.test.cjs` 6).
+`tests/presence.test.cjs` checks the count text, fallback words,
+heartbeat/leave/error handling, HTTP/JSON/network/timeout failures, in-flight
+refresh collapsing, late replies after stop, hidden-menu cadence, no repeat
 announcements for an unchanged count and the worker logic with a fake D1
-binding (origin checks, 413/405/503 included). `tests/ui.test.cjs` checks the pause class lock,
-volume panel rule, snapshot buffers, timer cleanup, guarded sends, escaped
-leaderboard rows, single `IB.BOSS_PAL` export, single-pass Fafnir flame,
-per-round FX planning and prewarm eviction (including canvas release and
-on-demand fallback), and static security checks (no inline handlers, external
-scripts, `eval`, `new Function`, `document.write` or webhook URLs). See `docs/CODE-REVIEW.md`
-Part B for the 2026-12-27 stage log and results.
+binding (origin checks, 413/405/503 included). `tests/ui.test.cjs` checks the
+pause class lock, volume panel rule, snapshot buffers, timer cleanup, guarded
+sends, escaped leaderboard rows, guest wire sanitising and `Core.safeColor`
+sinks, single `IB.BOSS_PAL` export, single-pass Fafnir flame, per-round FX
+planning and prewarm eviction (including canvas release and on-demand
+fallback), the three axe candidate sheets and unchanged live sheet hash, the
+Skarn sheet feet anchor, connection/audio/accessibility hardening, and static
+security checks (no inline handlers, external scripts, `eval`, `new Function`,
+`document.write` or webhook URLs). See `docs/CODE-REVIEW.md` Part B for the
+2026-12-27 stage log and Part C for the 2026-12-28 quality pass.
 
 ## 9. Where to make common changes
 
@@ -354,6 +378,8 @@ Part B for the 2026-12-27 stage log and results.
 | HUD layout or menu text | `index.html`, `style.css` |
 | Online player count | `js/presence.js`, `presence/worker.js`, `presence/manifest.json` |
 | Save format | `js/core.js` `parseSave` + `SAVE_OPTS` in `js/game.js` |
+| Projectile visuals | `IB.Core.projectileFlight`, `js/fxart.js` `drawProjectile`/`drawProjectileShadow`, vector fallback in `js/art.js` |
+| Sigrún axe swap (after pick) | `tools/make_sigrun_axes.py`, chosen sheet copied over `assets/sprites/sigrun.png`, `CREDITS.md`/`CHANGELOG.md` note |
 | Wire format | `snap*` helpers, `hostHandle*` / `HOST_HANDLERS` and `applySnapshot*` / `SNAPSHOT_SCREENS` in `js/game.js`, then `docs/API.md` |
 | Class lock / end current run / volume panel | `IB.Core.canChangeClass` / `volumePanelKey`; `hasRunInProgress`, `syncClassLock`, `syncRunControls`, `confirmEndRun`, `setSavedClass`, `hostHandleClass`, `js/audio.js` `syncPanel` |
 | Co-op name / lobby rules | `IB.Core.resolvePlayerName` / `cleanParty` / `partyFromRun`; `setSavedName`, `hostHandleJoin/Name/Class`, `renderRunBoard` |

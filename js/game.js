@@ -559,7 +559,7 @@ const partyList = document.getElementById('partyList');
 const bossNameEl = document.getElementById('bossName');
 const bossTitleEl = document.getElementById('bossTitle');
 const bossTrialEl = document.getElementById('bossTrial');
-const waveMarkerEl = document.getElementById('waveMarker');
+const hudCentreEl = hud.querySelector('.hud-center');
 const bossFill = document.getElementById('bossFill');
 const scoreNumEl = document.getElementById('scoreNum');
 const bestNumEl = document.getElementById('bestNum');
@@ -757,7 +757,7 @@ function applyFreshSaga() {
   save.runActive = false;
   writeSave();
   game.cycle = fresh.cycle;
-  hudCache.boss = -1; hudCache.trial = ''; hudCache.boons = ''; hudCache.cycle = ''; hudCache.boonHint = ''; hudCache.stagePct = -1; hudCache.bossName = ''; hudCache.wave = '';
+  hudCache.boss = -1; hudCache.trial = ''; hudCache.boons = ''; hudCache.cycle = ''; hudCache.boonHint = ''; hudCache.bossName = '';
 }
 function resetSagaProgress() { applyFreshSaga(); }
 /** True while a saved solo run is under way and its Viking is locked. */
@@ -797,7 +797,7 @@ function clearPartyRunState() {
   game.runTime = 0; game.allDownT = 0;
   game.upgradeChoices = []; game.upgradeAt = 0;
   game.damage = emptyBoard(); game.fightDamage = emptyBoard(); game.fightBoard = null;
-  hudCache.hp = -1; hudCache.name = ''; hudCache.party = ''; hudCache.boons = ''; hudCache.wave = '';
+  hudCache.hp = -1; hudCache.name = ''; hudCache.party = ''; hudCache.boons = '';
   hudCache.score = -1; hudCache.combo = -1; hudCache.mult = -1;
   hideBoonHud();
 }
@@ -912,7 +912,7 @@ const input = {
   mouseBlock: false, touchBlock: false
 };
 
-const hudCache = { hp: -1, boss: -1, score: -1, best: -1, combo: -1, mult: -1, name: '', low: null, party: '', trial: '', boons: '', bossName: '', bossPhase: -1, cycle: '', boonHint: '', diff: '', stagePct: -1, wave: '' };
+const hudCache = { hp: -1, boss: -1, score: -1, best: -1, combo: -1, mult: -1, name: '', low: null, party: '', trial: '', boons: '', bossName: '', cycle: '', boonHint: '', diff: '' };
 
 /* ------------------------------------------------------------
    HELPERS
@@ -1288,11 +1288,8 @@ function updateStage(dt) {
   if (!game.stageActive) return;
   if (enemies.length > 0) { game.stageClearT = 0; return; }
   if (game.stageClearT <= 0) {
-    const firstWave = (game.stageWave || 0) === 0;
-    game.stageClearT = firstWave ? .8 : .9;
+    game.stageClearT = (game.stageWave || 0) === 0 ? .8 : .9;
     projectiles = []; telegraphs = []; rings = [];
-    addFloating(W / 2, 250, firstWave ? 'WAVE 1 CLEAR' : 'STAGE CLEAR', '#ffd27a', 44, 800, firstWave ? .8 : 1.0);
-    hudCache.stagePct = -1;
     if (net.mode === 'host') hostSendSnapshot();
     return;
   }
@@ -1309,18 +1306,10 @@ function beginHardWave() {
   const index = game.roundIndex;
   game.stageClearT = 0;
   game.stageActive = true;
+  // Pre-boss waves have no popup title; the boss keeps its own intro banner.
+  game.banner = null; game.bannerQueue = [];
   spawnStageEnemies(index, 1);
-  const foeSet = enemySetForIndex(index);
-  const ar = ARENAS[game.arena] || ARENAS[0];
-  const many = players.length > 1;
-  game.banner = {
-    type: 'intro',
-    kicker: `STAGE ${index + 1} OF ${BOSSES.length} · WAVE 2 OF 2` + (game.cycle > 1 ? ` · CYCLE ${game.cycle}` : '') + (game.practice != null ? ' · PRACTICE' : '') + (many ? ` · ${players.length} VIKINGS` : ''),
-    title: 'HARD WAVE',
-    sub: `${foeSet.melee.name} & ${foeSet.ranged.name} · ${BOSSES[index].name} AWAITS`,
-    accent: ar.accent, age: 0, dur: 1.6
-  };
-  hudCache.stagePct = -1; hudCache.bossName = ''; hudCache.wave = ''; hudCache.trial = '';
+  hudCache.bossName = ''; hudCache.trial = '';
   syncHud();
   if (net.mode === 'host') hostSendSnapshot();
 }
@@ -1793,6 +1782,7 @@ function applyGuestFx(list) {
       if (f.ek && IB.EnemyArt && IB.EnemyArt.death) IB.EnemyArt.death({ art: f.ek, x: f.ex == null ? f.x : f.ex, y: f.ey == null ? f.y : f.ey, seed: f.sd || 0, faceX: f.f || 1, kind: f.k });
     }
     else if (f.t === 'tele') {
+      if (!Array.isArray(f.o) || !Array.isArray(f.n)) continue;
       const tc = f.c || SYL.color, th = f.hc || SYL.hot, ts = f.sm || SYL.smoke;
       smokePuff(f.o[0], f.o[1], ts, 7, 42); emberBurst(f.o[0], f.o[1] - 10, tc, 10, 250);
       smokePuff(f.n[0], f.n[1], tc, 5, 38); emberBurst(f.n[0], f.n[1] - 10, th, 12, 260);
@@ -2310,8 +2300,10 @@ function updateProjectiles(dt) {
     if (p.trail.length >= 9) { const q = p.trail.shift(); q.x = p.x; q.y = p.y; p.trail.push(q); }
     else p.trail.push({ x: p.x, y: p.y });
     if (Math.random() < dt * 38) {
+      // Trail embers leave the airborne sprite, not its floor shadow point.
+      const fl = Core.projectileFlight(p.age, p.seed);
       addParticle({
-        x: p.x + rand(-4, 4), y: p.y + rand(-4, 4), vx: rand(-26, 26) - p.vx * .08, vy: rand(-60, -10),
+        x: p.x + rand(-4, 4), y: p.y - fl.lift + rand(-4, 4), vx: rand(-26, 26) - p.vx * .08, vy: rand(-60, -10),
         life: rand(.2, .45), size: rand(2, 4.5), color: p.color, shape: 'ember', grav: -30, drag: 2
       });
     }
@@ -2461,7 +2453,10 @@ function killBoss() {
   addFloating(b.x, killY, `+${formatScore(bonus)}`, '#ffd27a', 48);
   addFloating(b.x, killY - 56, 'SLAIN', '#f2e6cc', 56);
   fx('kill', { x: b.x, y: b.y - 80, k: b.key });
-  for (const pr of projectiles) emberBurst(pr.x, pr.y, pr.color || '#ff8a3a', 3, 160);
+  for (const pr of projectiles) {
+    const fl = Core.projectileFlight(pr.age || 0, pr.seed || 0);
+    emberBurst(pr.x, pr.y - fl.lift, pr.color || '#ff8a3a', 3, 160);
+  }
   projectiles = []; telegraphs = []; rings = [];
   // No ring of fire on death: smoke, falling debris and the death frames only.
   smokePuff(b.x, b.y - 50, '#3a2c24', 9, 58);
@@ -2510,7 +2505,8 @@ function renderUpgradeScreen() {
   const cls = classFor(lp && lp.classId);
   const choices = (lp && lp.upgradeChoices) || [];
   const fb = net.mode === 'guest' ? (game.fightBoard || { rows: [], total: 0 }) : leaderboardRows(game.fightDamage);
-  const fbKey = (fb.rows || []).map(r => r.name + ':' + r.amount).join(',');
+  const fbRows = Array.isArray(fb.rows) ? fb.rows : [];
+  const fbKey = fbRows.map(r => r.name + ':' + r.amount).join(',');
   // Rebuild the cards only when something changed, so hover and clicks stay steady between snapshots.
   const key = [choices.join(','), players.length, lp ? (lp.upgradePick || '-') : '-', lp && lp.upgrades ? lp.upgrades.join(',') : '', players.map(p => p.upgradePick || '-').join('|'), isTouch ? 1 : 0, weapon.id, cls.id, fbKey].join(';');
   if (key === upgradeRenderKey) return;
@@ -2549,16 +2545,17 @@ function renderUpgradeScreen() {
     upgradePicks.innerHTML = players.map(p => {
       const u = p.upgradePick ? UPGRADE_BY_ID[p.upgradePick] : null;
       const nm = u ? boonName(u, p.weapon || WEAPONS.sword) : '';
-      return `<span class="upgrade-pick${p.upgradePick ? ' done' : ''}"><i style="background:${p.color}"></i>${escapeHtml(p.name)}: ${u ? escapeHtml(nm) : (p.upgradePick ? 'READY' : 'choosing...')}</span>`;
+      return `<span class="upgrade-pick${p.upgradePick ? ' done' : ''}"><i style="background:${Core.safeColor(p.color, '#e0a84a')}"></i>${escapeHtml(p.name)}: ${u ? escapeHtml(nm) : (p.upgradePick ? 'READY' : 'choosing...')}</span>`;
     }).join('');
   } else {
     upgradePicks.innerHTML = '';
   }
   if (upgradeBoardEl) {
-    upgradeBoardEl.innerHTML = (fb.rows && fb.rows.length)
-      ? `<span class="ub-label">DAMAGE · BOSS ${game.roundIndex + 1}</span>` + fb.rows.map(r => {
-          const col = r.color || (r.kind === 'players' ? '#e0a84a' : (r.kind === 'env' ? '#8d8476' : '#c65a3a'));
-          return `<span class="ub-row"><i style="background:${col}"></i>${escapeHtml(r.name)} <b>${formatScore(r.amount)}</b> <em>${Math.round((r.share || 0) * 100)}%</em></span>`;
+    upgradeBoardEl.innerHTML = fbRows.length
+      ? `<span class="ub-label">DAMAGE · BOSS ${game.roundIndex + 1}</span>` + fbRows.map(r => {
+          const fbCol = r.kind === 'players' ? '#e0a84a' : (r.kind === 'env' ? '#8d8476' : '#c65a3a');
+          const col = Core.safeColor(r.color, fbCol);
+          return `<span class="ub-row"><i style="background:${col}"></i>${escapeHtml(r.name)} <b>${formatScore(r.amount)}</b> <em>${Math.round(finiteOr(r.share, 0) * 100)}%</em></span>`;
         }).join('')
       : '';
   }
@@ -2690,19 +2687,13 @@ function startRound(index, fromDeath) {
   game.stageActive = true; game.stageClearT = 0; game.stageKilled = 0; game.stageTotal = 0; game.stageWave = 0;
   spawnStageEnemies(index, 0);
   game.pickupT = rand(10, 16);
-  const many = players.length > 1;
-  const ar = ARENAS[game.arena] || ARENAS[0];
-  const foeSet = enemySetForIndex(index);
-  const stageCard = {
-    type: 'intro',
-    kicker: `STAGE ${index + 1} OF ${BOSSES.length} · ${ar.short}` + (game.cycle > 1 ? ` · CYCLE ${game.cycle}` : '') + (game.practice != null ? ' · PRACTICE' : '') + (many ? ` · ${players.length} VIKINGS` : '') + ' · WAVE 1 OF 2',
-    title: foeSet.name, sub: `${foeSet.melee.name} & ${foeSet.ranged.name} · HARD WAVE NEXT · ${BOSSES[index].name} AWAITS`, accent: ar.accent, age: 0, dur: 2.0
-  };
-  game.bannerQueue = []; game.banner = stageCard;
+  // The two pre-boss waves start without a popup title; the first boss keeps
+  // its arena and boss intro cards when it arrives.
+  game.bannerQueue = []; game.banner = null;
   game.state = 'playing';
   game.combo = 0; game.comboTimer = 0; game.hitstop = 0; game.allDownT = 0;
   game.shake = Math.max(game.shake, 5);
-  hudCache.hp = -1; hudCache.boss = -1; hudCache.name = ''; hudCache.party = ''; hudCache.trial = ''; hudCache.cycle = ''; hudCache.boonHint = ''; hudCache.bossName = ''; hudCache.bossPhase = -1; hudCache.boons = ''; hudCache.diff = ''; hudCache.stagePct = -1; hudCache.wave = '';
+  hudCache.hp = -1; hudCache.boss = -1; hudCache.name = ''; hudCache.party = ''; hudCache.trial = ''; hudCache.cycle = ''; hudCache.boonHint = ''; hudCache.bossName = ''; hudCache.boons = ''; hudCache.diff = '';
   setTouchVisible(true);
   syncHud();
   if (net.mode === 'host') hostSendSnapshot();
@@ -2737,7 +2728,7 @@ function beginBossFight(index) {
   boss.introT = -(bannerTotal - .45);
   game.combo = 0; game.comboTimer = 0; game.allDownT = 0;
   game.pickupT = rand(10, 16);
-  hudCache.hp = -1; hudCache.boss = -1; hudCache.name = ''; hudCache.party = ''; hudCache.trial = ''; hudCache.cycle = ''; hudCache.boonHint = ''; hudCache.bossName = ''; hudCache.bossPhase = -1; hudCache.stagePct = -1; hudCache.wave = '';
+  hudCache.hp = -1; hudCache.boss = -1; hudCache.name = ''; hudCache.party = ''; hudCache.trial = ''; hudCache.cycle = ''; hudCache.boonHint = ''; hudCache.bossName = '';
   syncHud();
   if (net.mode === 'host') hostSendSnapshot();
 }
@@ -5044,7 +5035,7 @@ function renderLobby(roster, isHost) {
       else if (r.id === net.myId) tag = '<span class="roster-tag">YOU</span>';
       const cls = r.cl ? classFor(r.cl) : null;
       const clsTag = cls ? `<span class="roster-class">${escapeHtml(cls.name)}</span>` : '';
-      html += `<div class="roster-row"><span class="roster-dot" style="background:${r.color}"></span><span class="roster-name">${escapeHtml(r.name)}</span>${clsTag}${tag}</div>`;
+      html += `<div class="roster-row"><span class="roster-dot" style="background:${Core.safeColor(r.color, '#ffb066')}"></span><span class="roster-name">${escapeHtml(r.name)}</span>${clsTag}${tag}</div>`;
     } else {
       html += '<div class="roster-row empty"><span class="roster-dot"></span><span>OPEN SLOT</span></div>';
     }
@@ -5073,13 +5064,14 @@ function renderPartyList() {
   partyList.classList.remove('hidden');
   let html = '';
   for (const p of players) {
-    const pct = Math.max(0, Math.min(100, Math.round(p.hp / p.maxHp * 100)));
-    const hp = Math.max(0, Math.ceil(p.hp));
+    const pct = Math.max(0, Math.min(100, Math.round(finiteOr(p.hp / p.maxHp * 100, 0))));
+    const hp = Math.max(0, Math.ceil(finiteOr(p.hp, 0)));
+    const pcol = Core.safeColor(p.color, '#e0a84a');
     html += `<div class="party-row${p.isLocal ? ' self' : ''}${p.dead ? ' down' : ''}">` +
-      `<span class="party-dot" style="background:${p.color}"></span>` +
+      `<span class="party-dot" style="background:${pcol}"></span>` +
       `<span class="party-name">${escapeHtml(p.name)}${p.isLocal ? ' (YOU)' : ''}</span>` +
       `<span class="party-hp">${p.dead ? 'DOWN' : hp + ' HP'}</span>` +
-      `<span class="party-bar"><i style="width:${pct}%;background:${p.dead ? '#5a3a30' : p.color}"></i></span>` +
+      `<span class="party-bar"><i style="width:${pct}%;background:${p.dead ? '#5a3a30' : pcol}"></i></span>` +
       `</div>`;
   }
   partyList.innerHTML = html;
@@ -5114,15 +5106,15 @@ function renderBoons(lp) {
 function partyKeyOf() { return Core.partyKey(players); }
 
 /**
- * Sync the stage progress bar and title, or the boss health bar and title,
- * into the centre HUD. DOM writes happen only when a cached value changes.
+ * Sync the centre HUD: PvP rival health or the boss health bar/title/trial.
+ * Pre-boss stages hide the centre HUD entirely (no wave popup or bar).
+ * DOM writes happen only when a cached value changes.
  * @param {object} diff current difficulty entry
  */
 function syncHudCentre(diff) {
   if (net.pvp) {
     // Centre bar shows the rival's health and name; the left bar is the local fighter.
-    if (waveMarkerEl && !waveMarkerEl.classList.contains('hidden')) { waveMarkerEl.classList.add('hidden'); waveMarkerEl.textContent = ''; }
-    hudCache.wave = '';
+    if (hudCentreEl) hudCentreEl.classList.remove('hidden');
     const lp = getLocalPlayer();
     let foe = null;
     for (const p of players) { if (p !== lp) { foe = p; break; } }
@@ -5130,7 +5122,7 @@ function syncHudCentre(diff) {
     if (hudCache.boss !== bpct) { hudCache.boss = bpct; bossFill.style.width = bpct + '%'; }
     const foeKey = `pvp:${foe ? foe.netId + ':' + foe.name + ':' + foe.hp + ':' + foe.maxHp + ':' + (foe.dead ? 1 : 0) : 'none'}`;
     if (hudCache.bossName !== foeKey) {
-      hudCache.bossName = foeKey; hudCache.bossPhase = 1;
+      hudCache.bossName = foeKey;
       bossNameEl.textContent = foe ? foe.name : 'WAITING FOR RIVAL';
       bossTitleEl.textContent = foe ? `PVP DUEL · ${foe.dead ? 'DOWN' : Math.max(0, Math.ceil(foe.hp)) + ' / ' + foe.maxHp + ' HP'}` : 'PVP DUEL 1V1';
       bossNameEl.classList.remove('rage');
@@ -5147,43 +5139,15 @@ function syncHudCentre(diff) {
     return;
   }
   if (game.stageActive) {
-    const wave = game.stageWave || 0;
-    const total = Math.max(1, game.stageTotal || 1), left = enemies.length;
-    const pct = Math.max(0, Math.min(100, Math.round((total - left) / total * 100)));
-    if (hudCache.stagePct !== pct) { hudCache.stagePct = pct; bossFill.style.width = pct + '%'; }
-    const stageKey = `stage:${game.roundIndex}:${wave}:${left}:${total}:${game.cycle}:${diff.id}:${players.length}:${game.practice}`;
-    if (hudCache.bossName !== stageKey) {
-      hudCache.bossName = stageKey; hudCache.bossPhase = 1;
-      const ar = ARENAS[game.arena] || ARENAS[0];
-      bossNameEl.textContent = `STAGE ${game.roundIndex + 1} · ${ar.short}`;
-      const lead = wave > 0 ? 'HARD WAVE' : 'CLEAR THE STAGE';
-      bossTitleEl.textContent = left > 0
-        ? `${lead} · ${enemySetForIndex(game.roundIndex).name} · ${left} FOE${left === 1 ? '' : 'S'} LEFT`
-        : (wave > 0 ? 'THE LORD AWAKENS' : 'WAVE 1 CLEAR · HARD WAVE NEXT');
-      bossNameEl.classList.remove('rage');
-    }
-    if (waveMarkerEl) {
-      const waveText = wave > 0 ? 'WAVE 2 OF 2 · HARD WAVE' : 'WAVE 1 OF 2 · HARD WAVE NEXT';
-      const waveKey = wave + ':' + waveText;
-      if (hudCache.wave !== waveKey) {
-        hudCache.wave = waveKey;
-        waveMarkerEl.textContent = waveText;
-        waveMarkerEl.classList.toggle('hard', wave > 0);
-        waveMarkerEl.classList.remove('hidden');
-      }
-    }
-    const trialKey = `stage:${game.roundIndex}:${wave}:${total}:${players.length}:${game.cycle}:${game.arena}:${game.practice}:${diff.id}`;
-    if (hudCache.trial !== trialKey) {
-      hudCache.trial = trialKey;
-      bossTrialEl.textContent = `STAGE ${game.roundIndex + 1} OF ${BOSSES.length} · ` + (game.practice != null ? 'PRACTICE' : `CYCLE ${game.cycle}`) + (players.length > 1 ? ` · ${players.length} VIKINGS` : '');
-    }
-    if (hudCache.boonHint !== '') {
-      hudCache.boonHint = '';
-      if (boonHintEl) { boonHintEl.classList.add('hidden'); boonHintEl.textContent = ''; }
-    }
-  } else if (boss) {
-    if (waveMarkerEl && !waveMarkerEl.classList.contains('hidden')) { waveMarkerEl.classList.add('hidden'); waveMarkerEl.textContent = ''; }
-    hudCache.wave = '';
+    // The two pre-boss waves have no popup title and no progress bar. Hide
+    // the centre HUD (stage name, wave marker, stage bar, trial line) until
+    // the boss arrives; the boss popup and boss bar stay unchanged.
+    if (hudCentreEl) hudCentreEl.classList.add('hidden');
+    hudCache.bossName = ''; hudCache.trial = ''; hudCache.boonHint = '';
+    return;
+  }
+  if (hudCentreEl && hudCentreEl.classList.contains('hidden')) hudCentreEl.classList.remove('hidden');
+  if (boss) {
     const bpct = Math.max(0, Math.round(boss.hp / boss.maxHp * 100));
     if (hudCache.boss !== bpct) {
       hudCache.boss = bpct;
@@ -5192,7 +5156,6 @@ function syncHudCentre(diff) {
     const bossKey = `${boss.name}:${boss.phase}:${game.arena}:${boss.title}:${boss.state === 'intro' ? 'spawn' : 'live'}`;
     if (hudCache.bossName !== bossKey) {
       hudCache.bossName = bossKey;
-      hudCache.bossPhase = boss.phase;
       bossNameEl.textContent = boss.name;
       bossTitleEl.textContent = boss.state === 'intro'
         ? 'SPAWNING · IMMUNE TO DAMAGE'
@@ -5287,8 +5250,9 @@ function syncHud() {
   if (hudCache.mult !== mult) { hudCache.mult = mult; comboMultEl.textContent = 'x' + mult; }
 }
 function boardRowHtml(r, i) {
-  const col = r.color || (r.kind === 'players' ? '#e0a84a' : (r.kind === 'env' ? '#8d8476' : '#c65a3a'));
-  const pct = Math.round((r.share || 0) * 100);
+  const fb = r.kind === 'players' ? '#e0a84a' : (r.kind === 'env' ? '#8d8476' : '#c65a3a');
+  const col = Core.safeColor(r.color, fb);
+  const pct = Math.round((finiteOr(r.share, 0)) * 100);
   const kindTag = r.kind === 'players' ? 'VIKING' : (r.kind === 'env' ? 'ARENA' : 'BOSS');
   return `<div class="board-row ${r.kind}">` +
     `<span class="board-rank">${i + 1}</span>` +
@@ -5331,7 +5295,7 @@ function runPartyHtml(party) {
       const mc = classFor(m.cls);
       const acc = (PALETTES[mc.palette] || PALETTES[0]).accent;
       return `<span class="lb-party-member">` +
-        `<span class="lb-party-name"><i style="background:${acc}"></i>${escapeHtml(m.name)}</span>` +
+        `<span class="lb-party-name"><i style="background:${Core.safeColor(acc, '#e0a84a')}"></i>${escapeHtml(m.name)}</span>` +
         `<span class="lb-party-cls">${escapeHtml(mc.name)}</span>` +
         `<span class="lb-party-dmg">${formatScore(m.dmg)} DMG</span>` +
         `</span>`;
@@ -5356,10 +5320,10 @@ function runRowHtml(r, i, highlightId) {
     `<span class="lb-rank">${i + 1}</span>` +
     nameCell +
     `<span class="lb-class">${escapeHtml(clsCell)}</span>` +
-    `<span class="lb-cycle">${r.cycle}</span>` +
+    `<span class="lb-cycle">${Math.max(1, Math.floor(finiteOr(r.cycle, 1)))}</span>` +
     `<span class="lb-diff" data-diff="${diff.id}">${escapeHtml(diff.label)}</span>` +
     `<span class="lb-score">${formatScore(r.score)}</span>` +
-    `<span class="lb-bosses">${r.bosses} / ${BOSS_COUNT}</span>` +
+    `<span class="lb-bosses">${Math.max(0, Math.floor(finiteOr(r.bosses, 0)))} / ${BOSS_COUNT}</span>` +
     `<span class="lb-date">${escapeHtml(leaderboardDate(r.at))}</span>` +
     `</div>${partyHtml}</div>`;
 }
@@ -5388,7 +5352,8 @@ function openLeaderboard(highlightId, mode) {
     if (victory) {
       const info = game.endInfo || {};
       const note = Core.leaderboardRunNote(rows, game.boardHighlight, RUNS_MAX);
-      lbVictoryEl.innerHTML = `<b>SAGA COMPLETE</b><span>CYCLE ${info.cycle || save.cycle} CONQUERED · ALL ${BOSS_COUNT} LORDS BROKEN · FINAL SCORE ${formatScore(info.score || 0)} · ${escapeHtml(note)}</span>`;
+      const cyc = Math.max(1, Math.floor(finiteOr(info.cycle, finiteOr(save.cycle, 1))));
+      lbVictoryEl.innerHTML = `<b>SAGA COMPLETE</b><span>CYCLE ${cyc} CONQUERED · ALL ${BOSS_COUNT} LORDS BROKEN · FINAL SCORE ${formatScore(info.score || 0)} · ${escapeHtml(note)}</span>`;
     } else {
       lbVictoryEl.innerHTML = '';
     }
@@ -5513,9 +5478,9 @@ function startPvpMatch() {
     type: 'intro', kicker: 'PVP DUEL · 1V1', title: 'FIGHT',
     sub: 'DROP YOUR RIVAL TO WIN THE ROUND', accent: ar.accent, age: 0, dur: 1.3
   };
-  hudCache.hp = -1; hudCache.name = ''; hudCache.boss = -1; hudCache.bossName = ''; hudCache.bossPhase = -1;
+  hudCache.hp = -1; hudCache.name = ''; hudCache.boss = -1; hudCache.bossName = '';
   hudCache.party = ''; hudCache.trial = ''; hudCache.boons = ''; hudCache.boonHint = ''; hudCache.cycle = ''; hudCache.diff = '';
-  hudCache.stagePct = -1; hudCache.wave = ''; hudCache.score = -1; hudCache.combo = -1; hudCache.mult = -1;
+  hudCache.score = -1; hudCache.combo = -1; hudCache.mult = -1;
   hideAllOverlays();
   hud.classList.add('show'); hud.setAttribute('aria-hidden', 'false'); hud.classList.toggle('guest', false);
   setTouchVisible(true);
@@ -5578,8 +5543,8 @@ function clearRaidVisuals() {
   game.stageActive = false; game.stageTotal = 0; game.stageKilled = 0; game.stageClearT = 0; game.pickupT = 0; game.stageWave = 0;
   nextEnemyId = 1; nextPickupId = 1;
   pendingJoinCode = null; pendingJoinClass = null;
-  hudCache.diff = ''; hudCache.stagePct = -1; hudCache.bossName = ''; hudCache.bossPhase = -1; hudCache.boons = ''; hudCache.wave = '';
-  if (waveMarkerEl) { waveMarkerEl.classList.add('hidden'); waveMarkerEl.textContent = ''; }
+  hudCache.diff = ''; hudCache.bossName = ''; hudCache.boons = '';
+  if (hudCentreEl) hudCentreEl.classList.remove('hidden');
 }
 
 function goToMenu(message, kind) {
@@ -5866,6 +5831,8 @@ function hostHandleClass(conn, p, data) {
 }
 function hostHandleBye(conn, p, data) {
   onHostConnClosed(conn);
+  // A guest saying bye gets its socket closed at once, not left half-open.
+  try { if (conn && conn.close) conn.close(); } catch (err) { /* ignore */ }
 }
 function hostHandleRematch(conn, p, data) {
   if (!net.pvp || game.state !== 'ended') return;
@@ -6269,6 +6236,9 @@ function onGuestConnClosed(conn) {
       if (game.state === 'lobby') { goToMenu('The host closed the duel room.', ''); return; }
       if (game.state === 'playing' || game.state === 'paused') {
         net.conn = null;
+        // No rematch is possible after the host left: drop the PeerJS handle
+        // and its timers now instead of keeping the connection alive.
+        destroyPeer();
         const info = {
           pvp: true, abandoned: true, title: 'THE HOST LEFT', text: 'The host left the duel.',
           winnerId: null, winnerName: '', loserId: null, loserName: ''
@@ -6358,18 +6328,114 @@ const snapPickupsBuf = [], snapTelegraphsBuf = [], snapRingsBuf = [], snapProjec
 /** Treat a missing or non-array snapshot list as empty. */
 function snapList(v) { return Array.isArray(v) ? v : []; }
 
+/** Finite number or a fallback; keeps NaN/objects from a malformed message out of state. */
+function finiteOr(v, fb) {
+  const n = Number(v);
+  return Number.isFinite(n) ? n : fb;
+}
+
+/** Sanitise one damage-board row from a guest snapshot or host message. */
+function sanitizeBoardRow(r) {
+  if (!r || typeof r !== 'object') return null;
+  const kind = (r.kind === 'players' || r.kind === 'enemies' || r.kind === 'env') ? r.kind : 'env';
+  const share = Math.max(0, Math.min(1, finiteOr(r.share, 0)));
+  return {
+    kind,
+    name: typeof r.name === 'string' ? r.name.slice(0, 80) : '',
+    color: r.color == null ? null : Core.safeColor(r.color, '#c65a3a'),
+    amount: Math.max(0, Math.round(finiteOr(r.amount, 0))),
+    share
+  };
+}
+
+/** Copy a damage board with a bounded row count and safe colours. */
+function sanitizeBoard(b) {
+  if (!b || typeof b !== 'object' || !Array.isArray(b.rows)) return null;
+  const rows = [];
+  for (const r of b.rows.slice(0, 64)) {
+    const row = sanitizeBoardRow(r);
+    if (row) rows.push(row);
+  }
+  const total = Math.max(0, Math.round(finiteOr(b.total, rows.reduce((sum, r) => sum + r.amount, 0))));
+  return { rows, total };
+}
+
+/** Copy a lobby roster, keeping only valid slots and safe colours. */
+function sanitizeRoster(ro) {
+  const out = [];
+  if (!Array.isArray(ro)) return out;
+  const cap = maxPlayers();
+  for (const r of ro.slice(0, cap)) {
+    if (!r || typeof r !== 'object') continue;
+    const slot = Math.floor(finiteOr(r.slot, -1));
+    if (slot < 0 || slot >= cap || out.some(x => x.slot === slot)) continue;
+    out.push({
+      slot,
+      id: finiteOr(r.id, -1),
+      name: cleanPlayerName(typeof r.name === 'string' ? r.name : '', 32),
+      color: Core.safeColor(r.color, '#ffb066'),
+      cl: CLASS_BY_ID[r.cl] ? r.cl : null
+    });
+  }
+  return out;
+}
+
+/** Validate the end/duel result payload a host sends to its guests. */
+function sanitizeEndInfo(en) {
+  if (!en || typeof en !== 'object') return null;
+  const info = {
+    victory: !!en.victory,
+    practice: !!en.practice,
+    newBest: !!en.newBest,
+    pvp: !!en.pvp,
+    cycle: Math.max(1, Math.floor(finiteOr(en.cycle, 1))),
+    roundIndex: Math.max(0, Math.floor(finiteOr(en.roundIndex, 0))),
+    title: typeof en.title === 'string' ? en.title.slice(0, 120) : '',
+    kicker: typeof en.kicker === 'string' ? en.kicker.slice(0, 120) : '',
+    text: typeof en.text === 'string' ? en.text.slice(0, 1200) : '',
+    next: typeof en.next === 'string' ? en.next.slice(0, 300) : '',
+    score: finiteOr(en.score, 0),
+    best: finiteOr(en.best, 0),
+    kills: Math.max(0, Math.floor(finiteOr(en.kills, 0))),
+    maxCombo: Math.max(0, Math.floor(finiteOr(en.maxCombo, 0))),
+    runTime: Math.max(0, finiteOr(en.runTime, 0)),
+    boons: Math.max(0, Math.floor(finiteOr(en.boons, 0))),
+    board: sanitizeBoard(en.board) || { rows: [], total: 0 },
+    party: cleanParty(en.party, CLASS_IDS),
+    runId: typeof en.runId === 'string' ? en.runId.replace(/[^a-z0-9-]/gi, '').slice(0, 32) : null
+  };
+  if (info.pvp) {
+    info.abandoned = !!en.abandoned;
+    info.silent = !!en.silent;
+    info.title = typeof en.title === 'string' ? en.title.slice(0, 120) : 'DUEL ENDED';
+    info.text = typeof en.text === 'string' ? en.text.slice(0, 300) : '';
+    info.winnerId = en.winnerId == null ? null : finiteOr(en.winnerId, null);
+    info.loserId = en.loserId == null ? null : finiteOr(en.loserId, null);
+    info.winnerName = typeof en.winnerName === 'string' ? en.winnerName.slice(0, 32) : '';
+    info.loserName = typeof en.loserName === 'string' ? en.loserName.slice(0, 32) : '';
+  } else {
+    info.abandoned = false; info.silent = false;
+    info.winnerId = null; info.loserId = null; info.winnerName = ''; info.loserName = '';
+  }
+  return info;
+}
+
 /** Apply the scalar game fields of a guest snapshot. */
 function applySnapshotMeta(s) {
-  game.time = s.t; game.roundIndex = s.ri; game.score = s.sc; game.best = s.be; game.newBest = !!s.nb;
-  game.kills = s.ki; game.combo = s.co; game.comboTimer = s.ct; game.maxCombo = s.mc; game.runTime = s.rt;
-  game.shake = s.shake; game.redFlash = s.rf; game.blockFlash = s.bf || 0;
-  game.cycle = s.cy || 1; game.arena = s.ar || 0;
-  game.practice = (typeof s.pr === 'number' && s.pr >= 0) ? s.pr : null;
+  game.time = finiteOr(s.t, game.time); game.roundIndex = Math.max(0, Math.floor(finiteOr(s.ri, game.roundIndex)));
+  game.score = finiteOr(s.sc, game.score); game.best = finiteOr(s.be, game.best); game.newBest = !!s.nb;
+  game.kills = Math.max(0, Math.floor(finiteOr(s.ki, game.kills))); game.combo = Math.max(0, Math.floor(finiteOr(s.co, game.combo)));
+  game.comboTimer = Math.max(0, finiteOr(s.ct, game.comboTimer)); game.maxCombo = Math.max(0, Math.floor(finiteOr(s.mc, game.maxCombo)));
+  game.runTime = Math.max(0, finiteOr(s.rt, game.runTime));
+  game.shake = Math.max(0, finiteOr(s.shake, 0)); game.redFlash = Math.max(0, finiteOr(s.rf, 0)); game.blockFlash = Math.max(0, finiteOr(s.bf, 0));
+  game.cycle = Math.max(1, Math.floor(finiteOr(s.cy, 1))); game.arena = Math.max(0, Math.floor(finiteOr(s.ar, 0)));
+  game.practice = (typeof s.pr === 'number' && s.pr >= 0) ? Math.floor(s.pr) : null;
   game.difficulty = difficultyFor(s.df || game.difficulty).id;
-  const sg = s.sg || {};
-  game.stageActive = !!sg.a; game.stageTotal = sg.tot || 0; game.stageKilled = sg.kil || 0; game.stageClearT = sg.cl || 0; game.stageWave = sg.wv || 0;
-  game.endInfo = s.en || null;
-  game.fightBoard = s.fb || null;
+  const sg = (s.sg && typeof s.sg === 'object') ? s.sg : {};
+  game.stageActive = !!sg.a; game.stageTotal = Math.max(0, finiteOr(sg.tot, 0)); game.stageKilled = Math.max(0, finiteOr(sg.kil, 0));
+  game.stageClearT = Math.max(0, finiteOr(sg.cl, 0)); game.stageWave = Math.max(0, Math.floor(finiteOr(sg.wv, 0)));
+  game.endInfo = sanitizeEndInfo(s.en);
+  game.fightBoard = sanitizeBoard(s.fb);
 }
 
 /** Rebuild the guest player list, reusing player objects and the dashDir object. */
@@ -6539,18 +6605,19 @@ function applySnapshotTexts(tx) {
 
 /** Lobby roster echo and one-shot guest effects from a snapshot. */
 function applySnapshotEvents(s) {
-  if (s.fx && s.fx.length) applyGuestFx(s.fx);
-  if (s.ro) {
-    game.lobbyRoster = s.ro;
-    if (s.st === 'lobby') renderLobby(s.ro, false);
+  if (Array.isArray(s.fx) && s.fx.length) applyGuestFx(s.fx);
+  if (Array.isArray(s.ro)) {
+    game.lobbyRoster = sanitizeRoster(s.ro);
+    if (s.st === 'lobby') renderLobby(game.lobbyRoster, false);
   }
 }
 
 function applySnapshotLobby(s, prevState) {
   showGuestPause(false);
   setTouchVisible(false);
-  if (prevState !== 'lobby') showLobby(s.ro || game.lobbyRoster, false);
-  const n = s.ro ? s.ro.length : players.length;
+  const roster = Array.isArray(s.ro) ? sanitizeRoster(s.ro) : game.lobbyRoster;
+  if (prevState !== 'lobby') showLobby(roster, false);
+  const n = Array.isArray(s.ro) ? roster.length : players.length;
   const cap = maxPlayers();
   if (net.pvp) setLobbyStatus(n >= cap ? 'Your rival is here. Waiting for the host...' : 'Waiting for a rival...', 'ok');
   else setLobbyStatus(n >= cap ? 'The warband is full. Waiting for the host...' : (n > 1 ? `Vikings gathered: ${n} / ${cap}. Waiting for the host...` : 'Waiting for the host...'), 'ok');
@@ -6571,8 +6638,8 @@ function applySnapshotPlaying(s, prevState) {
   hud.classList.add('show'); hud.setAttribute('aria-hidden', 'false'); hud.classList.add('guest');
   setTouchVisible(true);
   resetInput();
-  hudCache.hp = -1; hudCache.boss = -1; hudCache.name = ''; hudCache.bossName = ''; hudCache.bossPhase = -1; hudCache.party = ''; hudCache.trial = ''; hudCache.cycle = '';
-  hudCache.diff = ''; hudCache.stagePct = -1; hudCache.boons = ''; hudCache.boonHint = ''; hudCache.wave = '';
+  hudCache.hp = -1; hudCache.boss = -1; hudCache.name = ''; hudCache.bossName = ''; hudCache.party = ''; hudCache.trial = ''; hudCache.cycle = '';
+  hudCache.diff = ''; hudCache.boons = ''; hudCache.boonHint = '';
 }
 
 function applySnapshotUpgrade(s, prevState) {
@@ -6595,7 +6662,7 @@ function applySnapshotPaused(s, prevState) {
   if (prevState !== 'playing' && prevState !== 'paused') {
     hideAllOverlays();
     hud.classList.add('show'); hud.setAttribute('aria-hidden', 'false'); hud.classList.add('guest');
-    hudCache.hp = -1; hudCache.boss = -1; hudCache.name = ''; hudCache.bossName = ''; hudCache.bossPhase = -1; hudCache.party = ''; hudCache.trial = '';
+    hudCache.hp = -1; hudCache.boss = -1; hudCache.name = ''; hudCache.bossName = ''; hudCache.party = ''; hudCache.trial = '';
   }
   setTouchVisible(false);
   resetInput();
@@ -6634,7 +6701,8 @@ function applySnapshotScreen(s, prevState) {
 
 /** Apply one host snapshot on a guest (see docs/API.md for the wire fields). */
 function applySnapshot(s) {
-  if (net.mode !== 'guest' || !net.welcome || !s) return;
+  if (net.mode !== 'guest' || !net.welcome || !s || typeof s !== 'object') return;
+  if (!Object.prototype.hasOwnProperty.call(SNAPSHOT_SCREENS, s.st)) return;
   const prevState = game.state;
   applySnapshotMeta(s);
   players = applySnapshotPlayers(s, net.myId);
@@ -6714,6 +6782,8 @@ function guestSendInput(force) {
 
 function guestLocalUpdate(dt) {
   // Keep the host's ground markers running on the same clock between snapshots.
+  // Host pause snapshots freeze the whole fight, so local combat timers stop too.
+  if (game.state === 'playing') {
   for (const tg of telegraphs) { if (tg.t < tg.delay + .12) tg.t += dt; }
   for (const r of rings) { if (r.speed > 0) r.r = Math.min(r.maxR || 1e9, r.r + r.speed * dt); }
   for (const p of players) {
@@ -6761,6 +6831,7 @@ function guestLocalUpdate(dt) {
     if (p.dead) p.deathT += dt;
     if (p.dashT > 0) p.dashT = Math.max(0, p.dashT - dt);
     if (p.dashCd > 0) p.dashCd = Math.max(0, p.dashCd - dt);
+  }
   }
   const lp = getLocalPlayer();
   if (lp && !lp.dead && game.state === 'playing' && lp.dashT <= 0) {
@@ -6814,8 +6885,8 @@ function netTick() {
       if (!net.lastHostSeenAt) net.lastHostSeenAt = now;
       // Snapshots arrive every 50 ms; a 7 s silence in a live duel means the host is gone.
       if (net.pvp && (game.state === 'playing' || game.state === 'paused') && now - net.lastHostSeenAt > 7000) {
-        const deadConn = net.conn; net.conn = null;
-        if (deadConn) { try { deadConn.close(); } catch (err) { /* ignore */ } }
+        net.conn = null;
+        destroyPeer();
         const info = {
           pvp: true, abandoned: true, title: 'THE HOST LEFT', text: 'The host connection was lost.',
           winnerId: null, winnerName: '', loserId: null, loserName: ''
@@ -7333,7 +7404,7 @@ function reflectBloodToggle() {
   const on = save.blood !== false;
   btn.classList.toggle('off', !on);
   btn.setAttribute('aria-pressed', on ? 'true' : 'false');
-  btn.setAttribute('aria-label', on ? 'Turn blood off' : 'Turn blood on');
+  // Keep the toggle label stable; aria-pressed carries the on/off state.
   btn.title = on ? 'Blood on' : 'Blood off';
   const lab = btn.querySelector('.audio-toggle-label');
   if (lab) lab.textContent = on ? 'BLOOD ON' : 'BLOOD OFF';

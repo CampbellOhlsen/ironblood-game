@@ -120,9 +120,11 @@ test('charged attacks wait for the hold delay and the model shows charging and r
   assert.match(game, /p\.chargeExpiredHold = true; p\.tapQueued = 0;/);
   assert.match(game, /CHARGE FADED/);
   assert.match(game, /if \(p\.chargeExpiredHold\) \{/);
-  // Projectiles draw on the squashed floor plane using the floor azimuth.
-  assert.match(fx, /const ang = p\.ang != null \? p\.ang : Math\.atan2\(\(p\.vy \|\| 0\) \/ GYS, p\.vx \|\| 0\);/);
-  assert.match(fx, /c\.scale\(1, GYS\);/);
+  // Projectiles fly above the floor on the screen travel angle (no floor squash on the sprite), with a ground shadow.
+  assert.match(fx, /const ang = \(vx \|\| vy\) \? Math\.atan2\(vy, vx\) : Math\.atan2\(Math\.sin\(p\.ang \|\| 0\) \* GYS, Math\.cos\(p\.ang \|\| 0\)\);/);
+  assert.match(fx, /const flight = IB\.Core && IB\.Core\.projectileFlight \? IB\.Core\.projectileFlight\(p\.age, p\.seed\)/);
+  assert.match(fx, /drawProjectileShadow\(c, p\.x, p\.y, Math\.max\(10, \(p\.r \|\| 12\) \+ 4\) \* flight\.shadow/);
+  assert.match(fx, /c\.scale\(1, GYS\);\n    const g = c\.createRadialGradient\(0, 0, radius \* \.18, 0, 0, radius\);/);
   assert.match(fx, /lightning:   \{ src: 'assets\/fx\/lightning\.png'/);
   assert.match(fx, /darkbolt:    \{ src: 'assets\/fx\/darkbolt\.png'/);
 });
@@ -143,7 +145,7 @@ test('ten-boss saga: arena five, two new lords, stages, counts and cycle trigger
   assert.match(game, /game\.roundIndex >= BOSSES\.length - 1/);
   assert.match(game, /if \(prac == null && save\.highestBoss >= BOSS_COUNT\) \{ save\.cycle\++; save\.highestBoss = 0; writeSave\(\); \}/);
   assert.match(game, /const beaten = coopHost \? 0 : Math\.min\(save\.highestBoss, BOSS_COUNT\);/);
-  assert.match(game, /<span class="lb-bosses">\$\{r\.bosses\} \/ \$\{BOSS_COUNT\}<\/span>/);
+  assert.match(game, /<span class="lb-bosses">\$\{Math\.max\(0, Math\.floor\(finiteOr\(r\.bosses, 0\)\)\)\} \/ \$\{BOSS_COUNT\}<\/span>/);
   assert.match(game, /ALL \$\{BOSS_COUNT\} LORDS BROKEN/);
   // Storm-Howe hazard runs on a timer on its ward stones, with the storm-gold marker style.
   assert.match(game, /else if \(game\.arena === 4\) \{[\s\S]{0,1400}fx: 'lightning', style: 'hrimgrim', src: \{ cat: 'env', key: 'stormstones', name: 'WARD STONES'/);
@@ -557,11 +559,18 @@ test('unseen boon history is weighted per player, saved locally and synced in co
   assert.match(game, /if \(p\.isLocal && Array\.isArray\(o\.bs\)\) \{\n\s*p\.boonsSeen = Core\.cleanBoonList\(o\.bs, UPGRADE_IDS\);\n\s*p\.boonsPicked = Core\.cleanBoonList\(o\.bp, UPGRADE_IDS\);\n\s*saveBoonHistory\(p\.boonsSeen, p\.boonsPicked\);/);
 });
 
-test('extra hard wave runs after wave 1, uses the boss enemy set and has its own HUD marker', () => {
+test('extra hard wave runs after wave 1, uses the boss enemy set and has no wave popup or bar', () => {
   const html = read('index.html'), game = read('js/game.js'), css = read('style.css'), core = read('js/core.js');
-  assert.match(html, /id="waveMarker"/);
-  assert.match(html, /WAVE 1 OF 2 · HARD WAVE NEXT/);
-  assert.match(css, /\.wave-marker\.hard/);
+  // Pre-boss wave titles, wave markers and stage progress bars are gone.
+  assert.equal(/id="waveMarker"|wave-marker/.test(html + game + css), false, 'wave marker and styles removed');
+  assert.equal(/HARD WAVE NEXT|WAVE 1 OF 2|WAVE 2 OF 2|WAVE 1 CLEAR|STAGE CLEAR|title: 'HARD WAVE'/.test(game), false, 'wave popup titles removed');
+  // The boss popup and boss bar stay.
+  assert.match(html, /<div class="bar boss"><i id="bossFill">/);
+  assert.match(game, /function beginBossFight\(index\) \{[\s\S]*?kicker: `BOSS \$\{index \+ 1\} OF \$\{BOSSES\.length\}`/);
+  assert.match(game, /function beginBossFight\(index\) \{[\s\S]*?title: boss\.name, sub: boss\.sub/);
+  assert.match(game, /hudCentreEl\.classList\.add\('hidden'\);/);
+  assert.match(game, /hudCentreEl\.classList\.remove\('hidden'\);/);
+  assert.match(game, /const bpct = Math\.max\(0, Math\.round\(boss\.hp \/ boss\.maxHp \* 100\)\);/);
   assert.match(core, /function stageWaveSpec\(cycle, partySize, wave\)/);
   // Enemy stats and spawning take the wave spec without changing the normal wave.
   assert.match(game, /function enemyStatsFor\(kind, index, cycle, partySize, difficultyId, wave\)/);
@@ -574,21 +583,20 @@ test('extra hard wave runs after wave 1, uses the boss enemy set and has its own
   assert.match(game, /const spec = Core\.stageWaveSpec\(game\.cycle \|\| 1, players\.length \|\| 1, wv\);/);
   assert.match(game, /const e = createEnemy\(kind, x, y, index, null, wv\);/);
   assert.match(game, /e\.gapMul = spec\.gapMul;/);
-  // Wave 1 -> hard wave -> boss, with a banner and a snapshot for co-op.
+  // Wave 1 -> hard wave -> boss, with a snapshot for co-op and no wave banner.
   assert.match(game, /if \(\(game\.stageWave \|\| 0\) === 0\) beginHardWave\(\);\s*\n\s*else beginBossFight\(game\.roundIndex\);/);
   const hard = game.match(/function beginHardWave\(\)\s*\{([\s\S]*?)\n\}/);
   assert.ok(hard, 'beginHardWave found');
   assert.match(hard[1], /spawnStageEnemies\(index, 1\)/);
-  assert.match(hard[1], /title: 'HARD WAVE'/);
+  assert.equal(/game\.banner = \{/.test(hard[1]), false, 'hard wave has no intro banner');
+  assert.match(hard[1], /game\.banner = null; game\.bannerQueue = \[\];/);
   assert.match(hard[1], /if \(net\.mode === 'host'\) hostSendSnapshot\(\);/);
   assert.match(game, /spawnStageEnemies\(index, 0\);/);
   assert.match(game, /game\.stageWave = 0;\n\s*spawnStageEnemies\(index, 0\);/);
-  // HUD wave marker shows both waves and hides for the boss.
-  assert.match(game, /const waveText = wave > 0 \? 'WAVE 2 OF 2 · HARD WAVE' : 'WAVE 1 OF 2 · HARD WAVE NEXT';/);
-  assert.match(game, /waveMarkerEl\.classList\.toggle\('hard', wave > 0\);/);
+  assert.match(game, /function startRound\(index, fromDeath\) \{[\s\S]*?game\.bannerQueue = \[\]; game\.banner = null;/);
   // Co-op snapshot carries the wave and the guest applies it.
   assert.match(game, /sg: \{ a: game\.stageActive \? 1 : 0, tot: game\.stageTotal, kil: game\.stageKilled, cl: r2\(game\.stageClearT\), wv: game\.stageWave \|\| 0 \},/);
-  assert.match(game, /game\.stageWave = sg\.wv \|\| 0;/);
+  assert.match(game, /game\.stageWave = Math\.max\(0, Math\.floor\(finiteOr\(sg\.wv, 0\)\)\);/);
   assert.match(game, /createEnemyVisual\(kind, o\.x, o\.y, o\.sd \|\| 0, game\.roundIndex, game\.stageWave \|\| 0\)/);
   // Pickup timer carries across both waves and resets for the boss; boons stay once per boss.
   assert.match(game, /game\.pickupT = rand\(10, 16\);/);
@@ -927,6 +935,44 @@ test('enemy orbs use the real Pixel Art Spells strips with the same colours, hit
   assert.ok(fs.existsSync(path.join(root, 'assets/fx/licenses/CC0-1.0.txt')), 'CC0 licence text exists');
 });
 
+test('airborne projectile rendering lifts sprites along the height axis with a shrinking ground shadow', () => {
+  const fx = read('js/fxart.js'), art = read('js/art.js'), core = read('js/core.js');
+  assert.match(core, /function projectileFlight\(age, seed\)/);
+  assert.match(fx, /function drawProjectileShadow\(c, x, y, radius, alpha\)/);
+  const draw = fx.slice(fx.indexOf('function drawProjectile(c, p) {'), fx.indexOf('function drawRing(c, r, t) {'));
+  assert.match(draw, /const flight = IB\.Core && IB\.Core\.projectileFlight \? IB\.Core\.projectileFlight\(p\.age, p\.seed\)/);
+  assert.match(draw, /drawProjectileShadow\(c, p\.x, p\.y, Math\.max\(10, \(p\.r \|\| 12\) \+ 4\) \* flight\.shadow/);
+  assert.match(draw, /c\.translate\(p\.x, p\.y - flight\.lift\);/);
+  assert.match(draw, /const ang = \(vx \|\| vy\) \? Math\.atan2\(vy, vx\)/);
+  // The old floor-plane squash is gone from the flying sprite (only the shadow uses GYS).
+  assert.equal(/c\.scale\(1, GYS\);\n\s*c\.rotate\(ang\)/.test(draw), false);
+  // Combat position and hit radius are never modified by the drawing path.
+  assert.equal(/p\.x\s*[+\-]?=|p\.y\s*[+\-]?=|p\.r\s*=/.test(draw), false);
+  // The vector fallback uses the same lift and shadow.
+  const fallback = art.slice(art.indexOf('function drawProjectile(c, p) {'), art.indexOf('function drawParticle(c, p) {'));
+  assert.match(fallback, /projectileFlight\(p\.age, p\.seed\)/);
+  assert.match(fallback, /drawProjectileShadow/);
+  assert.match(fallback, /const sy = p\.y - flight\.lift;/);
+  // Snapshot fields carry age and seed, so co-op guests derive the same height.
+  const game = read('js/game.js');
+  assert.match(game, /l: r2\(p\.life\), a: r2\(p\.age\), tr: tr, sd: r2\(p\.seed \|\| 0\)/);
+  assert.match(game, /life: p\.l, age: p\.a, trail: trail, seed: p\.sd, damage: 0/);
+});
+
+test('boss death stays exactly at the death spot for every boss and Skarn death frames share the feet anchor', () => {
+  const art = read('js/art.js'), game = read('js/game.js'), build = read('tools/build_sprites.py');
+  const bossDraw = art.slice(art.indexOf('function drawBoss(c, b, t) {'), art.indexOf('function drawBreath(c, b, t) {'));
+  assert.match(bossDraw, /if \(b\.state === 'dying'\) \{[\s\S]*?alpha = k > \.72 \? clamp\(\(1 - k\) \/ \.28, 0, 1\) : 1;/);
+  assert.equal(/Math\.sin\(t \* 75|xOff|yOff/.test(bossDraw), false, 'no dying slide, hop or dead offset variables');
+  assert.equal((bossDraw.match(/c\.translate\(b\.x, b\.y\);/g) || []).length, 1, 'boss draws at its own position once');
+  assert.match(game, /if \(b\.state === 'dying'\) \{\s*\n\s*b\.dieT \+= dt; b\.deathFx -= dt;/);
+  assert.equal(/b\.state === 'dying'[\s\S]{0,400}?b\.x\s*\+=|b\.state === 'dying'[\s\S]{0,400}?b\.y\s*\+=/.test(game), false, 'dying never moves the boss position');
+  // Sprites draw every boss at its own feet anchor; Skarn's burn strip is nudged back onto it.
+  const sprites = read('js/sprites.js');
+  assert.match(sprites, /c\.scale\(b\.faceX \|\| 1, 1\);\n\s*var flame = .*?;\n\s*blit\(c, id, a, idx, flame\);/);
+  assert.match(build, /"id": "skarn"[\s\S]*?"nudges": \{"death": \(4, 93\)\}/);
+});
+
 test('sky rain projectiles face down along travel for every falling attack and keep the marker', () => {
   const fx = read('js/fxart.js'), game = read('js/game.js'), art = read('js/art.js');
   const fallSrc = fx.slice(fx.indexOf('const FALL_ART = {'), fx.indexOf('\n  };', fx.indexOf('const FALL_ART = {')) + 4);
@@ -956,6 +1002,9 @@ test('sky rain projectiles face down along travel for every falling attack and k
   assert.match(over, /const last = fa\.last != null \? fa\.last : sh\.frames - 1;/);
   assert.match(over, /rot: fa\.rot \|\| 0, alpha: \.96/);
   assert.match(over, /Head-first toward the ground/);
+  // A soft floor shadow sits under each falling shot and grows as it drops.
+  assert.match(over, /drawProjectileShadow\(c, tg\.x, tg\.y, shR, \.22 \+ \.3 \* p\);/);
+  assert.match(over, /const shR = clamp\(tg\.r \* \.22, 10, 34\) \* \(\.55 \+ \.45 \* p\);/);
   // The floor marker still draws the untouched circle at (tg.x, tg.y, tg.r).
   assert.match(art, /function drawTelegraph\(c, tg\) \{[\s\S]*?circleTextureLayers\(st, tg\.r\)/);
   assert.match(art, /if \(IB\.BossFx && IB\.BossFx\.drawTelegraphOver\) IB\.BossFx\.drawTelegraphOver\(c, tg\);/);
@@ -1244,4 +1293,166 @@ test('main menu shows a real live player count with clear digits and safe fallba
   assert.match(game, /function refreshPresence\(\) \{\n  if \(IB\.Presence && typeof IB\.Presence\.refreshNow === 'function'\) IB\.Presence\.refreshNow\(\);\n\}/);
   assert.match(game, /function startGame\(practiceIndex\) \{[\s\S]*?refreshPresence\(\);/);
   assert.match(game, /function showMenu\(\) \{[\s\S]*?refreshPresence\(\);/);
+});
+
+test('Sigrún axe candidates are three distinct, ready-to-swap sheets and the live sprite is unchanged', () => {
+  const fsCrypto = require('node:crypto');
+  const sha = (rel) => fsCrypto.createHash('sha256').update(fs.readFileSync(path.join(root, rel))).digest('hex');
+  const liveHash = '5a982b6773ca755321a4f9989d2656fc1d0630d3d28a950b78ae44ae901c3d9c';
+  assert.equal(sha('assets/sprites/sigrun.png'), liveHash, 'live Sigrún sheet stays byte-identical until the owner picks');
+  const names = ['sigrun_axe_bearded.png', 'sigrun_axe_dane.png', 'sigrun_axe_double.png'];
+  const hashes = new Set([liveHash]);
+  for (const name of names) {
+    const rel = 'assets/sprites/candidates/' + name;
+    const png = pngInfo(rel);
+    assert.equal(png.w, 90, name + ' cell width');
+    assert.equal(png.h, 3250, name + ' 50 frames × 65 px');
+    assert.ok(png.bytes > 4000, name + ' has real pixel data');
+    const h = sha(rel);
+    assert.equal(hashes.has(h), false, name + ' is distinct from the live sheet and the other candidates');
+    hashes.add(h);
+  }
+  assert.equal(hashes.size, 4);
+  const sprites = read('js/sprites.js'), credits = read('CREDITS.md'), game = read('js/game.js'), html = read('index.html');
+  assert.match(sprites, /"sigrun":\{"sheet":"assets\/sprites\/sigrun\.png","cw":90,"ch":65,"ax":39\.0,"ay":63,"s":3\.385,/);
+  assert.equal(/candidates\//.test(sprites + game + html), false, 'candidates are preview-only and not wired into the live game');
+  for (const name of names) assert.ok(credits.includes(name), name + ' credited');
+  assert.match(credits, /tools\/make_sigrun_axes\.py/);
+  assert.match(credits, /live `assets\/sprites\/sigrun\.png` sheet is unchanged until the/);
+  const tool = read('tools/make_sigrun_axes.py');
+  assert.match(tool, /SRC = os\.path\.join\(ROOT, "assets", "sprites", "sigrun\.png"\)/);
+  assert.match(tool, /Image\.open\(SRC\)/);
+  assert.match(tool, /OUT_DIR = os\.path\.join\(ROOT, "assets", "sprites", "candidates"\)/);
+  assert.equal(/save\(SRC|save\(os\.path\.join\(ROOT, "assets", "sprites", "sigrun/.test(tool), false, 'tool never overwrites the live sheet');
+});
+
+/** Minimal RGBA PNG decoder (8-bit, non-interlaced) for pixel-anchor tests. */
+function decodeRgbaPng(rel) {
+  const zlib = require('node:zlib');
+  const buf = fs.readFileSync(path.join(root, rel));
+  assert.equal(buf.slice(0, 8).toString('hex'), '89504e470d0a1a0a');
+  const w = buf.readUInt32BE(16), h = buf.readUInt32BE(20);
+  assert.equal(buf[24], 8, '8-bit depth');
+  assert.equal(buf[25], 6, 'RGBA colour type');
+  assert.equal(buf[28], 0, 'non-interlaced');
+  const idat = [];
+  for (let p = 8; p < buf.length;) {
+    const len = buf.readUInt32BE(p), type = buf.toString('ascii', p + 4, p + 8);
+    if (type === 'IDAT') idat.push(buf.slice(p + 8, p + 8 + len));
+    p += 12 + len;
+  }
+  const raw = zlib.inflateSync(Buffer.concat(idat));
+  const stride = w * 4, out = Buffer.alloc(stride * h);
+  const paeth = (a, b, c) => {
+    const p = a + b - c, pa = Math.abs(p - a), pb = Math.abs(p - b), pc = Math.abs(p - c);
+    return (pa <= pb && pa <= pc) ? a : (pb <= pc ? b : c);
+  };
+  for (let y = 0; y < h; y++) {
+    const f = raw[y * (stride + 1)], base = y * (stride + 1) + 1, row = y * stride;
+    for (let x = 0; x < stride; x++) {
+      const a = x >= 4 ? out[row + x - 4] : 0;
+      const b = y > 0 ? out[row - stride + x] : 0;
+      const c = (x >= 4 && y > 0) ? out[row - stride + x - 4] : 0;
+      let v = raw[base + x];
+      if (f === 1) v += a;
+      else if (f === 2) v += b;
+      else if (f === 3) v += Math.floor((a + b) / 2);
+      else if (f === 4) v += paeth(a, b, c);
+      out[row + x] = v & 255;
+    }
+  }
+  return { w, h, data: out };
+}
+
+test('Skarn shipped death frames sit on the same feet anchor as his idle frames', () => {
+  const img = decodeRgbaPng('assets/sprites/skarn.png');
+  const cw = 60, ch = 162;
+  assert.equal(img.w, cw);
+  assert.equal(img.h, ch * 20);
+  const box = (frame) => {
+    let x0 = cw, y0 = ch, x1 = -1, y1 = -1;
+    for (let y = 0; y < ch; y++) {
+      for (let x = 0; x < cw; x++) {
+        const a = img.data[((frame * ch + y) * cw + x) * 4 + 3];
+        if (a === 0) continue;
+        if (x < x0) x0 = x; if (x > x1) x1 = x;
+        if (y < y0) y0 = y; if (y > y1) y1 = y;
+      }
+    }
+    return { x0, y0, x1, y1 };
+  };
+  const idle = [];
+  for (let i = 0; i < 6; i++) idle.push(box(i));
+  const death = [];
+  for (let i = 0; i < 4; i++) death.push(box(16 + i));
+  for (const b of idle) assert.equal(b.y1 + 1, 67, 'idle feet rest on row 67');
+  for (const b of death) {
+    assert.ok(Math.abs((b.y1 + 1) - 67) <= 1, 'death feet stay within 1 px of the idle ground line (got ' + (b.y1 + 1) + ')');
+    assert.ok(b.y0 >= 8 && b.y0 <= 24, 'death body stays inside the cell (got top ' + b.y0 + ')');
+    assert.ok(b.y1 - b.y0 >= 40, 'death body is not clipped');
+  }
+  // Without the (-4, -93) source-pixel nudge the old death frames were more than 90 px too low.
+  assert.match(read('tools/build_sprites.py'), /"id": "skarn"[\s\S]*?"nudges": \{"death": \(4, 93\)\}/);
+});
+
+test('guest wire data is sanitised before it reaches HTML style sinks or state', () => {
+  const game = read('js/game.js');
+  for (const fn of ['sanitizeBoardRow', 'sanitizeBoard', 'sanitizeRoster', 'sanitizeEndInfo']) {
+    assert.match(game, new RegExp('function ' + fn + '\\('), fn + ' exists');
+  }
+  assert.match(game, /color: r\.color == null \? null : Core\.safeColor\(r\.color, '#c65a3a'\),/);
+  assert.match(game, /color: Core\.safeColor\(r\.color, '#ffb066'\),/);
+  assert.match(game, /game\.endInfo = sanitizeEndInfo\(s\.en\);/);
+  assert.match(game, /game\.fightBoard = sanitizeBoard\(s\.fb\);/);
+  assert.match(game, /if \(!Object\.prototype\.hasOwnProperty\.call\(SNAPSHOT_SCREENS, s\.st\)\) return;/);
+  assert.match(game, /if \(Array\.isArray\(s\.fx\) && s\.fx\.length\) applyGuestFx\(s\.fx\);/);
+  assert.match(game, /game\.lobbyRoster = sanitizeRoster\(s\.ro\);/);
+  assert.match(game, /if \(!Array\.isArray\(f\.o\) \|\| !Array\.isArray\(f\.n\)\) continue;/);
+  // Every colour that came from stored/wire data passes through Core.safeColor at the sink.
+  assert.match(game, /roster-dot" style="background:\$\{Core\.safeColor\(r\.color, '#ffb066'\)\}/);
+  assert.match(game, /party-dot" style="background:\$\{pcol\}"/);
+  assert.match(game, /const pcol = Core\.safeColor\(p\.color, '#e0a84a'\);/);
+  assert.match(game, /background:\$\{Core\.safeColor\(p\.color, '#e0a84a'\)\}/);
+  assert.match(game, /const col = Core\.safeColor\(r\.color, fbCol\);/);
+  assert.match(game, /const col = Core\.safeColor\(r\.color, fb\);/);
+  assert.match(game, /Core\.safeColor\(acc, '#e0a84a'\)/);
+  assert.match(game, /const cyc = Math\.max\(1, Math\.floor\(finiteOr\(info\.cycle, finiteOr\(save\.cycle, 1\)\)\)\);/);
+  // A malformed snapshot cannot replace game.state with an unknown state.
+  const snap = game.slice(game.indexOf('function applySnapshot(s) {'), game.indexOf('/** True when the guest has an open host connection. */'));
+  assert.ok(snap.indexOf('SNAPSHOT_SCREENS, s.st') < snap.indexOf('applySnapshotMeta(s)'));
+});
+
+test('connection, audio, tooling and accessibility hardening stays in place', () => {
+  const game = read('js/game.js'), audio = read('js/audio.js'), html = read('index.html'), css = read('style.css');
+  const bye = game.match(/function hostHandleBye\(conn, p, data\) \{([\s\S]*?)\n\}/);
+  assert.ok(bye && /onHostConnClosed\(conn\);/.test(bye[1]) && /conn\.close\(\)/.test(bye[1]), 'host closes the socket after bye');
+  const hostLeft = game.slice(game.indexOf('function onGuestConnClosed(conn) {'), game.indexOf('function handleGuestData'));
+  assert.ok(/destroyPeer\(\);/.test(hostLeft), 'guest drops PeerJS when the host leaves a duel');
+  const tick = game.slice(game.indexOf('function netTick() {'), game.indexOf('/* ---- pause / restart / leaving ---- */'));
+  assert.ok(tick.indexOf('destroyPeer();') > tick.indexOf('net.lastHostSeenAt > 7000'), 'guest drops PeerJS on the silent-host timeout');
+  const guestUpdate = game.slice(game.indexOf('function guestLocalUpdate(dt) {'), game.indexOf('function netTick() {'));
+  assert.match(guestUpdate, /if \(game\.state === 'playing'\) \{\n  for \(const tg of telegraphs\)/);
+  assert.match(audio, /rawReady\.clear\(\);/);
+  assert.equal((audio.match(/src\.onended = function/g) || []).length >= 2, true, 'one-shot and faded music nodes disconnect when ended');
+  assert.match(read('tools/browser-perf.js'), /Number\.isFinite\(rawMs\) && rawMs > 0 \? rawMs : 4000/);
+  assert.match(read('tools/browser-perf.js'), /if \(!sorted\.length\)/);
+  assert.match(read('tools/post_discord.sh'), /--form-string 'allowed_mentions=\{"parse":\[\]\}'/);
+  assert.match(read('tools/build_sprites.py'), /open\(os\.path\.join\(OUT, "sprites_manifest\.json"\), "w"/);
+  assert.equal(/open\(os\.path\.join\(SRC, "sprites_manifest\.json"/.test(read('tools/build_sprites.py')), false);
+  assert.ok(fs.existsSync(path.join(root, 'js/vendor/peerjs.LICENSE.txt')), 'PeerJS MIT licence text ships with the vendored client');
+  assert.match(read('js/vendor/peerjs.LICENSE.txt'), /Copyright \(c\) 2015 Michelle Bu and Eric Zhang/);
+  // Toggle buttons keep a stable name and use aria-pressed for state.
+  assert.match(audio, /toggleBtn\.setAttribute\('aria-label', 'Mute sound'\);/);
+  assert.match(html, /id="bloodToggle" type="button" aria-label="Blood effects" title="Blood on" aria-pressed="true"/);
+  assert.equal(/btn\.setAttribute\('aria-label', on \?/.test(game), false);
+  assert.match(css, /\.hud:not\(\.show\) \.hud-pause \{ visibility: hidden; \}/);
+  assert.match(read('js/enemyart.js'), /const barGrads = new WeakMap\(\);/);
+  assert.match(read('js/enemyart.js'), /const animOut = \{ a: null, idx: 0, name: 'idle' \};/);
+  assert.match(read('CREDITS.md'), /PeerJS.*MIT License|MIT License.*Copyright \(c\) 2015 Michelle Bu and Eric Zhang/s);
+  assert.match(html, /<meta name="viewport" content="width=device-width, initial-scale=1\.0">/);
+  assert.equal(/user-scalable=no|maximum-scale=1/.test(html), false, 'pinch zoom is not blocked');
+  for (const id of ['pauseBtn', 'blockBtn', 'dashBtn', 'axeBtn']) assert.match(buttonHtml(html, id), /type="button"/, '#' + id + ' is an explicit button');
+  assert.equal(/hudCache\.(bossPhase|stagePct|wave)\b/.test(game), false, 'dead HUD cache fields removed');
+  assert.equal(/\bxOff\b|\byOff\b/.test(read('js/art.js')), false, 'dead boss offset variables removed');
+  assert.equal(/function glow\(c, x, y, r, col, a\)/.test(read('js/fxart.js')), false, 'unused fxart glow helper removed');
 });

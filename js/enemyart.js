@@ -32,15 +32,29 @@
     return { total: ids.length, loaded: ids.filter(ok), failed: ids.filter(function (id) { return loaded[id] === false; }), usage: Object.assign({}, usage), deaths: deaths.length };
   }
 
+  // Health-bar gradients depend only on the enemy kind and colour, so cache
+  // them per canvas context instead of building one for every foe every frame.
+  const barGrads = new WeakMap();
+  function healthBarGradient(c, e) {
+    let cache = barGrads.get(c);
+    if (!cache) { cache = new Map(); barGrads.set(c, cache); }
+    const key = e.kind + '|' + (e.color || '');
+    let g = cache.get(key);
+    if (!g) {
+      g = c.createLinearGradient(-22, 0, 22, 0);
+      if (e.kind === 'ranged') { g.addColorStop(0, '#8a6a2a'); g.addColorStop(1, e.color || '#ffe08a'); }
+      else { g.addColorStop(0, '#8f1e16'); g.addColorStop(1, e.color || '#ff8a3d'); }
+      cache.set(key, g);
+    }
+    return g;
+  }
+
   function healthBar(c, e, topY) {
     const w = 44, h = 5, x = -w / 2, y = topY;
     c.fillStyle = 'rgba(6,7,7,.88)'; c.fillRect(x - 1, y - 1, w + 2, h + 2);
     c.fillStyle = 'rgba(182,166,136,.35)'; c.fillRect(x, y, w, h);
     const k = clamp((e.hp == null ? 1 : e.hp) / Math.max(1, e.maxHp || 1), 0, 1);
-    const g = c.createLinearGradient(x, 0, x + w, 0);
-    if (e.kind === 'ranged') { g.addColorStop(0, '#8a6a2a'); g.addColorStop(1, e.color || '#ffe08a'); }
-    else { g.addColorStop(0, '#8f1e16'); g.addColorStop(1, e.color || '#ff8a3d'); }
-    c.fillStyle = g; c.fillRect(x, y, w * k, h);
+    c.fillStyle = healthBarGradient(c, e); c.fillRect(x, y, w * k, h);
     c.strokeStyle = 'rgba(0,0,0,.75)'; c.lineWidth = 1; c.strokeRect(x - 1, y - 1, w + 2, h + 2);
   }
 
@@ -51,24 +65,32 @@
     c.drawImage(img, 0, sy, d.cw, d.ch, -d.ax * d.s, -d.ay * d.s, d.cw * d.s, d.ch * d.s);
   }
 
+  // One scratch result reused per call: drawEnemy consumes it immediately, so
+  // no animation wrapper object is allocated per enemy per frame.
+  const animOut = { a: null, idx: 0, name: 'idle' };
   function liveAnim(d, e, t) {
     const anims = d.anims;
+    let a;
     if (e.state === 'wind') {
-      const a = anims.attack || anims.idle;
+      a = anims.attack || anims.idle;
       const k = clamp((e.stateT || 0) / Math.max(.05, e.windup || .4), 0, 1);
-      return { a: a, idx: Math.min(a.n - 1, Math.floor(k * a.n)), name: 'attack' };
+      animOut.a = a; animOut.idx = Math.min(a.n - 1, Math.floor(k * a.n)); animOut.name = 'attack';
+      return animOut;
     }
     if (e.state === 'recover' && (e.stateT || 0) < .09 && anims.attack) {
-      return { a: anims.attack, idx: anims.attack.n - 1, name: 'attack' };
+      animOut.a = anims.attack; animOut.idx = anims.attack.n - 1; animOut.name = 'attack';
+      return animOut;
     }
     if (e.moving) {
-      const a = anims.move || anims.idle;
+      a = anims.move || anims.idle;
       const ph = Math.floor((e.walkT || 0) * (a.fps || 10) + (e.seed || 0) * 1.7);
-      return { a: a, idx: ((ph % a.n) + a.n) % a.n, name: anims.move ? 'move' : 'idle' };
+      animOut.a = a; animOut.idx = ((ph % a.n) + a.n) % a.n; animOut.name = anims.move ? 'move' : 'idle';
+      return animOut;
     }
-    const a = anims.idle;
+    a = anims.idle;
     const ph = Math.floor((t || 0) * (a.fps || 8) + (e.seed || 0) * 2.3);
-    return { a: a, idx: ((ph % a.n) + a.n) % a.n, name: 'idle' };
+    animOut.a = a; animOut.idx = ((ph % a.n) + a.n) % a.n; animOut.name = 'idle';
+    return animOut;
   }
 
   function reducedMotion() {

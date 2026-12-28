@@ -26,6 +26,11 @@ npm run test:coverage   # coverage for js/core.js
 Both call Node's built-in test runner and need no network.
 
 - Put pure rules in `js/core.js` and test them in `tests/core.test.cjs`.
+- Static markup, asset-anchor and security wiring checks go in
+  `tests/ui.test.cjs`; the shipped axe candidates, PNG feet anchors and wire
+  sanitising helpers are covered there.
+- Never put the project owner's real name in game text, placeholders, tests
+  or new documentation prose. Keep names in-world (Vikings, gods and places).
 - Performance budgets live in `tests/perf.test.cjs`. If a change makes one
   fail, fix the code; do not raise the ceiling without a measured reason.
 - New tests use `node:test` and `node:assert/strict`. Prefer deterministic

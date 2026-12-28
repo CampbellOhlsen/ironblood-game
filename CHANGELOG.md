@@ -8,6 +8,25 @@ All notable changes to IRONBLOOD are listed here. The format follows
 
 ### Added
 
+- 2026-12-28: airborne projectile rendering. Every enemy/boss shot is drawn at
+  a visual height above its floor point (`Core.projectileFlight(age, seed)`:
+  `lift` 38–62 px, shadow scale 0.58–1) along the arena's floor camera axis,
+  with a soft squashed floor shadow that moves with the shot and shrinks as
+  the shot rises. Real shot sprites and facing are kept, sky-rain shots still
+  point down along travel and get a growing falling shadow, and the vector
+  fallback matches. Combat still uses the floor point `(p.x, p.y)`: hitboxes,
+  damage, speed, timing and arena size are unchanged. `IB.BossFx` adds
+  `drawProjectileShadow(c, x, y, radius, alpha)`; the trail and kill embers are
+  lifted with the shot.
+- 2026-12-28: three Sigrún axe-swap candidates for the owner to choose from,
+  built by `tools/make_sigrun_axes.py` from the same CC0 Hero Knight 2 frames
+  (LuizMelo): broad bearded axe, long-handled dane axe and double-bit axe in
+  `assets/sprites/candidates/sigrun_axe_{bearded,dane,double}.png` (90×3250,
+  same 50-frame grid). Side-by-side scene and battle-pose comparison:
+  `shots/sigrun-axe-candidates.png`. The dane axe is recommended for its clear
+  long haft and classic Viking silhouette. The live
+  `assets/sprites/sigrun.png` (sha256 unchanged), class, stats and attacks are
+  untouched until the owner picks one.
 - 2026-12-28: main-menu **END CURRENT RUN** option while a saved run is in
   progress. It states that it clears saved progress so you can pick a new
   Viking, asks for confirmation in a plain dialog (`END CURRENT RUN?`), then
@@ -187,6 +206,20 @@ All notable changes to IRONBLOOD are listed here. The format follows
 
 ### Changed
 
+- 2026-12-28: pre-boss wave popups and progress bars removed. `syncHudCentre`
+  hides the centre HUD (stage name, wave marker, stage bar, trial line) for
+  the whole stage; the pre-boss waves no longer queue a HARD WAVE banner or
+  stage intro popup. Boss popup/intro banner and boss health bar/trial line
+  stay. Co-op still syncs `sg.wv` for foe stats; no wire field changed.
+- 2026-12-28: full quality pass (Part C in `docs/CODE-REVIEW.md`): bounded
+  charge tint/rim caches and precomputed boss attack variants in
+  `js/sprites.js`; no per-frame enemy animation object or health-bar gradient
+  allocation in `js/enemyart.js`; pooled audio buffers cleared after decode
+  and audio nodes disconnected on `ended`; dead HUD cache fields, dead
+  `xOff`/`yOff` boss sway and unused `fxart.glow()` removed; `browser-perf.js`
+  guards invalid/empty samples; `build_sprites.py` writes its manifest under
+  `OUT`; `tests/` expanded to 134 tests (core 100 % lines, 94.76 % branches,
+  100 % functions).
 - 2026-12-28: boss sigil/PAL additions: `IB.BOSS_PAL.hrimgrim` (storm gold)
   and `IB.BOSS_PAL.nidhogg` (barrow moss), new marker fills `galeward` and
   `barrow`, new rim ticks `bolt` and `root`, new FX strips
@@ -267,6 +300,30 @@ All notable changes to IRONBLOOD are listed here. The format follows
 
 ### Fixed
 
+- 2026-12-28: Skarn the Bonecrusher's death plays where he was killed. The
+  death frames in `assets/sprites/skarn.png` were sitting low in the 74×160
+  source cells; `tools/build_sprites.py` now shifts them by source pixels
+  `(-4, -93)` into the 60×162 sheet cells and records `nudges.death` in
+  Skarn's spec. `IB.Art.drawBoss` no longer adds a dying `xOff`/`yOff` hop, so
+  all ten bosses stay exactly where they die for the whole death animation
+  (verified by canvas pixel checks for every boss and a PNG feet-anchor test
+  for Skarn's shipped sheet).
+- 2026-12-28: guest wire data is sanitised before use: `sanitizeRoster`,
+  `sanitizeBoard`, `sanitizeEndInfo` and snapshot `st` validation in
+  `js/game.js`, and every roster/party/upgrade/ledger colour passes through
+  `Core.safeColor` (hex colours only) before it reaches an inline style sink.
+  Malformed counts/cycles become finite integers; malformed effect/telegraph
+  arrays are skipped safely.
+- 2026-12-28: connection, timer and accessibility fixes: host closes the
+  socket after a `bye`; guest destroys the PeerJS handle when the host leaves
+  a duel or goes silent; guest combat timers freeze while the host has the
+  game paused; pinch zoom is no longer blocked; HUD/touch controls are
+  explicit `type="button"`; hidden HUD pause button leaves the tab order;
+  SOUND and BLOOD toggles keep stable accessible names with `aria-pressed`.
+- 2026-12-28: `Core.formatScore` never prints `NaN`, `Core.cleanPlayerName`
+  handles negative/NaN caps, `partyFromRun` tolerates malformed boards,
+  `parseSave` ignores bad `bossCount`, and boon-scale helpers accept malformed
+  inputs.
 - The cold first-use strip builds missed by the round 2 full plan are now
   covered by the per-round plan: the dash-end burst colours for Vargr
   (`#c8d8e8`), Eirvíg (`#c88a7a`) and the Ironblood (`#b08a7a`), plus Mordred's
@@ -324,9 +381,19 @@ All notable changes to IRONBLOOD are listed here. The format follows
   tracked in `net.closeTimers` and cleared on teardown, so a closed room cannot
   close a reused connection later.
 
+### Security
+
+- 2026-12-28: OWASP-style hardening: guest-controlled strings/colours are
+  validated at the rendering sink (no raw `style` injection), Discord webhook
+  posts set `allowed_mentions={"parse":[]}` so game text cannot ping roles or
+  users, and the vendored PeerJS MIT licence text now ships at
+  `js/vendor/peerjs.LICENSE.txt` with a `CREDITS.md` entry.
+
 ### Breaking changes
 
-- None for players. Save keys (`ironblood.save.v2`, `ironblood.runs.v1`,
+- None for players. Airborne projectiles, removed pre-boss wave HUD and the
+  Skarn death anchor are visual/UI fixes with no save, wire or API breaking
+  change; the Sigrún candidates are preview files only. Save keys (`ironblood.save.v2`, `ironblood.runs.v1`,
   `ironblood.best`), controls, pause / volume rules and existing balance are
   unchanged. The save gains additive `boonsSeen` / `boonsPicked` lists (old
   saves load them as `[]`), and the co-op/PvP wire adds `sg.wv`, `welcome.pv`,
