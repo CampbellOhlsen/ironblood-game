@@ -740,6 +740,56 @@ clears charging; pause shows the pause screen and hides touch UI. Screenshot
 `shots/local-phone.png`. Zero console errors or page errors in both contexts
 (apart from the filtered local Cloudflare beacon request).
 
+### Live verification (GitHub Pages, commit 3053765)
+
+Deployed `3053765` to `main`; GitHub Pages reported `built` for that commit.
+SHA-256 of the live `index.html`, `style.css`, `js/core.js`, `js/game.js`,
+`js/art.js`, `js/fxart.js`, `js/enemyart.js`, `js/audio.js`, `js/sprites.js`,
+`assets/sprites/skarn.png`, `assets/sprites/sigrun.png` (unchanged
+`5a982b6...`), `assets/sprites/candidates/sigrun_axe_dane.png` and
+`js/vendor/peerjs.LICENSE.txt` all matched local files. Zero console errors or
+page errors in every desktop, phone, co-op and PvP live check. Live
+screenshots are in `shots/live-01…09-*.png`.
+
+Desktop 1280×720 live checks:
+
+- Pre-boss stage: `state: playing`, `stageActive: true`, `stageWave: 0`, 3
+  foes, `centerHidden: true`, no banner, no boss -> `live-02`.
+- Projectiles: 3 real sprite sheets loaded and drawn, shadows and lift visible
+  -> `live-01`.
+- Boss arrival: centre HUD visible, `SKARN THE BONECRUSHER`, title
+  `SPAWNING · IMMUNE TO DAMAGE`, banner `THE ASHEN PIT` -> `live-03`.
+- Skarn death at fixed `(640, 480)`: pixel-diff bounding boxes over dieT
+  0, 0.2, 0.45, 0.7, 0.9 all end on the same ground row `y1 = 505`, X centre
+  634–647 (falling pose shift only), never jumping away -> `live-04`.
+- Class lock after reload: `runActive: true`, all 4 class cards disabled,
+  Sigrún marked on/LOCKED IN, END CURRENT RUN visible -> `live-06`.
+- END CURRENT RUN confirm opens `END CURRENT RUN?` -> `live-07`; confirming
+  clears `runActive`, cycle to 1, bosses and boons to 0, hides the button and
+  unlocks all 4 cards while seeded best (`777`) and leaderboard (1 run) stay.
+- Charge glow on a fresh run after ending: `charging: true`, `chargeT: 0.96`
+  (full), `chargeReadyT: 0.12`, stamina 75; release gives `attack.charge: 2`
+  -> `live-05`.
+
+Phone 844×390 (landscape, touch) live checks:
+
+- Stage: `.touch`, touch UI visible, centre HUD hidden, `scrollY 0`, scroll
+  height 390; tap AXE gives light hit (`type: 0, charge: 0`); hold 1.12 s
+  reaches `chargeT: 0.96`, release gives `charge: 2`; screenshot `live-08`.
+- Reload with active run: all 4 cards disabled, END CURRENT RUN visible
+  (`live-09`), confirm opens and clears/unlocks with scroll still 0.
+
+Online live smoke (separate browser contexts, public PeerJS broker):
+
+- Co-op: host room created, guest joined by code, lobby showed both classes,
+  host started raid, both screens `playing` with 2 players, pre-boss centre HUD
+  hidden on both; host moved x 640 → 810 and guest saw host at 810; zero
+  errors.
+- PvP: host created duel room, guest joined, lobby showed `PVP DUEL 1V1` /
+  `START THE DUEL`, match started with 2 players in arena 0, both centre HUDs
+  showed `PVP DUEL · 125 / 125 HP`, `pvp: true` on both, solo `runActive`
+  stayed false; zero errors.
+
 ### Remaining trade-offs (not "nothing left")
 
 - Legacy large dispatch/gameplay functions above 10 decisions remain as
