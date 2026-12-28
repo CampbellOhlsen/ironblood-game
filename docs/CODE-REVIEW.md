@@ -1134,4 +1134,25 @@ SHA-256 matching local for `index.html`, `style.css`, `js/game.js`,
 
 ### Live verification
 
-_Filled in after the final GitHub Pages deploy and live browser checks._
+- Deployed commit `f291939c2dc6db3eec69851c84a4ebe0ff1294e8` (tree
+  `f6dc5a5d5055d01adf8ef095de8025994d2843ae`, matching local HEAD) to GitHub
+  Pages main. The Pages build for that commit reported `built`, and
+  cache-busted live SHA-256 matched local for all 23 changed/new files.
+- Live desktop 1280×720 (fresh browser context): all four classes showed one
+  ready pulse at the ready moment (peak 1, zero by 0.233 s with default
+  220 ms; colours Halvar `#cfe4f7`, Sigrún `#ff7a33`, Astrið `#ffd76a`,
+  Björn `#ff6a5a`) and released as heavy charged hits (`charge: 2`);
+  screenshot `shots/99-live-ready-desktop.png`. F4 opened with 54 controls,
+  `charge.readyFlash` 0.5 and `charge.readyFlashMs` 400 updated the computed
+  pulse and readouts live, 0 turned it off, reset restored defaults, and a
+  non-dev name built no panel. The shared board showed
+  `SHARED ONLINE · 5 RUNS` with zero local runs and five rows;
+  screenshot `shots/100-live-leaderboard.png`. Console errors: none.
+- Live phone 844×390 touch (fresh context): all four classes pulsed from the
+  on-screen STRIKE hold and released charged hits; screenshot
+  `shots/101-live-ready-phone.png`. The shared status line showed
+  `SHARED ONLINE · 5 RUNS` with zero local runs. Console errors: none.
+- The same checks passed locally before deploy, plus a two-context co-op
+  check where the guest's own Sigrún sprite pulsed (peak 1, `#ff7a33`) with
+  no page errors, and an offline fallback check where blocking the service
+  showed `SHARED LEDGER UNAVAILABLE — SHOWING SAVED RUNS ON THIS DEVICE`.
