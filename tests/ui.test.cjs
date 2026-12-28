@@ -67,8 +67,11 @@ test('charged attacks wait for the hold delay and the model shows charging and r
   assert.match(art, /const ready = k >= \.999;/);
   assert.match(art, /const remaining = ready \? Math\.max\(0, win - readyT\) : 0;/);
   assert.match(art, /const warn = ready && warnAt > 0 && remaining <= warnAt;/);
-  assert.match(art, /const flash = warn && \(Math\.floor\(\(t \|\| 0\) \* 10\) % 2 === 0\);/);
-  assert.match(art, /warn: warn, flash: flash, readyFlash: readyFlash \};/);
+  assert.match(art, /function chargeWarningFlash\(warn, t\) \{[\s\S]*?return warn && \(Math\.floor\(\(t \|\| 0\) \* 10\) % 2 === 0\);/);
+  assert.match(art, /const flash = chargeWarningFlash\(warn, t\);/);
+  assert.match(art, /return \{ readyT, remaining, warn, flash, pulse \};/);
+  assert.match(art, /const readyFlash = chargeReadyFlashFor\(p, ready, t\);/);
+  assert.match(art, /warn: st\.warn, flash: st\.flash, readyFlash: readyFlash/);
   // One quick sprite pulse when the ready window opens, in the existing weapon colour.
   assert.match(art, /const flashMs = Math\.max\(0, tuneNum\('charge\.readyFlashMs', 220\)\);/);
   assert.match(art, /const flashS = Math\.max\(0, tuneNum\('charge\.readyFlash', 1\)\);/);
@@ -116,7 +119,7 @@ test('charged attacks wait for the hold delay and the model shows charging and r
   assert.match(sprites, /function chargeRimFrame\(id, frameImg, f, color, radius\)/);
   assert.match(sprites, /g\.globalCompositeOperation = 'destination-out';/);
   assert.match(sprites, /for \(var e = 0; e < 8; e\+\+\)/);
-  assert.match(art, /if \(orb > 0\) \{/);
+  assert.match(art, /function drawVectorChargeOrb\(c, chg, col, hot, glow, gOp, gSt, rad, orb\) \{\n\s*if \(orb <= 0\) return;/);
   assert.match(art, /a = chg\.flash \? Math\.min\(1, fk\) : \.06; halo = chg\.flash \? Math\.min\(1, \.85 \* fk\) : \.02;/);
   assert.match(art, /rad = \(chg\.flash \? 58 : 40\) \* Math\.max\(\.2, gSt\);/);
   assert.match(art, /hg\.addColorStop\(0, rgba\(hot, oa \* \.9\)\);/);
@@ -270,7 +273,10 @@ test('delayed host connection closes are tracked and cleared, sends are guarded'
   assert.match(game, /closeConnSoon\(conn, 220\)/);
   const dp = game.match(/function destroyPeer\(\)\s*\{([\s\S]*?)\n\}/);
   assert.ok(dp, 'destroyPeer found');
-  assert.match(dp[1], /clearCloseTimers\(\)/);
+  assert.match(dp[1], /clearPeerTimers\(\)/);
+  const cpt = game.match(/function clearPeerTimers\(\)\s*\{([\s\S]*?)\n\}/);
+  assert.ok(cpt, 'clearPeerTimers found');
+  assert.match(cpt[1], /clearCloseTimers\(\)/);
   assert.match(game, /for \(const timer of net\.closeTimers\) clearTimeout\(timer\);/);
   const ss = game.match(/function safeSend\(conn, msg\)\s*\{([\s\S]*?)\n\}/);
   assert.ok(ss, 'safeSend found');
@@ -336,7 +342,7 @@ test('untrusted message keys and ids cannot hit prototype lookups', () => {
   for (const name of ['DIFFICULTY_BY_ID', 'CLASS_BY_ID', 'UPGRADE_BY_ID']) {
     assert.match(game, new RegExp('const ' + name + ' = Object\\.create\\(null\\);'), name + ' has no prototype');
   }
-  assert.match(game, /hasOwnProperty\.call\(HOST_HANDLERS, data\.t\)/);
+  assert.match(game, /function guestMessageHandler\(type\) \{\n\s*return Object\.prototype\.hasOwnProperty\.call\(HOST_HANDLERS, type\) \? HOST_HANDLERS\[type\] : null;/);
   assert.match(game, /typeof handler === 'function'/);
   assert.match(game, /hasOwnProperty\.call\(SNAPSHOT_SCREENS, s\.st\)/);
   assert.match(game, /typeof fn === 'function'/);
@@ -348,9 +354,13 @@ test('party HUD cache uses the tested Core.partyKey key and the victory note use
   assert.match(game, /function partyKeyOf\(\) \{ return Core\.partyKey\(players\); \}/);
   const open = game.match(/function openLeaderboard\(highlightId, mode\)\s*\{([\s\S]*?)\n\}/);
   assert.ok(open, 'openLeaderboard found');
-  assert.match(open[1], /const rows = renderRunBoard\(game\.boardHighlight\);\s*\n\s*if \(lbVictoryEl\)/);
-  assert.match(open[1], /Core\.leaderboardRunNote\(rows, game\.boardHighlight, RUNS_MAX\)/);
-  assert.equal(/YOUR RUN IS MARKED BELOW/.test(open[1]), false, 'banner text comes from the helper');
+  assert.match(open[1], /const rows = renderRunBoard\(game\.boardHighlight\);\n\s*renderVictoryLedger\(rows, victory\);/);
+  const ledger = game.match(/function renderVictoryLedger\(rows, victory\)\s*\{([\s\S]*?)\n\}/);
+  assert.ok(ledger && /if \(!lbVictoryEl\) return;/.test(ledger[1]));
+  const ledgerHtml = game.match(/function victoryLedgerHtml\(rows\)\s*\{([\s\S]*?)\n\}/);
+  assert.ok(ledgerHtml, 'victoryLedgerHtml found');
+  assert.match(ledgerHtml[1], /Core\.leaderboardRunNote\(rows, game\.boardHighlight, RUNS_MAX\)/);
+  assert.equal(/YOUR RUN IS MARKED BELOW/.test(game), false, 'banner text comes from the helper');
   const render = game.match(/function renderRunBoard\(highlightId\)\s*\{([\s\S]*?)\n\}/);
   assert.ok(render, 'renderRunBoard found');
   assert.match(render[1], /return rows;/);
@@ -360,14 +370,18 @@ test('co-op victory screens describe a fresh Cycle 1 raid, not a harder cycle wi
   const game = read('js/game.js');
   const end = game.match(/function endGame\(victory\)\s*\{([\s\S]*?)\n\}/);
   assert.ok(end, 'endGame found');
-  assert.match(end[1], /if \(net\.mode === 'host'\) \{\s*\/\/ Co-op starts every new raid fresh[\s\S]*?Core\.coopVictoryCopy\(BOSSES\.length\)/);
+  const victoryCopy = game.match(/function victoryEndCopy\(party\)\s*\{([\s\S]*?)\n\}/);
+  assert.ok(victoryCopy, 'victoryEndCopy found');
+  assert.match(victoryCopy[1], /if \(net\.mode === 'host'\) \{\s*\/\/ Co-op starts every new raid fresh[\s\S]*?Core\.coopVictoryCopy\(BOSSES\.length\)/);
+  assert.match(end[1], /endScreenCopy\(victory, practice\)/);
   const show = game.match(/function showEndScreen\(info, guest\)\s*\{([\s\S]*?)\n\}/);
   assert.ok(show, 'showEndScreen found');
-  assert.match(show[1], /Core\.coopVictoryCopy\(BOSSES\.length\)\.again/);
-  assert.match(show[1], /THE HOST STARTS THE NEXT RAID/);
-  assert.match(show[1], /PRESS ENTER TO BEGIN THE NEXT RAID/);
-  assert.equal(/THE HOST STARTS THE NEXT CYCLE/.test(show[1]), false);
-  assert.equal(/info\.victory \? 'NEW CYCLE' :/.test(show[1]), false);
+  assert.match(game, /function endActionText\(info, guest\) \{[\s\S]*?if \(net\.mode === 'host'\) return Core\.coopVictoryCopy\(BOSSES\.length\)\.again;/);
+  assert.match(game, /function endHintText\(info, guest\) \{[\s\S]*?if \(guest\) return 'THE HOST STARTS THE NEXT RAID';[\s\S]*?if \(net\.mode === 'host'\) return 'PRESS ENTER TO BEGIN THE NEXT RAID';/);
+  assert.match(show[1], /endActionText\(info, guest\)/);
+  assert.match(show[1], /endHintText\(info, guest\)/);
+  assert.equal(/THE HOST STARTS THE NEXT CYCLE/.test(game), false);
+  assert.equal(/info\.victory \? 'NEW CYCLE' :/.test(game), false);
 });
 
 test('ground markers use cached Path2D layers with a plain-context fallback', () => {
@@ -380,17 +394,22 @@ test('ground markers use cached Path2D layers with a plain-context fallback', ()
   assert.match(art, /typeof Path2D === 'undefined'/);
   const tg = art.match(/function drawTelegraph\(c, tg\)\s*\{([\s\S]*?)\n  \}/);
   assert.ok(tg, 'drawTelegraph found');
-  assert.match(tg[1], /circleTextureLayers\(st, tg\.r\)/);
-  assert.match(tg[1], /circleRimLayers\(st, tg\.r\)/);
-  assert.match(tg[1], /lineTextureLayers\(st, tg\.length, tg\.width\)/);
-  assert.match(tg[1], /lineRimLayers\(st, tg\.length, tg\.width\)/);
-  assert.match(tg[1], /coneTextureLayers\(st, len, half\)/);
-  assert.match(tg[1], /coneRimLayers\(st, len, half\)/);
-  assert.match(tg[1], /markerTexture\(c, st, tg, p, 'circle'\)/);
-  assert.match(tg[1], /markerTexture\(c, st, tg, p, 'line'\)/);
-  assert.match(tg[1], /markerTexture\(c, st, tg, p, 'cone'\)/);
-  assert.match(tg[1], /rimTick\(c, st, /);
-  assert.match(art, /g\.path\.addPath\(oa\.path\)/);
+  assert.match(tg[1], /if \(tg\.shape === 'circle'\) drawTelegraphCircle\(c, tg, st, p, col, hot\);/);
+  const circ = art.match(/function drawTelegraphCircle\(c, tg, st, p, col, hot\)\s*\{([\s\S]*?)\n  \}/);
+  const line = art.match(/function drawTelegraphLine\(c, tg, st, p, col, hot\)\s*\{([\s\S]*?)\n  \}/);
+  const cone = art.match(/function drawTelegraphCone\(c, tg, st, p, col, hot\)\s*\{([\s\S]*?)\n  \}/);
+  assert.ok(circ && line && cone, 'telegraph shape helpers found');
+  assert.match(circ[1], /circleTextureLayers\(st, tg\.r\)/);
+  assert.match(circ[1], /circleRimLayers\(st, tg\.r\)/);
+  assert.match(line[1], /lineTextureLayers\(st, tg\.length, tg\.width\)/);
+  assert.match(line[1], /lineRimLayers\(st, tg\.length, tg\.width\)/);
+  assert.match(cone[1], /coneTextureLayers\(st, len, half\)/);
+  assert.match(cone[1], /coneRimLayers\(st, len, half\)/);
+  assert.match(circ[1], /markerTexture\(c, st, tg, p, 'circle'\)/);
+  assert.match(line[1], /markerTexture\(c, st, tg, p, 'line'\)/);
+  assert.match(cone[1], /markerTexture\(c, st, tg, p, 'cone'\)/);
+  assert.match(art, /rimTick\(c, st, /);
+  assert.match(art, /g\.path\.addPath\(info\.oa\.path\);/);
 });
 
 test('loading prewarm builds arena backdrops and only the first round FX plan before play', () => {
@@ -502,10 +521,13 @@ test('player attacks, aim, dash, lunge, block and weapon pose use the floor plan
   // Mouse aim and auto-aim convert the target into a floor azimuth from the feet.
   const updateAim = game.match(/function updateAimFor\(p\)\s*\{([\s\S]*?)\n\}/);
   assert.ok(updateAim, 'updateAimFor found');
-  assert.match(updateAim[1], /const dx = input\.mx - p\.x, dy = input\.my - p\.y;/);
-  assert.match(updateAim[1], /ang = Core\.screenToFloorAngle\(dx, dy\);/);
+  const mouseAim = game.match(/function mouseAimFor\(p\)\s*\{([\s\S]*?)\n\}/);
+  assert.ok(mouseAim, 'mouseAimFor found');
+  assert.match(mouseAim[1], /const dx = input\.mx - p\.x, dy = input\.my - p\.y;/);
+  assert.match(mouseAim[1], /return Core\.screenToFloorAngle\(dx, dy\);/);
+  assert.match(updateAim[1], /let ang = mouseAimFor\(p\);/);
   assert.match(updateAim[1], /setPlayerAim\(p, ang\);/);
-  assert.ok(!/Math\.atan2\(dy, dx\)/.test(updateAim[1]), 'no raw screen atan2 aim');
+  assert.ok(!/Math\.atan2\(dy, dx\)/.test(mouseAim[1] + updateAim[1]), 'no raw screen atan2 aim');
   assert.match(game, /return tx == null \? null : Core\.screenToFloorAngle\(tx - p\.x, ty - p\.y\);/);
   assert.match(game, /function setPlayerAim\(p, ang\) \{\n\s*p\.aimAngle = ang;\n\s*const sd = Core\.aimScreenDir\(ang\);\n\s*p\.aimX = sd\.x; p\.aimY = sd\.y;\n\}/);
   const guestAim = game.match(/function guestUpdateAim\(lp, now\)\s*\{([\s\S]*?)\n\}/);
@@ -521,7 +543,7 @@ test('player attacks, aim, dash, lunge, block and weapon pose use the floor plan
   // Art draws attacks and the block arc squashed on the floor plane.
   const atk = art.match(/function drawPlayerAttack\(c, p\)\s*\{([\s\S]*?)\n  \}/);
   assert.ok(atk, 'drawPlayerAttack found');
-  assert.match(atk[1], /c\.translate\(p\.x, p\.y\);\n\s*\/\/ Draw the attack on the arena floor plane[\s\S]{0,160}c\.scale\(1, GYS\);/);
+  assert.match(atk[1], /c\.translate\(p\.x, p\.y\);\n\s*c\.scale\(1, GYS\);/);
   const blk = art.match(/function drawPlayerBlockArc\(c, p, t\)\s*\{([\s\S]*?)\n  \}/);
   assert.ok(blk && /c\.translate\(p\.x, p\.y\);\n\s*c\.scale\(1, GYS\);/.test(blk[1]));
   const blockAim = art.match(/function blockAim\(p\)\s*\{([\s\S]*?)\n  \}/);
@@ -532,16 +554,20 @@ test('player attacks, aim, dash, lunge, block and weapon pose use the floor plan
   // Weapon pose keeps floor angles (y squashed once), for thrusts and the resting arm.
   const pose = art.match(/function weaponPose\(p, t\)\s*\{([\s\S]*?)\n  \}/);
   assert.ok(pose, 'weaponPose found');
-  assert.match(pose[1], /\/\/ a\.angle is a floor azimuth; sw stays on that plane \(y squashed once below\)\n\s*sw = a\.angle;/);
-  assert.ok(!/Math\.atan2\(Math\.sin\(a\.angle\) \* GYS, Math\.cos\(a\.angle\)\)/.test(pose[1]), 'no double squash on thrust');
-  assert.match(pose[1], /const aim = \(typeof p\.aimAngle === 'number' && isFinite\(p\.aimAngle\)\)/);
+  const thrust = art.match(/function weaponThrustPose\(kind, a\)\s*\{([\s\S]*?)\n  \}/);
+  const rest = art.match(/function weaponRestPose\(p, t\)\s*\{([\s\S]*?)\n  \}/);
+  assert.ok(thrust && rest, 'weapon pose helpers found');
+  assert.match(thrust[1], /\/\/ a\.angle is a floor azimuth; sw stays on that plane \(y squashed once below\)\n\s*return \{\n\s*sw: a\.angle,/);
+  assert.ok(!/Math\.atan2\(Math\.sin\(a\.angle\) \* GYS, Math\.cos\(a\.angle\)\)/.test(pose[1] + thrust[1] + rest[1]), 'no double squash on thrust');
+  assert.match(rest[1], /const aim = \(typeof p\.aimAngle === 'number' && isFinite\(p\.aimAngle\)\)/);
   assert.match(pose[1], /const hy = HAND_CY \+ Math\.sin\(sw\) \* armR \* GYS;/);
   // Halvar and Sigrun sprite frames had a fixed-angle baked slash arc; it is cleared so only the floor swing shows.
   const sprites = read('js/sprites.js');
   assert.match(sprites, /var ATTACK_SLASH = \{\n\s*halvar: \{ minWhite: 150 \},\n\s*sigrun: \{ minWhite: 250 \}\n\s*\};/);
   const cleanFrame = sprites.match(/function cleanedAttackFrame\(id, a, idx\)\s*\{([\s\S]*?)\n  \}/);
   assert.ok(cleanFrame, 'cleanedAttackFrame found');
-  assert.match(cleanFrame[1], /px\[i \+ 3\] = 0;/);
+  assert.match(cleanFrame[1], /eraseSlashPixels\(px\);/);
+  assert.match(sprites, /function eraseSlashPixels\(px\) \{[\s\S]*?px\[i \+ 3\] = 0;/);
   assert.ok(!/px\[i\] = Math\.round\(px\[i\] \* cfg\.rgb/.test(cleanFrame[1]), 'baked arc is removed, not tinted at the old angle');
   assert.match(sprites, /var tint = p\.attack \? cleanedAttackFrame\(id, a, idx\) : null;/);
   assert.ok(!/tintedFrame|ATTACK_TINT/.test(sprites), 'old fixed-angle slash tint path is gone');
@@ -556,8 +582,9 @@ test('unseen boon history is weighted per player, saved locally and synced in co
   assert.match(core, /const BOON_UNSEEN_MULT = 2;/);
   assert.match(core, /function rollUpgradesFor\(classId, n, rng, seen\)/);
   assert.match(core, /const seenSet = boonSet\(seen\);/);
-  assert.match(core, /const leftOf = \(entries\) => withHistory\(entries\.filter\(e => out\.indexOf\(e\[0\]\) === -1\)\);/);
-  assert.match(core, /else if \(ownLeft\(\) && rand\(\) < \.75\)/);
+  assert.match(core, /function boonHistoryWeight\(id, seenSet\) \{\n\s*return seenSet\.has\(id\) \? 1 : BOON_UNSEEN_MULT;/);
+  assert.match(core, /const id = weightedPick\(boonAvailableEntries\(entries, out, seenSet\), rand\);/);
+  assert.match(core, /if \(!boonOwnLeft\(own, out\) \|\| rand\(\) >= \.75\) return boonTakeEither\(takeCommon, takeOwn\);/);
   assert.ok(!/rand\(\) < \.75[^\n]*seen/.test(core), 'common-card rule is unchanged');
   // Save format and migration.
   assert.match(game, /musicVol: 100, sfxVol: 100, boonsSeen: \[\], boonsPicked: \[\] \};/);
@@ -578,13 +605,19 @@ test('unseen boon history is weighted per player, saved locally and synced in co
   const pick = game.match(/function hostSetPick\(p, i\)\s*\{([\s\S]*?)\n\}/);
   assert.ok(pick && /p\.upgradePick = choice;\n\s*markBoonPicked\(p, choice\);/.test(pick[1]));
   const finish = game.match(/function finishUpgradePhase\(\)\s*\{([\s\S]*?)\n\}/);
-  assert.ok(finish && /if \(p\.upgradePick\) \{\n\s*markBoonPicked\(p, p\.upgradePick\);/.test(finish[1]));
-  const joined = game.match(/function onGuestJoined\(p, slot\)\s*\{([\s\S]*?)\n\}/);
-  assert.ok(joined && /p\.upgradeChoices = rollUpgradesFor\(p, 3\);\n\s*markBoonOffered\(p, p\.upgradeChoices\);/.test(joined[1]));
+  const picked = game.match(/function applyPickedUpgrades\(\)\s*\{([\s\S]*?)\n\}/);
+  assert.ok(finish && picked, 'finishUpgradePhase and applyPickedUpgrades found');
+  assert.match(finish[1], /applyPickedUpgrades\(\)/);
+  assert.match(picked[1], /if \(p\.upgradePick\) \{\n\s*markBoonPicked\(p, p\.upgradePick\);/);
+  const joinedUp = game.match(/function onGuestJoinedUpgrade\(p\)\s*\{([\s\S]*?)\n\}/);
+  assert.ok(joinedUp && /p\.upgradeChoices = rollUpgradesFor\(p, 3\);\n\s*markBoonOffered\(p, p\.upgradeChoices\);/.test(joinedUp[1]));
+  assert.match(game, /function onGuestJoined\(p, slot\) \{[\s\S]*?onGuestJoinedUpgrade\(p\);/);
   // Full snapshots carry history for the guest's local save and structure changes force a full snapshot.
   assert.match(game, /o\.bs = p\.boonsSeen \|\| \[\];\n\s*o\.bp = p\.boonsPicked \|\| \[\];/);
   assert.match(game, /\+ \(p\.boonsSeen \? p\.boonsSeen\.join\(','\) : ''\) \+ ':' \+ \(p\.boonsPicked \? p\.boonsPicked\.join\(','\) : ''\)/);
-  assert.match(game, /if \(p\.isLocal && Array\.isArray\(o\.bs\)\) \{\n\s*p\.boonsSeen = Core\.cleanBoonList\(o\.bs, UPGRADE_IDS\);\n\s*p\.boonsPicked = Core\.cleanBoonList\(o\.bp, UPGRADE_IDS\);\n\s*saveBoonHistory\(p\.boonsSeen, p\.boonsPicked\);/);
+  const boons = game.match(/function applySnapPlayerBoons\(p, o\)\s*\{([\s\S]*?)\n\}/);
+  assert.ok(boons && /if \(!\(p\.isLocal && Array\.isArray\(o\.bs\)\)\) return;\n\s*p\.boonsSeen = Core\.cleanBoonList\(o\.bs, UPGRADE_IDS\);\n\s*p\.boonsPicked = Core\.cleanBoonList\(o\.bp, UPGRADE_IDS\);\n\s*saveBoonHistory\(p\.boonsSeen, p\.boonsPicked\);/.test(boons[1]));
+  assert.match(game, /applySnapPlayerBoons\(p, o\);/);
 });
 
 test('extra hard wave runs after wave 1, uses the boss enemy set and has no wave popup or bar', () => {
@@ -594,8 +627,9 @@ test('extra hard wave runs after wave 1, uses the boss enemy set and has no wave
   assert.equal(/HARD WAVE NEXT|WAVE 1 OF 2|WAVE 2 OF 2|WAVE 1 CLEAR|STAGE CLEAR|title: 'HARD WAVE'/.test(game), false, 'wave popup titles removed');
   // The boss popup and boss bar stay.
   assert.match(html, /<div class="bar boss"><i id="bossFill">/);
-  assert.match(game, /function beginBossFight\(index\) \{[\s\S]*?kicker: `BOSS \$\{index \+ 1\} OF \$\{BOSSES\.length\}`/);
-  assert.match(game, /function beginBossFight\(index\) \{[\s\S]*?title: boss\.name, sub: boss\.sub/);
+  assert.match(game, /function bossIntroCardFor\(index, ar, boonOn, boonPct\) \{[\s\S]*?const kicker = `BOSS \$\{index \+ 1\} OF \$\{BOSSES\.length\}`/);
+  assert.match(game, /function bossIntroCardFor\(index, ar, boonOn, boonPct\) \{[\s\S]*?title: boss\.name, sub: boss\.sub/);
+  assert.match(game, /function beginBossFight\(index\) \{[\s\S]*?bossIntroCardFor\(index, ar, boonOn, boonPct\)/);
   assert.match(game, /hudCentreEl\.classList\.add\('hidden'\);/);
   assert.match(game, /hudCentreEl\.classList\.remove\('hidden'\);/);
   assert.match(game, /const bpct = Math\.max\(0, Math\.round\(boss\.hp \/ boss\.maxHp \* 100\)\);/);
@@ -609,7 +643,7 @@ test('extra hard wave runs after wave 1, uses the boss enemy set and has no wave
   assert.match(game, /windup: base\.windup \* pace \* spec\.windupMul, recover: base\.recover \* pace \* spec\.recoverMul,/);
   assert.match(game, /function spawnStageEnemies\(index, wave\) \{/);
   assert.match(game, /const spec = Core\.stageWaveSpec\(game\.cycle \|\| 1, players\.length \|\| 1, wv\);/);
-  assert.match(game, /const e = createEnemy\(kind, x, y, index, null, wv\);/);
+  assert.match(game, /function spawnStageEnemies\(index, wave\) \{[\s\S]*?const spot = stageEnemySpot\(i\);[\s\S]*?const e = createEnemy\(kind, spot\.x, spot\.y, index, null, wv\);/);
   assert.match(game, /e\.gapMul = spec\.gapMul;/);
   // Wave 1 -> hard wave -> boss, with a snapshot for co-op and no wave banner.
   assert.match(game, /if \(\(game\.stageWave \|\| 0\) === 0\) beginHardWave\(\);\s*\n\s*else beginBossFight\(game\.roundIndex\);/);
@@ -678,8 +712,8 @@ test('PvP 1v1 duel uses the co-op room flow with two fighters and a separate rem
   assert.ok(!/resetSagaProgress/.test(join[1]), 'a PvP guest keeps the solo saga; a co-op guest resets when the raid starts');
   assert.match(game, /const lockedSolo = hasRunInProgress\(\);\n\s*if \(!net\.pvp && !lockedSolo\) resetSagaProgress\(\);/);
   // Third joiner is refused, and a duel in progress refuses new joins.
-  assert.match(game, /if \(net\.pvp && game\.state !== 'lobby'\) \{ safeSend\(conn, \{ t: 'busy', pv: 1 \}\); closeConnSoon\(conn, 160\); return; \}/);
-  assert.match(game, /if \(players\.length >= maxPlayers\(\)\) \{ rejectFullConn\(conn\); return; \}/);
+  assert.match(game, /function refuseHostJoin\(conn\) \{\n\s*if \(net\.pvp && game\.state !== 'lobby'\) \{ safeSend\(conn, \{ t: 'busy', pv: 1 \}\); closeConnSoon\(conn, 160\); return true; \}/);
+  assert.match(game, /if \(players\.length >= maxPlayers\(\)\) \{ rejectFullConn\(conn\); return true; \}/);
   assert.match(game, /safeSend\(conn, \{ t: 'full', pv: net\.pvp \? 1 : 0 \}\);/);
   assert.match(game, /goToMenu\(data\.pv \? 'That duel is already full \(2 fighters max\)\.' : 'That warband is full \(4 Vikings max\)\.', 'err'\);/);
   // Start: lobby start goes to the duel starter, not the co-op run setup.
@@ -689,8 +723,11 @@ test('PvP 1v1 duel uses the co-op room flow with two fighters and a separate rem
   assert.match(start[1], /if \(net\.mode !== 'host' \|\| !net\.pvp\) return;/);
   assert.match(start[1], /players\.length < 2 \|\| !hasOpenGuest\(\)/);
   assert.match(start[1], /game\.state = 'playing';/);
-  assert.match(start[1], /resetPlayerRunState\(p\);/);
-  assert.match(start[1], /p\.x = xs\[i\] != null \? xs\[i\] : ARENA\.cx; p\.y = ARENA\.cy;/);
+  const place = game.match(/function placePvpFighters\(\) \{([\s\S]*?)\n\}/);
+  assert.ok(place, 'placePvpFighters found');
+  assert.match(place[1], /resetPlayerRunState\(p\);/);
+  assert.match(place[1], /p\.x = xs\[i\] != null \? xs\[i\] : ARENA\.cx; p\.y = ARENA\.cy;/);
+  assert.match(start[1], /placePvpFighters\(\);/);
   assert.match(start[1], /hostSendSnapshot\(\);/);
   assert.ok(!/recordEndRun|recordRun|saveBest|resetSagaProgress|applyFreshSaga|writeSave/.test(start[1]), 'starting a duel writes no saga or board data');
 });
@@ -719,9 +756,11 @@ test('PvP duels are host-authoritative, use class combat on the floor plane and 
   // Guest result handling: duel branch shows the duel overlay and returns before any saga reset.
   const ended = game.match(/function applySnapshotEnded\(s, prevState\)\s*\{([\s\S]*?)\n\}/);
   assert.ok(ended, 'applySnapshotEnded found');
-  assert.match(ended[1], /if \(info && info\.pvp\) \{[\s\S]*?showDuelEnd\(info, true\);\n\s*return;\n\s*\}/);
-  const pvpEndedBranch = ended[1].match(/if \(info && info\.pvp\) \{([\s\S]*?)return;/);
-  assert.ok(pvpEndedBranch && !/resetSagaProgress|showEndScreen|recordEndRun/.test(pvpEndedBranch[1]));
+  assert.match(ended[1], /if \(info && info\.pvp\) applyGuestDuelEnded\(info, prevState\);/);
+  const duelEnded = game.match(/function applyGuestDuelEnded\(info, prevState\)\s*\{([\s\S]*?)\n\}/);
+  assert.ok(duelEnded, 'applyGuestDuelEnded found');
+  assert.match(duelEnded[1], /showDuelEnd\(info, true\);/);
+  assert.ok(!/resetSagaProgress|showEndScreen|recordEndRun/.test(duelEnded[1]));
   // Rematch: host starts the next round; guest asks the host.
   const rematch = game.match(/function hostHandleRematch\(conn, p, data\)\s*\{([\s\S]*?)\n\}/);
   assert.ok(rematch, 'hostHandleRematch found');
@@ -729,10 +768,10 @@ test('PvP duels are host-authoritative, use class combat on the floor plane and 
   assert.match(rematch[1], /if \(game\.endInfo && game\.endInfo\.abandoned\) return;/);
   assert.match(rematch[1], /startPvpMatch\(\);/);
   assert.match(game, /const HOST_HANDLERS = \{\n\s*in: hostHandleInput, pick: hostHandlePick, name: hostHandleName, class: hostHandleClass, bye: hostHandleBye, rematch: hostHandleRematch\n\};/);
-  assert.match(game, /function duelRematch\(\) \{[\s\S]*?else if \(net\.mode === 'guest' && guestCanSend\(\)\) \{\n\s*sendGuest\(\{ t: 'rematch' \}\);/);
+  assert.match(game, /function duelRematch\(\) \{[\s\S]*?if \(net\.mode === 'guest' && guestCanSend\(\)\) sendGuest\(\{ t: 'rematch' \}\);/);
   // Drops: guest leaving ends in an OPPONENT LEFT screen; host leaving shows THE HOST LEFT.
-  const left = game.match(/function onPvpGuestLeft\(p\)\s*\{([\s\S]*?)\n\}/);
-  assert.ok(left, 'onPvpGuestLeft found');
+  const left = game.match(/function onPvpGuestLeftMatch\(p\)\s*\{([\s\S]*?)\n\}/);
+  assert.ok(left, 'onPvpGuestLeftMatch found');
   assert.match(left[1], /title: 'OPPONENT LEFT', text: `\$\{p\.name\} left the duel\.`/);
   assert.match(left[1], /showDuelEnd\(info, false\);/);
   assert.match(game, /if \(net\.pvp\) \{ if \(entry\.player\) onPvpGuestLeft\(entry\.player\); return; \}/);
@@ -750,8 +789,11 @@ test('PvP duels are host-authoritative, use class combat on the floor plane and 
   assert.ok(go, 'goToMenu found');
   assert.match(go[1], /const wasPvp = !!net\.pvp;/);
   assert.match(go[1], /const coopUnstarted = game\.state === 'lobby' \|\| game\.state === 'connecting';/);
-  assert.match(go[1], /if \(\(wasHost \|\| wasGuest\) && !wasPvp && !coopUnstarted\) resetSagaProgress\(\);/);
-  assert.match(go[1], /net\.pvp = false; net\.lastHostSeenAt = 0;/);
+  const leaveReset = game.match(/function shouldResetSagaOnLeave\(wasHost, wasGuest, wasPvp, coopUnstarted\)\s*\{([\s\S]*?)\n\}/);
+  assert.ok(leaveReset, 'shouldResetSagaOnLeave found');
+  assert.match(leaveReset[1], /return \(wasHost \|\| wasGuest\) && !wasPvp && !coopUnstarted;/);
+  assert.match(go[1], /if \(shouldResetSagaOnLeave\(wasHost, wasGuest, wasPvp, coopUnstarted\)\) resetSagaProgress\(\);/);
+  assert.match(game, /net\.pvp = false; net\.lastHostSeenAt = 0;/);
   assert.match(game, /if \(net\.mode !== 'guest' && game\.practice == null && !net\.pvp\) resetSagaProgress\(\);/);
 });
 
@@ -772,8 +814,10 @@ test('PvP HUD shows both names and health bars, with rematch and safe menu exit 
   assert.match(game, /hudDiffEl\.textContent = net\.pvp \? 'PVP · 1V1' :/);
   assert.match(game, /hudCycleEl\.textContent = net\.pvp \? 'PVP 1V1' :/);
   // Result screen text, buttons and styles.
-  assert.match(game, /duelEndTitle\.textContent = abandoned \? \(info\.title \|\| 'DUEL ENDED'\) : \(win \? 'VICTORY' : 'DEFEAT'\);/);
-  assert.match(game, /duelEndNames\.textContent = \(!abandoned && info\.winnerName && info\.loserName\) \? `\$\{info\.winnerName\}  vs  \$\{info\.loserName\}` : '';/);
+  assert.match(game, /function duelEndTitleText\(info, abandoned, win\) \{\n\s*if \(abandoned\) return info\.title \|\| 'DUEL ENDED';\n\s*return win \? 'VICTORY' : 'DEFEAT';\n\}/);
+  assert.match(game, /duelEndTitle\.textContent = duelEndTitleText\(info, abandoned, win\);/);
+  assert.match(game, /function duelEndNamesText\(info, abandoned\) \{\n\s*if \(abandoned \|\| !info\.winnerName \|\| !info\.loserName\) return '';\n\s*return `\$\{info\.winnerName\}  vs  \$\{info\.loserName\}`;\n\}/);
+  assert.match(game, /duelEndNames\.textContent = duelEndNamesText\(info, abandoned\);/);
   assert.match(game, /duelRematchBtn\.classList\.toggle\('hidden', abandoned\);/);
   assert.match(game, /if \(duelRematchBtn\) duelRematchBtn\.addEventListener\('click', duelRematch\);/);
   assert.match(game, /if \(duelMenuBtn\) duelMenuBtn\.addEventListener\('click', \(\) => goToMenu\('', ''\)\);/);
@@ -948,7 +992,7 @@ test('enemy orbs use the real Pixel Art Spells strips with the same colours, hit
   assert.equal(new Set(shots).size, 10, 'each ranged set has its own projectile sprite');
   // Colours, hit area, speed and kind are unchanged: the shot still uses the
   // existing ember kind, radius 9 and the enemy's own colour / dark colours.
-  assert.match(game, /shotFx: typeDef\.shot \|\| 'spell_orb',/);
+  assert.match(game, /shotFx: typeDef\.shot \|\| 'spell_orb'/);
   const fire = game.match(/function enemyFireShot\(e\) \{([\s\S]*?)\n\}/);
   assert.ok(fire, 'enemyFireShot found');
   assert.match(fire[1], /kind: 'ember', fx: e\.shotFx \|\| 'spell_orb'/);
@@ -988,10 +1032,12 @@ test('airborne projectile rendering lifts sprites along the height axis with a s
   // Combat position and hit radius are never modified by the drawing path.
   assert.equal(/p\.x\s*[+\-]?=|p\.y\s*[+\-]?=|p\.r\s*=/.test(draw), false);
   // The vector fallback uses the same lift and shadow.
+  const projSpec = art.match(/function projectileDrawSpec\(p\)\s*\{([\s\S]*?)\n  \}/);
+  assert.ok(projSpec, 'projectileDrawSpec found');
+  assert.match(projSpec[1], /projectileShadowSpec\(p\.r, p\.age, p\.seed\)/);
   const fallback = art.slice(art.indexOf('function drawProjectile(c, p) {'), art.indexOf('function drawParticle(c, p) {'));
-  assert.match(fallback, /projectileShadowSpec\(p\.r, p\.age, p\.seed\)/);
   assert.match(fallback, /drawProjectileShadow\(c, p\.x, p\.y, spec\.radius, spec\.alpha\);/);
-  assert.match(fallback, /const sy = p\.y - flight\.lift;/);
+  assert.match(fallback, /const sy = p\.y - lift;/);
   // Snapshot fields carry age and seed, so co-op guests derive the same height.
   const game = read('js/game.js');
   assert.match(game, /l: r2\(p\.life\), a: r2\(p\.age\), tr: tr, sd: r2\(p\.seed \|\| 0\)/);
@@ -1001,10 +1047,13 @@ test('airborne projectile rendering lifts sprites along the height axis with a s
 
 test('boss death stays exactly at the death spot for every boss and Skarn death frames share the feet anchor', () => {
   const art = read('js/art.js'), game = read('js/game.js'), build = read('tools/build_sprites.py');
-  const bossDraw = art.slice(art.indexOf('function drawBoss(c, b, t) {'), art.indexOf('function drawBreath(c, b, t) {'));
-  assert.match(bossDraw, /if \(b\.state === 'dying'\) \{[\s\S]*?alpha = k > \.72 \? clamp\(\(1 - k\) \/ \.28, 0, 1\) : 1;/);
-  assert.equal(/Math\.sin\(t \* 75|xOff|yOff/.test(bossDraw), false, 'no dying slide, hop or dead offset variables');
-  assert.equal((bossDraw.match(/c\.translate\(b\.x, b\.y\);/g) || []).length, 1, 'boss draws at its own position once');
+  const bossDraw = art.match(/function drawBoss\(c, b, t\) \{([\s\S]*?)\n  \}/);
+  assert.ok(bossDraw, 'drawBoss found');
+  const alphaFn = art.match(/function bossAlphaFor\(b, introReduced\) \{([\s\S]*?)\n  \}/);
+  assert.ok(alphaFn, 'bossAlphaFor found');
+  assert.match(alphaFn[1], /if \(b\.state === 'dying'\) \{[\s\S]*?return k > \.72 \? clamp\(\(1 - k\) \/ \.28, 0, 1\) : 1;/);
+  assert.equal(/Math\.sin\(t \* 75|xOff|yOff/.test(bossDraw[1] + alphaFn[1]), false, 'no dying slide, hop or dead offset variables');
+  assert.equal((bossDraw[1].match(/c\.translate\(b\.x, b\.y\);/g) || []).length, 1, 'boss draws at its own position once');
   assert.match(game, /if \(b\.state === 'dying'\) \{ updateBossDying\(b, dt\); return; \}/);
   const dying = game.match(/function updateBossDying\(b, dt\)\s*\{([\s\S]*?)\n\}/);
   assert.ok(dying && /b\.dieT \+= dt; b\.deathFx -= dt;/.test(dying[1]), 'dying tick lives in updateBossDying');
@@ -1049,7 +1098,8 @@ test('sky rain projectiles face down along travel for every falling attack and k
   assert.match(over, /drawProjectileShadow\(c, tg\.x, tg\.y, shR, \.22 \+ \.3 \* p\);/);
   assert.match(over, /const shR = clamp\(tg\.r \* \.22, 10, 34\) \* \(\.55 \+ \.45 \* p\);/);
   // The floor marker still draws the untouched circle at (tg.x, tg.y, tg.r).
-  assert.match(art, /function drawTelegraph\(c, tg\) \{[\s\S]*?circleTextureLayers\(st, tg\.r\)/);
+  assert.match(art, /function drawTelegraphCircle\(c, tg, st, p, col, hot\) \{[\s\S]*?circleTextureLayers\(st, tg\.r\)/);
+  assert.match(art, /function drawTelegraph\(c, tg\) \{[\s\S]*?drawTelegraphCircle\(c, tg, st, p, col, hot\)/);
   assert.match(art, /if \(IB\.BossFx && IB\.BossFx\.drawTelegraphOver\) IB\.BossFx\.drawTelegraphOver\(c, tg\);/);
   // Both new bosses with sky rain use circle tells for the fall (smite / darkbolts).
   assert.match(game, /fx: 'lightning'/);
@@ -1058,7 +1108,7 @@ test('sky rain projectiles face down along travel for every falling attack and k
 
 test('dash keeps an attack that is already running and never starts a new attack mid-dash', () => {
   const game = read('js/game.js');
-  const dashSrc = game.slice(game.indexOf('function tryDashFor(p, mv) {'), game.indexOf('function tryDash() {'));
+  const dashSrc = game.slice(game.indexOf('function dashDirectionFor(p, mv) {'), game.indexOf('function tryDash() {'));
   assert.equal(/p\.attack\s*=\s*null/.test(dashSrc), false, 'dash never clears an in-progress attack');
   assert.match(dashSrc, /p\.queued = false; p\.charging = false; p\.chargeT = 0; p\.chargeHoldT = 0; p\.chargeReadyT = 0; p\.chargeExpiredHold = false; p\.tapQueued = 0;/);
   assert.match(game, /function startAttackFor\(p, charge\) \{\n\s*if \(!p \|\| p\.dead \|\| game\.state !== 'playing' \|\| p\.dashT > 0\) return;/);
@@ -1143,7 +1193,10 @@ test('a saved solo run locks the Viking picker until death, Saga Complete or an 
   assert.match(game, /if \(net\.mode === 'solo' && prac == null\) \{ save\.runActive = true; writeSave\(\); \}/);
   const end = game.match(/function endGame\(victory\) \{([\s\S]*?)\n\}/);
   assert.ok(end, 'endGame found');
-  assert.match(end[1], /if \(victory && !practice && net\.mode === 'solo'\) \{\n\s*\/\/ Saga Complete ends the run: the cycle is conquered and the Viking unlocks\.\n\s*save\.highestBoss = BOSS_COUNT;\n\s*save\.runActive = false;\n\s*writeSave\(\);\n\s*\}/);
+  const sagaWin = game.match(/function completeSoloSagaWin\(victory, practice\)\s*\{([\s\S]*?)\n\}/);
+  assert.ok(sagaWin, 'completeSoloSagaWin found');
+  assert.match(sagaWin[1], /if \(!victory \|\| practice \|\| net\.mode !== 'solo'\) return;\n\s*\/\/ Saga Complete ends the run: the cycle is conquered and the Viking unlocks\.\n\s*save\.highestBoss = BOSS_COUNT;\n\s*save\.runActive = false;\n\s*writeSave\(\);/);
+  assert.match(end[1], /completeSoloSagaWin\(victory, practice\);/);
   assert.match(end[1], /if \(!victory && !practice && net\.mode !== 'guest'\) resetSagaProgress\(\);/);
   const quit = game.match(/function confirmQuitRun\(\)\s*\{([\s\S]*?)\n\}/);
   assert.ok(quit && /if \(net\.mode !== 'guest' && game\.practice == null && !net\.pvp\) resetSagaProgress\(\);/.test(quit[1]));
@@ -1175,8 +1228,12 @@ test('a saved solo run locks the Viking picker until death, Saga Complete or an 
   assert.match(game, /const lockedSolo = hasRunInProgress\(\);\n\s*if \(!net\.pvp && !lockedSolo\) resetSagaProgress\(\);\n\s*if \(!net\.pvp && !lockedSolo && net\.pickClass && CLASS_BY_ID\[net\.pickClass\]\) \{ save\.class = net\.pickClass; writeSave\(\); \}/);
   const snapPlay = game.match(/function applySnapshotPlaying\(s, prevState\) \{([\s\S]*?)\n\}/);
   assert.ok(snapPlay, 'applySnapshotPlaying found');
-  assert.match(snapPlay[1], /if \(!net\.pvp && \(prevState === 'lobby' \|\| prevState === 'menu' \|\| prevState === 'connecting'\)\) \{/);
-  assert.match(snapPlay[1], /resetSagaProgress\(\);\n\s*if \(raidClass && raidClass !== save\.class\) \{ save\.class = raidClass; writeSave\(\); \}/);
+  assert.match(snapPlay[1], /resetGuestRaidOnStart\(prevState\);/);
+  const raidReset = game.match(/function resetGuestRaidOnStart\(prevState\) \{([\s\S]*?)\n\}/);
+  assert.ok(raidReset, 'resetGuestRaidOnStart found');
+  assert.match(raidReset[1], /if \(net\.pvp \|\| !guestArrivedFromLobby\(prevState\)\) return;/);
+  assert.match(raidReset[1], /resetSagaProgress\(\);\n\s*if \(raidClass && raidClass !== save\.class\) \{ save\.class = raidClass; writeSave\(\); \}/);
+  assert.match(game, /function guestArrivedFromLobby\(prevState\) \{\n\s*return prevState === 'lobby' \|\| prevState === 'menu' \|\| prevState === 'connecting';\n\}/);
 });
 
 test('the main menu offers END CURRENT RUN with a plain confirm and keeps leaderboard and records', () => {
@@ -1255,11 +1312,16 @@ test('Skarn the Bonecrusher spawns real CC0 bone and skeleton sprites with a vec
   assert.ok(spawn, 'spawnSkarn found');
   assert.match(spawn[1], /fx\.ready\('skarn_bone'\)/);
   assert.match(spawn[1], /fx\.ready\('skarn_skeleton'\)/);
-  assert.match(spawn[1], /fx\.draw\(c, 'skarn_skeleton'/);
-  assert.match(spawn[1], /fx\.draw\(c, 'skarn_bone'/);
-  assert.match(spawn[1], /frame: i % 4/);
-  assert.match(spawn[1], /#eadcae/, 'old vector bone fallback stays for image-less runs');
-  assert.equal(/telegraphs|rocks\.push|damage/.test(spawn[1]), false, 'Skarn spawn stays visual only; attacks and hit areas are untouched');
+  const skelDraw = art.match(/function spawnSkarnSkeleton\(c, p, fade, R, fx\) \{([\s\S]*?)\n  \}/);
+  const bones = art.match(/function spawnSkarnBones\(c, p, fade, R, fx, realBones\) \{([\s\S]*?)\n  \}/);
+  assert.ok(skelDraw && bones, 'Skarn sprite helpers found');
+  assert.match(spawn[1], /if \(realSkel\) spawnSkarnSkeleton\(c, p, fade, R, fx\);/);
+  assert.match(spawn[1], /spawnSkarnBones\(c, p, fade, R, fx, realBones\);/);
+  assert.match(skelDraw[1], /fx\.draw\(c, 'skarn_skeleton'/);
+  assert.match(bones[1], /fx\.draw\(c, 'skarn_bone'/);
+  assert.match(bones[1], /frame: i % 4/);
+  assert.match(bones[1], /#eadcae/, 'old vector bone fallback stays for image-less runs');
+  assert.equal(/telegraphs|rocks\.push|damage/.test(spawn[1] + skelDraw[1] + bones[1]), false, 'Skarn spawn stays visual only; attacks and hit areas are untouched');
   // Credits and the licence record name the real asset source.
   assert.match(credits, /r0ar/);
   assert.match(credits, /Skeleton Sprite/);

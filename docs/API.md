@@ -372,10 +372,14 @@ reader cancelled as soon as the UTF-8 byte total passes the cap (so an
 endless upload is never buffered); `TextEncoder` and a streaming
 `TextDecoder` enforce the cap across split multi-byte characters. Responses
 carry `nosniff`, and malformed database rows count as zero.
-`presence/worker.js` exports `__test` helpers for the Node tests. The Worker
-and D1 schema are deployed on Freebuff Sites (preview) with `PRESENCE_DB`; the
-`runs` table plus index are ensured on first request and match
-`presence/schema.sql`.
+The Worker also creates two limit tables on first request:
+`leaderboard_ips(ip, window_start, count)` and
+`leaderboard_names(name, last_at)`. `presence/worker.js` exports `__test`
+helpers for the Node tests (including `clientIp`, `quotaState`,
+`leaderboardLimitError`, `cleanupRateTables` and the limit constants). The
+Worker and D1 schema are deployed on Freebuff Sites (preview) with
+`PRESENCE_DB`; all four tables plus the two indexes are ensured on first
+request and match `presence/schema.sql`.
 
 ### Shared leaderboard client (`js/leaderboard.js`)
 
@@ -397,6 +401,18 @@ sanitised/clamped before upserting into `runs(id, name, cls, cycle, diff, score,
 bosses, party, at)`. The POST reply is `{ ok: true, run, count }`, where
 `count` comes from one `SELECT COUNT(*) AS n FROM runs` query instead of
 reading and sanitising the whole board. `GET` is public with CORS `*`.
+Spam limits run after the origin, byte-cap and run-shape checks: each valid
+run POST consumes one slot in a fixed 10-minute window of 10 per client IP
+(`CF-Connecting-IP`, capped at 64 characters, fallback `unknown`), and each
+cleaned player name has a 30-second submission cooldown keyed lowercase.
+Over-limit posts return HTTP 429 `{ "error": "rate_limited" }` (IP window) or
+`{ "error": "name_cooldown" }` (name cooldown). Re-posting an existing run id
+with the same cleaned name skips the name cooldown but still consumes an IP
+slot, so a real retry can update its run at once. Stale rows in
+`leaderboard_ips` and `leaderboard_names` are deleted at most every 60 s per
+database (`WeakMap`); malformed stored limit rows reset to a fresh quota or
+do not block the post. Accepted posts update the name timestamp after the run
+upsert.
 
 In `js/game.js`, a failed shared fetch clears the cached shared runs and shows
 `SHARED LEDGER UNAVAILABLE — SHOWING SAVED RUNS ON THIS DEVICE`, so stale
@@ -454,7 +470,12 @@ guest combat timers only advance inside `if (game.state === 'playing')`,
 `runPartyHtml()`, `nameDraftAllowed()`, `syncNameFields()`, `applyLocalName()`,
 `updateGuestRoster()`, `publishLobbyClass()`, `replaceStaleConn()`, and
 `bindVolumeSave()` (renamed from the old duplicate `initVolumeControls`).
-Each has a one-line JSDoc block.
+Each has a one-line JSDoc block. The 2026-12-28 audit round 2 split the
+remaining high-decision functions into named internal helpers (for example
+`endScreenCopy` / `victoryEndCopy` / `defeatEndCopy`, `applySnapPlayerBoons`,
+`spawnSkarnSkeleton` / `spawnSkarnBones`, `weaponAttackPose`, the telegraph
+shape helpers, and the Worker limit helpers above); public globals, save keys
+and wire formats are unchanged.
 
 ### Co-op wire format
 

@@ -63,6 +63,42 @@
     c.beginPath(); c.ellipse(ax, ay, arx - 8, ary - 8, 0, 0, TAU); c.stroke();
   }
 
+  function snowSigil(c) {
+    for (let i = 0; i < 6; i++) {
+      const a = i / 6 * TAU, cx = Math.cos(a) * 92, cy = Math.sin(a) * 92;
+      c.beginPath(); c.moveTo(0, 0); c.lineTo(cx, cy); c.stroke();
+      for (const s of [-1, 1]) {
+        const b = a + s * .55;
+        c.beginPath(); c.moveTo(Math.cos(a) * 58, Math.sin(a) * 58); c.lineTo(Math.cos(a) * 58 + Math.cos(b) * 26, Math.sin(a) * 58 + Math.sin(b) * 26); c.stroke();
+      }
+    }
+  }
+
+  function waveSigil(c) {
+    for (let rr = 0; rr < 3; rr++) {
+      c.beginPath();
+      for (let i = 0; i <= 44; i++) {
+        const a = i / 44 * TAU, q = 58 + rr * 26 + Math.sin(a * 5 + rr) * 7;
+        const x = Math.cos(a) * q, y = Math.sin(a) * q;
+        if (i === 0) c.moveTo(x, y); else c.lineTo(x, y);
+      }
+      c.closePath(); c.stroke();
+    }
+  }
+
+  function knotSigil(c) {
+    for (let i = 0; i < 3; i++) {
+      const a = i / 3 * TAU - Math.PI / 2;
+      c.beginPath(); c.arc(Math.cos(a) * 58, Math.sin(a) * 58, 58, a + .7, a + 4.7); c.stroke();
+    }
+  }
+
+  function ringSigil(c, sigil) {
+    if (sigil === 'snow') snowSigil(c);
+    else if (sigil === 'wave') waveSigil(c);
+    else knotSigil(c);
+  }
+
   function runeRing(c, col, glyphCol, kindBase, sigil) {
     c.save(); c.translate(ax, ay + 12); c.scale(1, GYS);
     c.strokeStyle = rgba(col, .42); c.lineWidth = 10; c.beginPath(); c.arc(0, 0, 238, 0, TAU); c.stroke();
@@ -76,31 +112,7 @@
       c.restore();
     }
     c.strokeStyle = rgba(col, .36); c.lineWidth = 6; c.lineCap = 'round';
-    if (sigil === 'snow') {
-      for (let i = 0; i < 6; i++) {
-        const a = i / 6 * TAU, cx = Math.cos(a) * 92, cy = Math.sin(a) * 92;
-        c.beginPath(); c.moveTo(0, 0); c.lineTo(cx, cy); c.stroke();
-        for (const s of [-1, 1]) {
-          const b = a + s * .55;
-          c.beginPath(); c.moveTo(Math.cos(a) * 58, Math.sin(a) * 58); c.lineTo(Math.cos(a) * 58 + Math.cos(b) * 26, Math.sin(a) * 58 + Math.sin(b) * 26); c.stroke();
-        }
-      }
-    } else if (sigil === 'wave') {
-      for (let rr = 0; rr < 3; rr++) {
-        c.beginPath();
-        for (let i = 0; i <= 44; i++) {
-          const a = i / 44 * TAU, q = 58 + rr * 26 + Math.sin(a * 5 + rr) * 7;
-          const x = Math.cos(a) * q, y = Math.sin(a) * q;
-          if (i === 0) c.moveTo(x, y); else c.lineTo(x, y);
-        }
-        c.closePath(); c.stroke();
-      }
-    } else {
-      for (let i = 0; i < 3; i++) {
-        const a = i / 3 * TAU - Math.PI / 2;
-        c.beginPath(); c.arc(Math.cos(a) * 58, Math.sin(a) * 58, 58, a + .7, a + 4.7); c.stroke();
-      }
-    }
+    ringSigil(c, sigil);
     c.restore();
   }
 
@@ -188,16 +200,7 @@
   /* ============================================================
      ARENA 1 — THE FROZEN PASS
      ============================================================ */
-  function buildFrozen(c) {
-    const r = mulberry32(77123);
-    let g = c.createLinearGradient(0, 0, 0, 380);
-    g.addColorStop(0, '#030714'); g.addColorStop(.34, '#0a1a36'); g.addColorStop(.62, '#173a5c');
-    g.addColorStop(.84, '#5d8fae'); g.addColorStop(1, '#a8cfe0');
-    c.fillStyle = g; c.fillRect(0, 0, W, H);
-    for (let i = 0; i < 190; i++) {
-      c.fillStyle = 'rgba(226,240,255,' + (0.1 + r() * 0.55) + ')';
-      const s = r() < .82 ? 1.2 : 2; c.fillRect(r() * W, r() * 230, s, s);
-    }
+  function frozenAurora(c) {
     // aurora ribbons (baked base)
     c.save(); c.globalCompositeOperation = 'lighter';
     for (let b = 0; b < 3; b++) {
@@ -213,6 +216,10 @@
       }
     }
     c.restore();
+  }
+
+  function frozenMoon(c, r) {
+    let g;
     // cold moon
     const mx = 1000, my = 108;
     let mg = c.createRadialGradient(mx, my, 30, mx, my, 320);
@@ -231,6 +238,10 @@
       c.fillStyle = 'rgba(14,24,44,' + (.26 + r() * .2) + ')';
       c.beginPath(); c.ellipse(mx - 110 + i * 54, my + 26 + (i % 3) * 20, 66 + r() * 32, 8 + r() * 6, -.08, 0, TAU); c.fill();
     }
+  }
+
+  function frozenRidges(c, r) {
+    let g;
     // far snowy ridge
     ridge(c, [[0, 252], [60, 222], [120, 236], [190, 196], [255, 224], [330, 178], [400, 220], [470, 198], [540, 232], [620, 204], [700, 228], [780, 200], [850, 226], [930, 186], [1010, 218], [1090, 190], [1160, 222], [1220, 202], [1280, 226]], '#3f6485', 350);
     c.fillStyle = 'rgba(214,236,255,.4)';
@@ -261,14 +272,24 @@
       c.beginPath(); c.moveTo(x, base - h * .56); c.lineTo(x + w * .58, base - h * .26); c.lineTo(x + w * .1, base - h * .32); c.closePath(); c.fill();
       c.fillStyle = '#050d18'; c.fillRect(x - 2.5, base - 3, 5, 12);
     }
-    // dark valley floor around the pit
-    g = c.createLinearGradient(0, 300, 0, H);
-    g.addColorStop(0, '#12253a'); g.addColorStop(.35, '#0a1522'); g.addColorStop(1, '#04080e');
-    c.fillStyle = g; c.fillRect(0, 300, W, H - 300);
-    for (let i = 0; i < 10; i++) {
-      const left = i % 2 === 0, x = left ? 60 + r() * 220 : 1000 + r() * 220, y = 380 + r() * 28;
-      ell(c, x, y, 110 + r() * 80, 16 + r() * 10, 'rgba(150,190,220,' + (.06 + r() * .06) + ')');
+  }
+
+  function frozenBack(c, r) {
+    let g = c.createLinearGradient(0, 0, 0, 380);
+    g.addColorStop(0, '#030714'); g.addColorStop(.34, '#0a1a36'); g.addColorStop(.62, '#173a5c');
+    g.addColorStop(.84, '#5d8fae'); g.addColorStop(1, '#a8cfe0');
+    c.fillStyle = g; c.fillRect(0, 0, W, H);
+    for (let i = 0; i < 190; i++) {
+      c.fillStyle = 'rgba(226,240,255,' + (0.1 + r() * 0.55) + ')';
+      const s = r() < .82 ? 1.2 : 2; c.fillRect(r() * W, r() * 230, s, s);
     }
+    frozenAurora(c);
+    frozenMoon(c, r);
+    frozenRidges(c, r);
+  }
+
+  function frozenPit(c, r) {
+    let g;
     // pit + snowfield ground
     pitFrame(c, '#030811');
     c.save(); c.beginPath(); c.ellipse(ax, ay, arx, ary, 0, 0, TAU); c.clip();
@@ -307,6 +328,21 @@
       const x = ax + Math.cos(t) * (arx + 3), y = ay + Math.sin(t) * (ary + 3);
       ell(c, x, y - 6, 26, 8, 'rgba(226,244,255,.6)', null, 0, t * .1);
     }
+  }
+
+  function buildFrozen(c) {
+    const r = mulberry32(77123);
+    frozenBack(c, r);
+    let g;
+    // dark valley floor around the pit
+    g = c.createLinearGradient(0, 300, 0, H);
+    g.addColorStop(0, '#12253a'); g.addColorStop(.35, '#0a1522'); g.addColorStop(1, '#04080e');
+    c.fillStyle = g; c.fillRect(0, 300, W, H - 300);
+    for (let i = 0; i < 10; i++) {
+      const left = i % 2 === 0, x = left ? 60 + r() * 220 : 1000 + r() * 220, y = 380 + r() * 28;
+      ell(c, x, y, 110 + r() * 80, 16 + r() * 10, 'rgba(150,190,220,' + (.06 + r() * .06) + ')');
+    }
+    frozenPit(c, r);
     brazier(c, 122, 352, '#22384e', '#1e2c3b', '#8fb8d8', 'rgba(170,220,255,.34)');
     brazier(c, 1158, 352, '#22384e', '#1e2c3b', '#8fb8d8', 'rgba(170,220,255,.34)');
     poleBanner(c, 282, 318, .92, '#2b4a66', '#9dc2e0', '#e4f4ff', 5);
@@ -314,8 +350,7 @@
     iceCorner(c, true); iceCorner(c, false);
     g = c.createLinearGradient(0, H - 150, 0, H);
     g.addColorStop(0, 'rgba(0,4,10,0)'); g.addColorStop(1, 'rgba(0,4,10,.66)');
-    c.fillStyle = g; c.fillRect(0, H - 150, W, 150);
-  }
+    c.fillStyle = g; c.fillRect(0, H - 150, W, 150);  }
 
   function frozenLive(c, t) {
     c.save(); c.globalCompositeOperation = 'lighter';
@@ -365,35 +400,7 @@
     c.restore();
   }
 
-  function buildDrowned(c) {
-    const r = mulberry32(33451);
-    let g = c.createLinearGradient(0, 0, 0, 360);
-    g.addColorStop(0, '#020a0b'); g.addColorStop(.4, '#06201f'); g.addColorStop(.78, '#0b3532'); g.addColorStop(1, '#1a5148');
-    c.fillStyle = g; c.fillRect(0, 0, W, H);
-    g = c.createLinearGradient(0, 250, 0, 350);
-    g.addColorStop(0, 'rgba(60,150,130,0)'); g.addColorStop(.55, 'rgba(60,160,140,.26)'); g.addColorStop(1, 'rgba(10,40,38,.5)');
-    c.fillStyle = g; c.fillRect(0, 250, W, 110);
-    // light shafts from the ceiling
-    c.save(); c.globalCompositeOperation = 'lighter';
-    for (const s of [[420, 40, 130, 300], [610, 20, 170, 320], [980, 30, 120, 300]]) {
-      const gr = c.createLinearGradient(0, 100, 0, 340);
-      gr.addColorStop(0, 'rgba(150,235,210,.12)'); gr.addColorStop(1, 'rgba(110,200,180,0)');
-      c.fillStyle = gr; c.beginPath(); c.moveTo(s[0], s[1] + 80); c.lineTo(s[0] + 70, s[1] + 80); c.lineTo(s[0] + s[2] + 90, s[3]); c.lineTo(s[0] + s[2] - 60, s[3]); c.closePath(); c.fill();
-    }
-    c.restore();
-    // broken arches along the back
-    for (const a of [[150, 322, 250, 140, 0], [470, 322, 226, 200, 1], [880, 322, 232, 190, 1], [1130, 322, 258, 140, 0]]) {
-      c.strokeStyle = '#0a1a19'; c.lineWidth = 26; c.lineCap = 'butt';
-      c.beginPath();
-      if (a[4]) c.arc(a[0], a[2] - 40, a[3] * .52, Math.PI, 0); else { c.moveTo(a[0], a[2]); c.lineTo(a[0], a[1]); }
-      c.stroke();
-      c.strokeStyle = 'rgba(110,190,170,.16)'; c.lineWidth = 5;
-      c.beginPath();
-      if (a[4]) c.arc(a[0], a[2] - 40, a[3] * .52 + 8, Math.PI * 1.15, Math.PI * 1.7); else { c.moveTo(a[0] - 8, a[2]); c.lineTo(a[0] - 8, a[1] + 6); }
-      c.stroke();
-    }
-    // great stone pillars with carved faces, runes, moss and glowing mushrooms
-    for (const p of [[250, 34, 330], [560, 30, 310], [700, 24, 300], [1000, 32, 318]]) {
+  function drownedPillar(c, p, r) {
       const px = p[0], pw = p[1], top = 120 + r() * 24, base = p[2];
       const pg = c.createLinearGradient(px - pw, 0, px + pw, 0);
       pg.addColorStop(0, '#123029'); pg.addColorStop(.35, '#0d2521'); pg.addColorStop(.75, '#081715'); pg.addColorStop(1, '#040c0b');
@@ -410,7 +417,40 @@
       for (let i = 0; i < 2; i++) { c.save(); c.translate(px + (i ? 12 : -8), fy + 72 + i * 28); runeGlyph(c, p[0] + i, 9, 'rgba(110,240,210,.5)', 3); c.restore(); }
       for (let i = 0; i < 6; i++) { const mxp = px + (r() - .5) * pw, myp = base - 20 - r() * 120; ell(c, mxp, myp, 8 + r() * 14, 4 + r() * 5, 'rgba(30,90,66,' + (.3 + r() * .2) + ')'); }
       for (let i = 0; i < 5; i++) { const mxp = px + (r() - .5) * pw * 1.3, myp = base - 14 - r() * 90; c.fillStyle = 'rgba(120,255,230,.6)'; c.beginPath(); c.arc(mxp, myp, 2 + r() * 2, 0, TAU); c.fill(); }
+  }
+
+  function drownedArches(c) {
+    // broken arches along the back
+    for (const a of [[150, 322, 250, 140, 0], [470, 322, 226, 200, 1], [880, 322, 232, 190, 1], [1130, 322, 258, 140, 0]]) {
+      c.strokeStyle = '#0a1a19'; c.lineWidth = 26; c.lineCap = 'butt';
+      c.beginPath();
+      if (a[4]) c.arc(a[0], a[2] - 40, a[3] * .52, Math.PI, 0); else { c.moveTo(a[0], a[2]); c.lineTo(a[0], a[1]); }
+      c.stroke();
+      c.strokeStyle = 'rgba(110,190,170,.16)'; c.lineWidth = 5;
+      c.beginPath();
+      if (a[4]) c.arc(a[0], a[2] - 40, a[3] * .52 + 8, Math.PI * 1.15, Math.PI * 1.7); else { c.moveTo(a[0] - 8, a[2]); c.lineTo(a[0] - 8, a[1] + 6); }
+      c.stroke();
     }
+  }
+
+  function drownedBack(c, r) {
+    let g = c.createLinearGradient(0, 0, 0, 360);
+    g.addColorStop(0, '#020a0b'); g.addColorStop(.4, '#06201f'); g.addColorStop(.78, '#0b3532'); g.addColorStop(1, '#1a5148');
+    c.fillStyle = g; c.fillRect(0, 0, W, H);
+    g = c.createLinearGradient(0, 250, 0, 350);
+    g.addColorStop(0, 'rgba(60,150,130,0)'); g.addColorStop(.55, 'rgba(60,160,140,.26)'); g.addColorStop(1, 'rgba(10,40,38,.5)');
+    c.fillStyle = g; c.fillRect(0, 250, W, 110);
+    // light shafts from the ceiling
+    c.save(); c.globalCompositeOperation = 'lighter';
+    for (const s of [[420, 40, 130, 300], [610, 20, 170, 320], [980, 30, 120, 300]]) {
+      const gr = c.createLinearGradient(0, 100, 0, 340);
+      gr.addColorStop(0, 'rgba(150,235,210,.12)'); gr.addColorStop(1, 'rgba(110,200,180,0)');
+      c.fillStyle = gr; c.beginPath(); c.moveTo(s[0], s[1] + 80); c.lineTo(s[0] + 70, s[1] + 80); c.lineTo(s[0] + s[2] + 90, s[3]); c.lineTo(s[0] + s[2] - 60, s[3]); c.closePath(); c.fill();
+    }
+    c.restore();
+    drownedArches(c);
+    // great stone pillars with carved faces, runes, moss and glowing mushrooms
+    for (const p of [[250, 34, 330], [560, 30, 310], [700, 24, 300], [1000, 32, 318]]) drownedPillar(c, p, r);
     // waterfall at the back
     const fx = 776, fw = 40;
     c.fillStyle = '#040d0d'; c.beginPath(); c.moveTo(fx - fw, 322); c.lineTo(fx - fw * .7, 176); c.lineTo(fx + fw * .7, 176); c.lineTo(fx + fw, 322); c.closePath(); c.fill();
@@ -437,6 +477,10 @@
     g.addColorStop(0, '#0b2a27'); g.addColorStop(.4, '#061715'); g.addColorStop(1, '#020808');
     c.fillStyle = g; c.fillRect(0, 300, W, H - 300);
     for (let i = 0; i < 26; i++) { const x = r() * W, y = 330 + r() * 46; c.fillStyle = 'rgba(110,210,190,' + (.04 + r() * .08) + ')'; c.fillRect(x, y, 26 + r() * 46, 2); }
+  }
+
+  function drownedPit(c, r) {
+    let g;
     // pit + flooded flagstone floor
     pitFrame(c, '#020807');
     c.save(); c.beginPath(); c.ellipse(ax, ay, arx, ary, 0, 0, TAU); c.clip();
@@ -474,6 +518,13 @@
       const x = ax + Math.cos(a) * (arx + 2), y = ay + Math.sin(a) * (ary + 2);
       ell(c, x, y, 3 + r() * 3, 2.4 + r() * 2, 'rgba(150,180,160,.4)', 'rgba(0,0,0,.5)', 1);
     }
+  }
+
+  function buildDrowned(c) {
+    const r = mulberry32(33451);
+    drownedBack(c, r);
+    drownedPit(c, r);
+    let g;
     poleBanner(c, 300, 316, .92, '#1c463a', '#5fb09a', '#d6fff4', 3);
     poleBanner(c, 962, 322, .92, '#1c463a', '#5fb09a', '#d6fff4', 0);
     brazier(c, 122, 352, '#3a2c22', '#26352f', '#7fa595', 'rgba(140,255,225,.34)');
@@ -481,8 +532,7 @@
     drownedCorner(c, true); drownedCorner(c, false);
     g = c.createLinearGradient(0, H - 150, 0, H);
     g.addColorStop(0, 'rgba(0,6,6,0)'); g.addColorStop(1, 'rgba(0,6,6,.66)');
-    c.fillStyle = g; c.fillRect(0, H - 150, W, 150);
-  }
+    c.fillStyle = g; c.fillRect(0, H - 150, W, 150);  }
 
   function drownedLive(c, t) {
     c.save(); c.globalCompositeOperation = 'lighter';
@@ -526,8 +576,51 @@
     c.restore();
   }
 
-  function buildDoom(c) {
-    const r = mulberry32(91807);
+  function doomSpire(c, x, base, h, w) {
+      c.fillStyle = '#0a0606'; c.beginPath();
+      c.moveTo(x - w, base); c.lineTo(x - w * .36, base - h * .62); c.lineTo(x - w * .1, base - h); c.lineTo(x + w * .22, base - h * .7); c.lineTo(x + w * .5, base - h * .44); c.lineTo(x + w, base); c.closePath(); c.fill();
+      c.fillStyle = 'rgba(255,130,70,.25)';
+      c.beginPath(); c.moveTo(x - w * .1, base - h); c.lineTo(x + w * .22, base - h * .7); c.lineTo(x + w * .08, base - h * .6); c.lineTo(x - w * .06, base - h * .78); c.closePath(); c.fill();
+  }
+
+  function doomSpires(c, r) {
+    for (let i = 0; i < 12; i++) { const x = 40 + i * 112 + (r() - .5) * 40, h = 80 + r() * 110, w = 20 + r() * 24; if (x > 340 && x < 560) continue; doomSpire(c, x, 336, h, w); }
+  }
+
+  function doomTower(c, tw, r) {
+    const x = tw[0], base = tw[1], w = tw[2], h = tw[3];
+    c.fillStyle = '#0c0707'; c.beginPath();
+    c.moveTo(x - w, base); c.lineTo(x - w * .86, base - h * .78); c.lineTo(x - w * .5, base - h); c.lineTo(x - w * .16, base - h * .9); c.lineTo(x + w * .1, base - h * .98); c.lineTo(x + w * .6, base - h * .8); c.lineTo(x + w, base); c.closePath(); c.fill();
+    c.strokeStyle = '#030202'; c.lineWidth = 4; c.stroke();
+    c.fillStyle = 'rgba(255,120,50,.3)'; c.beginPath(); c.moveTo(x + w * .6, base - h * .8); c.lineTo(x + w, base); c.lineTo(x + w * .74, base); c.lineTo(x + w * .5, base - h * .6); c.closePath(); c.fill();
+    for (let i = 0; i < 5; i++) {
+      const wx = x - w * .45 + r() * w * .9, wy = base - h * .3 - r() * h * .45;
+      c.fillStyle = 'rgba(255,' + (140 + r() * 60 | 0) + ',50,' + (.5 + r() * .4) + ')'; c.fillRect(wx, wy, 5, 8);
+    }
+    c.fillStyle = 'rgba(255,140,60,.12)'; c.beginPath(); c.ellipse(x, base - h * .5, w * 1.5, h * .55, 0, 0, TAU); c.fill();
+  }
+
+  function doomLava(c) {
+    // lava fall spilling off a black cliff
+    c.fillStyle = '#120909'; c.beginPath(); c.moveTo(372, 340); c.lineTo(396, 150); c.lineTo(500, 140); c.lineTo(532, 340); c.closePath(); c.fill();
+    c.strokeStyle = '#040202'; c.lineWidth = 5; c.stroke();
+    c.strokeStyle = 'rgba(255,140,70,.22)'; c.lineWidth = 4; line(c, 398, 150, 500, 141);
+    // glowing pour: warm body with bright core streaks
+    const pg = c.createLinearGradient(422, 0, 486, 0);
+    pg.addColorStop(0, 'rgba(255,70,15,.85)'); pg.addColorStop(.5, 'rgba(255,190,70,.95)'); pg.addColorStop(1, 'rgba(255,90,20,.85)');
+    c.fillStyle = pg; c.beginPath(); c.moveTo(432, 150); c.lineTo(476, 146); c.lineTo(488, 246); c.lineTo(420, 246); c.closePath(); c.fill();
+    c.fillStyle = '#fff0b8'; c.globalAlpha = .55;
+    for (let i = 0; i < 4; i++) { const x = 438 + i * 10; c.fillRect(x, 152, 3.4, 90 - i * 6); }
+    c.globalAlpha = 1;
+    ell(c, 448, 148, 26, 5, 'rgba(255,210,120,.8)');
+    c.save(); c.globalCompositeOperation = 'lighter';
+    const lg = c.createRadialGradient(447, 244, 8, 447, 244, 150);
+    lg.addColorStop(0, 'rgba(255,150,50,.42)'); lg.addColorStop(.5, 'rgba(230,80,20,.18)'); lg.addColorStop(1, 'rgba(120,30,10,0)');
+    c.fillStyle = lg; c.beginPath(); c.ellipse(447, 248, 170, 44, 0, 0, TAU); c.fill();
+    c.restore();
+  }
+
+  function doomBack(c, r) {
     let g = c.createLinearGradient(0, 0, 0, 380);
     g.addColorStop(0, '#080202'); g.addColorStop(.34, '#1d0705'); g.addColorStop(.62, '#45110a'); g.addColorStop(.84, '#7c220d'); g.addColorStop(1, '#b84a16');
     c.fillStyle = g; c.fillRect(0, 0, W, H);
@@ -558,44 +651,9 @@
         c.beginPath(); c.ellipse(x, y, 88 + r() * 110, 15 + r() * 22, (r() - .5) * .14, 0, TAU); c.fill();
       }
     }
-    // distant obsidian spires
-    function spire(x, base, h, w) {
-      c.fillStyle = '#0a0606'; c.beginPath();
-      c.moveTo(x - w, base); c.lineTo(x - w * .36, base - h * .62); c.lineTo(x - w * .1, base - h); c.lineTo(x + w * .22, base - h * .7); c.lineTo(x + w * .5, base - h * .44); c.lineTo(x + w, base); c.closePath(); c.fill();
-      c.fillStyle = 'rgba(255,130,70,.25)';
-      c.beginPath(); c.moveTo(x - w * .1, base - h); c.lineTo(x + w * .22, base - h * .7); c.lineTo(x + w * .08, base - h * .6); c.lineTo(x - w * .06, base - h * .78); c.closePath(); c.fill();
-    }
-    for (let i = 0; i < 12; i++) { const x = 40 + i * 112 + (r() - .5) * 40, h = 80 + r() * 110, w = 20 + r() * 24; if (x > 340 && x < 560) continue; spire(x, 336, h, w); }
-    // ruined towers with glowing windows
-    for (const tw of [[250, 336, 44, 118], [1100, 336, 50, 140], [640, 336, 58, 150]]) {
-      const x = tw[0], base = tw[1], w = tw[2], h = tw[3];
-      c.fillStyle = '#0c0707'; c.beginPath();
-      c.moveTo(x - w, base); c.lineTo(x - w * .86, base - h * .78); c.lineTo(x - w * .5, base - h); c.lineTo(x - w * .16, base - h * .9); c.lineTo(x + w * .1, base - h * .98); c.lineTo(x + w * .6, base - h * .8); c.lineTo(x + w, base); c.closePath(); c.fill();
-      c.strokeStyle = '#030202'; c.lineWidth = 4; c.stroke();
-      c.fillStyle = 'rgba(255,120,50,.3)'; c.beginPath(); c.moveTo(x + w * .6, base - h * .8); c.lineTo(x + w, base); c.lineTo(x + w * .74, base); c.lineTo(x + w * .5, base - h * .6); c.closePath(); c.fill();
-      for (let i = 0; i < 5; i++) {
-        const wx = x - w * .45 + r() * w * .9, wy = base - h * .3 - r() * h * .45;
-        c.fillStyle = 'rgba(255,' + (140 + r() * 60 | 0) + ',50,' + (.5 + r() * .4) + ')'; c.fillRect(wx, wy, 5, 8);
-      }
-      c.fillStyle = 'rgba(255,140,60,.12)'; c.beginPath(); c.ellipse(x, base - h * .5, w * 1.5, h * .55, 0, 0, TAU); c.fill();
-    }
-    // lava fall spilling off a black cliff
-    c.fillStyle = '#120909'; c.beginPath(); c.moveTo(372, 340); c.lineTo(396, 150); c.lineTo(500, 140); c.lineTo(532, 340); c.closePath(); c.fill();
-    c.strokeStyle = '#040202'; c.lineWidth = 5; c.stroke();
-    c.strokeStyle = 'rgba(255,140,70,.22)'; c.lineWidth = 4; line(c, 398, 150, 500, 141);
-    // glowing pour: warm body with bright core streaks
-    const pg = c.createLinearGradient(422, 0, 486, 0);
-    pg.addColorStop(0, 'rgba(255,70,15,.85)'); pg.addColorStop(.5, 'rgba(255,190,70,.95)'); pg.addColorStop(1, 'rgba(255,90,20,.85)');
-    c.fillStyle = pg; c.beginPath(); c.moveTo(432, 150); c.lineTo(476, 146); c.lineTo(488, 246); c.lineTo(420, 246); c.closePath(); c.fill();
-    c.fillStyle = '#fff0b8'; c.globalAlpha = .55;
-    for (let i = 0; i < 4; i++) { const x = 438 + i * 10; c.fillRect(x, 152, 3.4, 90 - i * 6); }
-    c.globalAlpha = 1;
-    ell(c, 448, 148, 26, 5, 'rgba(255,210,120,.8)');
-    c.save(); c.globalCompositeOperation = 'lighter';
-    const lg = c.createRadialGradient(447, 244, 8, 447, 244, 150);
-    lg.addColorStop(0, 'rgba(255,150,50,.42)'); lg.addColorStop(.5, 'rgba(230,80,20,.18)'); lg.addColorStop(1, 'rgba(120,30,10,0)');
-    c.fillStyle = lg; c.beginPath(); c.ellipse(447, 248, 170, 44, 0, 0, TAU); c.fill();
-    c.restore();
+    doomSpires(c, r);
+    for (const tw of [[250, 336, 44, 118], [1100, 336, 50, 140], [640, 336, 58, 150]]) doomTower(c, tw, r);
+    doomLava(c);
     // broken chains between the towers
     c.strokeStyle = '#050303'; c.lineWidth = 3; c.setLineDash([7, 5]);
     for (const ch of [[250, 232, 640, 202], [640, 200, 1000, 222], [1100, 210, 1000, 226]]) { c.beginPath(); c.moveTo(ch[0], ch[1]); c.quadraticCurveTo((ch[0] + ch[2]) / 2, Math.max(ch[1], ch[3]) + 46, ch[2], ch[3]); c.stroke(); }
@@ -608,6 +666,10 @@
     g = c.createLinearGradient(0, 300, 0, H);
     g.addColorStop(0, '#1b0c08'); g.addColorStop(.35, '#0f0706'); g.addColorStop(1, '#050303');
     c.fillStyle = g; c.fillRect(0, 300, W, H - 300);
+  }
+
+  function doomPit(c, r) {
+    let g;
     // pit + basalt ground
     pitFrame(c, '#060202');
     c.save(); c.beginPath(); c.ellipse(ax, ay, arx, ary, 0, 0, TAU); c.clip();
@@ -646,6 +708,13 @@
     runeRing(c, '#ff8a3c', '#ffd08a', 4, 'knot');
     innerShade(c, .46);
     c.restore();
+  }
+
+  function buildDoom(c) {
+    const r = mulberry32(91807);
+    doomBack(c, r);
+    doomPit(c, r);
+    let g;
     rimRings(c, '#050202', '#3c1c13', 'rgba(255,145,75,.36)', '#24120d');
     for (let i = 0; i < 9; i++) {
       const a = 3.62 + i * .2, x = ax + Math.cos(a) * (arx + 4), y = ay + Math.sin(a) * (ary + 4), h = 26 + (i % 3) * 14, tip = i % 2 ? 6 : -4;
@@ -660,8 +729,7 @@
     doomCorner(c, true); doomCorner(c, false);
     g = c.createLinearGradient(0, H - 150, 0, H);
     g.addColorStop(0, 'rgba(4,0,0,0)'); g.addColorStop(1, 'rgba(4,0,0,.66)');
-    c.fillStyle = g; c.fillRect(0, H - 150, W, 150);
-  }
+    c.fillStyle = g; c.fillRect(0, H - 150, W, 150);  }
 
   function doomLive(c, t) {
     c.save(); c.globalCompositeOperation = 'lighter';
@@ -739,8 +807,17 @@
     c.restore();
   }
 
-  function buildStorm(c) {
-    const r = mulberry32(55219);
+  function stormDeadTree(c, x, base, h, lean) {
+      c.strokeStyle = '#070c0a'; c.lineCap = 'round';
+      c.lineWidth = 9; c.beginPath(); c.moveTo(x, base); c.quadraticCurveTo(x + lean * .3, base - h * .5, x + lean, base - h); c.stroke();
+      c.lineWidth = 5;
+      for (let k = 0; k < 4; k++) {
+        const u = .38 + k * .15, bx = x + lean * u, by = base - h * u, dirx = k % 2 ? 1 : -1, bl = h * (.28 - k * .03);
+        c.beginPath(); c.moveTo(bx, by); c.quadraticCurveTo(bx + dirx * bl * .6, by - bl * .3, bx + dirx * bl, by - bl * .72); c.stroke();
+      }
+  }
+
+  function stormBack(c, r) {
     let g = c.createLinearGradient(0, 0, 0, 390);
     g.addColorStop(0, '#05080b'); g.addColorStop(.3, '#0c151a'); g.addColorStop(.58, '#1a2726'); g.addColorStop(.82, '#38442f'); g.addColorStop(1, '#6b7448');
     c.fillStyle = g; c.fillRect(0, 0, W, H);
@@ -774,16 +851,7 @@
       c.fillStyle = 'rgba(180,214,110,.2)'; c.fillRect(x - 1.5, y - h * .62, 3, 7);
     }
     // dead trees
-    function deadTree(x, base, h, lean) {
-      c.strokeStyle = '#070c0a'; c.lineCap = 'round';
-      c.lineWidth = 9; c.beginPath(); c.moveTo(x, base); c.quadraticCurveTo(x + lean * .3, base - h * .5, x + lean, base - h); c.stroke();
-      c.lineWidth = 5;
-      for (let k = 0; k < 4; k++) {
-        const u = .38 + k * .15, bx = x + lean * u, by = base - h * u, dirx = k % 2 ? 1 : -1, bl = h * (.28 - k * .03);
-        c.beginPath(); c.moveTo(bx, by); c.quadraticCurveTo(bx + dirx * bl * .6, by - bl * .3, bx + dirx * bl, by - bl * .72); c.stroke();
-      }
-    }
-    deadTree(188, 336, 146, 26); deadTree(1096, 336, 170, -32); deadTree(392, 330, 104, -18);
+    stormDeadTree(c, 188, 336, 146, 26); stormDeadTree(c, 1096, 336, 170, -32); stormDeadTree(c, 392, 330, 104, -18);
     // rain veil at the back
     g = c.createLinearGradient(0, 180, 0, 372);
     g.addColorStop(0, 'rgba(170,200,180,0)'); g.addColorStop(.6, 'rgba(170,200,180,.08)'); g.addColorStop(1, 'rgba(24,36,28,.24)');
@@ -799,6 +867,19 @@
       const left = i % 2 === 0, x = left ? 40 + r() * 260 : 980 + r() * 260, y = 348 + r() * 210;
       ell(c, x, y, 40 + r() * 70, 9 + r() * 12, 'rgba(120,150,110,' + (.05 + r() * .05) + ')', 'rgba(200,228,150,.14)', 1.6);
     }
+  }
+
+  function stormWardStones(c) {
+    // the living ward stones that channel the arena hazard
+    const stones = ENV.stormstones || [];
+    for (let i = 0; i < stones.length; i++) {
+      const s = stones[i];
+      wardStone(c, s.x, s.y, 92 + (i % 2) * 18, 25 + (i % 3) * 4, (i % 2 ? 1 : -1) * .07, i + 1);
+    }
+  }
+
+  function stormPit(c, r) {
+    let g;
     // pit + ancient turf floor
     pitFrame(c, '#040806');
     c.save(); c.beginPath(); c.ellipse(ax, ay, arx, ary, 0, 0, TAU); c.clip();
@@ -838,12 +919,14 @@
     innerShade(c, .46);
     c.restore();
     rimRings(c, '#050a07', '#3a4a33', 'rgba(210,236,150,.36)', '#1c2618');
-    // the living ward stones that channel the arena hazard
-    const stones = ENV.stormstones || [];
-    for (let i = 0; i < stones.length; i++) {
-      const s = stones[i];
-      wardStone(c, s.x, s.y, 92 + (i % 2) * 18, 25 + (i % 3) * 4, (i % 2 ? 1 : -1) * .07, i + 1);
-    }
+    stormWardStones(c);
+  }
+
+  function buildStorm(c) {
+    const r = mulberry32(55219);
+    stormBack(c, r);
+    stormPit(c, r);
+    let g;
     poleBanner(c, 282, 318, .92, '#2c3b24', '#8ea852', '#eaf6bc', 2);
     poleBanner(c, 988, 324, .92, '#2c3b24', '#8ea852', '#eaf6bc', 5);
     brazier(c, 122, 352, '#2a2c1c', '#232a22', '#8a8040', 'rgba(236,212,96,.4)');
@@ -851,8 +934,7 @@
     stormCorner(c, true); stormCorner(c, false);
     g = c.createLinearGradient(0, H - 150, 0, H);
     g.addColorStop(0, 'rgba(2,6,4,0)'); g.addColorStop(1, 'rgba(2,6,4,.68)');
-    c.fillStyle = g; c.fillRect(0, H - 150, W, 150);
-  }
+    c.fillStyle = g; c.fillRect(0, H - 150, W, 150);  }
 
   function stormLive(c, t) {
     c.save(); c.globalCompositeOperation = 'lighter';

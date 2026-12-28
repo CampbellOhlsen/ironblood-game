@@ -136,21 +136,30 @@ const CLASS_BY_ID = Object.create(null);
 for (const c of CLASSES) CLASS_BY_ID[c.id] = c;
 const CLASS_IDS = CLASSES.map(c => c.id);
 function classFor(id) { return CLASS_BY_ID[id] || CLASSES[0]; }
-function applyClassToPlayer(p, cls, renameDefault) {
-  if (!p || !cls) return;
-  const oldDefault = classFor(p.classId).name;
+function applyClassBaseStats(p, cls) {
   const pal = PALETTES[cls.palette] || PALETTES[0];
   p.classId = cls.id; p.title = cls.role; p.weapon = WEAPONS[cls.weapon] || WEAPONS.unarmed;
   p.color = pal.accent; p.palette = pal.art;
   p.upgrades = p.upgrades || [];
   p.stats = statsFor(p.upgrades, cls.id);
-  const newMax = 100 + p.stats.hp;
-  const oldMax = p.maxHp == null ? newMax : p.maxHp;
+}
+function applyClassSwapHealth(p, newMax, oldMax) {
   p.maxHp = newMax;
   if (p.dead) p.hp = 0;
   else if (newMax >= oldMax) p.hp = Math.min(newMax, (p.hp == null ? oldMax : p.hp) + (newMax - oldMax));
   else p.hp = Math.min(p.hp == null ? newMax : p.hp, newMax);
-  const renaming = renameDefault && p.name === oldDefault && !(p.isLocal && save.name);
+}
+function shouldRenameForClass(p, renameDefault, oldDefault) {
+  return !!(renameDefault && p.name === oldDefault && !(p.isLocal && save.name));
+}
+function applyClassToPlayer(p, cls, renameDefault) {
+  if (!p || !cls) return;
+  const oldDefault = classFor(p.classId).name;
+  applyClassBaseStats(p, cls);
+  const newMax = 100 + p.stats.hp;
+  const oldMax = p.maxHp == null ? newMax : p.maxHp;
+  applyClassSwapHealth(p, newMax, oldMax);
+  const renaming = shouldRenameForClass(p, renameDefault, oldDefault);
   if (!p.name || renaming) p.name = cls.name;
 }
 
@@ -403,9 +412,14 @@ function boonNumHtml(text) {
 function emptyStats() {
   return { dmg: 1, atkSpd: 1, speed: 1, range: 1, arc: 1, hp: 0, dashCd: 1, dashN: 0, lifesteal: 0, crit: 0, critN: 0, critMult: 2, armor: 0, armorN: 0, bane: 0, pierce: 0, parry: 0, stagger: 0, staggerBoss: 0, counter: 0 };
 }
-function statsFor(list, classId) {
-  const st = emptyStats();
-  if (list) for (const id of list) { const u = UPGRADE_BY_ID[id]; if (u) u.apply(st); }
+function applyBoonStats(st, list) {
+  if (!list) return;
+  for (const id of list) {
+    const u = UPGRADE_BY_ID[id];
+    if (u) u.apply(st);
+  }
+}
+function finalizeBoonStats(st) {
   // Every copy stacks: dash and armour use repeated multipliers, crit stacks
   // as chance and then as extra critical damage.
   st.dashCd = Math.max(.12, Math.pow(.82, st.dashN));
@@ -414,24 +428,45 @@ function statsFor(list, classId) {
   st.critMult = 2 + .5 * Math.max(0, st.critN - 5);
   st.parry = Math.min(.6, st.parry);
   st.stagger = Math.min(.9, st.stagger);
+}
+function applyClassOffenseMods(st, m) {
+  if (m.dmg) st.dmg *= m.dmg;
+  if (m.atkSpd) st.atkSpd *= m.atkSpd;
+  if (m.speed) st.speed *= m.speed;
+  if (m.range) st.range *= m.range;
+  if (m.hp) st.hp += m.hp;
+}
+function applyClassDefenseMods(st, m) {
+  if (m.armor) st.armor = Math.min(.9, 1 - (1 - st.armor) * (1 - m.armor));
+  if (m.critAdd) st.crit = Math.min(1, st.crit + m.critAdd);
+  if (m.dashCd) st.dashCd = Math.max(.12, st.dashCd * m.dashCd);
+}
+function statsFor(list, classId) {
+  const st = emptyStats();
+  applyBoonStats(st, list);
+  finalizeBoonStats(st);
   // Class strengths sit on top of the boons.
   const cls = classId ? CLASS_BY_ID[classId] : null;
   if (cls && cls.mods) {
-    const m = cls.mods;
-    if (m.dmg) st.dmg *= m.dmg;
-    if (m.atkSpd) st.atkSpd *= m.atkSpd;
-    if (m.speed) st.speed *= m.speed;
-    if (m.range) st.range *= m.range;
-    if (m.hp) st.hp += m.hp;
-    if (m.armor) st.armor = Math.min(.9, 1 - (1 - st.armor) * (1 - m.armor));
-    if (m.critAdd) st.crit = Math.min(1, st.crit + m.critAdd);
-    if (m.dashCd) st.dashCd = Math.max(.12, st.dashCd * m.dashCd);
+    applyClassOffenseMods(st, cls.mods);
+    applyClassDefenseMods(st, cls.mods);
   }
   return st;
 }
 function attackChainFor(p) {
   const id = p && p.weapon && ATTACKS[p.weapon.id] ? p.weapon.id : 'sword';
   return ATTACKS[id];
+}
+function attackCounterBonus(st, p) {
+  return (st.counter || 0) > 0 && p.counterT > 0 ? st.counter : 0;
+}
+function attackDamageFor(cfg, p, st) {
+  return Math.max(1, Math.round(cfg.damage * st.dmg * (1 + (st.pierce || 0)) * (1 + attackCounterBonus(st, p))));
+}
+function attackShapeRange(out, cfg, st, shape) {
+  out.range = cfg.range * st.range;
+  if (shape === 'line') out.width = cfg.width * st.arc;
+  else out.arc = Math.min(3.05, cfg.arc * st.arc);
 }
 function attackStats(p, type) {
   const chain = attackChainFor(p);
@@ -443,18 +478,12 @@ function attackStats(p, type) {
     shape,
     dur: cfg.dur / st.atkSpd * wu,
     hitAt: cfg.hitAt / st.atkSpd * wu,
-    damage: Math.max(1, Math.round(cfg.damage * st.dmg * (1 + (st.pierce || 0)) * (1 + ((st.counter || 0) > 0 && p.counterT > 0 ? st.counter : 0)))),
+    damage: attackDamageFor(cfg, p, st),
     range: 0, arc: 0, width: 0,
     heavy: !!cfg.heavy, lunge: cfg.lunge, slow: cfg.slow
   };
-  if (shape === 'line') {
-    // LONG REACH stretches the thrust and widens it a little.
-    out.range = cfg.range * st.range;
-    out.width = cfg.width * st.arc;
-  } else {
-    out.range = cfg.range * st.range;
-    out.arc = Math.min(3.05, cfg.arc * st.arc);
-  }
+  // LONG REACH stretches the thrust and widens it a little.
+  attackShapeRange(out, cfg, st, shape);
   return out;
 }
 
@@ -872,13 +901,19 @@ function recordRun(entry) {
   submitSharedRun(run);
   return run;
 }
+function recordEndRunName(lp) {
+  return (lp && lp.name) || save.name || classFor(save.class).name;
+}
+function recordEndRunClass(lp) {
+  return (lp && lp.classId) || save.class;
+}
 // Save the local player's finished run. Practice runs are not recorded.
 function recordEndRun(info, cycle) {
   if (!info || info.practice) return null;
   const lp = getLocalPlayer();
   return recordRun({
-    name: (lp && lp.name) || save.name || classFor(save.class).name,
-    cls: (lp && lp.classId) || save.class,
+    name: recordEndRunName(lp),
+    cls: recordEndRunClass(lp),
     cycle: cycle || game.cycle || 1,
     diff: difficultyFor(game.difficulty).id,
     score: info.score,
@@ -1060,18 +1095,21 @@ function spawnBurst(id, x, y, opts) {
   bursts.push({ id, x, y, age: 0, dur, scale: opts.scale || 1.6, rot: opts.rot || 0, color: opts.color || null });
   if (bursts.length > 40) bursts.shift();
 }
+const TELEGRAPH_BURST = {
+  explosion: (r) => ({ id: 'explosion', scale: Math.min(4.2, Math.max(1.6, r / 32)) }),
+  rock: (r) => ({ id: 'rocks', scale: Math.max(1.5, r / 30) }),
+  rocks: (r) => ({ id: 'rocks', scale: Math.max(1.5, r / 30) }),
+  spike: (r) => ({ id: 'earth_spike', scale: Math.max(1.7, r / 28) }),
+  geyser: (r) => ({ id: 'geyser', scale: Math.max(1.7, r / 26) }),
+  wind: () => ({ id: 'wind', scale: 2.8 }),
+  spear: (r) => ({ id: 'explosion', scale: Math.max(1.5, r / 34) }),
+  lightning: (r) => ({ id: 'lightning', scale: Math.max(1.35, Math.min(2.6, r / 46)) }),
+  darkbolt: (r) => ({ id: 'darkbolt', scale: Math.max(1.45, Math.min(2.8, r / 42)) })
+};
 function spawnTelegraphBurst(fx, x, y, r, color) {
   if (!IB.BossFx) return;
-  let id = 'explosion';
-  let scale = Math.min(4.2, Math.max(1.6, r / 32));
-  if (fx === 'rock' || fx === 'rocks') { id = 'rocks'; scale = Math.max(1.5, r / 30); }
-  else if (fx === 'spike') { id = 'earth_spike'; scale = Math.max(1.7, r / 28); }
-  else if (fx === 'geyser') { id = 'geyser'; scale = Math.max(1.7, r / 26); }
-  else if (fx === 'wind') { id = 'wind'; scale = 2.8; }
-  else if (fx === 'spear') { id = 'explosion'; scale = Math.max(1.5, r / 34); }
-  else if (fx === 'lightning') { id = 'lightning'; scale = Math.max(1.35, Math.min(2.6, r / 46)); }
-  else if (fx === 'darkbolt') { id = 'darkbolt'; scale = Math.max(1.45, Math.min(2.8, r / 42)); }
-  spawnBurst(id, x, y, { scale, color });
+  const pick = (TELEGRAPH_BURST[fx] || TELEGRAPH_BURST.explosion)(r);
+  spawnBurst(pick.id, x, y, { scale: pick.scale, color });
 }
 function updateBursts(dt) {
   let w = 0;
@@ -1111,22 +1149,25 @@ function recordSourceDamage(src, amount) {
   boardAdd(game.damage, s.cat, s.key, s.name, s.color, amount);
   boardAdd(game.fightDamage, s.cat, s.key, s.name, s.color, amount);
 }
-function leaderboardRows(board) {
-  const rows = [];
-  for (const cat of ['players', 'enemies', 'env']) {
-    const g = board && board[cat];
-    if (!g) continue;
-    for (const key of Object.keys(g)) {
-      const e = g[key];
-      rows.push({ kind: cat, name: e.name || key, color: e.color || null, amount: Math.round(e.amount || 0) });
-    }
+function pushLeaderboardRows(rows, cat, g) {
+  if (!g) return;
+  for (const key of Object.keys(g)) {
+    const e = g[key];
+    rows.push({ kind: cat, name: e.name || key, color: e.color || null, amount: Math.round(e.amount || 0) });
   }
+}
+function finishLeaderboardRows(rows) {
   rows.sort((a, b) => b.amount - a.amount || a.name.localeCompare(b.name));
   // Only sources that actually dealt damage make the board.
   const shown = rows.filter(r => r.amount > 0);
   const total = shown.reduce((s, r) => s + r.amount, 0);
   for (const r of shown) r.share = total > 0 ? r.amount / total : 0;
   return { rows: shown, total };
+}
+function leaderboardRows(board) {
+  const rows = [];
+  for (const cat of ['players', 'enemies', 'env']) pushLeaderboardRows(rows, cat, board && board[cat]);
+  return finishLeaderboardRows(rows);
 }
 
 function clampPointToArena(x, y, margin) {
@@ -1206,42 +1247,70 @@ function enemyStageTier(index) {
   const i = clamp(Math.round(Number(index) || 0), 0, ENEMY_SETS.length - 1);
   return { hp: 1 + .075 * i, dmg: 1 + .055 * i, speed: 1 + .02 * i };
 }
+function enemyStatScales(set, tier, cyc, party, diff, spec) {
+  const hpScale = (set.hpMul || 1) * tier.hp * (1 + .22 * (cyc - 1)) * (1 + .18 * (party - 1)) * diff.hpMul * spec.hpMul;
+  const dmgScale = (set.dmgMul || 1) * tier.dmg * (1 + .14 * (cyc - 1)) * diff.dmgMul * spec.dmgMul;
+  const speedScale = (set.speedMul || 1) * tier.speed * (1 + .05 * (cyc - 1)) * diff.speedMul * spec.speedMul;
+  return { hp: hpScale, dmg: dmgScale, speed: speedScale };
+}
+function enemyOptionalStats(base) {
+  return {
+    meleeR: base.meleeR || 56,
+    rangeMin: base.rangeMin || 0, rangeMax: base.rangeMax || 0,
+    projSpeed: base.projSpeed || 0, shotRange: base.shotRange || 0
+  };
+}
 function enemyStatsFor(kind, index, cycle, partySize, difficultyId, wave) {
-  const ranged = kind === 'ranged';
-  const base = ranged ? ENEMY_BASE.ranged : ENEMY_BASE.melee;
+  const base = kind === 'ranged' ? ENEMY_BASE.ranged : ENEMY_BASE.melee;
   const set = enemySetForIndex(index);
   const diff = difficultyFor(difficultyId || game.difficulty || save.difficulty);
   const cyc = Math.max(1, cycle || 1);
   const party = Math.max(1, partySize || 1);
   const tier = enemyStageTier(index);
   const spec = Core.stageWaveSpec(cyc, party, wave);
-  const hpScale = (set.hpMul || 1) * tier.hp * (1 + .22 * (cyc - 1)) * (1 + .18 * (party - 1)) * diff.hpMul * spec.hpMul;
-  const dmgScale = (set.dmgMul || 1) * tier.dmg * (1 + .14 * (cyc - 1)) * diff.dmgMul * spec.dmgMul;
-  const speedScale = (set.speedMul || 1) * tier.speed * (1 + .05 * (cyc - 1)) * diff.speedMul * spec.speedMul;
+  const sc = enemyStatScales(set, tier, cyc, party, diff, spec);
   const pace = diff.castMul;
+  const opt = enemyOptionalStats(base);
   return {
-    hp: Math.max(1, Math.round(base.hp * hpScale)), dmg: Math.max(1, Math.round(base.dmg * dmgScale)),
-    speed: base.speed * speedScale, r: base.r, meleeR: base.meleeR || 56,
+    hp: Math.max(1, Math.round(base.hp * sc.hp)), dmg: Math.max(1, Math.round(base.dmg * sc.dmg)),
+    speed: base.speed * sc.speed, r: base.r, meleeR: opt.meleeR,
     windup: base.windup * pace * spec.windupMul, recover: base.recover * pace * spec.recoverMul,
-    rangeMin: base.rangeMin || 0, rangeMax: base.rangeMax || 0, projSpeed: base.projSpeed || 0, shotRange: base.shotRange || 0
+    rangeMin: opt.rangeMin, rangeMax: opt.rangeMax, projSpeed: opt.projSpeed, shotRange: opt.shotRange
   };
 }
-function createEnemyVisual(kind, x, y, seed, setIndex, wave) {
+function enemyVisualParts(kind, setIndex, wave) {
   const ranged = kind === 'ranged';
   const idx = clamp(setIndex == null ? (game.roundIndex || 0) : Math.round(setIndex), 0, ENEMY_SETS.length - 1);
   const set = enemySetForIndex(idx);
   const typeDef = ranged ? set.ranged : set.melee;
   const stats = enemyStatsFor(ranged ? 'ranged' : 'melee', idx, game.cycle || 1, players.length || 1, game.difficulty, wave);
+  return { ranged, idx, set, typeDef, stats };
+}
+function enemyVisualLook(typeDef, set) {
+  return {
+    color: typeDef.color || set.accent || '#ff8a3d',
+    dark: typeDef.dark || '#5a3a24',
+    shotY: typeDef.shotY || 46,
+    shotFx: typeDef.shot || 'spell_orb'
+  };
+}
+function enemyVisualOrbit(seed) {
+  return (Math.floor(seed * 3.7) % 2) ? -1 : 1;
+}
+function createEnemyVisual(kind, x, y, seed, setIndex, wave) {
+  const parts = enemyVisualParts(kind, setIndex, wave);
+  const typeDef = parts.typeDef, stats = parts.stats;
+  const look = enemyVisualLook(typeDef, parts.set);
   const s = seed == null ? rand(0, 6) : seed;
   return {
-    id: nextEnemyId++, kind: ranged ? 'ranged' : 'melee', name: typeDef.name, art: typeDef.art,
-    setIndex: idx, color: typeDef.color || set.accent || '#ff8a3d', dark: typeDef.dark || '#5a3a24', shotY: typeDef.shotY || 46,
-    shotFx: typeDef.shot || 'spell_orb',
+    id: nextEnemyId++, kind: parts.ranged ? 'ranged' : 'melee', name: typeDef.name, art: typeDef.art,
+    setIndex: parts.idx, color: look.color, dark: look.dark, shotY: look.shotY,
+    shotFx: look.shotFx,
     x, y, r: stats.r, hp: stats.hp, maxHp: stats.hp, faceX: 1, state: 'idle', stateT: 0, windup: stats.windup, recover: stats.recover,
     spawnT: 0, staggerT: 0,
     walkT: 0, moving: false, flashT: 0, seed: s, meleeR: stats.meleeR, speed: stats.speed, dmg: stats.dmg,
     rangeMin: stats.rangeMin, rangeMax: stats.rangeMax, projSpeed: stats.projSpeed, shotRange: stats.shotRange, cd: 0,
-    orbit: (Math.floor(s * 3.7) % 2) ? -1 : 1
+    orbit: enemyVisualOrbit(s)
   };
 }
 function createEnemy(kind, x, y, index, seed, wave) {
@@ -1251,6 +1320,16 @@ function createEnemy(kind, x, y, index, seed, wave) {
   e.cd = rand(.35, .95) * spec.gapMul;
   return e;
 }
+function stageEnemySpot(i) {
+  let x = STAGE_SPOTS[i][0] + rand(-26, 26), y = STAGE_SPOTS[i][1] + rand(-10, 10);
+  for (let tries = 0; tries < 8; tries++) {
+    let tooClose = false;
+    for (const p of players) if (Math.hypot(p.x - x, p.y - y) < 150) { tooClose = true; break; }
+    if (!tooClose) break;
+    x = clamp(x + rand(-60, 60), 180, 1100); y = clamp(y + rand(-30, 30), 290, 390);
+  }
+  return { x, y };
+}
 function spawnStageEnemies(index, wave) {
   enemies = [];
   const wv = wave ? 1 : 0;
@@ -1259,16 +1338,10 @@ function spawnStageEnemies(index, wave) {
   const count = spec.count;
   const rangedCount = spec.rangedCount;
   for (let i = 0; i < count; i++) {
-    let x = STAGE_SPOTS[i][0] + rand(-26, 26), y = STAGE_SPOTS[i][1] + rand(-10, 10);
-    for (let tries = 0; tries < 8; tries++) {
-      let tooClose = false;
-      for (const p of players) if (Math.hypot(p.x - x, p.y - y) < 150) { tooClose = true; break; }
-      if (!tooClose) break;
-      x = clamp(x + rand(-60, 60), 180, 1100); y = clamp(y + rand(-30, 30), 290, 390);
-    }
+    const spot = stageEnemySpot(i);
     const kind = i < rangedCount ? 'ranged' : 'melee';
     // The hard wave uses the same boss-themed enemy set as the normal wave.
-    const e = createEnemy(kind, x, y, index, null, wv);
+    const e = createEnemy(kind, spot.x, spot.y, index, null, wv);
     e.cd = (rand(.35, .9) + i * .18) * spec.gapMul;
     e.spawnT = -0.05 * i; // quick one-after-another entrance
     enemies.push(e);
@@ -1425,19 +1498,25 @@ function updateEnemy(e, dt) {
 function updateEnemies(dt) {
   for (const e of enemies) updateEnemy(e, dt);
 }
+function stageWaveDelay() {
+  return ((game.stageWave || 0) === 0 ? .8 : .9) * Math.max(.05, tuneNum('spawn.timing', 1));
+}
+function clearStageForWave() {
+  game.stageClearT = stageWaveDelay();
+  projectiles = []; telegraphs = []; rings = [];
+  if (net.mode === 'host') hostSendSnapshot();
+}
+function nextStagePhase() {
+  if ((game.stageWave || 0) === 0) beginHardWave();
+  else beginBossFight(game.roundIndex);
+}
 function updateStage(dt) {
   if (!game.stageActive) return;
   if (enemies.length > 0) { game.stageClearT = 0; return; }
-  if (game.stageClearT <= 0) {
-    game.stageClearT = ((game.stageWave || 0) === 0 ? .8 : .9) * Math.max(.05, tuneNum('spawn.timing', 1));
-    projectiles = []; telegraphs = []; rings = [];
-    if (net.mode === 'host') hostSendSnapshot();
-    return;
-  }
+  if (game.stageClearT <= 0) { clearStageForWave(); return; }
   game.stageClearT -= dt;
   if (game.stageClearT > 0) return;
-  if ((game.stageWave || 0) === 0) beginHardWave();
-  else beginBossFight(game.roundIndex);
+  nextStagePhase();
 }
 
 /* The extra hard wave between the normal stage wave and the boss. It uses
@@ -1483,33 +1562,41 @@ function spawnPickupWave() {
     spawnPickup(pt.x, pt.y);
   }
 }
+function collectPickup(k, p) {
+  if (p.dead || p.hp >= p.maxHp) return false;
+  if (Math.hypot(p.x - k.x, p.y - k.y) >= 46) return false;
+  const heal = Math.min(k.heal, p.maxHp - p.hp);
+  if (heal <= 0) return false;
+  p.hp += heal;
+  Sound.sfx('healthPickup');
+  addFloating(p.x, p.y - 124, `+${Math.round(heal)} HEALTH`, '#b7ff5a', 28);
+  sparkBurst(p.x, p.y - 40, '#b7ff5a', 12, 260);
+  emberBurst(p.x, p.y - 56, '#ff6a5a', 8, 200);
+  return true;
+}
+function pickupsCanSpawn() {
+  if (boss && boss.state === 'dying') return false;
+  if (game.stageActive && enemies.length === 0) return false;
+  return true;
+}
+function maybeSpawnPickup(dt) {
+  if (!pickupsCanSpawn()) return;
+  game.pickupT -= dt;
+  if (game.pickupT <= 0) {
+    game.pickupT = rand(20, 27);
+    if (pickups.length < MAX_PICKUPS) spawnPickupWave();
+  }
+}
 function updatePickups(dt) {
   for (let i = pickups.length - 1; i >= 0; i--) {
     const k = pickups[i];
     k.t += dt; k.life -= dt;
     if (k.life <= 0) { pickups.splice(i, 1); continue; }
     for (const p of players) {
-      if (p.dead || p.hp >= p.maxHp) continue;
-      if (Math.hypot(p.x - k.x, p.y - k.y) < 46) {
-        const heal = Math.min(k.heal, p.maxHp - p.hp);
-        if (heal <= 0) continue;
-        p.hp += heal;
-        Sound.sfx('healthPickup');
-        addFloating(p.x, p.y - 124, `+${Math.round(heal)} HEALTH`, '#b7ff5a', 28);
-        sparkBurst(p.x, p.y - 40, '#b7ff5a', 12, 260);
-        emberBurst(p.x, p.y - 56, '#ff6a5a', 8, 200);
-        pickups.splice(i, 1);
-        break;
-      }
+      if (collectPickup(k, p)) { pickups.splice(i, 1); break; }
     }
   }
-  if (boss && boss.state === 'dying') return;
-  if (game.stageActive && enemies.length === 0) return;
-  game.pickupT -= dt;
-  if (game.pickupT <= 0) {
-    game.pickupT = rand(20, 27);
-    if (pickups.length < MAX_PICKUPS) spawnPickupWave();
-  }
+  maybeSpawnPickup(dt);
 }
 
 /* ---- boss difficulty tuning (boon and cycle scaling stack on top) ---- */
@@ -1533,33 +1620,47 @@ function bossSpeedMul(index, cyc, scale, diff) { return (1 + .032 * index) * cyc
 function bossCastMul(cyc, scale, diff) { return ((diff && diff.castMul) || 1) / Math.min(1.6, cycleSpeedMul(cyc) * scale.speedMul); }
 function bossExtra(order, cyc) { return Math.min(5, (cyc - 1) + Math.floor((order - 1) / 2)); }
 
+function bossCycleArg(cycle) { return Math.max(1, cycle || 1); }
+function bossDefaultDifficulty(difficultyId) {
+  return difficultyFor(difficultyId || game.difficulty || save.difficulty);
+}
+function bossArenaColor(def) {
+  return (ARENAS[def.arena || 0] || ARENAS[0]).accent;
+}
+function bossSmokeColor(def) {
+  return def.smokeC || (def.breathP ? def.breathP[1] : '#8fdc4a');
+}
+function bossPatternsFor(def, cyc) {
+  return def.patterns.slice(0, Math.min(def.patterns.length, def.baseCount + (cyc - 1)));
+}
 function makeBoss(index, partySize, cycle, partyPlayers, difficultyId) {
   const def = BOSSES[index];
   const n = Math.max(1, partySize || 1);
-  const cyc = Math.max(1, cycle || 1);
-  const diff = difficultyFor(difficultyId || game.difficulty || save.difficulty);
+  const cyc = bossCycleArg(cycle);
+  const diff = bossDefaultDifficulty(difficultyId);
   // Boons are counted again here, right before the fight starts.
   const scale = boonScaleFor(partyPlayers || players || []);
   const baseHp = bossBaseHp(def.hp, cyc, scale, diff);
   const maxHp = scaledBossHp(baseHp, n);
   const speedMul = bossSpeedMul(index, cyc, scale, diff);
+  const attackGap = diff.attackGap || BOSS_ATTACK_MIN_GAP;
   return Object.assign({}, def, {
     baseHp, defHp: def.hp, partySize: n, order: index + 1, cycle: cyc, boonScale: scale,
-    arena: def.arena || 0, arenaCol: (ARENAS[def.arena || 0] || ARENAS[0]).accent,
+    arena: def.arena || 0, arenaCol: bossArenaColor(def),
     difficulty: diff.id, diffMoveMul: diff.speedMul,
     dmgMul: bossDmgMul(index, cyc, scale, diff),
     speedMul, pace: 1 / Math.min(2.1, speedMul * 1.12),
     castMul: bossCastMul(cyc, scale, diff),
-    attackGap: diff.attackGap || BOSS_ATTACK_MIN_GAP,
+    attackGap, sinceAttack: attackGap,
     moveMul: Math.min(1.6, 1 + .022 * index + .06 * (cyc - 1)),
     projMul: Math.min(1.6, 1 + .015 * index + .04 * (cyc - 1) + .04 * scale.power),
     extra: bossExtra(index + 1, cyc),
-    patterns: def.patterns.slice(0, Math.min(def.patterns.length, def.baseCount + (cyc - 1))),
-    smokeC: def.smokeC || (def.breathP ? def.breathP[1] : '#8fdc4a'),
+    patterns: bossPatternsFor(def, cyc),
+    smokeC: bossSmokeColor(def),
     x: 640, y: 322,
     hp: maxHp, maxHp, phase: 1,
     state: 'intro', introT: 0,
-    castT: 0, castDur: 0, events: [], recover: 0, timer: 0, cd: .25, act: null, attackCount: 0, sinceAttack: diff.attackGap || BOSS_ATTACK_MIN_GAP,
+    castT: 0, castDur: 0, events: [], recover: 0, timer: 0, cd: .25, act: null, attackCount: 0,
     sinceTeleport: BOSS_TELEPORT_MIN_GAP, teleportCd: 0, teleportCount: 0, lastTeleportAt: -999, teleportLog: [],
     dashLine: null, dashDist: 0, dashTg: null,
     flashT: 0, dieT: 0, deathFx: 0, finisher: false, pendingRage: false, followUp: null, forceAct: null,
@@ -1617,12 +1718,15 @@ function rosterOf() {
 // One reused move vector: the update loop reads x/y at once, so no per-frame object is needed.
 const MOVE_IN = { x: 0, y: 0 };
 const STILL = { x: 0, y: 0 };
+function keyAxis(negA, negB, posA, posB) {
+  let d = 0;
+  if (input.keys.has(negA) || input.keys.has(negB)) d -= 1;
+  if (input.keys.has(posA) || input.keys.has(posB)) d += 1;
+  return d;
+}
 function getMoveInput() {
-  let x = 0, y = 0;
-  if (input.keys.has('KeyA') || input.keys.has('ArrowLeft')) x -= 1;
-  if (input.keys.has('KeyD') || input.keys.has('ArrowRight')) x += 1;
-  if (input.keys.has('KeyW') || input.keys.has('ArrowUp')) y -= 1;
-  if (input.keys.has('KeyS') || input.keys.has('ArrowDown')) y += 1;
+  let x = keyAxis('KeyA', 'ArrowLeft', 'KeyD', 'ArrowRight');
+  let y = keyAxis('KeyW', 'ArrowUp', 'KeyS', 'ArrowDown');
   x += input.touchMoveX; y += input.touchMoveY;
   const l = Math.hypot(x, y);
   if (l > 1) { x /= l; y /= l; }
@@ -1647,15 +1751,15 @@ function blockFacesHit(p, sx, sy) {
 }
 function moveFor(p) { return p.netIsRemote ? p.netMove : getMoveInput(); }
 function attackHeldFor(p) { return p.netIsRemote ? p.netAtk : attackHeldLocal(); }
-function aimAtTargetFrom(p) {
-  if (net.pvp) {
-    // Duel auto-aim always points at the other fighter on the floor plane.
-    for (const t of players) {
-      if (t === p || t.dead) continue;
-      return Core.screenToFloorAngle(t.x - p.x, t.y - p.y);
-    }
-    return null;
+function pvpAimTarget(p) {
+  // Duel auto-aim always points at the other fighter on the floor plane.
+  for (const t of players) {
+    if (t === p || t.dead) continue;
+    return Core.screenToFloorAngle(t.x - p.x, t.y - p.y);
   }
+  return null;
+}
+function nearestAimTarget(p) {
   let tx = null, ty = null, bd = 1e9;
   if (boss && boss.state !== 'dying') {
     const d = Math.hypot(boss.x - p.x, boss.y - p.y);
@@ -1667,6 +1771,10 @@ function aimAtTargetFrom(p) {
   }
   // Auto-aim returns a floor azimuth, the same kind of angle as mouse aim.
   return tx == null ? null : Core.screenToFloorAngle(tx - p.x, ty - p.y);
+}
+function aimAtTargetFrom(p) {
+  if (net.pvp) return pvpAimTarget(p);
+  return nearestAimTarget(p);
 }
 /** Store a floor aim angle and its matching squashed screen direction. */
 function setPlayerAim(p, ang) {
@@ -1688,15 +1796,17 @@ function setPlayerFacing(p, ang) {
   if (Math.abs(dx) > .14) p.faceX = dx < 0 ? -1 : 1;
 }
 
-function updateAimFor(p) {
-  if (!p || p.dead) return;
-  let ang = null;
+function mouseAimFor(p) {
   // Mouse aim: the floor azimuth from the feet to the cursor, un-squashing y.
   // An attack drawn on the floor then points straight at the cursor spot.
-  if (!p.netIsRemote && performance.now() - input.mouseMovedAt < 2600) {
-    const dx = input.mx - p.x, dy = input.my - p.y;
-    if (Math.hypot(dx, dy) > 5) ang = Core.screenToFloorAngle(dx, dy);
-  }
+  if (p.netIsRemote || performance.now() - input.mouseMovedAt >= 2600) return null;
+  const dx = input.mx - p.x, dy = input.my - p.y;
+  if (Math.hypot(dx, dy) > 5) return Core.screenToFloorAngle(dx, dy);
+  return null;
+}
+function updateAimFor(p) {
+  if (!p || p.dead) return;
+  let ang = mouseAimFor(p);
   if (ang === null && p.netIsRemote) ang = p.netAim;
   if (ang === null) ang = aimAtTargetFrom(p);
   if (ang === null) ang = p.aimAngle;
@@ -1892,18 +2002,19 @@ function hitSparks(x, y, angle, heavy) {
 // Clang spark and light screen pulse for a blocked hit. A heavy (charged) hit
 // gets a bigger burst and a stronger pulse. Host plays it and sends the same
 // effect to every guest so all screens show the block the same way.
+function blockSparkParticle(x, y, ang, big) {
+  const a = ang + rand(-1.5, 1.5) * (big ? 1.1 : 1), s = rand(160, big ? 640 : 420);
+  addParticle({
+    x: x + rand(-6, 6), y: y + rand(-6, 6), vx: Math.cos(a) * s, vy: Math.sin(a) * s - 60,
+    life: rand(.18, .42), size: rand(2.4, big ? 6.4 : 4.6),
+    color: Math.random() < .5 ? '#fff6dc' : '#ffd45a', shape: 'spark', grav: 420, drag: 2.5
+  });
+}
 function blockClangLocal(x, y, ang, big) {
   game.blockFlash = Math.max(game.blockFlash || 0, big ? .56 : .3);
   if (reducedMotion()) return;
   const n = big ? 22 : 12;
-  for (let i = 0; i < n; i++) {
-    const a = ang + rand(-1.5, 1.5) * (big ? 1.1 : 1), s = rand(160, big ? 640 : 420);
-    addParticle({
-      x: x + rand(-6, 6), y: y + rand(-6, 6), vx: Math.cos(a) * s, vy: Math.sin(a) * s - 60,
-      life: rand(.18, .42), size: rand(2.4, big ? 6.4 : 4.6),
-      color: Math.random() < .5 ? '#fff6dc' : '#ffd45a', shape: 'spark', grav: 420, drag: 2.5
-    });
-  }
+  for (let i = 0; i < n; i++) blockSparkParticle(x, y, ang, big);
   emberBurst(x, y, '#ffe08a', big ? 8 : 4, big ? 340 : 240, 1.7, ang);
 }
 function blockClang(p, sx, sy, big) {
@@ -1919,59 +2030,105 @@ function spawnGhost(p) {
   if (afterimages.length > 16) afterimages.shift();
 }
 
+function guestFxHit(f) {
+  const angle = f.a || 0;
+  hitSparks(f.x, f.y, angle, !!f.h);
+  spawnBlood(f.x, f.y, angle + Math.PI, { dmg: f.d || 0, crit: !!f.c, heavy: !!f.h, kind: f.k || 'foe' });
+}
+function guestFxHurt(f) {
+  sparkBurst(f.x, f.y, '#ff6a3a', 10, 380);
+  shardBurst(f.x, f.y + 6, '#8c2a1c', 4, 260);
+  spawnBlood(f.x, f.y + 2, f.a == null ? 0 : f.a, { dmg: f.d || 0, kind: 'player' });
+}
+function guestKillBurst() {
+  const col = tuneAuto('fx.deathBurstColor', '');
+  return {
+    smoke: col || '#3a2c24',
+    shard: col || '#8c7a66',
+    size: Math.max(.05, tuneNum('fx.deathBurstSize', 1))
+  };
+}
+function guestFxKill(f) {
+  const burst = guestKillBurst();
+  smokePuff(f.x, f.y + 25, burst.smoke, 5, 48 * burst.size);
+  shardBurst(f.x, f.y, burst.shard, 8, 300, burst.size);
+  if (f.ek && IB.EnemyArt && IB.EnemyArt.death) {
+    IB.EnemyArt.death({ art: f.ek, x: f.ex == null ? f.x : f.ex, y: f.ey == null ? f.y : f.ey, seed: f.sd || 0, faceX: f.f || 1, kind: f.k });
+  }
+}
+function guestFxTele(f) {
+  for (const f of [f]) {
+    if (!Array.isArray(f.o) || !Array.isArray(f.n)) continue;
+    const tc = f.c || SYL.color, th = f.hc || SYL.hot, ts = f.sm || SYL.smoke;
+    smokePuff(f.o[0], f.o[1], ts, 7, 42);
+    emberBurst(f.o[0], f.o[1] - 10, tc, 10, 250);
+    smokePuff(f.n[0], f.n[1], tc, 5, 38);
+    emberBurst(f.n[0], f.n[1] - 10, th, 12, 260);
+  }
+}
+function guestFxRage(f) {
+  sparkBurst(f.x, f.y, f.c, 20, 520);
+  emberBurst(f.x, f.y, f.c, 22, 400);
+  smokePuff(f.x, f.y + 10, '#6e4030', 7, 48);
+}
+function guestFxBlock(f) {
+  blockClangLocal(f.x, f.y, f.a == null ? 0 : f.a, !!f.b);
+  if (f.w != null && f.w === net.myId) Sound.sfx('enemyHit', { rate: f.b ? .82 : 1.34 });
+}
+const GUEST_FX_HANDLERS = {
+  hit: guestFxHit,
+  impact: (f) => impactBurst(f.x, f.y, f.c, f.n),
+  hurt: guestFxHurt,
+  kill: guestFxKill,
+  tele: guestFxTele,
+  erupt: (f) => eruptLocal(!!f.b, f.x, f.y, f.c),
+  rage: guestFxRage,
+  block: guestFxBlock
+};
 function applyGuestFx(list) {
   if (!Array.isArray(list)) return;
   for (const f of list) {
     if (!f) continue;
-    if (f.t === 'hit') { hitSparks(f.x, f.y, f.a || 0, !!f.h); spawnBlood(f.x, f.y, (f.a || 0) + Math.PI, { dmg: f.d || 0, crit: !!f.c, heavy: !!f.h, kind: f.k || 'foe' }); }
-    else if (f.t === 'impact') impactBurst(f.x, f.y, f.c, f.n);
-    else if (f.t === 'hurt') { sparkBurst(f.x, f.y, '#ff6a3a', 10, 380); shardBurst(f.x, f.y + 6, '#8c2a1c', 4, 260); spawnBlood(f.x, f.y + 2, f.a == null ? 0 : f.a, { dmg: f.d || 0, kind: 'player' }); }
-    else if (f.t === 'kill') {
-      const dbCol = tuneAuto('fx.deathBurstColor', '');
-      const dbSz = Math.max(.05, tuneNum('fx.deathBurstSize', 1));
-      smokePuff(f.x, f.y + 25, dbCol || '#3a2c24', 5, 48 * dbSz); shardBurst(f.x, f.y, dbCol || '#8c7a66', 8, 300, dbSz);
-      if (f.ek && IB.EnemyArt && IB.EnemyArt.death) IB.EnemyArt.death({ art: f.ek, x: f.ex == null ? f.x : f.ex, y: f.ey == null ? f.y : f.ey, seed: f.sd || 0, faceX: f.f || 1, kind: f.k });
-    }
-    else if (f.t === 'tele') {
-      if (!Array.isArray(f.o) || !Array.isArray(f.n)) continue;
-      const tc = f.c || SYL.color, th = f.hc || SYL.hot, ts = f.sm || SYL.smoke;
-      smokePuff(f.o[0], f.o[1], ts, 7, 42); emberBurst(f.o[0], f.o[1] - 10, tc, 10, 250);
-      smokePuff(f.n[0], f.n[1], tc, 5, 38); emberBurst(f.n[0], f.n[1] - 10, th, 12, 260);
-    }
-    else if (f.t === 'erupt') eruptLocal(!!f.b, f.x, f.y, f.c);
-    else if (f.t === 'rage') {
-      sparkBurst(f.x, f.y, f.c, 20, 520); emberBurst(f.x, f.y, f.c, 22, 400); smokePuff(f.x, f.y + 10, '#6e4030', 7, 48);
-    }
-    else if (f.t === 'block') {
-      blockClangLocal(f.x, f.y, f.a == null ? 0 : f.a, !!f.b);
-      if (f.w != null && f.w === net.myId) Sound.sfx('enemyHit', { rate: f.b ? .82 : 1.34 });
-    }
+    const handler = GUEST_FX_HANDLERS[f.t];
+    if (handler) handler(f);
   }
 }
 
+function breathParticleSpot(b) {
+  const spread = b.breathHalf || .36, len = b.breathLen || 440, dir = b.breathDir || 0;
+  const a = dir + rand(-spread, spread) * .85, d = rand(20, len * .86);
+  return {
+    a,
+    px: b.x + Math.cos(a) * d,
+    py: b.y + Math.sin(a) * d * GYS
+  };
+}
+function spawnBreathSmoke(b, spot) {
+  addParticle({
+    x: spot.px, y: spot.py, vx: Math.cos(spot.a) * 170 + rand(-50, 50), vy: Math.sin(spot.a) * 170 * GYS - rand(10, 70),
+    life: rand(.25, .5), size: rand(16, 34), color: b.smokeC || '#8fdc4a', shape: 'smoke', alpha: .32, drag: 2
+  });
+}
+function breathEmberColor(pal) {
+  return Math.random() < .45 ? pal[0] : (Math.random() < .5 ? pal[1] : pal[2]);
+}
+function spawnBreathEmber(spot, pal) {
+  addParticle({
+    x: spot.px, y: spot.py, vx: Math.cos(spot.a) * rand(180, 420) + rand(-60, 60), vy: Math.sin(spot.a) * rand(180, 420) * GYS - rand(20, 100),
+    life: rand(.22, .55), size: rand(4, 11), color: breathEmberColor(pal),
+    shape: 'ember', grav: -60, drag: 2.4
+  });
+}
 function spawnBreathParticles(b, dt) {
   b.fireAcc += dt * 70;
   // Breath leaves the boss's feet on the floor plane and travels along the
   // same squashed axes as the cone marker.
-  const mouth = { x: b.x, y: b.y };
   const pal = b.breathP || ['#e7ffa3', '#b7ff5a', '#ff9a3c'];
   while (b.fireAcc >= 1) {
     b.fireAcc -= 1;
-    const spread = b.breathHalf || .36, len = b.breathLen || 440, dir = b.breathDir || 0;
-    const a = dir + rand(-spread, spread) * .85, d = rand(20, len * .86);
-    const px = mouth.x + Math.cos(a) * d, py = mouth.y + Math.sin(a) * d * GYS;
-    if (Math.random() < .3) {
-      addParticle({
-        x: px, y: py, vx: Math.cos(a) * 170 + rand(-50, 50), vy: Math.sin(a) * 170 * GYS - rand(10, 70),
-        life: rand(.25, .5), size: rand(16, 34), color: b.smokeC || '#8fdc4a', shape: 'smoke', alpha: .32, drag: 2
-      });
-    } else {
-      addParticle({
-        x: px, y: py, vx: Math.cos(a) * rand(180, 420) + rand(-60, 60), vy: Math.sin(a) * rand(180, 420) * GYS - rand(20, 100),
-        life: rand(.22, .55), size: rand(4, 11), color: Math.random() < .45 ? pal[0] : (Math.random() < .5 ? pal[1] : pal[2]),
-        shape: 'ember', grav: -60, drag: 2.4
-      });
-    }
+    const spot = breathParticleSpot(b);
+    if (Math.random() < .3) spawnBreathSmoke(b, spot);
+    else spawnBreathEmber(spot, pal);
   }
 }
 
@@ -2012,18 +2169,33 @@ function clearBlood() {
   for (let i = 0; i < BLOOD_MAX; i++) BLOOD_POOL[i].on = false;
   bloodAlive = 0; bloodNext = 0;
 }
-function spawnBlood(x, y, dir, opts) {
-  if (!save.blood) return 0;
-  opts = opts || {};
-  const dmg = Math.max(1, opts.dmg || 10), heavy = !!opts.heavy, crit = !!opts.crit;
-  const kind = opts.kind === 'player' ? 'player' : (opts.kind === 'boss' ? 'boss' : 'foe');
-  const pal = bloodPalette(kind);
-  const bloodSz = Math.max(.05, tuneNum('fx.bloodSize', 1));
+function bloodKind(raw) {
+  if (raw === 'player') return 'player';
+  if (raw === 'boss') return 'boss';
+  return 'foe';
+}
+function bloodDropCount(kind, dmg, heavy, crit) {
   // small taps get a few drops; heavy hits and crits add more; the count is capped
   let n = kind === 'player' ? 6 + Math.round(Math.min(6, dmg / 14)) : 4 + Math.round(Math.min(10, dmg / 15));
   if (heavy) n += 5;
   if (crit) n += 6;
-  n = Math.min(22, n);
+  return Math.min(22, n);
+}
+function bloodDropSize(boss, kind, big, bloodSz) {
+  const size = boss ? rand(4.4, 8.2) : (kind === 'player' ? rand(3.2, 5.6) : rand(3.6, 6.6));
+  return size * (big ? 1.15 : 1) * bloodSz;
+}
+function bloodGravity(boss) {
+  return boss ? 860 : 780;
+}
+function spawnBlood(x, y, dir, opts) {
+  if (!save.blood) return 0;
+  opts = opts || {};
+  const dmg = Math.max(1, opts.dmg || 10), heavy = !!opts.heavy, crit = !!opts.crit;
+  const kind = bloodKind(opts.kind);
+  const pal = bloodPalette(kind);
+  const bloodSz = Math.max(.05, tuneNum('fx.bloodSize', 1));
+  const n = bloodDropCount(kind, dmg, heavy, crit);
   const boss = kind === 'boss';
   const speedK = 1 + Math.min(.9, dmg / 110);
   const big = heavy || crit;
@@ -2037,9 +2209,9 @@ function spawnBlood(x, y, dir, opts) {
     d.vx = Math.cos(a) * s;
     d.vy = Math.sin(a) * s * .6 - rand(80, 210) * (big ? 1.15 : 1);
     d.life = rand(.3, .5); d.maxLife = d.life;
-    d.size = (boss ? rand(4.4, 8.2) : (kind === 'player' ? rand(3.2, 5.6) : rand(3.6, 6.6))) * (big ? 1.15 : 1) * bloodSz;
+    d.size = bloodDropSize(boss, kind, big, bloodSz);
     d.col = pal[(Math.random() * pal.length) | 0];
-    d.grav = boss ? 860 : 780;
+    d.grav = bloodGravity(boss);
   }
   return n;
 }
@@ -2095,10 +2267,9 @@ function updateAfterimages(dt) {
 /* ------------------------------------------------------------
    PLAYER ACTIONS
    ------------------------------------------------------------ */
-function tryDashFor(p, mv) {
-  if (!p || p.dead || game.state !== 'playing' || p.dashCd > 0 || p.dashT > 0) return false;
-  if (!mv) mv = STILL;
-  let dx = mv.x, dy = mv.y;
+function dashDirectionFor(p, mv) {
+  const m = mv || STILL;
+  let dx = m.x, dy = m.y;
   if (Math.hypot(dx, dy) < .15) {
     // Idle dash follows the floor aim: projected onto the screen plane so it
     // travels along the same arena line as the attack.
@@ -2106,7 +2277,11 @@ function tryDashFor(p, mv) {
     dx = sd.x; dy = sd.y;
   }
   const l = Math.hypot(dx, dy) || 1;
-  p.dashDir = { x: dx / l, y: dy / l };
+  return { x: dx / l, y: dy / l };
+}
+function tryDashFor(p, mv) {
+  if (!p || p.dead || game.state !== 'playing' || p.dashCd > 0 || p.dashT > 0) return false;
+  p.dashDir = dashDirectionFor(p, mv);
   p.dashT = .2 * Math.max(.05, tuneNum('speed.dashDuration', 1)); p.dashCd = 1.05 * (p.stats ? p.stats.dashCd : 1); p.ghostT = 0;
   // A dash never cancels a swing already in progress: the attack plays out to
   // the end. startAttackFor blocks any new attack while dashT > 0.
@@ -2128,14 +2303,40 @@ function tryDash() {
   return tryDashFor(getLocalPlayer(), getMoveInput());
 }
 
+function attackChargeTier(charge) {
+  return charge ? charge.tier : 0;
+}
+function attackChargeK(charge) {
+  if (!charge) return 0;
+  if (charge.tier >= 2) return 1;
+  return clamp(charge.k || 0, 0, 1);
+}
+function meleeChainFor(p, charge) {
+  // Charged hits use the weapon's heavy shape; taps keep the light chain.
+  if (charge) return 2;
+  if (game.time - p.lastAttackEnd < .58 && p.comboIndex < 2) return p.comboIndex + 1;
+  return 0;
+}
+function attackStatsFor(p, charge, tier, k, chain) {
+  if (charge) return chargedAttackStats(p, tier, k);
+  return attackStats(p, chain);
+}
+function swingRateFor(p, tier, chain) {
+  const wid = (p.weapon && p.weapon.id) || 'sword';
+  const base = wid === 'axe' ? .72 : wid === 'spear' ? 1.28 : wid === 'unarmed' ? 1.12 : 1;
+  return base * (tier >= 2 ? .7 : (chain === 2 ? .84 : 1));
+}
+function playLocalSwing(p, tier, chain) {
+  if (!p.isLocal) return;
+  Sound.sfx('swing', { rate: swingRateFor(p, tier, chain) });
+}
 function startAttackFor(p, charge) {
   if (!p || p.dead || game.state !== 'playing' || p.dashT > 0) return;
-  const tier = charge ? charge.tier : 0;
-  const k = charge ? (tier >= 2 ? 1 : clamp(charge.k || 0, 0, 1)) : 0;
-  // Charged hits use the weapon's heavy shape; taps keep the light chain.
-  const chain = charge ? 2 : ((game.time - p.lastAttackEnd < .58 && p.comboIndex < 2) ? p.comboIndex + 1 : 0);
+  const tier = attackChargeTier(charge);
+  const k = attackChargeK(charge);
+  const chain = meleeChainFor(p, charge);
   p.comboIndex = chain;
-  const ast = charge ? chargedAttackStats(p, tier, k) : attackStats(p, chain);
+  const ast = attackStatsFor(p, charge, tier, k, chain);
   p.attack = {
     type: chain, t: 0, dur: ast.dur, hitAt: ast.hitAt, damage: ast.damage, range: ast.range, arc: ast.arc, width: ast.width,
     shape: ast.shape, heavy: ast.heavy, slow: ast.slow, lunge: ast.lunge,
@@ -2144,11 +2345,7 @@ function startAttackFor(p, charge) {
   // faceAng stays a screen-space direction for the 8-way sprite/model turn.
   setPlayerFacing(p, Core.floorToScreenAngle(p.attack.angle));
   p.queued = false;
-  if (p.isLocal) {
-    const wid = (p.weapon && p.weapon.id) || 'sword';
-    const base = wid === 'axe' ? .72 : wid === 'spear' ? 1.28 : wid === 'unarmed' ? 1.12 : 1;
-    Sound.sfx('swing', { rate: base * (tier >= 2 ? .7 : (chain === 2 ? .84 : 1)) });
-  }
+  playLocalSwing(p, tier, chain);
 }
 
 function meleeLifestealAndCombo(p, st) {
@@ -2162,27 +2359,27 @@ function meleeLifestealAndCombo(p, st) {
     addFloating(p.x, p.y - 136, `${comboMult()}x FURY`, '#ffd27a', 32);
   }
 }
-function hitBossWithMelee(p, b, a, st, heavy) {
-  const cg = a.charge || 0; // 2 = full charged heavy hit, 1 = medium charged hit
-  const dx = b.x - p.x, dy = b.y - p.y, d = Math.hypot(dx, dy);
-  const ang = Math.atan2(dy, dx);
-  let dmg = a.damage;
+function rollMeleeCrit(dmg, st, roundResult) {
+  if (st.crit > 0 && Math.random() < st.crit) {
+    const raw = dmg * (st.critMult || 2);
+    return { dmg: roundResult ? Math.round(raw) : raw, crit: true };
+  }
+  return { dmg, crit: false };
+}
+function bossBaneDamage(dmg, b, st) {
   if (st.bane > 0 && b.hp <= b.maxHp * .5) dmg = Math.round(dmg * (1 + st.bane));
   if (st.staggerBoss > 0) dmg = Math.round(dmg * (1 + st.staggerBoss));
-  let crit = false;
-  if (st.crit > 0 && Math.random() < st.crit) { crit = true; dmg *= (st.critMult || 2); }
+  return dmg;
+}
+function scoreMeleeHit(dmg, factor) {
   game.combo++;
   game.comboTimer = COMBO_WINDOW;
   game.maxCombo = Math.max(game.maxCombo, game.combo);
-  const mult = comboMult();
-  const pts = Math.round(dmg * 10 * mult);
+  const pts = Math.round(dmg * factor * comboMult());
   game.score += pts;
-  const dealt = Math.min(dmg, b.hp);
-  b.hp = Math.max(0, b.hp - dmg);
-  recordPlayerDamage(p, dealt);
-  b.flashT = cg >= 2 ? .13 : .09; // full charge flashes a little longer; kept short so the floor stays readable
-  game.shake = Math.max(game.shake, heavy ? (cg >= 2 ? 20 : 13) : 5);
-
+  return pts;
+}
+function bossStrikeFx(b, d, ang, heavy, cg, dmg, crit) {
   const hx = b.x - Math.cos(ang) * Math.min(d, b.radius * .7);
   const hy = b.y - 68 - Math.sin(ang) * 18;
   hitSparks(hx, hy, ang + Math.PI, heavy);
@@ -2190,48 +2387,75 @@ function hitBossWithMelee(p, b, a, st, heavy) {
   spawnBlood(hx, hy, ang, { dmg, crit, heavy, kind: 'boss' });
   fx('hit', { x: hx, y: hy, a: ang + Math.PI, h: heavy ? 1 : 0, d: dmg, c: crit ? 1 : 0, k: 'boss' });
   Sound.sfx('enemyHit', { gain: heavy ? (cg >= 2 ? 1 : .9) : 0.8 });
+}
+function bossHitTag(crit, heavy, cg) {
+  if (crit) return heavy ? 'CRITICAL CLEAVE!' : 'CRIT!';
+  if (cg >= 2) return 'MIGHTY BLOW!';
+  return heavy ? 'CLEAVE!' : '';
+}
+function bossStrikeNumbers(b, pts, heavy, cg, crit) {
   const textY = Math.max(195, b.y - (b.top || 166));
   addFloating(b.x + rand(-20, 20), textY + rand(-8, 8),
     `+${formatScore(pts)}`, heavy ? '#ffd27a' : '#f2e6cc', heavy ? (cg >= 2 ? 38 : 34) : 27);
-  const tag = crit ? (heavy ? 'CRITICAL CLEAVE!' : 'CRIT!') : (cg >= 2 ? 'MIGHTY BLOW!' : (heavy ? 'CLEAVE!' : ''));
+  const tag = bossHitTag(crit, heavy, cg);
   if (tag) addFloating(b.x + rand(-14, 14), textY - 36, tag, crit ? '#ffe27a' : '#ff8f4a', crit ? 29 : (cg >= 2 ? 30 : 25));
+}
+function hitBossWithMelee(p, b, a, st, heavy) {
+  const cg = a.charge || 0; // 2 = full charged heavy hit, 1 = medium charged hit
+  const dx = b.x - p.x, dy = b.y - p.y, d = Math.hypot(dx, dy);
+  const ang = Math.atan2(dy, dx);
+  const rolled = rollMeleeCrit(bossBaneDamage(a.damage, b, st), st);
+  const dmg = rolled.dmg, crit = rolled.crit;
+  const pts = scoreMeleeHit(dmg, 10);
+  const dealt = Math.min(dmg, b.hp);
+  b.hp = Math.max(0, b.hp - dmg);
+  recordPlayerDamage(p, dealt);
+  b.flashT = cg >= 2 ? .13 : .09; // full charge flashes a little longer; kept short so the floor stays readable
+  game.shake = Math.max(game.shake, heavy ? (cg >= 2 ? 20 : 13) : 5);
+  bossStrikeFx(b, d, ang, heavy, cg, dmg, crit);
+  bossStrikeNumbers(b, pts, heavy, cg, crit);
   meleeLifestealAndCombo(p, st);
   if (b.hp <= 0) killBoss();
   else checkPhase(b);
 }
-function hitEnemyWithMelee(p, e, a, st, heavy) {
-  const cg = a.charge || 0;
-  const dx = e.x - p.x, dy = e.y - p.y, ang = Math.atan2(dy, dx);
-  let dmg = a.damage;
-  let crit = false;
-  if (st.crit > 0 && Math.random() < st.crit) { crit = true; dmg *= (st.critMult || 2); }
-  game.combo++;
-  game.comboTimer = COMBO_WINDOW;
-  game.maxCombo = Math.max(game.maxCombo, game.combo);
-  const mult = comboMult();
-  const pts = Math.round(dmg * 6 * mult);
-  game.score += pts;
-  const dealt = Math.min(dmg, e.hp);
-  e.hp = Math.max(0, e.hp - dmg);
-  recordPlayerDamage(p, dealt);
-  e.flashT = cg >= 2 ? .18 : .1;
-  game.shake = Math.max(game.shake, heavy ? (cg >= 2 ? 13 : 9) : 3);
+function enemyStrikeFx(e, ang, heavy, cg, dmg, crit) {
   const hx = e.x - Math.cos(ang) * 8, hy = e.y - 52 - Math.sin(ang) * 6;
   hitSparks(hx, hy, ang + Math.PI, heavy);
   if (cg >= 2) { sparkBurst(hx, hy, '#ffe6b0', 8, 400); shardBurst(hx, hy, '#ffd27a', 4, 280); }
   spawnBlood(hx, hy, ang, { dmg, crit, heavy, kind: 'foe' });
   fx('hit', { x: hx, y: hy, a: ang + Math.PI, h: heavy ? 1 : 0, d: dmg, c: crit ? 1 : 0, k: 'foe' });
   Sound.sfx('enemyHit', { gain: heavy ? (cg >= 2 ? 1 : .9) : 0.8 });
+}
+function enemyStrikeNumbers(e, pts, heavy, cg, crit) {
   addFloating(e.x + rand(-12, 12), e.y - 108, `+${formatScore(pts)}`, heavy ? '#ffd27a' : '#f2e6cc', heavy ? (cg >= 2 ? 32 : 28) : 22);
   if (crit) addFloating(e.x + rand(-10, 10), e.y - 136, 'CRIT!', '#ffe27a', 24);
   if (cg >= 2) addFloating(e.x + rand(-10, 10), e.y - (crit ? 162 : 136), 'CRUSH!', '#ffb04a', 26);
-  meleeLifestealAndCombo(p, st);
+}
+function applyEnemyStagger(e, st, cg) {
   // A full charged hit always staggers a stage foe: bigger hit reaction.
-  if (e.hp > 0 && cg >= 2) { e.staggerT = Math.max(e.staggerT || 0, .7); e.state = 'idle'; e.stateT = 0; e.cd = Math.max(e.cd || 0, .5); }
+  if (e.hp > 0 && cg >= 2) {
+    e.staggerT = Math.max(e.staggerT || 0, .7); e.state = 'idle'; e.stateT = 0; e.cd = Math.max(e.cd || 0, .5);
+  }
   if (e.hp > 0 && st.stagger > 0 && Math.random() < st.stagger) {
     e.staggerT = .6; e.state = 'idle'; e.stateT = 0; e.cd = Math.max(e.cd || 0, .45);
     addFloating(e.x + rand(-8, 8), e.y - 132, 'STAGGER', '#ffe27a', 22);
   }
+}
+function hitEnemyWithMelee(p, e, a, st, heavy) {
+  const cg = a.charge || 0;
+  const dx = e.x - p.x, dy = e.y - p.y, ang = Math.atan2(dy, dx);
+  const rolled = rollMeleeCrit(a.damage, st);
+  const dmg = rolled.dmg, crit = rolled.crit;
+  const pts = scoreMeleeHit(dmg, 6);
+  const dealt = Math.min(dmg, e.hp);
+  e.hp = Math.max(0, e.hp - dmg);
+  recordPlayerDamage(p, dealt);
+  e.flashT = cg >= 2 ? .18 : .1;
+  game.shake = Math.max(game.shake, heavy ? (cg >= 2 ? 13 : 9) : 3);
+  enemyStrikeFx(e, ang, heavy, cg, dmg, crit);
+  enemyStrikeNumbers(e, pts, heavy, cg, crit);
+  meleeLifestealAndCombo(p, st);
+  applyEnemyStagger(e, st, cg);
   if (e.hp <= 0) killEnemy(e);
 }
 function killEnemy(e) {
@@ -2259,39 +2483,45 @@ function killEnemy(e) {
 function meleeShapeHits(a, px, py, tx, ty, tr) {
   return Core.floorMeleeHits(a, px, py, tx, ty, tr);
 }
+function bossIntroImmune(b) {
+  if (game.time - b.blockT > .4) {
+    b.blockT = game.time;
+    addFloating(b.x, Math.max(200, b.y - (b.top || 166) + 6), 'SPAWNING · IMMUNE', '#9fd8ff', 26, 800, .75);
+    sparkBurst(b.x + rand(-34, 34), b.y - 84, b.aura || '#9fd8ff', 5, 220);
+  }
+  game.shake = Math.max(game.shake, 2);
+}
+function spawnEnemyImmune(e) {
+  if (e.spawnT >= ENEMY_SPAWN_T * Math.max(.05, tuneNum('spawn.timing', 1))) return false;
+  // Still clawing out of the ground: cannot be hit and takes no damage.
+  if (game.time - (e.blockT == null ? -9 : e.blockT) > .4) {
+    e.blockT = game.time;
+    addFloating(e.x, e.y - 120, 'SPAWNING · IMMUNE', '#9fd8ff', 20, 800, .55);
+  }
+  return true;
+}
+function applyMeleeToBoss(p, a, st, heavy) {
+  const b = boss;
+  if (!isBossAlive() || !b) return;
+  // While the boss spawns in it cannot be hit or affected by anything:
+  // no damage, no combo, no score, no damage numbers and no hit effects.
+  if (b.state === 'intro') { bossIntroImmune(b); return; }
+  if (meleeShapeHits(a, p.x, p.y, b.x, b.y, b.radius)) hitBossWithMelee(p, b, a, st, heavy);
+}
+function applyMeleeToEnemy(p, e, a, st, heavy) {
+  if (spawnEnemyImmune(e)) return;
+  if (meleeShapeHits(a, p.x, p.y, e.x, e.y, e.r || 20)) hitEnemyWithMelee(p, e, a, st, heavy);
+}
 function doMeleeHit(p, a) {
   if (game.state !== 'playing') return;
   if (net.pvp) { pvpMeleeHit(p, a); return; }
   const heavy = !!a.heavy || a.type === 2;
   const st = p.stats || emptyStats();
-  const b = boss;
-  if (isBossAlive() && b) {
-    // While the boss spawns in it cannot be hit or affected by anything:
-    // no damage, no combo, no score, no damage numbers and no hit effects.
-    if (b.state === 'intro') {
-      if (game.time - b.blockT > .4) {
-        b.blockT = game.time;
-        addFloating(b.x, Math.max(200, b.y - (b.top || 166) + 6), 'SPAWNING · IMMUNE', '#9fd8ff', 26, 800, .75);
-        sparkBurst(b.x + rand(-34, 34), b.y - 84, b.aura || '#9fd8ff', 5, 220);
-      }
-      game.shake = Math.max(game.shake, 2);
-    } else if (meleeShapeHits(a, p.x, p.y, b.x, b.y, b.radius)) {
-      hitBossWithMelee(p, b, a, st, heavy);
-    }
-  }
+  applyMeleeToBoss(p, a, st, heavy);
   // Stage foes use the same weapon hit area.
   for (let ei = enemies.length - 1; ei >= 0; ei--) {
     const e = enemies[ei];
-    if (!e) continue;
-    if (e.spawnT < ENEMY_SPAWN_T * Math.max(.05, tuneNum('spawn.timing', 1))) {
-      // Still clawing out of the ground: cannot be hit and takes no damage.
-      if (game.time - (e.blockT == null ? -9 : e.blockT) > .4) {
-        e.blockT = game.time;
-        addFloating(e.x, e.y - 120, 'SPAWNING · IMMUNE', '#9fd8ff', 20, 800, .55);
-      }
-      continue;
-    }
-    if (meleeShapeHits(a, p.x, p.y, e.x, e.y, e.r || 20)) hitEnemyWithMelee(p, e, a, st, heavy);
+    if (e) applyMeleeToEnemy(p, e, a, st, heavy);
   }
 }
 
@@ -2299,19 +2529,16 @@ function doMeleeHit(p, a) {
    A hit goes through the normal hurtPlayer guard: front block, armor, parry,
    dash i-frames and stamina all behave like the rest of the game. The duel
    only shortens the post-hit mercy window so back-and-forth exchanges land. */
-function pvpMeleeHit(p, a) {
-  if (game.state !== 'playing' || !p) return;
-  const target = players.find(t => t !== p && !t.dead);
-  if (!target) return;
-  if (!meleeShapeHits(a, p.x, p.y, target.x, target.y, target.r || 20)) return;
-  const heavy = !!a.heavy || a.type === 2;
-  const st = p.stats || emptyStats();
-  let dmg = Math.max(1, Math.round(a.damage || 10));
-  let crit = false;
-  if (st.crit > 0 && Math.random() < st.crit) { crit = true; dmg = Math.round(dmg * (st.critMult || 2)); }
-  const src = { cat: 'players', key: 'pvp' + p.netId, name: p.name, color: p.color };
-  const hit = hurtPlayer(target, dmg, p.x, p.y, heavy ? 1 : .6, src);
-  if (!hit) return;
+function pvpBaseDamage(a) {
+  return Math.max(1, Math.round(a.damage || 10));
+}
+function pvpHeavyAttack(a) {
+  return !!a.heavy || a.type === 2;
+}
+function pvpPlayerStats(p) {
+  return p.stats || emptyStats();
+}
+function pvpMeleeFx(p, target, heavy, dmg, crit) {
   const ang = Math.atan2(target.y - p.y, target.x - p.x);
   const hx = target.x - Math.cos(ang) * 8, hy = target.y - 52 - Math.sin(ang) * 6;
   hitSparks(hx, hy, ang + Math.PI, heavy);
@@ -2319,9 +2546,27 @@ function pvpMeleeHit(p, a) {
   spawnBlood(hx, hy, ang, { dmg, crit, heavy, kind: 'foe' });
   fx('hit', { x: hx, y: hy, a: ang + Math.PI, h: heavy ? 1 : 0, d: dmg, c: crit ? 1 : 0, k: 'foe' });
   Sound.sfx('enemyHit', { gain: heavy ? .9 : .8 });
-  if (target.dead) { endPvpRound(p, target); return; }
+}
+function pvpAttackAllowed(p) {
+  return !!(p && game.state === 'playing');
+}
+function shortenPvpInvuln(target) {
   // Short block/back-to-back window: blocked hits keep no invulnerability.
   if (target.hurtInvuln > .16) target.hurtInvuln = .16;
+}
+function pvpMeleeHit(p, a) {
+  if (!pvpAttackAllowed(p)) return;
+  const target = players.find(t => t !== p && !t.dead);
+  if (!target) return;
+  if (!meleeShapeHits(a, p.x, p.y, target.x, target.y, target.r || 20)) return;
+  const heavy = pvpHeavyAttack(a);
+  const rolled = rollMeleeCrit(pvpBaseDamage(a), pvpPlayerStats(p), true);
+  const dmg = rolled.dmg;
+  const src = { cat: 'players', key: 'pvp' + p.netId, name: p.name, color: p.color };
+  if (!hurtPlayer(target, dmg, p.x, p.y, heavy ? 1 : .6, src)) return;
+  pvpMeleeFx(p, target, heavy, dmg, rolled.crit);
+  if (target.dead) { endPvpRound(p, target); return; }
+  shortenPvpInvuln(target);
 }
 
 /** End one PvP round on the host and show the result on both screens. */
@@ -2356,6 +2601,20 @@ function addTelegraph(tg) {
   return tg;
 }
 
+function groundHitFx(pt, r, color, opts, fx) {
+  spawnTelegraphBurst(fx, pt.x, pt.y, r, color);
+  impactBurst(pt.x, pt.y, color, opts.big ? 16 : 11);
+  if (opts.rock) shardBurst(pt.x, pt.y, '#514238', 8, 380);
+  game.shake = Math.max(game.shake, opts.big ? 16 : 8);
+}
+function groundHitOnHit(pt, r, dmg, color, opts, fx) {
+  if (boss && boss.state === 'dying') return;
+  for (const p of players) {
+    if (p.dead) continue;
+    if (inGroundCircle(p.x, p.y, pt.x, pt.y, r)) hurtPlayer(p, dmg, pt.x, pt.y, opts.force || .95, opts.src);
+  }
+  groundHitFx(pt, r, color, opts, fx);
+}
 function addGroundHit(x, y, r, delay, dmg, color, opts) {
   opts = opts || {};
   const pt = clampPointToArena(x, y, 34);
@@ -2363,17 +2622,7 @@ function addGroundHit(x, y, r, delay, dmg, color, opts) {
   addTelegraph({
     shape: 'circle', x: pt.x, y: pt.y, r, delay, color, fx,
     style: opts.style || ((opts.src && opts.src.cat === 'env') ? 'foe' : null),
-    onHit: () => {
-      if (boss && boss.state === 'dying') return;
-      for (const p of players) {
-        if (p.dead) continue;
-        if (inGroundCircle(p.x, p.y, pt.x, pt.y, r)) hurtPlayer(p, dmg, pt.x, pt.y, opts.force || .95, opts.src);
-      }
-      spawnTelegraphBurst(fx, pt.x, pt.y, r, color);
-      impactBurst(pt.x, pt.y, color, opts.big ? 16 : 11);
-      if (opts.rock) shardBurst(pt.x, pt.y, '#514238', 8, 380);
-      game.shake = Math.max(game.shake, opts.big ? 16 : 8);
-    }
+    onHit: () => groundHitOnHit(pt, r, dmg, color, opts, fx)
   });
 }
 
@@ -2396,23 +2645,25 @@ function addBoundedRing(x, y, speed, thickness, damage, color, markerR) {
   return addRing(x, y, speed, thickness, damage, color, Math.max(1, markerR - thickness * .5), markerR);
 }
 
+function telegraphPull(t, dt) {
+  // Maelstrom-style hazards drag players toward their centre while they charge.
+  if (!t.pull) return;
+  for (const p of players) {
+    if (p.dead || p.dashT > 0) continue;
+    const dx = t.pull.x - p.x, fdy = (t.pull.y - p.y) / GYS, d = Math.hypot(dx, fdy);
+    if (d < t.pull.r && d > 14) {
+      const k = t.pull.force * (1 - d / t.pull.r * .55);
+      p.x += dx / d * k * dt; p.y += fdy / d * GYS * k * dt;
+    }
+  }
+}
 function updateTelegraphs(dt) {
   let w = 0;
   for (let i = 0; i < telegraphs.length; i++) {
     const t = telegraphs[i];
     if (!t.dead) {
       t.t += dt;
-      // Maelstrom-style hazards drag players toward their centre while they charge.
-      if (t.pull) {
-        for (const p of players) {
-          if (p.dead || p.dashT > 0) continue;
-          const dx = t.pull.x - p.x, fdy = (t.pull.y - p.y) / GYS, d = Math.hypot(dx, fdy);
-          if (d < t.pull.r && d > 14) {
-            const k = t.pull.force * (1 - d / t.pull.r * .55);
-            p.x += dx / d * k * dt; p.y += fdy / d * GYS * k * dt;
-          }
-        }
-      }
+      telegraphPull(t, dt);
       if (t.t >= t.delay) {
         t.dead = true;
         if (t.onHit) t.onHit();
@@ -2422,7 +2673,26 @@ function updateTelegraphs(dt) {
   }
   telegraphs.length = w;
 }
-
+function emitRingParticle(r) {
+  const a = rand(0, TAU);
+  addParticle({
+    x: r.x + Math.cos(a) * r.r, y: r.y + Math.sin(a) * r.r * GYS, vx: Math.cos(a) * 60, vy: rand(-80, -20),
+    life: rand(.25, .5), size: rand(2.5, 5), color: r.color, shape: 'ember', grav: -40, drag: 1.8
+  });
+}
+function ringDamagesPlayer(r, p) {
+  if (!inGroundRing(p.x, p.y, r.x, r.y, r.r, r.thickness)) return;
+  if (r.bound && !inGroundCircle(p.x, p.y, r.x, r.y, r.bound)) return;
+  if (hurtPlayer(p, r.damage, r.x, r.y, .7)) r.hitIds[p.netId] = true;
+  else if (p.dashT > 0) r.hitIds[p.netId] = true;
+}
+function ringDamagePlayers(r) {
+  if (r.damage <= 0) return;
+  for (const p of players) {
+    if (p.dead || r.hitIds[p.netId]) continue;
+    ringDamagesPlayer(r, p);
+  }
+}
 function updateRings(dt) {
   let w = 0;
   for (let i = 0; i < rings.length; i++) {
@@ -2430,27 +2700,50 @@ function updateRings(dt) {
     r.age += dt;
     r.r += r.speed * dt;
     if (r.r > r.maxR) continue;
-    if (Math.random() < dt * 34) {
-      const a = rand(0, TAU);
-      addParticle({
-        x: r.x + Math.cos(a) * r.r, y: r.y + Math.sin(a) * r.r * GYS, vx: Math.cos(a) * 60, vy: rand(-80, -20),
-        life: rand(.25, .5), size: rand(2.5, 5), color: r.color, shape: 'ember', grav: -40, drag: 1.8
-      });
-    }
-    if (r.damage > 0) {
-      for (const p of players) {
-        if (p.dead || r.hitIds[p.netId]) continue;
-        if (inGroundRing(p.x, p.y, r.x, r.y, r.r, r.thickness) && (!r.bound || inGroundCircle(p.x, p.y, r.x, r.y, r.bound))) {
-          if (hurtPlayer(p, r.damage, r.x, r.y, .7)) r.hitIds[p.netId] = true;
-          else if (p.dashT > 0) r.hitIds[p.netId] = true;
-        }
-      }
-    }
+    if (Math.random() < dt * 34) emitRingParticle(r);
+    ringDamagePlayers(r);
     rings[w++] = r;
   }
   rings.length = w;
 }
 
+function updateProjectileTrail(p) {
+  // Reuse the oldest trail point instead of allocating a new object per frame.
+  if (p.trail.length >= 9) { const q = p.trail.shift(); q.x = p.x; q.y = p.y; p.trail.push(q); }
+  else p.trail.push({ x: p.x, y: p.y });
+}
+function emitProjectileTrail(p, dt, phgt) {
+  if (Math.random() >= dt * 38) return;
+  // Trail embers leave the airborne sprite, not its floor shadow point.
+  const fl = Core.projectileFlight(p.age, p.seed);
+  addParticle({
+    x: p.x + rand(-4, 4), y: p.y - fl.lift * phgt + rand(-4, 4), vx: rand(-26, 26) - p.vx * .08, vy: rand(-60, -10),
+    life: rand(.2, .45), size: rand(2, 4.5), color: p.color, shape: 'ember', grav: -30, drag: 2
+  });
+}
+function projectileOutOfBounds(p) {
+  return p.age > p.life || p.x < -70 || p.x > W + 70 || p.y < -90 || p.y > H + 70;
+}
+function projectileHitsPlayer(p, pl) {
+  if (!inGroundCircle(pl.x, pl.y, p.x, p.y, p.r + 22)) return false;
+  if (pl.dashT > 0) {
+    addFloating(pl.x, pl.y - 118, 'DODGED', '#d9e6d2', 24);
+    sparkBurst(p.x, p.y, '#e8dcc0', 5, 260);
+    return true;
+  }
+  if (hurtPlayer(pl, p.damage, p.x, p.y, .75, p.src)) return true;
+  return pl.hurtInvuln > 0;
+}
+function projectileHitAnyPlayer(p) {
+  if (game.state !== 'playing') return false;
+  for (const pl of players) {
+    if (pl.dead) continue;
+    // Projectiles travel on the floor plane: match their ground circle to
+    // the player's foot circle on the same squashed plane.
+    if (projectileHitsPlayer(p, pl)) return true;
+  }
+  return false;
+}
 function updateProjectiles(dt) {
   let w = 0;
   const pspeed = Math.max(.05, tuneNum('projectile.speed', 1));
@@ -2459,37 +2752,9 @@ function updateProjectiles(dt) {
     const p = projectiles[i];
     p.age += dt;
     p.x += p.vx * pspeed * dt; p.y += p.vy * pspeed * dt;
-    // Reuse the oldest trail point instead of allocating a new object per frame.
-    if (p.trail.length >= 9) { const q = p.trail.shift(); q.x = p.x; q.y = p.y; p.trail.push(q); }
-    else p.trail.push({ x: p.x, y: p.y });
-    if (Math.random() < dt * 38) {
-      // Trail embers leave the airborne sprite, not its floor shadow point.
-      const fl = Core.projectileFlight(p.age, p.seed);
-      addParticle({
-        x: p.x + rand(-4, 4), y: p.y - fl.lift * phgt + rand(-4, 4), vx: rand(-26, 26) - p.vx * .08, vy: rand(-60, -10),
-        life: rand(.2, .45), size: rand(2, 4.5), color: p.color, shape: 'ember', grav: -30, drag: 2
-      });
-    }
-    let gone = p.age > p.life || p.x < -70 || p.x > W + 70 || p.y < -90 || p.y > H + 70;
-    if (!gone && game.state === 'playing') {
-      for (const pl of players) {
-        if (pl.dead) continue;
-        // Projectiles travel on the floor plane: match their ground circle to
-        // the player's foot circle on the same squashed plane.
-        if (inGroundCircle(pl.x, pl.y, p.x, p.y, p.r + 22)) {
-          if (pl.dashT > 0) {
-            gone = true;
-            addFloating(pl.x, pl.y - 118, 'DODGED', '#d9e6d2', 24);
-            sparkBurst(p.x, p.y, '#e8dcc0', 5, 260);
-          } else if (hurtPlayer(pl, p.damage, p.x, p.y, .75, p.src)) {
-            gone = true;
-          } else if (pl.hurtInvuln > 0) {
-            gone = true;
-          }
-          if (gone) break;
-        }
-      }
-    }
+    updateProjectileTrail(p);
+    emitProjectileTrail(p, dt, phgt);
+    const gone = projectileOutOfBounds(p) || projectileHitAnyPlayer(p);
     if (gone) {
       const a = Math.atan2(p.vy, p.vx);
       emberBurst(p.x, p.y, p.color, 5, 200, 1.4, a);
@@ -2503,45 +2768,47 @@ function updateProjectiles(dt) {
 /* ------------------------------------------------------------
    DAMAGE + SCORE
    ------------------------------------------------------------ */
-function hurtPlayer(p, amount, sx, sy, force, src) {
-  if (!p || game.state !== 'playing' || p.dead || p.hurtInvuln > 0 || p.dashT > 0) return false;
-  force = force == null ? 1 : force;
+function playerCanBeHit(p) {
+  if (!p) return false;
+  if (game.state !== 'playing' || p.dead || p.hurtInvuln > 0 || p.dashT > 0) return false;
+  return true;
+}
+function mitigatedHitAmount(amount, p, frontBlock) {
+  let out = amount;
   // Front block: cut the damage and skip the hit reaction. A hit from behind
   // (outside the guarded front arc) ignores the block completely.
-  const frontBlock = !!p.blocking && p.stam > 0 && blockFacesHit(p, sx, sy);
-  const rawAmount = amount;
-  if (frontBlock) amount = Math.max(1, Math.round(rawAmount * (1 - BLOCK_CUT)));
+  if (frontBlock) out = Math.max(1, Math.round(out * (1 - BLOCK_CUT)));
   const armor = p.stats ? p.stats.armor : 0;
   const parry = p.stats ? Math.min(.6, p.stats.parry || 0) : 0;
   const guard = 1 - (1 - armor) * (1 - parry);
-  if (guard > 0) amount = Math.max(1, Math.round(amount * (1 - guard)));
-  if (p.stats && p.stats.counter > 0) p.counterT = 2.5;
-  const hpBefore = p.hp;
-  p.hp = Math.max(0, p.hp - amount);
-  recordSourceDamage(src, Math.min(amount, hpBefore));
-  if (frontBlock) {
-    // Blocked: no knockback, no hurt flash, no red flash and no combo reset.
-    const big = rawAmount >= BLOCK_HEAVY_DMG || force >= 1;
-    const cost = big ? BLOCK_STAM_HEAVY : BLOCK_STAM_COST;
-    p.stam = Math.max(0, (p.stam == null ? STAM_MAX : p.stam) - cost);
-    p.stamDelay = STAM_DELAY;
-    p.blockHitT = big ? .34 : .26;
-    if (p.stam <= 0) {
-      p.blockBroken = true; p.blocking = false;
-      addFloating(p.x, p.y - 152, 'GUARD BROKEN', '#ffb09a', 22, 800, .7);
-    }
-    addFloating(p.x + rand(-6, 6), p.y - 122, `BLOCKED -${amount}`, '#ffe9a6', big ? 34 : 26);
-    blockClang(p, sx, sy, big);
-    if (p.hp <= 0) {
-      p.dead = true; p.deathT = 0; p.attack = null; p.queued = false; p.dashT = 0;
-      p.charging = false; p.chargeT = 0; p.chargeHoldT = 0; p.chargeReadyT = 0; p.chargeExpiredHold = false; p.tapQueued = 0; p.blocking = false; p.blockT = 0; p.blockBroken = true;
-      game.shake = Math.max(game.shake, 22);
-      addFloating(p.x, p.y - 142, `${p.name} FALLS`, '#ff8f6a', 34);
-      shardBurst(p.x, p.y - 50, p.color || '#8c2a1c', 14, 430);
-      smokePuff(p.x, p.y - 20, '#5a3a30', 5, 36);
-    }
-    return true;
+  if (guard > 0) out = Math.max(1, Math.round(out * (1 - guard)));
+  return out;
+}
+function killPlayerFromHit(p, guardBroken) {
+  p.dead = true; p.deathT = 0; p.attack = null; p.queued = false; p.dashT = 0;
+  p.charging = false; p.chargeT = 0; p.chargeHoldT = 0; p.chargeReadyT = 0; p.chargeExpiredHold = false; p.tapQueued = 0; p.blocking = false; p.blockT = 0;
+  if (guardBroken) p.blockBroken = true;
+  game.shake = Math.max(game.shake, 22);
+  addFloating(p.x, p.y - 142, `${p.name} FALLS`, '#ff8f6a', 34);
+  shardBurst(p.x, p.y - 50, p.color || '#8c2a1c', 14, 430);
+  smokePuff(p.x, p.y - 20, '#5a3a30', 5, 36);
+}
+function blockedHitEffects(p, amount, rawAmount, force, sx, sy) {
+  // Blocked: no knockback, no hurt flash, no red flash and no combo reset.
+  const big = rawAmount >= BLOCK_HEAVY_DMG || force >= 1;
+  const cost = big ? BLOCK_STAM_HEAVY : BLOCK_STAM_COST;
+  p.stam = Math.max(0, (p.stam == null ? STAM_MAX : p.stam) - cost);
+  p.stamDelay = STAM_DELAY;
+  p.blockHitT = big ? .34 : .26;
+  if (p.stam <= 0) {
+    p.blockBroken = true; p.blocking = false;
+    addFloating(p.x, p.y - 152, 'GUARD BROKEN', '#ffb09a', 22, 800, .7);
   }
+  addFloating(p.x + rand(-6, 6), p.y - 122, `BLOCKED -${amount}`, '#ffe9a6', big ? 34 : 26);
+  blockClang(p, sx, sy, big);
+  if (p.hp <= 0) killPlayerFromHit(p, true);
+}
+function applyUnblockedHit(p, amount, force, sx, sy) {
   p.hurtInvuln = .9; p.flashT = .12;
   game.combo = 0; game.comboTimer = 0;
   game.redFlash = Math.max(game.redFlash, .56);
@@ -2557,14 +2824,23 @@ function hurtPlayer(p, amount, sx, sy, force, src) {
   spawnBlood(p.x, p.y - 52, hAng, { dmg: amount, kind: 'player' });
   fx('hurt', { x: p.x, y: p.y - 50, a: hAng, d: amount });
   if (p.isLocal) Sound.sfx('hurt');
-  if (p.hp <= 0) {
-    p.dead = true; p.deathT = 0; p.attack = null; p.queued = false; p.dashT = 0;
-    p.charging = false; p.chargeT = 0; p.chargeHoldT = 0; p.chargeReadyT = 0; p.chargeExpiredHold = false; p.tapQueued = 0; p.blocking = false; p.blockT = 0;
-    game.shake = Math.max(game.shake, 22);
-    addFloating(p.x, p.y - 142, `${p.name} FALLS`, '#ff8f6a', 34);
-    shardBurst(p.x, p.y - 50, p.color || '#8c2a1c', 14, 430);
-    smokePuff(p.x, p.y - 20, '#5a3a30', 5, 36);
+  if (p.hp <= 0) killPlayerFromHit(p, false);
+}
+function hurtPlayer(p, amount, sx, sy, force, src) {
+  if (!playerCanBeHit(p)) return false;
+  force = force == null ? 1 : force;
+  const frontBlock = !!p.blocking && p.stam > 0 && blockFacesHit(p, sx, sy);
+  const rawAmount = amount;
+  amount = mitigatedHitAmount(amount, p, frontBlock);
+  if (p.stats && p.stats.counter > 0) p.counterT = 2.5;
+  const hpBefore = p.hp;
+  p.hp = Math.max(0, p.hp - amount);
+  recordSourceDamage(src, Math.min(amount, hpBefore));
+  if (frontBlock) {
+    blockedHitEffects(p, amount, rawAmount, force, sx, sy);
+    return true;
   }
+  applyUnblockedHit(p, amount, force, sx, sy);
   return true;
 }
 
@@ -2786,26 +3062,30 @@ function renderUpgradeScreen() {
   renderUpgradeHint(!!(lp && lp.upgradePick));
 }
 
+function guestPickUpgrade(lp, choice, i) {
+  if (!net.conn || !net.conn.open) return;
+  lp.upgradePick = choice; // show the pick at once; the host confirms it
+  renderUpgradeScreen();
+  sendGuest({ t: 'pick', i });
+}
 function pickUpgrade(i) {
   if (game.state !== 'upgrade') return;
   const lp = getLocalPlayer();
   const choice = ((lp && lp.upgradeChoices) || [])[i];
   if (!choice || !lp || lp.upgradePick) return;
   Sound.sfx('boonPickup');
-  if (isGuest()) {
-    if (!net.conn || !net.conn.open) return;
-    lp.upgradePick = choice; // show the pick at once; the host confirms it
-    renderUpgradeScreen();
-    sendGuest({ t: 'pick', i });
-    return;
-  }
+  if (isGuest()) { guestPickUpgrade(lp, choice, i); return; }
   hostSetPick(lp, i);
 }
 
-function hostSetPick(p, i) {
-  if (net.mode === 'guest' || game.state !== 'upgrade') return;
+function hostPickChoice(p, i) {
+  if (net.mode === 'guest' || game.state !== 'upgrade') return null;
   const choice = ((p && p.upgradeChoices) || [])[i];
-  if (!p || !choice || p.upgradePick) return;
+  return p && choice && !p.upgradePick ? choice : null;
+}
+function hostSetPick(p, i) {
+  const choice = hostPickChoice(p, i);
+  if (!choice) return;
   p.upgradePick = choice;
   markBoonPicked(p, choice);
   if (hostCheckUpgradeDone()) return;
@@ -2822,8 +3102,7 @@ function hostCheckUpgradeDone() {
   return false;
 }
 
-function finishUpgradePhase() {
-  if (game.state !== 'upgrade') return;
+function applyPickedUpgrades() {
   const local = net.mode !== 'guest' ? players[0] : null;
   let keptPick = null;
   for (const p of players) {
@@ -2835,13 +3114,20 @@ function finishUpgradePhase() {
     p.upgradePick = null;
     p.upgradeChoices = null;
   }
+  return keptPick;
+}
+function saveSoloKeptPick(keptPick) {
   // Only a solo run stacks the pick into the saga save. Co-op boons live for
   // one run only and never rise into the host's saved saga.
-  if (keptPick && UPGRADE_BY_ID[keptPick] && game.practice == null && net.mode === 'solo') {
-    save.upgrades.push(keptPick);
-    save.highestBoss = Math.min(BOSS_COUNT, Math.max(save.highestBoss, game.roundIndex + 1));
-    writeSave();
-  }
+  if (!keptPick || !UPGRADE_BY_ID[keptPick] || game.practice != null || net.mode !== 'solo') return;
+  save.upgrades.push(keptPick);
+  save.highestBoss = Math.min(BOSS_COUNT, Math.max(save.highestBoss, game.roundIndex + 1));
+  writeSave();
+}
+function finishUpgradePhase() {
+  if (game.state !== 'upgrade') return;
+  const keptPick = applyPickedUpgrades();
+  saveSoloKeptPick(keptPick);
   game.upgradeChoices = [];
   upgradeRenderKey = '';
   upgradeEl.classList.add('hidden');
@@ -2918,6 +3204,23 @@ function startRound(index, fromDeath) {
   if (net.mode === 'host') hostSendSnapshot();
 }
 
+function bossArenaCardFor(index, ar) {
+  return index % 2 === 0 ? {
+    type: 'intro', kicker: 'NOW ENTERING', title: ar.name, sub: ar.sub, accent: ar.accent, age: 0, dur: 1.5
+  } : null;
+}
+function bossIntroCardFor(index, ar, boonOn, boonPct) {
+  const many = players.length > 1;
+  const kicker = `BOSS ${index + 1} OF ${BOSSES.length}` +
+    (game.cycle > 1 ? ` · CYCLE ${game.cycle}` : '') +
+    (game.practice != null ? ' · PRACTICE' : '') +
+    (many ? ` · ${players.length} VIKINGS` : '') +
+    (boonOn ? ` · BOONS +${boonPct.hp}% HEALTH` : '');
+  return {
+    type: 'intro', kicker,
+    title: boss.name, sub: boss.sub, accent: ar.accent, age: 0, dur: 1.95
+  };
+}
 function beginBossFight(index) {
   if (!game.stageActive) return;
   game.stageActive = false; game.stageClearT = 0;
@@ -2929,16 +3232,9 @@ function beginBossFight(index) {
   const boonOn = hasBoonScale(boonScale);
   boardEnsure(game.damage, 'enemies', boss.key, boss.name, boss.color);
   boardEnsure(game.fightDamage, 'enemies', boss.key, boss.name, boss.color);
-  const many = players.length > 1;
   const ar = ARENAS[game.arena] || ARENAS[0];
-  const arenaCard = index % 2 === 0 ? {
-    type: 'intro', kicker: 'NOW ENTERING', title: ar.name, sub: ar.sub, accent: ar.accent, age: 0, dur: 1.5
-  } : null;
-  const introCard = {
-    type: 'intro',
-    kicker: `BOSS ${index + 1} OF ${BOSSES.length}` + (game.cycle > 1 ? ` · CYCLE ${game.cycle}` : '') + (game.practice != null ? ' · PRACTICE' : '') + (many ? ` · ${players.length} VIKINGS` : '') + (boonOn ? ` · BOONS +${boonPct.hp}% HEALTH` : ''),
-    title: boss.name, sub: boss.sub, accent: ar.accent, age: 0, dur: 1.95
-  };
+  const arenaCard = bossArenaCardFor(index, ar);
+  const introCard = bossIntroCardFor(index, ar, boonOn, boonPct);
   game.bannerQueue = arenaCard ? [introCard] : [];
   game.banner = arenaCard || introCard;
   // Keep the spawn animation running until just after the intro banner clears,
@@ -2952,15 +3248,7 @@ function beginBossFight(index) {
   if (net.mode === 'host') hostSendSnapshot();
 }
 
-function startGame(practiceIndex) {
-  if (game.state === 'playing' || game.state === 'paused') return;
-  if (net.mode === 'guest') return;
-  if (namePickNeeded()) { promptForName(); return; }
-  if (net.pvp) { startPvpMatch(); return; }
-  refreshPresence();
-  const coopHost = net.mode === 'host';
-  // A co-op run always starts clean: no carried boons, picks, boss progress,
-  // score, kills or health, even if the host has a solo saga in progress.
+function prepareCoopHostRun(coopHost) {
   if (coopHost) {
     applyFreshSaga();
     // A host who picked a raid class while a solo run was locked keeps that
@@ -2968,13 +3256,19 @@ function startGame(practiceIndex) {
     const raidClass = players[0] && CLASS_BY_ID[players[0].classId] ? players[0].classId : null;
     if (raidClass && raidClass !== save.class) { save.class = raidClass; writeSave(); }
   }
-  const beaten = coopHost ? 0 : Math.min(save.highestBoss, BOSS_COUNT);
-  const prac = (!coopHost && typeof practiceIndex === 'number' && practiceIndex >= 0 && practiceIndex < beaten) ? practiceIndex : null;
+}
+function resolvePracticeIndex(coopHost, practiceIndex, beaten) {
+  const ok = !coopHost && typeof practiceIndex === 'number' && practiceIndex >= 0 && practiceIndex < beaten;
+  return ok ? practiceIndex : null;
+}
+function sagaForRunStart(prac) {
   // All bosses beaten: pressing play starts a fresh cycle from boss 1.
   if (prac == null && save.highestBoss >= BOSS_COUNT) { save.cycle++; save.highestBoss = 0; writeSave(); }
   // A real solo run locks its Viking from the first step until death, Saga
   // Complete, or the player ends the run from the pause or main menu.
   if (net.mode === 'solo' && prac == null) { save.runActive = true; writeSave(); }
+}
+function resetStartRunState(prac) {
   resetInput();
   game.score = 0; game.kills = 0; game.combo = 0; game.comboTimer = 0; game.maxCombo = 0;
   game.runTime = 0; game.time = 0; game.hitstop = 0; game.shake = 0; game.redFlash = 0; game.blockFlash = 0;
@@ -2985,115 +3279,144 @@ function startGame(practiceIndex) {
   game.banner = null; game.bannerQueue = [];
   particles = []; projectiles = []; telegraphs = []; rings = []; texts = []; afterimages = []; netFx = []; bursts = []; enemies = []; pickups = []; clearBlood();
   game.damage = emptyBoard(); game.fightDamage = emptyBoard(); game.fightBoard = null;
+}
+function prepareCoopStartPlayer(p) {
+  resetPlayerRunState(p);
+  // The host keeps this device's boon history; guests brought theirs on join.
+  if (p.isLocal && p.slot === 0) seedPlayerBoonHistory(p);
+}
+function prepareSoloStartPlayer(p) {
+  const cls = classFor(save.class);
+  const pal = PALETTES[cls.palette] || PALETTES[0];
+  p.classId = cls.id; p.title = cls.role; p.weapon = WEAPONS[cls.weapon] || WEAPONS.unarmed;
+  p.color = pal.accent; p.palette = pal.art;
+  p.name = save.name || cls.name;
+  p.upgrades = save.upgrades.slice();
+  seedPlayerBoonHistory(p);
+  p.stats = statsFor(p.upgrades, p.classId);
+  p.maxHp = 100 + p.stats.hp; p.hp = p.maxHp; p.upgradePick = null; p.upgradeChoices = null; p.counterT = 0;
+}
+function prepareOtherStartPlayer(p) {
+  if (!Array.isArray(p.upgrades)) p.upgrades = [];
+  p.stats = statsFor(p.upgrades, p.classId);
+  p.maxHp = 100 + p.stats.hp; p.hp = p.maxHp; p.upgradePick = null; p.upgradeChoices = null; p.counterT = 0;
+}
+function initStartPlayers(coopHost) {
   if (net.mode === 'solo' || !players.length) {
     players = [createPlayer(0, 0, true, save.class)];
   }
   // Solo keeps every saga boon from earlier bosses and cycles. A co-op host
   // and every guest start with no boons, full health and full stamina.
   for (const p of players) {
-    if (coopHost) {
-      resetPlayerRunState(p);
-      // The host keeps this device's boon history; guests brought theirs on join.
-      if (p.isLocal && p.slot === 0) seedPlayerBoonHistory(p);
-    } else if (p.isLocal && p.slot === 0 && net.mode !== 'guest') {
-      const cls = classFor(save.class);
-      const pal = PALETTES[cls.palette] || PALETTES[0];
-      p.classId = cls.id; p.title = cls.role; p.weapon = WEAPONS[cls.weapon] || WEAPONS.unarmed;
-      p.color = pal.accent; p.palette = pal.art;
-      p.name = save.name || cls.name;
-      p.upgrades = save.upgrades.slice();
-      seedPlayerBoonHistory(p);
-      p.stats = statsFor(p.upgrades, p.classId);
-      p.maxHp = 100 + p.stats.hp; p.hp = p.maxHp; p.upgradePick = null; p.upgradeChoices = null; p.counterT = 0;
-    } else {
-      if (!Array.isArray(p.upgrades)) p.upgrades = [];
-      p.stats = statsFor(p.upgrades, p.classId);
-      p.maxHp = 100 + p.stats.hp; p.hp = p.maxHp; p.upgradePick = null; p.upgradeChoices = null; p.counterT = 0;
-    }
+    if (coopHost) prepareCoopStartPlayer(p);
+    else if (p.isLocal && p.slot === 0 && net.mode !== 'guest') prepareSoloStartPlayer(p);
+    else prepareOtherStartPlayer(p);
   }
+}
+function runStartIndex(prac, coopHost) {
+  if (prac != null) return prac;
+  return coopHost ? 0 : Math.min(BOSS_COUNT - 1, save.highestBoss);
+}
+function finishStartGame(prac, coopHost) {
   game.upgradeChoices = []; game.upgradeAt = 0;
   hideAllOverlays();
   hud.classList.add('show');
   hud.setAttribute('aria-hidden', 'false');
   hud.classList.toggle('guest', false);
   setTouchVisible(true);
-  startRound(prac != null ? prac : (coopHost ? 0 : Math.min(BOSS_COUNT - 1, save.highestBoss)), false);
+  startRound(runStartIndex(prac, coopHost), false);
   if (net.mode === 'host') hostSendSnapshot();
 }
+function startGame(practiceIndex) {
+  if (game.state === 'playing' || game.state === 'paused') return;
+  if (net.mode === 'guest') return;
+  if (namePickNeeded()) { promptForName(); return; }
+  if (net.pvp) { startPvpMatch(); return; }
+  refreshPresence();
+  const coopHost = net.mode === 'host';
+  prepareCoopHostRun(coopHost);
+  const beaten = coopHost ? 0 : Math.min(save.highestBoss, BOSS_COUNT);
+  const prac = resolvePracticeIndex(coopHost, practiceIndex, beaten);
+  sagaForRunStart(prac);
+  resetStartRunState(prac);
+  initStartPlayers(coopHost);
+  finishStartGame(prac, coopHost);
+}
 
-function endGame(victory) {
-  if (game.state === 'ended') return;
-  // Save the run cycle before a defeat resets the saga to cycle 1.
-  const runCycle = game.cycle;
-  setTouchVisible(false);
-  const practice = game.practice != null;
-  // A real defeat ends the run and resets the saga (practice leaves it unchanged).
-  if (!victory && !practice && net.mode !== 'guest') resetSagaProgress();
-  if (victory) {
-    const totalHp = players.reduce((sum, p) => sum + Math.max(0, p.hp), 0);
-    const bonus = Math.round(totalHp * 20);
-    if (bonus > 0) {
-      game.score += bonus;
-      const lp = getLocalPlayer();
-      if (lp) addFloating(lp.x, lp.y - 140, `+${formatScore(bonus)} SURVIVOR'S BONUS`, '#ffd27a', 30);
-    }
-  }
-  if (victory && !practice && net.mode === 'solo') {
-    // Saga Complete ends the run: the cycle is conquered and the Viking unlocks.
-    save.highestBoss = BOSS_COUNT;
-    save.runActive = false;
+function endFoeName() {
+  return boss ? boss.name : ((BOSSES[game.roundIndex] || {}).name || 'the fjord');
+}
+function applyVictorySurvivorBonus() {
+  const totalHp = players.reduce((sum, p) => sum + Math.max(0, p.hp), 0);
+  const bonus = Math.round(totalHp * 20);
+  if (bonus <= 0) return;
+  game.score += bonus;
+  const lp = getLocalPlayer();
+  if (lp) addFloating(lp.x, lp.y - 140, `+${formatScore(bonus)} SURVIVOR'S BONUS`, '#ffd27a', 30);
+}
+function completeSoloSagaWin(victory, practice) {
+  if (!victory || practice || net.mode !== 'solo') return;
+  // Saga Complete ends the run: the cycle is conquered and the Viking unlocks.
+  save.highestBoss = BOSS_COUNT;
+  save.runActive = false;
+  writeSave();
+}
+function recordBestScore(practice) {
+  game.newBest = !practice && game.score > game.best;
+  if (!game.newBest) return;
+  game.best = game.score;
+  if (net.mode !== 'guest' && !practice) {
+    saveBest(game.best);
+    save.bestScore = Math.max(save.bestScore || 0, game.best);
     writeSave();
   }
-  game.newBest = !practice && game.score > game.best;
-  if (game.newBest) {
-    game.best = game.score;
-    if (net.mode !== 'guest' && !practice) { saveBest(game.best); save.bestScore = Math.max(save.bestScore || 0, game.best); writeSave(); }
-    refreshBestLabels();
+  refreshBestLabels();
+}
+function practiceEndCopy(victory) {
+  const foe = endFoeName();
+  const title = victory ? 'PRACTICE COMPLETE' : 'VALHALLA WAITS';
+  const kicker = victory ? 'A WORTHY SPARRING PARTNER' : 'THE FJORD CLAIMS ANOTHER';
+  const where = boss ? `to ${foe}` : `in the stage before ${foe}`;
+  if (victory) {
+    return { title, kicker, text: `You bested ${foe} in practice. No spoils were won, and your saga is unchanged.`, next: '' };
   }
-  game.state = 'ended';
-  Sound.sfx(victory ? 'win' : 'death');
-  game.stageActive = false; game.stageClearT = 0;
-  resetInput();
-  hud.classList.remove('show');
-  hud.setAttribute('aria-hidden', 'true');
-  touchUI.classList.add('hidden');
-  const party = players.length > 1;
+  return { title, kicker, text: `You fell ${where} in practice. Your saga is unchanged. Try again.`, next: '' };
+}
+function soloVictoryText(party) {
   const total = BOSSES.length;
-  const stageFoe = boss ? boss.name : ((BOSSES[game.roundIndex] || {}).name || 'the fjord');
-  const practiceFoe = boss ? boss.name : ((BOSSES[game.roundIndex] || {}).name || 'the fjord');
-  let title, kicker, text, next = '';
-  if (practice) {
-    title = victory ? 'PRACTICE COMPLETE' : 'VALHALLA WAITS';
-    kicker = victory ? 'A WORTHY SPARRING PARTNER' : 'THE FJORD CLAIMS ANOTHER';
-    text = victory
-      ? `You bested ${practiceFoe} in practice. No spoils were won, and your saga is unchanged.`
-      : `You fell ${boss ? 'to ' + practiceFoe : 'in the stage before ' + practiceFoe} in practice. Your saga is unchanged. Try again.`;
-  } else if (victory) {
-    title = 'SAGA COMPLETE';
-    kicker = `ALL ${total} LORDS BROKEN · CYCLE ${save.cycle} CONQUERED`;
-    if (net.mode === 'host') {
-      // Co-op starts every new raid fresh at Cycle 1 with no boons carried.
-      const coopCopy = Core.coopVictoryCopy(BOSSES.length);
-      text = coopCopy.text;
-      next = coopCopy.next;
-    } else {
-      text = party
-        ? `All ${total} cursed lords lie broken in the mud. The skalds will sing of this warband until the world burns. ${save.upgrades.length} boons are carried into the next cycle.`
-        : `All ${total} cursed lords lie broken in the mud. The skalds will sing of your name until the world burns. ${save.upgrades.length} boons are carried into the next cycle.`;
-      next = cycleUpText(save.cycle);
-    }
-  } else {
-    title = 'VALHALLA WAITS';
-    kicker = 'THE RUN IS OVER';
-    const where = boss ? `to ${stageFoe}` : `in the stage before ${stageFoe}`;
-    text = party
-      ? `The warband fell ${where} (Boss ${game.roundIndex + 1} of ${total}). The run is over: progress is reset to Cycle 1 and all boons are cleared. Your name and class stay.`
-      : `You fell ${where} (Boss ${game.roundIndex + 1} of ${total}). The run is over: progress is reset to Cycle 1 and all boons are cleared. Your name and class stay.`;
-    next = 'CYCLE 1 · NO BOONS CARRIED · YOUR NAME AND CLASS STAY';
+  const carried = save.upgrades.length;
+  if (party) return `All ${total} cursed lords lie broken in the mud. The skalds will sing of this warband until the world burns. ${carried} boons are carried into the next cycle.`;
+  return `All ${total} cursed lords lie broken in the mud. The skalds will sing of your name until the world burns. ${carried} boons are carried into the next cycle.`;
+}
+function victoryEndCopy(party) {
+  const total = BOSSES.length;
+  const title = 'SAGA COMPLETE';
+  const kicker = `ALL ${total} LORDS BROKEN · CYCLE ${save.cycle} CONQUERED`;
+  if (net.mode === 'host') {
+    // Co-op starts every new raid fresh at Cycle 1 with no boons carried.
+    const coopCopy = Core.coopVictoryCopy(BOSSES.length);
+    return { title, kicker, text: coopCopy.text, next: coopCopy.next };
   }
-  const info = {
+  return { title, kicker, text: soloVictoryText(party), next: cycleUpText(save.cycle) };
+}
+function defeatEndCopy(party) {
+  const total = BOSSES.length;
+  const foe = endFoeName();
+  const where = boss ? `to ${foe}` : `in the stage before ${foe}`;
+  const tail = `(Boss ${game.roundIndex + 1} of ${total}). The run is over: progress is reset to Cycle 1 and all boons are cleared. Your name and class stay.`;
+  const text = party ? `The warband fell ${where} ${tail}` : `You fell ${where} ${tail}`;
+  return { title: 'VALHALLA WAITS', kicker: 'THE RUN IS OVER', text, next: 'CYCLE 1 · NO BOONS CARRIED · YOUR NAME AND CLASS STAY' };
+}
+function endScreenCopy(victory, practice) {
+  const party = players.length > 1;
+  if (practice) return practiceEndCopy(victory);
+  if (victory) return victoryEndCopy(party);
+  return defeatEndCopy(party);
+}
+function buildEndInfo(victory, practice, copy) {
+  return {
     victory, practice, cycle: save.cycle, roundIndex: game.roundIndex,
-    title, kicker, text, next,
+    title: copy.title, kicker: copy.kicker, text: copy.text, next: copy.next,
     score: game.score, best: game.best, newBest: game.newBest,
     kills: game.kills, maxCombo: game.maxCombo, runTime: game.runTime,
     boons: save.upgrades.length,
@@ -3102,18 +3425,47 @@ function endGame(victory) {
     party: (net.mode === 'host' && players.length > 1) ? cleanParty(partyFromRun(players, game.damage), CLASS_IDS) : [],
     runId: null
   };
-  // Record the finished run for the leaderboard. A guest's device does not write
-  // the board: the host's device records the raid.
+}
+function enterEndState(victory) {
+  game.state = 'ended';
+  Sound.sfx(victory ? 'win' : 'death');
+  game.stageActive = false; game.stageClearT = 0;
+  resetInput();
+  hud.classList.remove('show');
+  hud.setAttribute('aria-hidden', 'true');
+  touchUI.classList.add('hidden');
+}
+function recordEndRunForInfo(info, runCycle, practice) {
+  // A guest's device does not write the board: the host's device records the raid.
   const run = (practice || net.mode === 'guest') ? null : recordEndRun(info, runCycle);
   if (run) info.runId = run.id;
-  game.endInfo = info;
-  // A lost co-op run clears every player's boons, health, stamina, score and
-  // leftover picks on the host before the end snapshot goes out to all guests.
-  if (!victory && net.mode === 'host') clearPartyRunState();
+  return run;
+}
+function finishEndScreen(info, victory, run) {
   // After the final boss, the leaderboard opens by itself with this run marked.
   if (victory && run) openLeaderboard(run.id, 'victory');
   else showEndScreen(info, net.mode === 'guest');
   if (net.mode === 'host') hostSendSnapshot();
+}
+function endGame(victory) {
+  if (game.state === 'ended') return;
+  // Save the run cycle before a defeat resets the saga to cycle 1.
+  const runCycle = game.cycle;
+  setTouchVisible(false);
+  const practice = game.practice != null;
+  // A real defeat ends the run and resets the saga (practice leaves it unchanged).
+  if (!victory && !practice && net.mode !== 'guest') resetSagaProgress();
+  if (victory) applyVictorySurvivorBonus();
+  completeSoloSagaWin(victory, practice);
+  recordBestScore(practice);
+  enterEndState(victory);
+  const info = buildEndInfo(victory, practice, endScreenCopy(victory, practice));
+  const run = recordEndRunForInfo(info, runCycle, practice);
+  game.endInfo = info;
+  // A lost co-op run clears every player's boons, health, stamina, score and
+  // leftover picks on the host before the end snapshot goes out to all guests.
+  if (!victory && net.mode === 'host') clearPartyRunState();
+  finishEndScreen(info, victory, run);
 }
 
 /* ------------------------------------------------------------
@@ -3232,6 +3584,38 @@ function skarnCharge(b) {
   ], .95);
 }
 
+function emitSkarnDashTrail(b, dir) {
+  if (b.trailT > 0) return;
+  b.trailT = .035;
+  spawnDust(b.x - dir.x * 24, b.y, 2);
+  addParticle({
+    x: b.x + rand(-22, 22), y: b.y - rand(0, 60), vx: -dir.x * rand(20, 90), vy: rand(-40, 0),
+    life: rand(.25, .5), size: rand(16, 30), color: b.dashCol || '#8b7862', shape: 'smoke', alpha: .36, drag: 2
+  });
+}
+function skarnDashHitsPlayer(b, p, ln) {
+  if (p.dead || b.chargeHitIds[p.netId]) return false;
+  if (!inGroundLine(p.x, p.y, ln.x, ln.y, ln.dir, ln.length, ln.width)) return false;
+  if (p.dashT > 0) {
+    b.chargeHitIds[p.netId] = true;
+    addFloating(p.x, p.y - 118, 'DODGED', '#d9e6d2', 24);
+    return true;
+  }
+  if (hurtPlayer(p, bd(b, b.dashDmg || 26), b.x, b.y, 1.15)) {
+    b.chargeHitIds[p.netId] = true;
+    return true;
+  }
+  return false;
+}
+function finishSkarnDash(b) {
+  b.state = 'recover'; b.timer = b.recover; b.act = 'charge';
+  b.chargeDir = null; b.chargeHitIds = {}; b.dashLine = null; b.dashDist = 0;
+  if (b.dashTg) { b.dashTg.dead = true; b.dashTg = null; }
+  game.shake = Math.max(game.shake, 12);
+  spawnTelegraphBurst('explosion', b.x, b.y, 70, b.dashCol || '#d0a878');
+  impactBurst(b.x, b.y, '#d0a878', 9);
+  smokePuff(b.x, b.y - 10, '#7b6855', 5, 36);
+}
 function updateSkarnDash(b, dt) {
   b.dashT += dt; b.trailT -= dt;
   const dir = b.chargeDir;
@@ -3241,40 +3625,13 @@ function updateSkarnDash(b, dt) {
   b.x += dir.x * step;
   b.y += dir.y * GYS * step;
   b.dashDist = (b.dashDist || 0) + step;
-  if (b.trailT <= 0) {
-    b.trailT = .035;
-    spawnDust(b.x - dir.x * 24, b.y, 2);
-    addParticle({
-      x: b.x + rand(-22, 22), y: b.y - rand(0, 60), vx: -dir.x * rand(20, 90), vy: rand(-40, 0),
-      life: rand(.25, .5), size: rand(16, 30), color: b.dashCol || '#8b7862', shape: 'smoke', alpha: .36, drag: 2
-    });
-  }
+  emitSkarnDashTrail(b, dir);
   // Damage only inside the exact line indicator drawn at the start of the charge.
   const ln = b.dashLine;
-  if (ln) {
-    for (const p of players) {
-      if (p.dead || b.chargeHitIds[p.netId]) continue;
-      if (inGroundLine(p.x, p.y, ln.x, ln.y, ln.dir, ln.length, ln.width)) {
-        if (p.dashT > 0) {
-          b.chargeHitIds[p.netId] = true;
-          addFloating(p.x, p.y - 118, 'DODGED', '#d9e6d2', 24);
-        } else if (hurtPlayer(p, bd(b, b.dashDmg || 26), b.x, b.y, 1.15)) {
-          b.chargeHitIds[p.netId] = true;
-        }
-      }
-    }
-  }
+  if (ln) for (const p of players) skarnDashHitsPlayer(b, p, ln);
   const hitEdge = clampObjToArena(b, 58);
   const reachedEnd = ln && b.dashDist >= ln.length;
-  if (hitEdge || reachedEnd || b.dashT >= b.dashDur) {
-    b.state = 'recover'; b.timer = b.recover; b.act = 'charge';
-    b.chargeDir = null; b.chargeHitIds = {}; b.dashLine = null; b.dashDist = 0;
-    if (b.dashTg) { b.dashTg.dead = true; b.dashTg = null; }
-    game.shake = Math.max(game.shake, 12);
-    spawnTelegraphBurst('explosion', b.x, b.y, 70, b.dashCol || '#d0a878');
-    impactBurst(b.x, b.y, '#d0a878', 9);
-    smokePuff(b.x, b.y - 10, '#7b6855', 5, 36);
-  }
+  if (hitEdge || reachedEnd || b.dashT >= b.dashDur) finishSkarnDash(b);
 }
 
 function skarnRocks(b) {
@@ -3299,13 +3656,11 @@ function skarnRocks(b) {
 }
 
 /* ---- Syldr ---- */
-function teleportBoss(b) {
-  if (!b || b.state === 'dying') return false;
+function teleportReady(b) {
   // Teleport cooldown plus a hard minimum gap: applies in every phase, cycle and difficulty.
-  if ((b.teleportCd || 0) > 0 || (b.sinceTeleport || 0) < BOSS_TELEPORT_MIN_GAP) return false;
-  const old = { x: b.x, y: b.y };
-  const alive = alivePlayers();
-  if (!alive.length) return false;
+  return !((b.teleportCd || 0) > 0 || (b.sinceTeleport || 0) < BOSS_TELEPORT_MIN_GAP);
+}
+function teleportSpot(old, alive) {
   let best = null, bestScore = 1e9;
   for (let i = 0; i < 44; i++) {
     const a = rand(0, TAU), rr = Math.sqrt(Math.random());
@@ -3319,6 +3674,20 @@ function teleportBoss(b) {
     if (dOld < 90) sc += 220;
     if (sc < bestScore) { bestScore = sc; best = { x, y }; }
   }
+  return best;
+}
+function recordTeleport(b) {
+  if (!Array.isArray(b.teleportLog)) b.teleportLog = [];
+  b.teleportLog.push(Math.round((game.time || 0) * 1000) / 1000);
+  if (b.teleportLog.length > 32) b.teleportLog.shift();
+}
+function teleportBoss(b) {
+  if (!b || b.state === 'dying') return false;
+  if (!teleportReady(b)) return false;
+  const old = { x: b.x, y: b.y };
+  const alive = alivePlayers();
+  if (!alive.length) return false;
+  const best = teleportSpot(old, alive);
   spawnBurst('portal', old.x, old.y - 46, { scale: 1.9, color: SYL.color });
   smokePuff(old.x, old.y - 64, SYL.smoke, 8, 42);
   emberBurst(old.x, old.y - 74, SYL.color, 12, 260);
@@ -3332,9 +3701,7 @@ function teleportBoss(b) {
   b.sinceTeleport = 0;
   b.lastTeleportAt = game.time;
   b.teleportCount = (b.teleportCount || 0) + 1;
-  if (!Array.isArray(b.teleportLog)) b.teleportLog = [];
-  b.teleportLog.push(Math.round((game.time || 0) * 1000) / 1000);
-  if (b.teleportLog.length > 32) b.teleportLog.shift();
+  recordTeleport(b);
   return true;
 }
 
@@ -3417,46 +3784,45 @@ function coneHits(tg, p) {
   return inGroundCone(p.x, p.y, tg.x, tg.y, tg.dir, tg.half, tg.length);
 }
 
+function fafnirBreathHit(b, tg, mouth, dir, half, len) {
+  if (b.state === 'dying') return;
+  for (const p of players) {
+    if (!p.dead && coneHits(tg, p)) hurtPlayer(p, bd(b, 26), mouth.x, mouth.y, 1.0);
+  }
+  b.breathT = .56; b.breathDir = dir; b.breathHalf = half; b.breathLen = len; b.fireAcc = 0;
+  emberBurst(mouth.x + Math.cos(dir) * 46, mouth.y + Math.sin(dir) * 34 * GYS, FAF.hot, 24, 560, .9, dir);
+  smokePuff(mouth.x + Math.cos(dir) * 60, mouth.y + Math.sin(dir) * 40 * GYS, FAF.smoke, 6, 42);
+  game.shake = Math.max(game.shake, 13);
+}
+function fafnirBreathStart(b) {
+  const tgt = randomAlive();
+  if (!tgt) return;
+  // Cone starts at the feet and is aimed on the floor plane.
+  const mouth = { x: b.x, y: b.y };
+  const dir = floorAim(b.x, b.y, tgt.x, tgt.y);
+  const half = b.phase === 2 ? .42 : .36, len = (b.phase === 2 ? 500 : 440) + (b.extra || 0) * 12;
+  b.breathDir = dir; b.breathHalf = half; b.breathLen = len;
+  const tg = {
+    shape: 'cone', x: mouth.x, y: mouth.y, dir, half, length: len, delay: .95, color: FAF.color, fx: 'wind',
+    onHit: () => fafnirBreathHit(b, tg, mouth, dir, half, len)
+  };
+  addTelegraph(tg);
+}
+function fafnirBreathEmbers(b) {
+  if (b.phase !== 2 || b.state !== 'cast') return;
+  const tgt = randomAlive();
+  if (!tgt) return;
+  const ox = b.x, oy = b.y;
+  const base = floorAim(ox, oy, tgt.x, tgt.y);
+  for (let i = -1; i <= 1; i++) {
+    projectiles.push(makeEmber(ox + Math.cos(base) * 30, oy + Math.sin(base) * 30 * GYS, base + i * .2, 250 * (b.projMul || 1), bd(b, 14), FAF.color, FAF.dark, 'fireball'));
+  }
+  emberBurst(ox + Math.cos(base) * 30, oy + Math.sin(base) * 30 * GYS, FAF.hot, 9, 240);
+}
 function fafnirBreath(b) {
   startCast(b, 'breath', 1.7, [
-    {
-      t: .12, fn: () => {
-        const tgt = randomAlive();
-        if (!tgt) return;
-        // Cone starts at the feet and is aimed on the floor plane.
-        const mouth = { x: b.x, y: b.y };
-        const dir = floorAim(b.x, b.y, tgt.x, tgt.y);
-        const half = b.phase === 2 ? .42 : .36, len = (b.phase === 2 ? 500 : 440) + (b.extra || 0) * 12;
-        b.breathDir = dir; b.breathHalf = half; b.breathLen = len;
-        const tg = {
-          shape: 'cone', x: mouth.x, y: mouth.y, dir, half, length: len, delay: .95, color: FAF.color, fx: 'wind',
-          onHit: () => {
-            if (b.state === 'dying') return;
-            for (const p of players) {
-              if (!p.dead && coneHits(tg, p)) hurtPlayer(p, bd(b, 26), mouth.x, mouth.y, 1.0);
-            }
-            b.breathT = .56; b.breathDir = dir; b.breathHalf = half; b.breathLen = len; b.fireAcc = 0;
-            emberBurst(mouth.x + Math.cos(dir) * 46, mouth.y + Math.sin(dir) * 34 * GYS, FAF.hot, 24, 560, .9, dir);
-            smokePuff(mouth.x + Math.cos(dir) * 60, mouth.y + Math.sin(dir) * 40 * GYS, FAF.smoke, 6, 42);
-            game.shake = Math.max(game.shake, 13);
-          }
-        };
-        addTelegraph(tg);
-      }
-    },
-    {
-      t: 1.55, fn: () => {
-        if (b.phase !== 2 || b.state !== 'cast') return;
-        const tgt = randomAlive();
-        if (!tgt) return;
-        const ox = b.x, oy = b.y;
-        const base = floorAim(ox, oy, tgt.x, tgt.y);
-        for (let i = -1; i <= 1; i++) {
-          projectiles.push(makeEmber(ox + Math.cos(base) * 30, oy + Math.sin(base) * 30 * GYS, base + i * .2, 250 * (b.projMul || 1), bd(b, 14), FAF.color, FAF.dark, 'fireball'));
-        }
-        emberBurst(ox + Math.cos(base) * 30, oy + Math.sin(base) * 30 * GYS, FAF.hot, 9, 240);
-      }
-    }
+    { t: .12, fn: () => fafnirBreathStart(b) },
+    { t: 1.55, fn: () => fafnirBreathEmbers(b) }
   ], .95);
 }
 
@@ -4232,34 +4598,34 @@ function hrimgrimSparks(b) {
   ], .9);
 }
 
+function hrimgrimStormlineHit(b, ux, uy, len, width) {
+  if (b.state === 'dying') return;
+  for (const p of players) {
+    if (p.dead) continue;
+    if (inGroundLine(p.x, p.y, b.x, b.y, { x: ux, y: uy }, len, width)) hurtPlayer(p, bd(b, 26), b.x + ux * len * .5, b.y + uy * len * .5 * GYS, 1.1);
+  }
+  for (let k = 0; k < 3; k++) {
+    const d = len * (.34 + k * .25);
+    spawnBurst('lightning', b.x + ux * d, b.y + uy * d * GYS - 10, { scale: 1.15, color: k === 1 ? '#fff6d0' : '#ffe07a' });
+  }
+  impactBurst(b.x + ux * len * .8, b.y + uy * len * .8 * GYS, '#ffe07a', 14);
+  game.shake = Math.max(game.shake, 14);
+}
+function hrimgrimStormlineStart(b) {
+  const tgt = randomAlive();
+  if (!tgt) return;
+  const ang = floorAim(b.x, b.y, tgt.x, tgt.y);
+  b.faceX = Math.cos(ang) < 0 ? -1 : 1;
+  const len = 620 + (b.extra || 0) * 20, width = 86, ux = Math.cos(ang), uy = Math.sin(ang);
+  const tg = {
+    shape: 'line', x: b.x, y: b.y, dir: { x: ux, y: uy }, length: len, width, delay: .76, color: '#f2c94c', fx: 'wind',
+    onHit: () => hrimgrimStormlineHit(b, ux, uy, len, width)
+  };
+  addTelegraph(tg);
+}
 function hrimgrimStormline(b) {
   startCast(b, 'stormline', 1.2, [
-    {
-      t: .1, fn: () => {
-        const tgt = randomAlive();
-        if (!tgt) return;
-        const ang = floorAim(b.x, b.y, tgt.x, tgt.y);
-        b.faceX = Math.cos(ang) < 0 ? -1 : 1;
-        const len = 620 + (b.extra || 0) * 20, width = 86, ux = Math.cos(ang), uy = Math.sin(ang);
-        const tg = {
-          shape: 'line', x: b.x, y: b.y, dir: { x: ux, y: uy }, length: len, width, delay: .76, color: '#f2c94c', fx: 'wind',
-          onHit: () => {
-            if (b.state === 'dying') return;
-            for (const p of players) {
-              if (p.dead) continue;
-              if (inGroundLine(p.x, p.y, b.x, b.y, { x: ux, y: uy }, len, width)) hurtPlayer(p, bd(b, 26), b.x + ux * len * .5, b.y + uy * len * .5 * GYS, 1.1);
-            }
-            for (let k = 0; k < 3; k++) {
-              const d = len * (.34 + k * .25);
-              spawnBurst('lightning', b.x + ux * d, b.y + uy * d * GYS - 10, { scale: 1.15, color: k === 1 ? '#fff6d0' : '#ffe07a' });
-            }
-            impactBurst(b.x + ux * len * .8, b.y + uy * len * .8 * GYS, '#ffe07a', 14);
-            game.shake = Math.max(game.shake, 14);
-          }
-        };
-        addTelegraph(tg);
-      }
-    }
+    { t: .1, fn: () => hrimgrimStormlineStart(b) }
   ], .9);
 }
 
@@ -4371,30 +4737,27 @@ function nidhoggGnaw(b) {
   ], .9);
 }
 
+function nidhoggDarkboltFirst(b) {
+  const n = 7 + (b.extra || 0) + (b.phase === 2 ? 3 : 0), off = rand(0, TAU);
+  for (let i = 0; i < n; i++) {
+    const ang = off + i / n * TAU;
+    projectiles.push(makeEmber(b.x, b.y, ang, (b.phase === 2 ? 310 : 280) * (b.projMul || 1), bd(b, 15), '#9fce58', '#2f4012', 'darkbolt'));
+  }
+  emberBurst(b.x, b.y, '#c8ea7a', 14, 300);
+  game.shake = Math.max(game.shake, 7);
+}
+function nidhoggDarkboltSecond(b) {
+  const n = 6 + (b.extra || 0), off = rand(0, TAU);
+  for (let i = 0; i < n; i++) {
+    const ang = off + (i + .5) / n * TAU;
+    projectiles.push(makeEmber(b.x, b.y, ang, 320 * (b.projMul || 1), bd(b, 15), '#c8ea7a', '#2f4012', 'darkbolt'));
+  }
+  emberBurst(b.x, b.y, '#f4ffd0', 12, 280);
+}
 function nidhoggDarkbolts(b) {
-  startCast(b, 'darkbolts', 1.35, [
-    {
-      t: .16, fn: () => {
-        const n = 7 + (b.extra || 0) + (b.phase === 2 ? 3 : 0), off = rand(0, TAU);
-        for (let i = 0; i < n; i++) {
-          const ang = off + i / n * TAU;
-          projectiles.push(makeEmber(b.x, b.y, ang, (b.phase === 2 ? 310 : 280) * (b.projMul || 1), bd(b, 15), '#9fce58', '#2f4012', 'darkbolt'));
-        }
-        emberBurst(b.x, b.y, '#c8ea7a', 14, 300);
-        game.shake = Math.max(game.shake, 7);
-      }
-    },
-    ...(b.phase === 2 ? [{
-      t: .62, fn: () => {
-        const n = 6 + (b.extra || 0), off = rand(0, TAU);
-        for (let i = 0; i < n; i++) {
-          const ang = off + (i + .5) / n * TAU;
-          projectiles.push(makeEmber(b.x, b.y, ang, 320 * (b.projMul || 1), bd(b, 15), '#c8ea7a', '#2f4012', 'darkbolt'));
-        }
-        emberBurst(b.x, b.y, '#f4ffd0', 12, 280);
-      }
-    }] : [])
-  ], .95);
+  const casts = [{ t: .16, fn: () => nidhoggDarkboltFirst(b) }];
+  if (b.phase === 2) casts.push({ t: .62, fn: () => nidhoggDarkboltSecond(b) });
+  startCast(b, 'darkbolts', 1.35, casts, .95);
 }
 
 function nidhoggSinkring(b) {
@@ -4463,25 +4826,36 @@ function nidhoggWorldroot(b) {
 /* ------------------------------------------------------------
    BOSS LOOP
    ------------------------------------------------------------ */
+function idleBossSpeed(b) {
+  return b.speed * BOSS_SPEED_TUNE * (b.diffMoveMul || 1) * (b.phase === 2 ? 1.22 : 1) * (b.moveMul || 1);
+}
+function regularBossMove(b, dt, dx, dy, d) {
+  b.moveT += dt;
+  const keep = b.phase === 2 ? 165 : 215;
+  let mx = 0, my = 0, spMul = 1;
+  if (d < keep) { mx = -dx / d; my = -dy / d; spMul = 1.3; }
+  else if (d > 345) { mx = dx / d; my = dy / d; spMul = .9; }
+  const sw = Math.sin((b.moveT || 0) * (b.phase === 2 ? 1.55 : 1.25));
+  mx += -dy / d * sw * .7; my += dx / d * sw * .38;
+  const l = Math.hypot(mx, my);
+  if (l > .02) { mx /= l; my /= l; } else { mx = 0; my = 0; }
+  return { mx, my, spMul };
+}
+function idleBossMove(b, tgt, dt) {
+  const dx = tgt.x - b.x, dy = tgt.y - b.y, d = Math.hypot(dx, dy) || 1;
+  const sp = idleBossSpeed(b);
+  if (b.key === 'skarn' || b.key === 'fafnir') {
+    const keep = b.key === 'skarn' ? 94 : 104;
+    return { mx: d > keep ? dx / d : 0, my: d > keep ? dy / d : 0, sp };
+  }
+  const mv = regularBossMove(b, dt, dx, dy, d);
+  return { mx: mv.mx, my: mv.my, sp: sp * mv.spMul };
+}
 function idleBoss(b, dt) {
   const tgt = nearestAlive(b.x, b.y);
   if (!tgt) return;
-  const dx = tgt.x - b.x, dy = tgt.y - b.y, d = Math.hypot(dx, dy) || 1;
-  let mx = 0, my = 0, sp = b.speed * BOSS_SPEED_TUNE * (b.diffMoveMul || 1) * (b.phase === 2 ? 1.22 : 1) * (b.moveMul || 1);
-  if (b.key === 'skarn') {
-    if (d > 94) { mx = dx / d; my = dy / d; }
-  } else if (b.key === 'fafnir') {
-    if (d > 104) { mx = dx / d; my = dy / d; }
-  } else {
-    b.moveT += dt;
-    const keep = b.phase === 2 ? 165 : 215;
-    if (d < keep) { mx = -dx / d; my = -dy / d; sp *= 1.3; }
-    else if (d > 345) { mx = dx / d; my = dy / d; sp *= .9; }
-    const sw = Math.sin((b.moveT || 0) * (b.phase === 2 ? 1.55 : 1.25));
-    mx += -dy / d * sw * .7; my += dx / d * sw * .38;
-    const l = Math.hypot(mx, my);
-    if (l > .02) { mx /= l; my /= l; } else { mx = 0; my = 0; }
-  }
+  const mv = idleBossMove(b, tgt, dt);
+  const mx = mv.mx, my = mv.my, sp = mv.sp;
   if (mx !== 0 || my !== 0) {
     b.x += mx * sp * dt; b.y += my * sp * dt;
     clampObjToArena(b, b.key === 'syldr' ? 46 : 58);
@@ -4663,27 +5037,32 @@ function chargeParticleSpec(chg) {
     color: custom || chg.weaponCol || (chg.pal && chg.pal.col) || '#ffffff'
   };
 }
+function canEmitChargeParticles(p) {
+  return !!(p && !p.dead && p.charging && IB.Draw && typeof IB.Draw.chargeStateFor === 'function');
+}
+function chargeParticleColor(spec, bright) {
+  return bright ? mixHexColor(spec.color, '#ffffff', .45) : spec.color;
+}
+function addChargeParticle(p, spec) {
+  const bright = Math.random() < .3;
+  addParticle({
+    x: p.x + rand(-28, 28), y: p.y - rand(18, 112),
+    vx: rand(-16, 16), vy: -rand(28, 64) * spec.speed,
+    life: spec.life * rand(.75, 1.15),
+    size: rand(3.6, 6.4) * spec.size,
+    color: chargeParticleColor(spec, bright),
+    shape: 'ember', grav: -14, drag: .55, alpha: .95
+  });
+}
 function spawnChargeParticlesFor(p, dt) {
-  if (!p || p.dead || !p.charging || !IB.Draw || typeof IB.Draw.chargeStateFor !== 'function') {
-    if (p) p.chargeFxAcc = 0;
-    return;
-  }
+  if (!p) return;
+  if (!canEmitChargeParticles(p)) { p.chargeFxAcc = 0; return; }
   const spec = chargeParticleSpec(IB.Draw.chargeStateFor(p, game.time));
   if (!spec) { p.chargeFxAcc = 0; return; }
   p.chargeFxAcc = (p.chargeFxAcc || 0) + dt * spec.rate;
   let n = Math.floor(p.chargeFxAcc);
   if (n > 12) { n = 12; p.chargeFxAcc = 0; } else p.chargeFxAcc -= n;
-  for (let i = 0; i < n; i++) {
-    const bright = Math.random() < .3;
-    addParticle({
-      x: p.x + rand(-28, 28), y: p.y - rand(18, 112),
-      vx: rand(-16, 16), vy: -rand(28, 64) * spec.speed,
-      life: spec.life * rand(.75, 1.15),
-      size: rand(3.6, 6.4) * spec.size,
-      color: bright ? mixHexColor(spec.color, '#ffffff', .45) : spec.color,
-      shape: 'ember', grav: -14, drag: .55, alpha: .95
-    });
-  }
+  for (let i = 0; i < n; i++) addChargeParticle(p, spec);
 }
 
 function updatePlayerAim(p) {
@@ -4910,77 +5289,82 @@ function updatePlayer(p, dt) {
 
 // Arena hazards driven by a timer: rune vents (arena C) and lava fissures (arena D).
 // Arena A has mud pools and arena B has ice sheets; those work through movement.
+function arenaWaveCount(cyc) {
+  return 2 + (cyc > 1 ? 1 : 0) + (players.length > 2 ? 1 : 0);
+}
+function pickArenaSpots(list, n, alive, yScale) {
+  const used = [];
+  const spots = [];
+  for (let k = 0; k < n; k++) {
+    let bestV = null, bestSc = -1e9;
+    for (const v of list) {
+      if (used.indexOf(v) !== -1) continue;
+      let sc = rand(0, 60);
+      for (const p of alive) sc += Math.max(0, 280 - Math.hypot(p.x - v.x, (p.y - v.y) * yScale)) * .35;
+      if (sc > bestSc) { bestSc = sc; bestV = v; }
+    }
+    if (!bestV) break;
+    used.push(bestV);
+    spots.push(bestV);
+  }
+  return spots;
+}
+function updateRunVents(cyc, dt) {
+  game.arenaNext -= dt;
+  if (game.arenaNext > 0) return;
+  game.arenaNext = Math.max(2.6, 4.6 - .15 * (cyc - 1));
+  const n = arenaWaveCount(cyc);
+  const dmg = Math.round(12 * (1 + .25 * (cyc - 1)));
+  const spots = pickArenaSpots(IB.ENV.vents, n, alivePlayers(), 1);
+  const src = { cat: 'env', key: 'vents', name: 'RUNE VENTS', color: '#5fe0c8' };
+  for (const v of spots) addGroundHit(v.x, v.y, 68, 1.0, dmg, '#5fe0c8', { force: .85, fx: 'geyser', src });
+  addFloating(W / 2, 206, 'THE RUNES ERUPT', '#7fe8ff', 30, 800, .9);
+}
+function buildFissurePoints(line) {
+  const pts = [];
+  for (let s = 0; s < line.length - 1; s++) {
+    const a = line[s], b2 = line[s + 1];
+    for (let k = 0; k < 2; k++) pts.push([lerp(a[0], b2[0], k / 2), lerp(a[1], b2[1], k / 2)]);
+  }
+  pts.push(line[line.length - 1]);
+  return pts;
+}
+function updateLavaFissures(cyc, dt) {
+  game.arenaNext -= dt;
+  if (game.arenaNext > 0) return;
+  game.arenaNext = Math.max(3.2, 5.6 - .2 * (cyc - 1));
+  const line = IB.ENV.fissures[game.fissureFlip++ % IB.ENV.fissures.length];
+  const dmg = Math.round(14 * (1 + .25 * (cyc - 1)));
+  const pts = buildFissurePoints(line);
+  for (let i = 0; i < pts.length; i++) {
+    addGroundHit(pts[i][0], pts[i][1], 62, 1.0 + i * .09, dmg, '#ff7a33', { force: .95, fx: 'spike', src: { cat: 'env', key: 'fissures', name: 'LAVA FISSURES', color: '#ff7a33' } });
+  }
+  addFloating(W / 2, 206, 'THE FISSURE STIRS', '#ff8a45', 30, 800, .9);
+}
+function updateStormStones(cyc, dt, hitOpts) {
+  // The Storm-Howe: the standing ward stones call lightning down on a timer.
+  game.arenaNext -= dt;
+  if (game.arenaNext > 0) return;
+  game.arenaNext = Math.max(2.8, 5.0 - .18 * (cyc - 1));
+  const n = arenaWaveCount(cyc);
+  const dmg = Math.round(13 * (1 + .25 * (cyc - 1)));
+  const spots = pickArenaSpots(IB.ENV.stormstones, n, alivePlayers(), 1 / GYS);
+  for (const v of spots) addGroundHit(v.x, v.y, 66, 1.0, dmg, '#f2c94c', hitOpts);
+  addFloating(W / 2, 206, 'THE WARD STONES CRACKLE', '#ffe07a', 30, 800, .9);
+}
 function updateArena(dt) {
   if (game.state !== 'playing') return;
   game.arenaT += dt;
   const cyc = game.cycle || 1;
-  if (game.arena === 2) {
-    game.arenaNext -= dt;
-    if (game.arenaNext <= 0) {
-      game.arenaNext = Math.max(2.6, 4.6 - .15 * (cyc - 1));
-      const n = 2 + (cyc > 1 ? 1 : 0) + (players.length > 2 ? 1 : 0);
-      const dmg = Math.round(12 * (1 + .25 * (cyc - 1)));
-      const used = [];
-      const al = alivePlayers();
-      for (let k = 0; k < n; k++) {
-        let bestV = null, bestSc = -1e9;
-        for (const v of IB.ENV.vents) {
-          if (used.indexOf(v) !== -1) continue;
-          let sc = rand(0, 60);
-          for (const p of al) sc += Math.max(0, 280 - Math.hypot(p.x - v.x, p.y - v.y)) * .35;
-          if (sc > bestSc) { bestSc = sc; bestV = v; }
-        }
-        if (!bestV) break;
-        used.push(bestV);
-        addGroundHit(bestV.x, bestV.y, 68, 1.0, dmg, '#5fe0c8', { force: .85, fx: 'geyser', src: { cat: 'env', key: 'vents', name: 'RUNE VENTS', color: '#5fe0c8' } });
-      }
-      addFloating(W / 2, 206, 'THE RUNES ERUPT', '#7fe8ff', 30, 800, .9);
-    }
-  } else if (game.arena === 3) {
-    game.arenaNext -= dt;
-    if (game.arenaNext <= 0) {
-      game.arenaNext = Math.max(3.2, 5.6 - .2 * (cyc - 1));
-      const line = IB.ENV.fissures[game.fissureFlip++ % IB.ENV.fissures.length];
-      const dmg = Math.round(14 * (1 + .25 * (cyc - 1)));
-      const pts = [];
-      for (let s = 0; s < line.length - 1; s++) {
-        const a = line[s], b2 = line[s + 1];
-        for (let k = 0; k < 2; k++) pts.push([lerp(a[0], b2[0], k / 2), lerp(a[1], b2[1], k / 2)]);
-      }
-      pts.push(line[line.length - 1]);
-      for (let i = 0; i < pts.length; i++) {
-        addGroundHit(pts[i][0], pts[i][1], 62, 1.0 + i * .09, dmg, '#ff7a33', { force: .95, fx: 'spike', src: { cat: 'env', key: 'fissures', name: 'LAVA FISSURES', color: '#ff7a33' } });
-      }
-      addFloating(W / 2, 206, 'THE FISSURE STIRS', '#ff8a45', 30, 800, .9);
-    }
-  } else if (game.arena === 4) {
+  if (game.arena === 2) updateRunVents(cyc, dt);
+  else if (game.arena === 3) updateLavaFissures(cyc, dt);
+  else if (game.arena === 4) {
     // The Storm-Howe: the standing ward stones call lightning down on a timer.
-    game.arenaNext -= dt;
-    if (game.arenaNext <= 0) {
-      game.arenaNext = Math.max(2.8, 5.0 - .18 * (cyc - 1));
-      const n = 2 + (cyc > 1 ? 1 : 0) + (players.length > 2 ? 1 : 0);
-      const dmg = Math.round(13 * (1 + .25 * (cyc - 1)));
-      const used = [];
-      const al = alivePlayers();
-      for (let k = 0; k < n; k++) {
-        let bestV = null, bestSc = -1e9;
-        for (const v of IB.ENV.stormstones) {
-          if (used.indexOf(v) !== -1) continue;
-          let sc = rand(0, 60);
-          for (const p of al) sc += Math.max(0, 280 - Math.hypot(p.x - v.x, (p.y - v.y) / GYS)) * .35;
-          if (sc > bestSc) { bestSc = sc; bestV = v; }
-        }
-        if (!bestV) break;
-        used.push(bestV);
-        addGroundHit(bestV.x, bestV.y, 66, 1.0, dmg, '#f2c94c', { force: .9, fx: 'lightning', style: 'hrimgrim', src: { cat: 'env', key: 'stormstones', name: 'WARD STONES', color: '#f2c94c' } });
-      }
-      addFloating(W / 2, 206, 'THE WARD STONES CRACKLE', '#ffe07a', 30, 800, .9);
-    }
+    updateStormStones(cyc, dt, { force: .9, fx: 'lightning', style: 'hrimgrim', src: { cat: 'env', key: 'stormstones', name: 'WARD STONES', color: '#f2c94c' } });
   }
 }
 
-function updateGame(dt) {
-  game.time += dt;
+function tickGameBanner(dt) {
   if (game.banner) {
     game.banner.age += dt;
     if (game.banner.age >= game.banner.dur) game.banner = null;
@@ -4989,19 +5373,58 @@ function updateGame(dt) {
     game.banner = game.bannerQueue.shift();
     game.banner.age = 0;
   }
+}
+function tickGameScreenFx(dt) {
   game.redFlash = Math.max(0, game.redFlash - dt * 2.2);
   game.blockFlash = Math.max(0, game.blockFlash - dt * 2.2);
   game.shake *= Math.exp(-11 * dt);
   if (game.shake < .05) game.shake = 0;
-
   // Never pause the simulation on a hit: hits only add shake, sparks and flash.
   game.hitstop = 0;
-
+}
+function tickGameAmbient(dt) {
   updateAfterimages(dt);
   updateTexts(dt);
   updateParticles(dt);
   updateBlood(dt);
-
+}
+function tickGameCombo(dt) {
+  if (game.combo <= 0) return;
+  game.comboTimer -= dt;
+  if (game.comboTimer <= 0) { game.combo = 0; game.comboTimer = 0; }
+}
+function updateCombatPlayers(dt) {
+  for (const p of players) updatePlayer(p, dt);
+  for (const p of players) spawnChargeParticlesFor(p, dt);
+  if (game.stageActive) updateEnemies(dt);
+  if (boss) updateBoss(boss, dt);
+}
+function updateHazardsFrame(dt) {
+  updateArena(dt);
+  if (game.state !== 'playing') return;
+  updateTelegraphs(dt);
+  updateRings(dt);
+}
+function updateFieldFrame(dt) {
+  updateProjectiles(dt);
+  updateStage(dt);
+  if (game.state !== 'playing') return;
+  updatePickups(dt);
+  updateBursts(dt);
+}
+function updateAllDownState(dt) {
+  if (game.state === 'playing' && players.length > 0 && !anyAlive()) {
+    game.allDownT += dt;
+    if (game.allDownT >= 1.25) endGame(false);
+  } else {
+    game.allDownT = 0;
+  }
+}
+function updateGame(dt) {
+  game.time += dt;
+  tickGameBanner(dt);
+  tickGameScreenFx(dt);
+  tickGameAmbient(dt);
   // PvP duels run only the two fighters: no stage, boss, pickups or hazards.
   if (net.pvp) {
     game.runTime += dt;
@@ -5010,35 +5433,14 @@ function updateGame(dt) {
     updateBursts(dt);
     return;
   }
-
   game.runTime += dt;
-  if (game.combo > 0) {
-    game.comboTimer -= dt;
-    if (game.comboTimer <= 0) { game.combo = 0; game.comboTimer = 0; }
-  }
-
-  for (const p of players) updatePlayer(p, dt);
-  for (const p of players) spawnChargeParticlesFor(p, dt);
-  if (game.stageActive) updateEnemies(dt);
-  if (boss) updateBoss(boss, dt);
+  tickGameCombo(dt);
+  updateCombatPlayers(dt);
   if (game.state !== 'playing') return;
-  updateArena(dt);
+  updateHazardsFrame(dt);
   if (game.state !== 'playing') return;
-  updateTelegraphs(dt);
-  updateRings(dt);
-  if (game.state !== 'playing') return;
-  updateProjectiles(dt);
-  updateStage(dt);
-  if (game.state !== 'playing') return;
-  updatePickups(dt);
-  updateBursts(dt);
-
-  if (game.state === 'playing' && players.length > 0 && !anyAlive()) {
-    game.allDownT += dt;
-    if (game.allDownT >= 1.25) endGame(false);
-  } else {
-    game.allDownT = 0;
-  }
+  updateFieldFrame(dt);
+  updateAllDownState(dt);
 }
 
 /* ============================================================
@@ -5213,19 +5615,24 @@ function syncClassCardsIn(el, onId) {
     card.setAttribute('aria-checked', hit ? 'true' : 'false');
   }
 }
+function classLockLabel(locked) {
+  return locked ? 'VIKING LOCKED FOR THIS RUN · END THE RUN TO CHANGE' : 'CHOOSE YOUR VIKING';
+}
+function classCardLockTitle(cls, locked) {
+  if (locked) return (cls ? cls.desc + ' ' : '') + 'Locked for this run. End the run to change Viking.';
+  return cls ? cls.desc : '';
+}
 /** Lock or unlock the title-screen class picker for the current run. */
 function syncClassLock() {
   const locked = hasRunInProgress();
   if (classPickEl) classPickEl.classList.toggle('locked', locked);
-  if (classPickLabel) classPickLabel.textContent = locked ? 'VIKING LOCKED FOR THIS RUN · END THE RUN TO CHANGE' : 'CHOOSE YOUR VIKING';
+  if (classPickLabel) classPickLabel.textContent = classLockLabel(locked);
   if (!classCardsEl) return;
   for (const card of classCardsEl.querySelectorAll('.class-card')) {
     const cls = CLASS_BY_ID[card.getAttribute('data-class')];
     card.disabled = locked;
     card.setAttribute('aria-disabled', locked ? 'true' : 'false');
-    card.title = locked
-      ? (cls ? cls.desc + ' ' : '') + 'Locked for this run. End the run to change Viking.'
-      : (cls ? cls.desc : '');
+    card.title = classCardLockTitle(cls, locked);
   }
 }
 /** Show the main-menu END CURRENT RUN button only while a saved run exists. */
@@ -5350,9 +5757,7 @@ function showMenu() {
   syncSecondaryClassPickers();
   syncDifficultyPicker();
 }
-function refreshBestLabels() {
-  menuBestEl.textContent = 'HIGHEST SAGA: ' + formatScore(game.best);
-  bestNumEl.textContent = formatScore(game.best);
+function updateMenuSagaText() {
   // Title screen saga summary: cycle, next boss and stacked boons.
   if (menuCycleEl) menuCycleEl.textContent = 'CYCLE ' + save.cycle;
   if (menuProgressEl) {
@@ -5367,18 +5772,25 @@ function refreshBestLabels() {
     const n = save.upgrades.length;
     menuBoonsEl.textContent = n ? `${n} STACKED BOON${n === 1 ? '' : 'S'} ACTIVE` : 'NO BOONS CARRIED YET';
   }
+}
+function updatePracticeChips() {
+  if (!practiceRowEl) return;
+  const beaten = Math.min(save.highestBoss, BOSS_COUNT);
+  practiceRowEl.classList.toggle('hidden', beaten <= 0);
+  if (practiceChipsEl) {
+    practiceChipsEl.innerHTML = beaten > 0 ? BOSSES.slice(0, beaten).map((b, i) =>
+      `<button class="practice-chip" type="button" data-practice="${i}" title="Practice: ${escapeHtml(b.name)}">${i + 1} · ${escapeHtml(b.name.replace(/^THE\s+/i, '').split(' ')[0])}</button>`).join('') : '';
+  }
+}
+function refreshBestLabels() {
+  menuBestEl.textContent = 'HIGHEST SAGA: ' + formatScore(game.best);
+  bestNumEl.textContent = formatScore(game.best);
+  updateMenuSagaText();
   if (startBtn) {
     setBtnText(startBtn, startBtnLabel, save.highestBoss >= BOSS_COUNT ? `BEGIN CYCLE ${save.cycle + 1}` : ((hasRunInProgress() || save.highestBoss > 0) ? 'CONTINUE THE SAGA' : 'PLAY SOLO'));
   }
   syncRunControls();
-  if (practiceRowEl) {
-    const beaten = Math.min(save.highestBoss, BOSS_COUNT);
-    practiceRowEl.classList.toggle('hidden', beaten <= 0);
-    if (practiceChipsEl) {
-      practiceChipsEl.innerHTML = beaten > 0 ? BOSSES.slice(0, beaten).map((b, i) =>
-        `<button class="practice-chip" type="button" data-practice="${i}" title="Practice: ${escapeHtml(b.name)}">${i + 1} · ${escapeHtml(b.name.replace(/^THE\s+/i, '').split(' ')[0])}</button>`).join('') : '';
-    }
-  }
+  updatePracticeChips();
 }
 function setTouchVisible(on) {
   const show = !!(on && isTouch);
@@ -5387,6 +5799,36 @@ function setTouchVisible(on) {
 }
 
 /* ---- lobby / end / party UI ---- */
+function setLobbyDifficulty() {
+  if (!lobbyDifficultyEl) return;
+  if (net.pvp) {
+    lobbyDifficultyEl.textContent = 'DUEL · 1V1 · NO BOONS';
+    lobbyDifficultyEl.dataset.diff = 'normal';
+  } else {
+    const diff = difficultyFor(game.difficulty);
+    lobbyDifficultyEl.textContent = 'DIFFICULTY · ' + diff.label;
+    lobbyDifficultyEl.dataset.diff = diff.id;
+  }
+}
+function lobbyHintHtml() {
+  return net.pvp
+    ? 'Send this link to your rival. Two fighters enter, one walks away.<br><span>Normal class attacks, charge, block and dash. First to fall loses the round.</span>'
+    : 'Send this link to your friends. Up to 4 Vikings can raid together.<br><span>Each extra Viking adds 65% to boss health.</span>';
+}
+function rosterRowHtml(r, i) {
+  if (!r) return '<div class="roster-row empty"><span class="roster-dot"></span><span>OPEN SLOT</span></div>';
+  let tag = '';
+  if (i === 0) tag = '<span class="roster-tag host">HOST</span>';
+  else if (r.id === net.myId) tag = '<span class="roster-tag">YOU</span>';
+  const cls = r.cl ? classFor(r.cl) : null;
+  const clsTag = cls ? `<span class="roster-class">${escapeHtml(cls.name)}</span>` : '';
+  return `<div class="roster-row"><span class="roster-dot" style="background:${Core.safeColor(r.color, '#ffb066')}"></span><span class="roster-name">${escapeHtml(r.name)}</span>${clsTag}${tag}</div>`;
+}
+function lobbyRosterHtml(list) {
+  let html = '';
+  for (let i = 0; i < maxPlayers(); i++) html += rosterRowHtml(list.find(x => x.slot === i), i);
+  return html;
+}
 function renderLobby(roster, isHost) {
   const list = Array.isArray(roster) ? roster : [];
   lobbyCodeEl.textContent = net.code || '------';
@@ -5396,36 +5838,9 @@ function renderLobby(roster, isHost) {
   lobbyStartBtn.classList.toggle('hidden', !isHost);
   setBtnText(lobbyStartBtn, lobbyStartLabel, net.pvp ? 'START THE DUEL' : 'BEGIN THE RAID');
   lobbyStartBtn.disabled = !(isHost && net.status === 'ready' && (!net.pvp || list.length >= 2));
-  if (lobbyDifficultyEl) {
-    if (net.pvp) {
-      lobbyDifficultyEl.textContent = 'DUEL · 1V1 · NO BOONS';
-      lobbyDifficultyEl.dataset.diff = 'normal';
-    } else {
-      const diff = difficultyFor(game.difficulty);
-      lobbyDifficultyEl.textContent = 'DIFFICULTY · ' + diff.label;
-      lobbyDifficultyEl.dataset.diff = diff.id;
-    }
-  }
-  if (lobbyHintEl) {
-    lobbyHintEl.innerHTML = net.pvp
-      ? 'Send this link to your rival. Two fighters enter, one walks away.<br><span>Normal class attacks, charge, block and dash. First to fall loses the round.</span>'
-      : 'Send this link to your friends. Up to 4 Vikings can raid together.<br><span>Each extra Viking adds 65% to boss health.</span>';
-  }
-  let html = '';
-  for (let i = 0; i < maxPlayers(); i++) {
-    const r = list.find(x => x.slot === i);
-    if (r) {
-      let tag = '';
-      if (i === 0) tag = '<span class="roster-tag host">HOST</span>';
-      else if (r.id === net.myId) tag = '<span class="roster-tag">YOU</span>';
-      const cls = r.cl ? classFor(r.cl) : null;
-      const clsTag = cls ? `<span class="roster-class">${escapeHtml(cls.name)}</span>` : '';
-      html += `<div class="roster-row"><span class="roster-dot" style="background:${Core.safeColor(r.color, '#ffb066')}"></span><span class="roster-name">${escapeHtml(r.name)}</span>${clsTag}${tag}</div>`;
-    } else {
-      html += '<div class="roster-row empty"><span class="roster-dot"></span><span>OPEN SLOT</span></div>';
-    }
-  }
-  lobbyRosterEl.innerHTML = html;
+  setLobbyDifficulty();
+  if (lobbyHintEl) lobbyHintEl.innerHTML = lobbyHintHtml();
+  lobbyRosterEl.innerHTML = lobbyRosterHtml(list);
   syncSecondaryClassPickers();
   syncNameInputs();
 }
@@ -5496,33 +5911,64 @@ function partyKeyOf() { return Core.partyKey(players); }
  * DOM writes happen only when a cached value changes.
  * @param {object} diff current difficulty entry
  */
-function syncHudCentre(diff) {
-  if (net.pvp) {
-    // Centre bar shows the rival's health and name; the left bar is the local fighter.
-    if (hudCentreEl) hudCentreEl.classList.remove('hidden');
-    const lp = getLocalPlayer();
-    let foe = null;
-    for (const p of players) { if (p !== lp) { foe = p; break; } }
-    const bpct = foe ? Math.max(0, Math.min(100, Math.round(foe.hp / foe.maxHp * 100))) : 0;
-    if (hudCache.boss !== bpct) { hudCache.boss = bpct; bossFill.style.width = bpct + '%'; }
-    const foeKey = `pvp:${foe ? foe.netId + ':' + foe.name + ':' + foe.hp + ':' + foe.maxHp + ':' + (foe.dead ? 1 : 0) : 'none'}`;
-    if (hudCache.bossName !== foeKey) {
-      hudCache.bossName = foeKey;
-      bossNameEl.textContent = foe ? foe.name : 'WAITING FOR RIVAL';
-      bossTitleEl.textContent = foe ? `PVP DUEL · ${foe.dead ? 'DOWN' : Math.max(0, Math.ceil(foe.hp)) + ' / ' + foe.maxHp + ' HP'}` : 'PVP DUEL 1V1';
-      bossNameEl.classList.remove('rage');
-    }
-    const trialKey = `pvp:${players.length}`;
-    if (hudCache.trial !== trialKey) {
-      hudCache.trial = trialKey;
-      bossTrialEl.textContent = 'PVP DUEL 1V1 · BOTH BARS ABOVE · LAST VIKING STANDING WINS';
-    }
-    if (hudCache.boonHint !== '') {
-      hudCache.boonHint = '';
-      if (boonHintEl) { boonHintEl.classList.add('hidden'); boonHintEl.textContent = ''; }
-    }
-    return;
+function pvpFoePercent(foe) {
+  return foe ? Math.max(0, Math.min(100, Math.round(foe.hp / foe.maxHp * 100))) : 0;
+}
+function pvpFoeKey(foe) {
+  if (!foe) return 'pvp:none';
+  return `pvp:${foe.netId}:${foe.name}:${foe.hp}:${foe.maxHp}:${foe.dead ? 1 : 0}`;
+}
+function syncPvpCentreExtras() {
+  const trialKey = `pvp:${players.length}`;
+  if (hudCache.trial !== trialKey) {
+    hudCache.trial = trialKey;
+    bossTrialEl.textContent = 'PVP DUEL 1V1 · BOTH BARS ABOVE · LAST VIKING STANDING WINS';
   }
+  if (hudCache.boonHint !== '') {
+    hudCache.boonHint = '';
+    if (boonHintEl) { boonHintEl.classList.add('hidden'); boonHintEl.textContent = ''; }
+  }
+}
+function bossCentreTitle(b) {
+  if (b.state === 'intro') return 'SPAWNING · IMMUNE TO DAMAGE';
+  if (b.phase === 2) return 'ENRAGED · ' + b.title;
+  return (ARENAS[game.arena] || ARENAS[0]).short + ' · ' + b.title;
+}
+function bossTrialText() {
+  const base = `BOSS ${game.roundIndex + 1} OF ${BOSSES.length} · ` + (game.practice != null ? 'PRACTICE' : `CYCLE ${game.cycle}`);
+  return base + (players.length > 1 ? ` · ${players.length} VIKINGS · BOSS HEALTH ×${partyFactorText(players.length)}` : '');
+}
+function updateBossBoonHint(b) {
+  const bs = b.boonScale || boonScaleFor(players);
+  const bp = boonScalePct(bs);
+  const hintKey = hasBoonScale(bs) ? `${bp.hp}:${bp.dmg}:${bp.speed}` : '';
+  if (hudCache.boonHint === hintKey) return;
+  hudCache.boonHint = hintKey;
+  if (!boonHintEl) return;
+  boonHintEl.classList.toggle('hidden', !hintKey);
+  boonHintEl.textContent = hintKey ? `BOONS EMPOWER THE BOSS · +${bp.hp}% HEALTH · +${bp.dmg}% DAMAGE · +${bp.speed}% SPEED` : '';
+}
+function syncHudBossCentre(diff) {
+  const bpct = Math.max(0, Math.round(boss.hp / boss.maxHp * 100));
+  if (hudCache.boss !== bpct) {
+    hudCache.boss = bpct;
+    bossFill.style.width = bpct + '%';
+  }
+  const bossKey = `${boss.name}:${boss.phase}:${game.arena}:${boss.title}:${boss.state === 'intro' ? 'spawn' : 'live'}`;
+  if (hudCache.bossName !== bossKey) {
+    hudCache.bossName = bossKey;
+    bossNameEl.textContent = boss.name;
+    bossTitleEl.textContent = bossCentreTitle(boss);
+    bossNameEl.classList.toggle('rage', boss.phase === 2);
+  }
+  const trialKey = `${game.roundIndex}:${boss.maxHp}:${players.length}:${boss.name}:${game.cycle}:${game.arena}:${game.practice}:${diff.id}`;
+  if (hudCache.trial !== trialKey) {
+    hudCache.trial = trialKey;
+    bossTrialEl.textContent = bossTrialText();
+  }
+  updateBossBoonHint(boss);
+}
+function syncHudCentreForBoss(diff) {
   if (game.stageActive) {
     // The two pre-boss waves have no popup title and no progress bar. Hide
     // the centre HUD (stage name, wave marker, stage bar, trial line) until
@@ -5532,51 +5978,49 @@ function syncHudCentre(diff) {
     return;
   }
   if (hudCentreEl && hudCentreEl.classList.contains('hidden')) hudCentreEl.classList.remove('hidden');
-  if (boss) {
-    const bpct = Math.max(0, Math.round(boss.hp / boss.maxHp * 100));
-    if (hudCache.boss !== bpct) {
-      hudCache.boss = bpct;
-      bossFill.style.width = bpct + '%';
-    }
-    const bossKey = `${boss.name}:${boss.phase}:${game.arena}:${boss.title}:${boss.state === 'intro' ? 'spawn' : 'live'}`;
-    if (hudCache.bossName !== bossKey) {
-      hudCache.bossName = bossKey;
-      bossNameEl.textContent = boss.name;
-      bossTitleEl.textContent = boss.state === 'intro'
-        ? 'SPAWNING · IMMUNE TO DAMAGE'
-        : (boss.phase === 2 ? ('ENRAGED · ' + boss.title) : ((ARENAS[game.arena] || ARENAS[0]).short + ' · ' + boss.title));
-      bossNameEl.classList.toggle('rage', boss.phase === 2);
-    }
-    const trialKey = `${game.roundIndex}:${boss.maxHp}:${players.length}:${boss.name}:${game.cycle}:${game.arena}:${game.practice}:${diff.id}`;
-    if (hudCache.trial !== trialKey) {
-      hudCache.trial = trialKey;
-      bossTrialEl.textContent = `BOSS ${game.roundIndex + 1} OF ${BOSSES.length} · ` + (game.practice != null ? 'PRACTICE' : `CYCLE ${game.cycle}`) +
-        (players.length > 1 ? ` · ${players.length} VIKINGS · BOSS HEALTH ×${partyFactorText(players.length)}` : '');
-    }
-    const bs = boss.boonScale || boonScaleFor(players);
-    const bp = boonScalePct(bs);
-    const hintKey = hasBoonScale(bs) ? `${bp.hp}:${bp.dmg}:${bp.speed}` : '';
-    if (hudCache.boonHint !== hintKey) {
-      hudCache.boonHint = hintKey;
-      if (boonHintEl) {
-        boonHintEl.classList.toggle('hidden', !hintKey);
-        boonHintEl.textContent = hintKey ? `BOONS EMPOWER THE BOSS · +${bp.hp}% HEALTH · +${bp.dmg}% DAMAGE · +${bp.speed}% SPEED` : '';
-      }
-    }
-  }
+  if (boss) syncHudBossCentre(diff);
+}
+function showHudCentre() {
+  if (hudCentreEl) hudCentreEl.classList.remove('hidden');
 }
 
-function syncHud() {
-  const lp = getLocalPlayer();
-  if (!lp) return;
+/**
+ * Sync the centre HUD: PvP rival health or the boss health bar/title/trial.
+ * Pre-boss stages hide the centre HUD entirely (no wave popup or bar).
+ * DOM writes happen only when a cached value changes.
+ * @param {object} diff current difficulty entry
+ */
+function syncHudCentre(diff) {
+  if (net.pvp) {
+    // Centre bar shows the rival's health and name; the left bar is the local fighter.
+    showHudCentre();
+    const lp = getLocalPlayer();
+    let foe = null;
+    for (const p of players) { if (p !== lp) { foe = p; break; } }
+    const bpct = pvpFoePercent(foe);
+    if (hudCache.boss !== bpct) { hudCache.boss = bpct; bossFill.style.width = bpct + '%'; }
+    const foeKey = pvpFoeKey(foe);
+    if (hudCache.bossName !== foeKey) {
+      hudCache.bossName = foeKey;
+      bossNameEl.textContent = foe ? foe.name : 'WAITING FOR RIVAL';
+      bossTitleEl.textContent = foe ? `PVP DUEL · ${foe.dead ? 'DOWN' : Math.max(0, Math.ceil(foe.hp)) + ' / ' + foe.maxHp + ' HP'}` : 'PVP DUEL 1V1';
+      bossNameEl.classList.remove('rage');
+    }
+    syncPvpCentreExtras();
+    return;
+  }
+  syncHudCentreForBoss(diff);
+}
 
+function syncHudBoons(lp) {
   const boonsKey = ((lp.upgrades && lp.upgrades.join(',')) || '') + '|' + (lp.weapon ? lp.weapon.id : '');
   if (hudCache.boons !== boonsKey) {
     hudCache.boons = boonsKey; renderBoons(lp);
     const atkBtn = document.getElementById('axeBtn');
     if (atkBtn && lp.weapon) atkBtn.textContent = lp.weapon.id === 'unarmed' ? 'STRIKE' : lp.weapon.label;
   }
-
+}
+function syncHudHealth(lp) {
   const hpPct = Math.max(0, Math.round(lp.hp / lp.maxHp * 100));
   if (hudCache.hp !== hpPct) {
     hudCache.hp = hpPct;
@@ -5585,6 +6029,8 @@ function syncHud() {
     const low = hpPct <= 30;
     if (hudCache.low !== low) { hudCache.low = low; hpBar.classList.toggle('low', low); }
   }
+}
+function syncHudStamina(lp) {
   const stMax = (IB && IB.STAM_MAX) || 100;
   const stPct = Math.round(Math.max(0, Math.min(1, (lp.stam == null ? stMax : lp.stam) / stMax)) * 200) / 2;
   if (hudCache.stam !== stPct) {
@@ -5593,6 +6039,8 @@ function syncHud() {
     const stLow = stPct <= 25;
     if (hudCache.stamLow !== stLow) { hudCache.stamLow = stLow; if (stamBar) stamBar.classList.toggle('low', stLow); }
   }
+}
+function syncHudIdentity(lp) {
   const nameKey = `${lp.name}|${lp.title}|${lp.color}|${lp.classId}`;
   if (hudCache.name !== nameKey) {
     hudCache.name = nameKey;
@@ -5600,14 +6048,15 @@ function syncHud() {
     hudPlayerName.style.color = lp.color;
     hudSub.textContent = lp.title;
   }
-
+}
+function syncHudParty() {
   const partyKey = partyKeyOf();
   if (partyKey !== hudCache.party) {
     hudCache.party = partyKey;
     renderPartyList();
   }
-
-  const diff = difficultyFor(game.difficulty);
+}
+function syncHudDifficulty(diff) {
   const diffKey = `${diff.id}|${game.practice != null ? 'p' : ''}|${game.stageActive ? 's' : 'b'}|${net.pvp ? 'pvp' : 'pve'}`;
   if (hudCache.diff !== diffKey) {
     hudCache.diff = diffKey;
@@ -5616,9 +6065,8 @@ function syncHud() {
       hudDiffEl.dataset.diff = net.pvp ? 'normal' : diff.id;
     }
   }
-
-  syncHudCentre(diff);
-
+}
+function syncHudScores() {
   if (hudCache.score !== game.score) { hudCache.score = game.score; scoreNumEl.textContent = formatScore(game.score); }
   if (hudCache.best !== game.best) { hudCache.best = game.best; bestNumEl.textContent = formatScore(game.best); }
   const cycKey = `${game.cycle}:${game.practice != null ? game.practice : ''}:${net.pvp ? 'pvp' : ''}`;
@@ -5633,6 +6081,19 @@ function syncHud() {
     comboEl.classList.toggle('show', game.combo >= 2);
   }
   if (hudCache.mult !== mult) { hudCache.mult = mult; comboMultEl.textContent = 'x' + mult; }
+}
+function syncHud() {
+  const lp = getLocalPlayer();
+  if (!lp) return;
+  syncHudBoons(lp);
+  syncHudHealth(lp);
+  syncHudStamina(lp);
+  syncHudIdentity(lp);
+  syncHudParty();
+  const diff = difficultyFor(game.difficulty);
+  syncHudDifficulty(diff);
+  syncHudCentre(diff);
+  syncHudScores();
 }
 function boardRowHtml(r, i) {
   const fb = r.kind === 'players' ? '#e0a84a' : (r.kind === 'env' ? '#8d8476' : '#c65a3a');
@@ -5722,6 +6183,22 @@ function renderRunBoard(highlightId) {
   lbRowsEl.innerHTML = rows.map((r, i) => runRowHtml(r, i, highlightId)).join('');
   return rows;
 }
+function victoryLedgerHtml(rows) {
+  const info = game.endInfo || {};
+  const note = Core.leaderboardRunNote(rows, game.boardHighlight, RUNS_MAX);
+  const cyc = Math.max(1, Math.floor(finiteOr(info.cycle, finiteOr(save.cycle, 1))));
+  return `<b>SAGA COMPLETE</b><span>CYCLE ${cyc} CONQUERED · ALL ${BOSS_COUNT} LORDS BROKEN · FINAL SCORE ${formatScore(info.score || 0)} · ${escapeHtml(note)}</span>`;
+}
+function renderVictoryLedger(rows, victory) {
+  if (!lbVictoryEl) return;
+  lbVictoryEl.classList.toggle('hidden', !victory);
+  lbVictoryEl.innerHTML = victory ? victoryLedgerHtml(rows) : '';
+}
+function resetLeaderboardScroll() {
+  if (lbRowsEl) lbRowsEl.scrollTop = 0;
+  const lbScroll = document.querySelector('#leaderboard .board-scroll');
+  if (lbScroll) lbScroll.scrollTop = 0;
+}
 function openLeaderboard(highlightId, mode) {
   hideAllOverlays();
   game.boardOpen = mode || 'menu';
@@ -5732,23 +6209,11 @@ function openLeaderboard(highlightId, mode) {
   hud.setAttribute('aria-hidden', 'true');
   touchUI.classList.add('hidden');
   const rows = renderRunBoard(game.boardHighlight);
-  if (lbVictoryEl) {
-    lbVictoryEl.classList.toggle('hidden', !victory);
-    if (victory) {
-      const info = game.endInfo || {};
-      const note = Core.leaderboardRunNote(rows, game.boardHighlight, RUNS_MAX);
-      const cyc = Math.max(1, Math.floor(finiteOr(info.cycle, finiteOr(save.cycle, 1))));
-      lbVictoryEl.innerHTML = `<b>SAGA COMPLETE</b><span>CYCLE ${cyc} CONQUERED · ALL ${BOSS_COUNT} LORDS BROKEN · FINAL SCORE ${formatScore(info.score || 0)} · ${escapeHtml(note)}</span>`;
-    } else {
-      lbVictoryEl.innerHTML = '';
-    }
-  }
+  renderVictoryLedger(rows, victory);
   if (lbSummaryBtn) lbSummaryBtn.classList.toggle('hidden', !victory);
   // The victory ledger's main button is a clear quit option back to the menu.
   if (lbBackBtn) setBtnText(lbBackBtn, lbBackLabel, victory ? 'QUIT TO MAIN MENU' : 'BACK TO MAIN MENU');
-  if (lbRowsEl) lbRowsEl.scrollTop = 0;
-  const lbScroll = document.querySelector('#leaderboard .board-scroll');
-  if (lbScroll) lbScroll.scrollTop = 0;
+  resetLeaderboardScroll();
   updateLeaderboardSync();
   refreshSharedBoard();
 }
@@ -5756,17 +6221,7 @@ function closeLeaderboard() {
   goToMenu('', '');
 }
 
-function showEndScreen(info, guest) {
-  if (!info) return;
-  game.boardOpen = null; game.boardHighlight = null;
-  // The run is over: clear leftover boon and party HUD elements on every screen.
-  hudCache.boons = ''; hudCache.party = ''; hudCache.hp = -1; hudCache.name = '';
-  hideBoonHud();
-  hideAllOverlays();
-  endEl.classList.remove('hidden');
-  hud.classList.remove('show');
-  hud.setAttribute('aria-hidden', 'true');
-  touchUI.classList.add('hidden');
+function fillEndScreenText(info) {
   endKicker.textContent = info.kicker;
   endTitle.textContent = info.title;
   endText.textContent = info.text;
@@ -5783,18 +6238,41 @@ function showEndScreen(info, guest) {
     endNextEl.textContent = info.next || '';
     endNextEl.classList.toggle('hidden', !info.next);
   }
-  const prac = !!info.practice;
-  const coopWin = !!info.victory && net.mode === 'host';
+}
+function endActionText(info, guest) {
+  if (guest) return 'WAITING FOR HOST';
+  if (info.practice) return 'RETURN TO TITLE';
+  if (!info.victory) return 'TRY AGAIN';
+  if (net.mode === 'host') return Core.coopVictoryCopy(BOSSES.length).again;
+  return 'NEW CYCLE';
+}
+function endHintText(info, guest) {
+  if (guest) return 'THE HOST STARTS THE NEXT RAID';
+  if (info.practice) return 'PRESS ENTER TO RETURN';
+  if (!info.victory) return 'PRESS ENTER TO FIGHT AGAIN';
+  if (net.mode === 'host') return 'PRESS ENTER TO BEGIN THE NEXT RAID';
+  return 'PRESS ENTER TO BEGIN THE NEXT CYCLE';
+}
+function showEndScreen(info, guest) {
+  if (!info) return;
+  game.boardOpen = null; game.boardHighlight = null;
+  // The run is over: clear leftover boon and party HUD elements on every screen.
+  hudCache.boons = ''; hudCache.party = ''; hudCache.hp = -1; hudCache.name = '';
+  hideBoonHud();
+  hideAllOverlays();
+  endEl.classList.remove('hidden');
+  hud.classList.remove('show');
+  hud.setAttribute('aria-hidden', 'true');
+  touchUI.classList.add('hidden');
+  fillEndScreenText(info);
   againBtn.disabled = !!guest;
-  setBtnText(againBtn, againBtnLabel, guest ? 'WAITING FOR HOST' : (prac ? 'RETURN TO TITLE' : (info.victory ? (coopWin ? Core.coopVictoryCopy(BOSSES.length).again : 'NEW CYCLE') : 'TRY AGAIN')));
+  setBtnText(againBtn, againBtnLabel, endActionText(info, guest));
   // A clear way back to the main menu sits next to the main action on every
   // end screen, including Saga Complete. Guests use LEAVE THE RAID instead.
   if (endMenuBtn) endMenuBtn.classList.toggle('hidden', !!guest);
   const endScroll = document.querySelector('#end .end-scroll');
   if (endScroll) endScroll.scrollTop = 0;
-  endHint.textContent = guest
-    ? 'THE HOST STARTS THE NEXT RAID'
-    : (prac ? 'PRESS ENTER TO RETURN' : (info.victory ? (coopWin ? 'PRESS ENTER TO BEGIN THE NEXT RAID' : 'PRESS ENTER TO BEGIN THE NEXT CYCLE') : 'PRESS ENTER TO FIGHT AGAIN'));
+  endHint.textContent = endHintText(info, guest);
   leaveEndBtn.classList.toggle('hidden', !isOnline());
   setBtnText(leaveEndBtn, leaveEndLabel, net.mode === 'host' ? 'CLOSE THE LONGHOUSE' : 'LEAVE THE RAID');
   refreshBestLabels();
@@ -5802,6 +6280,28 @@ function showEndScreen(info, guest) {
 
 /* PvP duel result screen: victory, defeat, opponent left / connection lost.
    It never records a run, touches the best score or resets saga progress. */
+function duelEndTitleText(info, abandoned, win) {
+  if (abandoned) return info.title || 'DUEL ENDED';
+  return win ? 'VICTORY' : 'DEFEAT';
+}
+function duelEndBodyText(info, abandoned, win) {
+  if (abandoned) return info.text || '';
+  if (win) return `${info.loserName || 'Your rival'} falls. The pit is yours.`;
+  return `${info.winnerName || 'Your rival'} stands alone. Take the next round.`;
+}
+function duelEndNamesText(info, abandoned) {
+  if (abandoned || !info.winnerName || !info.loserName) return '';
+  return `${info.winnerName}  vs  ${info.loserName}`;
+}
+function fillDuelEndText(info, abandoned, win) {
+  duelEndKicker.textContent = abandoned ? 'PVP DUEL · ABANDONED' : 'PVP DUEL · ROUND OVER';
+  duelEndTitle.textContent = duelEndTitleText(info, abandoned, win);
+  duelEndTitle.classList.toggle('victory', win);
+  duelEndTitle.classList.toggle('defeat', !win);
+  duelEndText.textContent = duelEndBodyText(info, abandoned, win);
+  duelEndNames.textContent = duelEndNamesText(info, abandoned);
+  duelEndHint.textContent = abandoned ? 'PRESS ESC FOR THE MAIN MENU' : 'PRESS ENTER FOR A REMATCH · ESC FOR THE MENU';
+}
 function showDuelEnd(info, guest) {
   if (!info) return;
   game.boardOpen = null; game.boardHighlight = null;
@@ -5816,28 +6316,15 @@ function showDuelEnd(info, guest) {
   const localId = lp ? lp.netId : -1;
   const abandoned = !!info.abandoned;
   const win = !abandoned && info.winnerId === localId;
-  duelEndKicker.textContent = abandoned ? 'PVP DUEL · ABANDONED' : 'PVP DUEL · ROUND OVER';
-  duelEndTitle.textContent = abandoned ? (info.title || 'DUEL ENDED') : (win ? 'VICTORY' : 'DEFEAT');
-  duelEndTitle.classList.toggle('victory', win);
-  duelEndTitle.classList.toggle('defeat', !win);
-  duelEndText.textContent = abandoned ? (info.text || '')
-    : (win ? `${info.loserName || 'Your rival'} falls. The pit is yours.`
-      : `${info.winnerName || 'Your rival'} stands alone. Take the next round.`);
-  duelEndNames.textContent = (!abandoned && info.winnerName && info.loserName) ? `${info.winnerName}  vs  ${info.loserName}` : '';
+  fillDuelEndText(info, abandoned, win);
   duelRematchBtn.classList.toggle('hidden', abandoned);
   duelRematchBtn.disabled = abandoned;
-  duelEndHint.textContent = abandoned ? 'PRESS ESC FOR THE MAIN MENU' : 'PRESS ENTER FOR A REMATCH · ESC FOR THE MENU';
   if (!info.silent) Sound.sfx(abandoned ? 'death' : (win ? 'win' : 'death'));
 }
 
 /* Start one PvP round on the host: both fighters reset to class base stats
    with no boons, spawn apart, and the host runs the normal combat simulation. */
-function startPvpMatch() {
-  if (net.mode !== 'host' || !net.pvp) return;
-  if (game.state === 'playing' || game.state === 'paused') return;
-  if (players.length < 2 || !hasOpenGuest()) { setLobbyStatus('Waiting for a rival...', ''); return; }
-  resetInput();
-  game.state = 'playing';
+function resetPvpRoundState() {
   game.time = 0; game.runTime = 0; game.score = 0; game.kills = 0; game.combo = 0; game.comboTimer = 0; game.maxCombo = 0;
   game.hitstop = 0; game.shake = 0; game.redFlash = 0; game.blockFlash = 0; game.allDownT = 0;
   game.endInfo = null; game.practice = null; game.cycle = 1; game.roundIndex = 0;
@@ -5847,6 +6334,8 @@ function startPvpMatch() {
   game.banner = null; game.bannerQueue = [];
   enemies = []; boss = null; pickups = []; particles = []; projectiles = []; telegraphs = []; rings = []; texts = []; afterimages = []; netFx = []; bursts = []; clearBlood();
   game.damage = emptyBoard(); game.fightDamage = emptyBoard(); game.fightBoard = null;
+}
+function placePvpFighters() {
   const order = players.slice().sort((a, b) => a.netId - b.netId);
   const xs = [ARENA.cx - 190, ARENA.cx + 190];
   for (let i = 0; i < order.length; i++) {
@@ -5860,11 +6349,23 @@ function startPvpMatch() {
     setPlayerFacing(p, aim);
     p.hurtInvuln = .6;
   }
+}
+function showPvpIntro() {
   const ar = ARENAS[0] || { accent: '#ffb066' };
   game.banner = {
     type: 'intro', kicker: 'PVP DUEL · 1V1', title: 'FIGHT',
     sub: 'DROP YOUR RIVAL TO WIN THE ROUND', accent: ar.accent, age: 0, dur: 1.3
   };
+}
+function startPvpMatch() {
+  if (net.mode !== 'host' || !net.pvp) return;
+  if (game.state === 'playing' || game.state === 'paused') return;
+  if (players.length < 2 || !hasOpenGuest()) { setLobbyStatus('Waiting for a rival...', ''); return; }
+  resetInput();
+  game.state = 'playing';
+  resetPvpRoundState();
+  placePvpFighters();
+  showPvpIntro();
   hudCache.hp = -1; hudCache.name = ''; hudCache.boss = -1; hudCache.bossName = '';
   hudCache.party = ''; hudCache.trial = ''; hudCache.boons = ''; hudCache.boonHint = ''; hudCache.cycle = ''; hudCache.diff = '';
   hudCache.score = -1; hudCache.combo = -1; hudCache.mult = -1;
@@ -5888,15 +6389,21 @@ function disposePeer(peer) {
 }
 
 /** Close the peer, every connection and all connect and close timers. Safe to repeat. */
-function destroyPeer() {
+function clearPeerTimers() {
   if (net.retryTimer) { clearTimeout(net.retryTimer); net.retryTimer = null; }
   if (net.timeoutTimer) { clearTimeout(net.timeoutTimer); net.timeoutTimer = null; }
   clearCloseTimers();
+}
+function closePeerConnections() {
   if (net.conns && net.conns.size) {
     for (const e of net.conns.values()) { try { e.conn.close(); } catch (err) { /* ignore */ } }
   }
   if (net.conn) { try { net.conn.close(); } catch (err) { /* ignore */ } }
   net.conns = new Map(); net.conn = null;
+}
+function destroyPeer() {
+  clearPeerTimers();
+  closePeerConnections();
   if (net.peer) {
     const p = net.peer; net.peer = null;
     disposePeer(p);
@@ -5934,26 +6441,35 @@ function clearRaidVisuals() {
   if (hudCentreEl) hudCentreEl.classList.remove('hidden');
 }
 
+function notifyLeavingRoom(wasHost, wasGuest) {
+  if (wasGuest && net.conn) sendGuest({ t: 'bye' });
+  if (wasHost) {
+    for (const e of net.conns.values()) { try { e.conn.close(); } catch (err) { /* ignore */ } }
+  }
+}
+function resetNetToSolo() {
+  net.mode = 'solo'; net.code = null; net.hostId = null; net.welcome = false; net.status = 'offline'; net.myId = 0; net.joinAttempts = 0; net.hostTries = 0;
+  net.structSig = ''; net.lastFullSnapAt = 0; net.lastInputSig = ''; net.lastInputSentAt = 0;
+  net.pvp = false; net.lastHostSeenAt = 0;
+  nextNetId = 1;
+}
+function shouldResetSagaOnLeave(wasHost, wasGuest, wasPvp, coopUnstarted) {
+  return (wasHost || wasGuest) && !wasPvp && !coopUnstarted;
+}
 function goToMenu(message, kind) {
   const wasHost = net.mode === 'host';
   const wasGuest = net.mode === 'guest';
   const wasPvp = !!net.pvp;
   // Leaving a lobby before a co-op raid starts must not clear a saved solo run.
   const coopUnstarted = game.state === 'lobby' || game.state === 'connecting';
-  if (wasGuest && net.conn) sendGuest({ t: 'bye' });
-  if (wasHost) {
-    for (const e of net.conns.values()) { try { e.conn.close(); } catch (err) { /* ignore */ } }
-  }
+  notifyLeavingRoom(wasHost, wasGuest);
   destroyPeer();
-  net.mode = 'solo'; net.code = null; net.hostId = null; net.welcome = false; net.status = 'offline'; net.myId = 0; net.joinAttempts = 0; net.hostTries = 0;
-  net.structSig = ''; net.lastFullSnapAt = 0; net.lastInputSig = ''; net.lastInputSentAt = 0;
-  net.pvp = false; net.lastHostSeenAt = 0;
-  nextNetId = 1;
+  resetNetToSolo();
   // Leaving a co-op raid ends that run for this device. A duel never touches
   // the local solo saga, so leaving PvP keeps all solo progress and boons.
   // An unstarted co-op lobby keeps the solo save too; the raid only resets it
   // when the host actually starts the raid.
-  if ((wasHost || wasGuest) && !wasPvp && !coopUnstarted) resetSagaProgress();
+  if (shouldResetSagaOnLeave(wasHost, wasGuest, wasPvp, coopUnstarted)) resetSagaProgress();
   if (copyLinkTimer) { clearTimeout(copyLinkTimer); copyLinkTimer = 0; }
   clearRaidVisuals();
   resetInput();
@@ -5969,23 +6485,32 @@ function goToMenu(message, kind) {
 
 /* ---- clipboard ---- */
 let copyLinkTimer = 0;
-async function copyInvite() {
-  if (!net.code) return;
-  const text = shareLinkFor(net.code);
-  let ok = false;
+async function writeClipboardText(text) {
   try {
-    if (navigator.clipboard && navigator.clipboard.writeText) { await navigator.clipboard.writeText(text); ok = true; }
-  } catch (err) { ok = false; }
-  if (!ok) {
-    try {
-      shareLinkEl.focus(); shareLinkEl.select(); shareLinkEl.setSelectionRange(0, text.length);
-      ok = document.execCommand('copy');
-    } catch (err) { ok = false; }
-  }
-  if (!ok) { try { shareLinkEl.focus(); shareLinkEl.select(); } catch (err) { /* ignore */ } }
+    if (navigator.clipboard && navigator.clipboard.writeText) { await navigator.clipboard.writeText(text); return true; }
+  } catch (err) { /* fall back below */ }
+  return false;
+}
+function copyShareFallback(text) {
+  try {
+    shareLinkEl.focus(); shareLinkEl.select(); shareLinkEl.setSelectionRange(0, text.length);
+    return document.execCommand('copy');
+  } catch (err) { return false; }
+}
+function selectShareLink() {
+  try { shareLinkEl.focus(); shareLinkEl.select(); } catch (err) { /* ignore */ }
+}
+function showCopyResult(ok) {
   setBtnText(copyLinkBtn, copyLinkLabel, ok ? 'COPIED!' : 'SELECT & COPY');
   if (copyLinkTimer) clearTimeout(copyLinkTimer);
   copyLinkTimer = setTimeout(() => { copyLinkTimer = 0; setBtnText(copyLinkBtn, copyLinkLabel, 'COPY LINK'); }, 1700);
+}
+async function copyInvite() {
+  if (!net.code) return;
+  const text = shareLinkFor(net.code);
+  const ok = (await writeClipboardText(text)) || copyShareFallback(text);
+  if (!ok) selectShareLink();
+  showCopyResult(ok);
 }
 
 /* ---- hosting ---- */
@@ -6030,64 +6555,75 @@ function hostOpen() {
   connectAsHost();
 }
 
+function retryHostRoomCode() {
+  net.hostTries++;
+  disposePeer(net.peer); net.peer = null;
+  net.code = makeRoomCode(); net.hostId = hostPeerId(net.code);
+  connectAsHost();
+}
+function retryHostSignalling() {
+  net.hostTries++;
+  if (net.retryTimer) { clearTimeout(net.retryTimer); net.retryTimer = null; }
+  setLobbyStatus('Could not reach the signalling server. Retrying...', 'err');
+  net.retryTimer = setTimeout(() => {
+    net.retryTimer = null;
+    if (net.mode === 'host' && game.state === 'lobby') {
+      disposePeer(net.peer); net.peer = null;
+      connectAsHost();
+    }
+  }, 1800);
+}
+function isRetryableHostError(type) {
+  return type === 'unavailable-id' || type === 'server-error' || type === 'socket-error' || type === 'socket-closed' || type === 'network';
+}
 function onHostPeerError(err) {
   if (net.mode !== 'host') return;
   const type = err && err.type;
   if (game.state !== 'lobby') return;
-  if (type === 'unavailable-id' && net.hostTries < 5) {
-    net.hostTries++;
-    disposePeer(net.peer); net.peer = null;
-    net.code = makeRoomCode(); net.hostId = hostPeerId(net.code);
-    connectAsHost();
-    return;
-  }
-  if (type === 'unavailable-id' || type === 'server-error' || type === 'socket-error' || type === 'socket-closed' || type === 'network') {
-    if (net.hostTries < 3) {
-      net.hostTries++;
-      if (net.retryTimer) { clearTimeout(net.retryTimer); net.retryTimer = null; }
-      setLobbyStatus('Could not reach the signalling server. Retrying...', 'err');
-      net.retryTimer = setTimeout(() => {
-        net.retryTimer = null;
-        if (net.mode === 'host' && game.state === 'lobby') {
-          disposePeer(net.peer); net.peer = null;
-          connectAsHost();
-        }
-      }, 1800);
-      return;
-    }
-    setLobbyStatus('Could not open the longhouse. Leave and try again.', 'err');
-  }
+  if (type === 'unavailable-id' && net.hostTries < 5) { retryHostRoomCode(); return; }
+  if (!isRetryableHostError(type)) return;
+  if (net.hostTries < 3) { retryHostSignalling(); return; }
+  setLobbyStatus('Could not open the longhouse. Leave and try again.', 'err');
 }
 
+function hostRoomOpenStatus() {
+  const cap = maxPlayers();
+  if (net.pvp) return [players.length >= cap ? 'Your rival is here. Press Start when ready.' : 'The duel room is open. Waiting for a rival...', 'ok'];
+  if (players.length >= cap) return ['The warband is full. Press Begin when ready.', 'ok'];
+  if (players.length > 1) return [`Vikings gathered: ${players.length} / ${cap}`, 'ok'];
+  return ['The longhouse is open. Waiting for Vikings...', 'ok'];
+}
+function onHostPeerOpen(peer) {
+  if (net.peer !== peer || net.mode !== 'host') return;
+  net.status = 'ready';
+  if (game.state !== 'lobby') return;
+  game.lobbyRoster = rosterOf();
+  renderLobby(game.lobbyRoster, true);
+  const status = hostRoomOpenStatus();
+  setLobbyStatus(status[0], status[1]);
+}
+function onHostPeerConnection(peer, conn) {
+  if (net.peer !== peer || net.mode !== 'host') { try { conn.close(); } catch (e) { /* ignore */ } return; }
+  handleHostConnection(conn);
+}
+function onHostPeerDisconnected(peer) {
+  if (net.peer !== peer || net.mode !== 'host') return;
+  if (!peer.destroyed) { try { peer.reconnect(); } catch (err) { /* ignore */ } }
+}
+function onHostPeerErrorEvent(peer, err) {
+  if (net.peer !== peer) return;
+  onHostPeerError(err);
+}
 function connectAsHost() {
   if (net.mode !== 'host' || !net.code) return;
   let peer;
   try { peer = new Peer(hostPeerId(net.code), { debug: 0 }); } catch (err) { onHostPeerError({ type: 'network' }); return; }
   net.peer = peer;
   net.status = 'opening';
-  peer.on('open', () => {
-    if (net.peer !== peer || net.mode !== 'host') return;
-    net.status = 'ready';
-    if (game.state === 'lobby') {
-      game.lobbyRoster = rosterOf();
-      renderLobby(game.lobbyRoster, true);
-      const cap = maxPlayers();
-      if (net.pvp) setLobbyStatus(players.length >= cap ? 'Your rival is here. Press Start when ready.' : 'The duel room is open. Waiting for a rival...', 'ok');
-      else setLobbyStatus(players.length >= cap ? 'The warband is full. Press Begin when ready.' : (players.length > 1 ? `Vikings gathered: ${players.length} / ${cap}` : 'The longhouse is open. Waiting for Vikings...'), 'ok');
-    }
-  });
-  peer.on('connection', (conn) => {
-    if (net.peer !== peer || net.mode !== 'host') { try { conn.close(); } catch (e) { /* ignore */ } return; }
-    handleHostConnection(conn);
-  });
-  peer.on('disconnected', () => {
-    if (net.peer !== peer || net.mode !== 'host') return;
-    if (!peer.destroyed) { try { peer.reconnect(); } catch (err) { /* ignore */ } }
-  });
-  peer.on('error', (err) => {
-    if (net.peer !== peer) return;
-    onHostPeerError(err);
-  });
+  peer.on('open', () => onHostPeerOpen(peer));
+  peer.on('connection', (conn) => onHostPeerConnection(peer, conn));
+  peer.on('disconnected', () => onHostPeerDisconnected(peer));
+  peer.on('error', (err) => onHostPeerErrorEvent(peer, err));
 }
 
 function nextFreeSlot() {
@@ -6095,15 +6631,16 @@ function nextFreeSlot() {
   return 0;
 }
 
+function registerHostConn(conn) {
+  if (net.mode !== 'host') { try { conn.close(); } catch (e) { /* ignore */ } return; }
+  const existing = net.conns.get(conn.peer);
+  if (existing && existing.conn !== conn) { try { conn.close(); } catch (e) { /* ignore */ } return; }
+  const now = performance.now();
+  if (!existing) net.conns.set(conn.peer, { conn, player: null, lastSeen: now });
+  else existing.lastSeen = now;
+}
 function handleHostConnection(conn) {
-  conn.on('open', () => {
-    if (net.mode !== 'host') { try { conn.close(); } catch (e) { /* ignore */ } return; }
-    const existing = net.conns.get(conn.peer);
-    if (existing && existing.conn !== conn) { try { conn.close(); } catch (e) { /* ignore */ } return; }
-    const now = performance.now();
-    if (!existing) net.conns.set(conn.peer, { conn, player: null, lastSeen: now });
-    else existing.lastSeen = now;
-  });
+  conn.on('open', () => registerHostConn(conn));
   conn.on('data', (data) => { if (net.mode === 'host') onHostData(conn, data); });
   conn.on('close', () => { if (net.mode === 'host') onHostConnClosed(conn); });
   conn.on('error', () => { if (net.mode === 'host') onHostConnClosed(conn); });
@@ -6153,16 +6690,12 @@ function replaceStaleConn(conn, entry) {
   net.conns.delete(conn.peer);
 }
 
-function hostHandleJoin(conn, data, entry) {
-  if (entry && entry.conn === conn && entry.player) { resendWelcome(conn, entry.player); return; }
-  // a fresh connection replaces a stale one from the same peer
-  if (entry && entry.conn !== conn) replaceStaleConn(conn, entry);
-  if (net.pvp && game.state !== 'lobby') { safeSend(conn, { t: 'busy', pv: 1 }); closeConnSoon(conn, 160); return; }
-  if (players.length >= maxPlayers()) { rejectFullConn(conn); return; }
-  const slot = nextFreeSlot();
-  // Empty field: use the default class name. Blocked names are refused.
-  const joinRes = resolveRoomName(data.name, defaultPlayerName(slot, data.cl));
-  if (joinRes.rejected) { rejectGuestName(conn, true); return; }
+function refuseHostJoin(conn) {
+  if (net.pvp && game.state !== 'lobby') { safeSend(conn, { t: 'busy', pv: 1 }); closeConnSoon(conn, 160); return true; }
+  if (players.length >= maxPlayers()) { rejectFullConn(conn); return true; }
+  return false;
+}
+function addGuestPlayer(conn, data, slot, joinRes) {
   const p = createPlayer(nextNetId++, slot, false, data.cl);
   p.name = joinRes.name;
   // The guest brings its own seen/picked history so weighting is personal.
@@ -6172,6 +6705,17 @@ function hostHandleJoin(conn, data, entry) {
   net.conns.set(conn.peer, { conn, player: p, lastSeen: performance.now() });
   resendWelcome(conn, p);
   onGuestJoined(p, slot);
+}
+function hostHandleJoin(conn, data, entry) {
+  if (entry && entry.conn === conn && entry.player) { resendWelcome(conn, entry.player); return; }
+  // a fresh connection replaces a stale one from the same peer
+  if (entry && entry.conn !== conn) replaceStaleConn(conn, entry);
+  if (refuseHostJoin(conn)) return;
+  const slot = nextFreeSlot();
+  // Empty field: use the default class name. Blocked names are refused.
+  const joinRes = resolveRoomName(data.name, defaultPlayerName(slot, data.cl));
+  if (joinRes.rejected) { rejectGuestName(conn, true); return; }
+  addGuestPlayer(conn, data, slot, joinRes);
 }
 
 function hostHandleInput(conn, p, data) {
@@ -6233,6 +6777,9 @@ const HOST_HANDLERS = {
   in: hostHandleInput, pick: hostHandlePick, name: hostHandleName, class: hostHandleClass, bye: hostHandleBye, rematch: hostHandleRematch
 };
 
+function guestMessageHandler(type) {
+  return Object.prototype.hasOwnProperty.call(HOST_HANDLERS, type) ? HOST_HANDLERS[type] : null;
+}
 /** Route one message from a guest connection (host side). */
 function onHostData(conn, data) {
   if (!data || typeof data !== 'object') return;
@@ -6240,34 +6787,36 @@ function onHostData(conn, data) {
   if (entry) entry.lastSeen = performance.now();
   if (data.t === 'join') { hostHandleJoin(conn, data, entry); return; }
   if (!entry || entry.conn !== conn || !entry.player) return;
-  const handler = Object.prototype.hasOwnProperty.call(HOST_HANDLERS, data.t) ? HOST_HANDLERS[data.t] : null;
+  const handler = guestMessageHandler(data.t);
   if (typeof handler === 'function') handler(conn, entry.player, data);
 }
 
+function onPvpGuestLeftLobby(p) {
+  const idx = players.indexOf(p);
+  if (idx >= 0) players.splice(idx, 1);
+  hudCache.party = '';
+  const cap = maxPlayers();
+  game.lobbyRoster = rosterOf();
+  renderLobby(game.lobbyRoster, true);
+  setLobbyStatus(players.length >= cap ? 'Your rival is here. Press Start when ready.' : 'Waiting for a rival...', '');
+}
+function onPvpGuestLeftMatch(p) {
+  const idx = players.indexOf(p);
+  if (idx >= 0) players.splice(idx, 1);
+  game.state = 'ended';
+  resetInput();
+  const info = {
+    pvp: true, abandoned: true, title: 'OPPONENT LEFT', text: `${p.name} left the duel.`,
+    winnerId: null, winnerName: '', loserId: null, loserName: ''
+  };
+  game.endInfo = info;
+  showDuelEnd(info, false);
+}
 /** A PvP rival left: back to waiting in the lobby, or a clear 'opponent left' screen in a match. */
 function onPvpGuestLeft(p) {
   if (net.mode !== 'host' || !net.pvp) return;
-  const idx = players.indexOf(p);
-  if (game.state === 'lobby') {
-    if (idx >= 0) players.splice(idx, 1);
-    hudCache.party = '';
-    const cap = maxPlayers();
-    game.lobbyRoster = rosterOf();
-    renderLobby(game.lobbyRoster, true);
-    setLobbyStatus(players.length >= cap ? 'Your rival is here. Press Start when ready.' : 'Waiting for a rival...', '');
-    return;
-  }
-  if (game.state === 'playing' || game.state === 'paused' || game.state === 'ended') {
-    if (idx >= 0) players.splice(idx, 1);
-    game.state = 'ended';
-    resetInput();
-    const info = {
-      pvp: true, abandoned: true, title: 'OPPONENT LEFT', text: `${p.name} left the duel.`,
-      winnerId: null, winnerName: '', loserId: null, loserName: ''
-    };
-    game.endInfo = info;
-    showDuelEnd(info, false);
-  }
+  if (game.state === 'lobby') { onPvpGuestLeftLobby(p); return; }
+  if (game.state === 'playing' || game.state === 'paused' || game.state === 'ended') onPvpGuestLeftMatch(p);
 }
 
 function onHostConnClosed(conn) {
@@ -6278,37 +6827,43 @@ function onHostConnClosed(conn) {
   if (entry.player) removePlayerFromRaid(entry.player);
 }
 
+function onGuestJoinedLobby(n) {
+  game.lobbyRoster = rosterOf();
+  renderLobby(game.lobbyRoster, true);
+  const cap = maxPlayers();
+  if (net.pvp) setLobbyStatus(n >= cap ? 'Your rival is here. Press Start when ready.' : 'Waiting for a rival...', n > 1 ? 'ok' : '');
+  else setLobbyStatus(n >= cap ? 'The warband is full. Press Begin when ready.' : `Vikings gathered: ${n} / ${cap}`, 'ok');
+  hostSendSnapshot();
+}
+function onGuestJoinedPlaying(p, n) {
+  rescaleBossForParty(n - 1, n);
+  p.hurtInvuln = 1.6;
+  addFloating(p.x, p.y - 140, `${p.name} JOINS THE RAID`, p.color, 30);
+  addFloating(p.x, p.y - 172, `BOSS HEALTH ×${partyFactorText(n)}`, '#ffd27a', 24);
+  addSmoke(p.x, p.y - 20, '#8b7862', 5, 34);
+  hudCache.party = ''; hudCache.trial = ''; hudCache.boss = -1;
+  syncHud();
+  hostSendSnapshot();
+}
+function onGuestJoinedPaused(n) {
+  rescaleBossForParty(n - 1, n);
+  hudCache.party = ''; hudCache.trial = ''; hudCache.boss = -1;
+  hostSendSnapshot();
+}
+function onGuestJoinedUpgrade(p) {
+  p.upgradePick = null;
+  p.upgradeChoices = rollUpgradesFor(p, 3);
+  markBoonOffered(p, p.upgradeChoices);
+  renderUpgradeScreen();
+  hostSendSnapshot();
+}
 function onGuestJoined(p, slot) {
   const n = players.length;
-  if (game.state === 'lobby') {
-    game.lobbyRoster = rosterOf();
-    renderLobby(game.lobbyRoster, true);
-    const cap = maxPlayers();
-    if (net.pvp) setLobbyStatus(n >= cap ? 'Your rival is here. Press Start when ready.' : 'Waiting for a rival...', n > 1 ? 'ok' : '');
-    else setLobbyStatus(n >= cap ? 'The warband is full. Press Begin when ready.' : `Vikings gathered: ${n} / ${cap}`, 'ok');
-    hostSendSnapshot();
-  } else if (game.state === 'playing') {
-    rescaleBossForParty(n - 1, n);
-    p.hurtInvuln = 1.6;
-    addFloating(p.x, p.y - 140, `${p.name} JOINS THE RAID`, p.color, 30);
-    addFloating(p.x, p.y - 172, `BOSS HEALTH ×${partyFactorText(n)}`, '#ffd27a', 24);
-    addSmoke(p.x, p.y - 20, '#8b7862', 5, 34);
-    hudCache.party = ''; hudCache.trial = ''; hudCache.boss = -1;
-    syncHud();
-    hostSendSnapshot();
-  } else if (game.state === 'paused') {
-    rescaleBossForParty(n - 1, n);
-    hudCache.party = ''; hudCache.trial = ''; hudCache.boss = -1;
-    hostSendSnapshot();
-  } else if (game.state === 'upgrade') {
-    p.upgradePick = null;
-    p.upgradeChoices = rollUpgradesFor(p, 3);
-    markBoonOffered(p, p.upgradeChoices);
-    renderUpgradeScreen();
-    hostSendSnapshot();
-  } else if (game.state === 'ended') {
-    hostSendSnapshot();
-  }
+  if (game.state === 'lobby') onGuestJoinedLobby(n);
+  else if (game.state === 'playing') onGuestJoinedPlaying(p, n);
+  else if (game.state === 'paused') onGuestJoinedPaused(n);
+  else if (game.state === 'upgrade') onGuestJoinedUpgrade(p);
+  else if (game.state === 'ended') hostSendSnapshot();
 }
 
 function removePlayerFromRaid(p) {
@@ -6348,28 +6903,37 @@ function snapEnemy(e) {
   };
 }
 
+function snapFlag(v) { return v ? 1 : 0; }
+function snapR2(v) { return r2(v || 0); }
+function snapStam(p) { return r1(p.stam == null ? STAM_MAX : p.stam); }
+function snapPlayerAttack(p) {
+  const a = p.attack;
+  if (!a) return null;
+  return { ty: a.type, t: r2(a.t), dur: r2(a.dur), hitAt: r2(a.hitAt), angle: r2(a.angle), h: snapFlag(a.hitDone), cg: a.charge || 0, ck: r2(a.chargeK || 0) };
+}
+function addSnapPlayerFull(o, p) {
+  // Boons, picks and upgrade choices change rarely: send them only on full
+  // snapshots (state change, party change or boon change) and on a slow refresh.
+  o.up = p.upgrades || [];
+  o.pk = p.upgradePick || null;
+  o.uc = p.upgradeChoices || null;
+  o.bs = p.boonsSeen || [];
+  o.bp = p.boonsPicked || [];
+}
 /** @param {object} p player (host or guest) @param {boolean} full include slow-changing fields (boons, picks, choices) @returns {object} wire record */
 function snapPlayer(p, full) {
   const o = {
     i: p.netId, sl: p.slot, nm: p.name, cl: p.classId || 'bjorn', x: r1(p.x), y: r1(p.y), kx: r1(p.knockX), ky: r1(p.knockY),
     hp: r1(p.hp), mhp: p.maxHp, aa: r2(p.aimAngle), ax: r2(p.aimX), ay: r2(p.aimY), fx: p.faceX, fa: r2(p.faceAng == null ? 0 : p.faceAng),
-    wt: r2(p.walkT), mv: p.moving ? 1 : 0,
-    atk: p.attack ? { ty: p.attack.type, t: r2(p.attack.t), dur: r2(p.attack.dur), hitAt: r2(p.attack.hitAt), angle: r2(p.attack.angle), h: p.attack.hitDone ? 1 : 0, cg: p.attack.charge || 0, ck: r2(p.attack.chargeK || 0) } : null,
+    wt: r2(p.walkT), mv: snapFlag(p.moving),
+    atk: snapPlayerAttack(p),
     cg: p.charging ? 1 : 0, cgt: r2(p.chargeT || 0), chd: r2(p.chargeHoldT || 0),
-    crt: r2(p.chargeReadyT || 0), cex: p.chargeExpiredHold ? 1 : 0, stm: r1(p.stam == null ? STAM_MAX : p.stam),
-    bl: p.blocking ? 1 : 0, bh: r2(p.blockHitT || 0), bb: p.blockBroken ? 1 : 0,
+    crt: r2(p.chargeReadyT || 0), cex: p.chargeExpiredHold ? 1 : 0, stm: snapStam(p),
+    bl: snapFlag(p.blocking), bh: snapR2(p.blockHitT), bb: snapFlag(p.blockBroken),
     ci: p.comboIndex, la: r2(p.lastAttackEnd), dt: r2(p.dashT), dc: r2(p.dashCd),
-    dd: [r2(p.dashDir.x), r2(p.dashDir.y)], hi: r2(p.hurtInvuln), de: p.dead ? 1 : 0, det: r2(p.deathT), fl: r2(p.flashT)
+    dd: [r2(p.dashDir.x), r2(p.dashDir.y)], hi: r2(p.hurtInvuln), de: snapFlag(p.dead), det: r2(p.deathT), fl: r2(p.flashT)
   };
-  // Boons, picks and upgrade choices change rarely: send them only on full
-  // snapshots (state change, party change or boon change) and on a slow refresh.
-  if (full) {
-    o.up = p.upgrades || [];
-    o.pk = p.upgradePick || null;
-    o.uc = p.upgradeChoices || null;
-    o.bs = p.boonsSeen || [];
-    o.bp = p.boonsPicked || [];
-  }
+  if (full) addSnapPlayerFull(o, p);
   return o;
 }
 
@@ -6384,11 +6948,15 @@ function snapBoss(b) {
   };
 }
 
+function telegraphDirValue(dir) {
+  if (dir == null) return 0;
+  return typeof dir === 'object' ? Math.atan2(dir.y, dir.x) : r2(dir);
+}
 /** @param {object} g ground marker. Line markers carry a unit vector, sent as an angle. */
 function snapTelegraph(g) {
   return {
     sh: g.shape, x: r1(g.x), y: r1(g.y), r: g.r || 0,
-    dr: g.dir == null ? 0 : (typeof g.dir === 'object' ? Math.atan2(g.dir.y, g.dir.x) : r2(g.dir)),
+    dr: telegraphDirValue(g.dir),
     ha: g.half == null ? 0 : r2(g.half),
     le: g.length == null ? 0 : Math.round(g.length), w: g.width || 0, dl: g.delay, t: r2(g.t), c: g.color || null, f: g.fx || null, sk: g.style || null
   };
@@ -6436,6 +7004,34 @@ function snapText(t) {
  * @param {boolean} full include boons, picks and upgrade choices
  * @returns {object} snapshot payload (see docs/API.md for the field table)
  */
+function snapBanner(b) {
+  if (!b) return null;
+  return { ty: b.type, k: b.kicker, ti: b.title, sb: b.sub || '', a: r2(b.age), d: b.dur };
+}
+function addSnapshotEntities(s) {
+  if (enemies.length) s.fo = enemies.map(snapEnemy);
+  if (pickups.length) s.pk = pickups.map(snapPickup);
+  // Every ground marker goes over the wire with its full shape, place, size
+  // and timing (age + charge time) so each client draws the same tell.
+  if (telegraphs.length) s.tg = telegraphs.map(snapTelegraph);
+  if (rings.length) s.rg = rings.map(snapRing);
+  if (projectiles.length) s.pj = projectiles.map(snapProjectile);
+  if (bursts.length) s.bs = bursts.map(snapBurst);
+  if (texts.length) s.tx = texts.map(snapText);
+}
+function addSnapshotStateSections(s) {
+  if (game.state === 'upgrade') s.fb = leaderboardRows(game.fightDamage);
+  if (game.state === 'lobby') s.ro = rosterOf();
+  if (game.state === 'ended' && game.endInfo) s.en = game.endInfo;
+  if (netFx.length) s.fx = netFx;
+}
+/**
+ * Build one state snapshot for guests. Empty lists and slow-changing fields
+ * are left out to keep the message small; hostSendSnapshot() builds a full
+ * snapshot when structure changes.
+ * @param {boolean} full include boons, picks and upgrade choices
+ * @returns {object} snapshot payload (see docs/API.md for the field table)
+ */
 function buildSnapshot(full) {
   const s = {
     st: game.state, t: r2(game.time), ri: game.roundIndex, sc: game.score, be: game.best, nb: !!game.newBest,
@@ -6446,21 +7042,10 @@ function buildSnapshot(full) {
     sg: { a: game.stageActive ? 1 : 0, tot: game.stageTotal, kil: game.stageKilled, cl: r2(game.stageClearT), wv: game.stageWave || 0 },
     ps: players.map(p => snapPlayer(p, full)),
     b: boss ? snapBoss(boss) : null,
-    bn: game.banner ? { ty: game.banner.type, k: game.banner.kicker, ti: game.banner.title, sb: game.banner.sub || '', a: r2(game.banner.age), d: game.banner.dur } : null
+    bn: snapBanner(game.banner)
   };
-  if (enemies.length) s.fo = enemies.map(snapEnemy);
-  if (pickups.length) s.pk = pickups.map(snapPickup);
-  // Every ground marker goes over the wire with its full shape, place, size
-  // and timing (age + charge time) so each client draws the same tell.
-  if (telegraphs.length) s.tg = telegraphs.map(snapTelegraph);
-  if (rings.length) s.rg = rings.map(snapRing);
-  if (projectiles.length) s.pj = projectiles.map(snapProjectile);
-  if (bursts.length) s.bs = bursts.map(snapBurst);
-  if (texts.length) s.tx = texts.map(snapText);
-  if (game.state === 'upgrade') s.fb = leaderboardRows(game.fightDamage);
-  if (game.state === 'lobby') s.ro = rosterOf();
-  if (game.state === 'ended' && game.endInfo) s.en = game.endInfo;
-  if (netFx.length) s.fx = netFx;
+  addSnapshotEntities(s);
+  addSnapshotStateSections(s);
   return s;
 }
 
@@ -6500,12 +7085,13 @@ function hostSendSnapshot() {
 /* ---- guest side ---- */
 // Invite links and the Join button open the class picker first: a guest always
 // chooses a class before joining, so they never get the host's class.
-function openJoinPick(rawCode) {
-  if (game.state !== 'menu') return;
-  if (namePickNeeded()) { promptForName(); return; }
-  if (typeof Peer === 'undefined') { setMenuStatus('Could not load the co-op library. Check your connection and reload.', 'err'); return; }
-  const code = normalizeRoomCode(rawCode);
-  if (code.length < 4) { setMenuStatus('Enter the room code from your friend.', 'err'); try { joinCodeEl.focus(); } catch (e) { /* ignore */ } return; }
+function canOpenJoinPick() {
+  if (game.state !== 'menu') return false;
+  if (namePickNeeded()) { promptForName(); return false; }
+  if (typeof Peer === 'undefined') { setMenuStatus('Could not load the co-op library. Check your connection and reload.', 'err'); return false; }
+  return true;
+}
+function armJoinClassPicker(code) {
   pendingJoinCode = code;
   pendingJoinClass = null;
   fillClassCards(joinClassCardsEl, null);
@@ -6515,6 +7101,12 @@ function openJoinPick(rawCode) {
   if (joinPickEl) joinPickEl.classList.remove('hidden');
   game.state = 'joining';
   try { const first = joinClassCardsEl && joinClassCardsEl.querySelector('.class-card'); if (first) first.focus(); } catch (err) { /* ignore */ }
+}
+function openJoinPick(rawCode) {
+  if (!canOpenJoinPick()) return;
+  const code = normalizeRoomCode(rawCode);
+  if (code.length < 4) { setMenuStatus('Enter the room code from your friend.', 'err'); return; }
+  armJoinClassPicker(code);
 }
 function chooseJoinClass(id) {
   const cls = CLASS_BY_ID[id];
@@ -6541,14 +7133,12 @@ function confirmJoinPick() {
   if (joinPickEl) joinPickEl.classList.add('hidden');
   joinRoom(code, clsId);
 }
-function joinRoom(rawCode, classId) {
-  if (namePickNeeded()) { promptForName(); return; }
-  if (typeof Peer === 'undefined') { setMenuStatus('Could not load the co-op library. Check your connection and reload.', 'err'); return; }
-  if (game.state === 'connecting') return;
-  const code = normalizeRoomCode(rawCode);
-  if (code.length < 4) { setMenuStatus('Enter the room code from your friend.', 'err'); try { joinCodeEl.focus(); } catch (e) { /* ignore */ } return; }
-  const pickedCls = CLASS_BY_ID[classId];
-  if (!pickedCls) { openJoinPick(code); return; }
+function joinRoomBlocked() {
+  if (namePickNeeded()) { promptForName(); return true; }
+  if (typeof Peer === 'undefined') { setMenuStatus('Could not load the co-op library. Check your connection and reload.', 'err'); return true; }
+  return game.state === 'connecting';
+}
+function resetGuestRoomNet(code, pickedCls) {
   destroyPeer();
   resetInput();
   // The host's welcome says whether this is co-op or a duel. A co-op guest
@@ -6564,40 +7154,75 @@ function joinRoom(rawCode, classId) {
   startBtn.disabled = true; hostBtn.disabled = true; joinBtn.disabled = true; joinCodeEl.disabled = true;
   if (pvpBtn) pvpBtn.disabled = true;
   setMenuStatus(`Reaching room ${code}...`, '');
+}
+function onGuestPeerOpenEvent(peer) {
+  if (net.peer === peer && net.mode === 'guest' && !net.welcome) connectGuestToHost();
+}
+function onGuestPeerErrorEvent(peer, err) {
+  if (net.peer === peer) onGuestPeerError(err);
+}
+function onGuestPeerDisconnectedEvent(peer) {
+  if (net.peer !== peer || net.welcome || peer.destroyed) return;
+  try { peer.reconnect(); } catch (err) { /* ignore */ }
+}
+function openGuestPeer(code) {
   try {
     const peer = new Peer({ debug: 0 });
     net.peer = peer;
-    peer.on('open', () => { if (net.peer === peer && net.mode === 'guest' && !net.welcome) connectGuestToHost(); });
-    peer.on('error', (err) => { if (net.peer === peer) onGuestPeerError(err); });
-    peer.on('disconnected', () => { if (net.peer === peer && !net.welcome && !peer.destroyed) { try { peer.reconnect(); } catch (err) { /* ignore */ } } });
+    peer.on('open', () => onGuestPeerOpenEvent(peer));
+    peer.on('error', (err) => onGuestPeerErrorEvent(peer, err));
+    peer.on('disconnected', () => onGuestPeerDisconnectedEvent(peer));
   } catch (err) {
     goToMenu('Could not start the connection. Try again.', 'err');
-    return;
+    return false;
   }
   net.timeoutTimer = setTimeout(() => {
     if (net.mode === 'guest' && !net.welcome) goToMenu('Could not reach that room. Check the code and try again.', 'err');
   }, 12000);
+  return true;
+}
+function joinRoom(rawCode, classId) {
+  if (joinRoomBlocked()) return;
+  const code = normalizeRoomCode(rawCode);
+  if (code.length < 4) { setMenuStatus('Enter the room code from your friend.', 'err'); try { joinCodeEl.focus(); } catch (e) { /* ignore */ } return; }
+  const pickedCls = CLASS_BY_ID[classId];
+  if (!pickedCls) { openJoinPick(code); return; }
+  resetGuestRoomNet(code, pickedCls);
+  openGuestPeer(code);
 }
 
+function dropHalfOpenGuestConn() {
+  if (!net.conn) return;
+  const old = net.conn; net.conn = null;
+  try { old.close(); } catch (err) { /* ignore */ }
+}
+function openGuestDataConn() {
+  try { return net.peer.connect(net.hostId, { reliable: true }); } catch (err) { handleGuestConnectFail(); return null; }
+}
+function onGuestConnOpen(conn) {
+  if (net.conn !== conn || net.mode !== 'guest') return;
+  safeSend(conn, { t: 'join', name: save.name || '', cl: net.pickClass || 'bjorn', bs: save.boonsSeen || [], bp: save.boonsPicked || [] });
+  setMenuStatus(`Reaching room ${net.code}...`, '');
+}
+function onGuestConnData(conn, data) {
+  if (net.conn !== conn || net.mode !== 'guest') return;
+  handleGuestData(data, conn);
+}
+function bindGuestConn(conn) {
+  conn.on('open', () => onGuestConnOpen(conn));
+  conn.on('data', (data) => onGuestConnData(conn, data));
+  conn.on('close', () => { onGuestConnClosed(conn); });
+  conn.on('error', () => { onGuestConnClosed(conn); });
+}
 function connectGuestToHost() {
   if (net.mode !== 'guest' || !net.peer || net.welcome) return;
   // Drop a half-open connection from an earlier attempt before retrying.
-  if (net.conn) { const old = net.conn; net.conn = null; try { old.close(); } catch (err) { /* ignore */ } }
-  let conn;
-  try { conn = net.peer.connect(net.hostId, { reliable: true }); } catch (err) { handleGuestConnectFail(); return; }
+  dropHalfOpenGuestConn();
+  const conn = openGuestDataConn();
+  if (!conn) return;
   net.conn = conn;
   net.joinAttempts++;
-  conn.on('open', () => {
-    if (net.conn !== conn || net.mode !== 'guest') return;
-    safeSend(conn, { t: 'join', name: save.name || '', cl: net.pickClass || 'bjorn', bs: save.boonsSeen || [], bp: save.boonsPicked || [] });
-    setMenuStatus(`Reaching room ${net.code}...`, '');
-  });
-  conn.on('data', (data) => {
-    if (net.conn !== conn || net.mode !== 'guest') return;
-    handleGuestData(data, conn);
-  });
-  conn.on('close', () => { onGuestConnClosed(conn); });
-  conn.on('error', () => { onGuestConnClosed(conn); });
+  bindGuestConn(conn);
 }
 
 function handleGuestConnectFail() {
@@ -6643,53 +7268,71 @@ function onGuestConnClosed(conn) {
   handleGuestConnectFail();
 }
 
+function guestHandleFull(data) {
+  goToMenu(data.pv ? 'That duel is already full (2 fighters max).' : 'That warband is full (4 Vikings max).', 'err');
+}
+function guestHandleBusy() {
+  goToMenu('That duel is already in progress.', 'err');
+}
+function guestHandleNameBad() {
+  // The host refused this name. Drop a refused saved name and ask for a new one.
+  if (!nameAllowed(save.name)) { save.name = ''; writeSave(); }
+  goToMenu(NAME_REJECT_MSG, 'err');
+  if (menuNameEl) { setNameError(menuNameEl, true); try { menuNameEl.focus(); } catch (err) { /* ignore */ } }
+}
+function applyGuestWelcomeSaga() {
+  // A duel guest keeps every bit of solo progress. A co-op guest starts
+  // clean once the raid begins; joining the lobby keeps a saved solo run and
+  // its locked Viking until the host actually starts.
+  const lockedSolo = hasRunInProgress();
+  if (!net.pvp && !lockedSolo) resetSagaProgress();
+  if (!net.pvp && !lockedSolo && net.pickClass && CLASS_BY_ID[net.pickClass]) { save.class = net.pickClass; writeSave(); }
+}
+function clearGuestJoinTimers() {
+  if (net.timeoutTimer) { clearTimeout(net.timeoutTimer); net.timeoutTimer = null; }
+  if (net.retryTimer) { clearTimeout(net.retryTimer); net.retryTimer = null; }
+}
+function guestWelcomeRoster(data) {
+  const slot = typeof data.slot === 'number' ? data.slot : 0;
+  const wcls = classFor(data.cl || net.pickClass || save.class);
+  const wpal = PALETTES[wcls.palette] || PALETTES[0];
+  const wel = [{ id: net.myId, slot, name: data.name || wcls.name, color: wpal.accent, cl: wcls.id }];
+  game.lobbyRoster = wel;
+  return wel;
+}
+function guestHandleWelcome(data) {
+  if (net.welcome) return;
+  net.pvp = !!data.pv;
+  net.welcome = true; net.myId = data.id; net.status = 'joined';
+  net.lastHostSeenAt = performance.now();
+  applyGuestWelcomeSaga();
+  clearGuestJoinTimers();
+  if (data.code) net.code = data.code;
+  resetInput();
+  restoreMenuButtons();
+  game.state = 'lobby';
+  game.difficulty = difficultyFor(data.df).id;
+  const wel = guestWelcomeRoster(data);
+  showLobby(wel, false);
+  setLobbyStatus(net.pvp ? 'Joining the duel room...' : 'Joining the warband...', 'ok');
+}
+function guestHandleSnap(data) {
+  if (!net.welcome) return;
+  applySnapshot(data.s);
+  if (game.state === 'playing' || game.state === 'paused') syncHud();
+}
+const GUEST_DATA_HANDLERS = {
+  full: guestHandleFull,
+  busy: guestHandleBusy,
+  namebad: guestHandleNameBad,
+  welcome: guestHandleWelcome,
+  snap: guestHandleSnap
+};
 function handleGuestData(data, conn) {
   if (!data || typeof data !== 'object') return;
   net.lastHostSeenAt = performance.now();
-  if (data.t === 'full') {
-    goToMenu(data.pv ? 'That duel is already full (2 fighters max).' : 'That warband is full (4 Vikings max).', 'err');
-    return;
-  }
-  if (data.t === 'busy') { goToMenu('That duel is already in progress.', 'err'); return; }
-  if (data.t === 'namebad') {
-    // The host refused this name. Drop a refused saved name and ask for a new one.
-    if (!nameAllowed(save.name)) { save.name = ''; writeSave(); }
-    goToMenu(NAME_REJECT_MSG, 'err');
-    if (menuNameEl) { setNameError(menuNameEl, true); try { menuNameEl.focus(); } catch (err) { /* ignore */ } }
-    return;
-  }
-  if (data.t === 'welcome') {
-    if (net.welcome) return;
-    net.pvp = !!data.pv;
-    net.welcome = true; net.myId = data.id; net.status = 'joined';
-    net.lastHostSeenAt = performance.now();
-    // A duel guest keeps every bit of solo progress. A co-op guest starts
-    // clean once the raid begins; joining the lobby keeps a saved solo run and
-    // its locked Viking until the host actually starts.
-    const lockedSolo = hasRunInProgress();
-    if (!net.pvp && !lockedSolo) resetSagaProgress();
-    if (!net.pvp && !lockedSolo && net.pickClass && CLASS_BY_ID[net.pickClass]) { save.class = net.pickClass; writeSave(); }
-    if (net.timeoutTimer) { clearTimeout(net.timeoutTimer); net.timeoutTimer = null; }
-    if (net.retryTimer) { clearTimeout(net.retryTimer); net.retryTimer = null; }
-    if (data.code) net.code = data.code;
-    resetInput();
-    restoreMenuButtons();
-    game.state = 'lobby';
-    game.difficulty = difficultyFor(data.df).id;
-    const slot = typeof data.slot === 'number' ? data.slot : 0;
-    const wcls = classFor(data.cl || net.pickClass || save.class);
-    const wpal = PALETTES[wcls.palette] || PALETTES[0];
-    const wel = [{ id: net.myId, slot, name: data.name || wcls.name, color: wpal.accent, cl: wcls.id }];
-    game.lobbyRoster = wel;
-    showLobby(wel, false);
-    setLobbyStatus(net.pvp ? 'Joining the duel room...' : 'Joining the warband...', 'ok');
-    return;
-  }
-  if (data.t === 'snap') {
-    if (!net.welcome) return;
-    applySnapshot(data.s);
-    if (game.state === 'playing' || game.state === 'paused') syncHud();
-  }
+  const handler = GUEST_DATA_HANDLERS[data.t];
+  if (handler) handler(data, conn);
 }
 
 function showGuestPause(show) {
@@ -6758,6 +7401,17 @@ function sanitizeBoard(b) {
   return { rows, total };
 }
 
+function sanitizeRosterRow(r, cap) {
+  const slot = Math.floor(finiteOr(r.slot, -1));
+  if (slot < 0 || slot >= cap) return null;
+  return {
+    slot,
+    id: finiteOr(r.id, -1),
+    name: cleanPlayerName(typeof r.name === 'string' ? r.name : '', 32),
+    color: Core.safeColor(r.color, '#ffb066'),
+    cl: CLASS_BY_ID[r.cl] ? r.cl : null
+  };
+}
 /** Copy a lobby roster, keeping only valid slots and safe colours. */
 function sanitizeRoster(ro) {
   const out = [];
@@ -6765,56 +7419,66 @@ function sanitizeRoster(ro) {
   const cap = maxPlayers();
   for (const r of ro.slice(0, cap)) {
     if (!r || typeof r !== 'object') continue;
-    const slot = Math.floor(finiteOr(r.slot, -1));
-    if (slot < 0 || slot >= cap || out.some(x => x.slot === slot)) continue;
-    out.push({
-      slot,
-      id: finiteOr(r.id, -1),
-      name: cleanPlayerName(typeof r.name === 'string' ? r.name : '', 32),
-      color: Core.safeColor(r.color, '#ffb066'),
-      cl: CLASS_BY_ID[r.cl] ? r.cl : null
-    });
+    const row = sanitizeRosterRow(r, cap);
+    if (!row) continue;
+    if (out.some(x => x.slot === row.slot)) continue;
+    out.push(row);
   }
   return out;
 }
 
-/** Validate the end/duel result payload a host sends to its guests. */
-function sanitizeEndInfo(en) {
-  if (!en || typeof en !== 'object') return null;
-  const info = {
+function endCopyText(raw, max, fallback) {
+  return typeof raw === 'string' ? raw.slice(0, max) : fallback;
+}
+function endRunId(raw) {
+  return typeof raw === 'string' ? raw.replace(/[^a-z0-9-]/gi, '').slice(0, 32) : null;
+}
+function endBoardCopy(raw) {
+  return sanitizeBoard(raw) || { rows: [], total: 0 };
+}
+function sanitizeEndCore(en) {
+  return {
     victory: !!en.victory,
     practice: !!en.practice,
     newBest: !!en.newBest,
     pvp: !!en.pvp,
     cycle: Math.max(1, Math.floor(finiteOr(en.cycle, 1))),
     roundIndex: Math.max(0, Math.floor(finiteOr(en.roundIndex, 0))),
-    title: typeof en.title === 'string' ? en.title.slice(0, 120) : '',
-    kicker: typeof en.kicker === 'string' ? en.kicker.slice(0, 120) : '',
-    text: typeof en.text === 'string' ? en.text.slice(0, 1200) : '',
-    next: typeof en.next === 'string' ? en.next.slice(0, 300) : '',
+    title: endCopyText(en.title, 120, ''),
+    kicker: endCopyText(en.kicker, 120, ''),
+    text: endCopyText(en.text, 1200, ''),
+    next: endCopyText(en.next, 300, ''),
     score: finiteOr(en.score, 0),
     best: finiteOr(en.best, 0),
     kills: Math.max(0, Math.floor(finiteOr(en.kills, 0))),
     maxCombo: Math.max(0, Math.floor(finiteOr(en.maxCombo, 0))),
     runTime: Math.max(0, finiteOr(en.runTime, 0)),
     boons: Math.max(0, Math.floor(finiteOr(en.boons, 0))),
-    board: sanitizeBoard(en.board) || { rows: [], total: 0 },
+    board: endBoardCopy(en.board),
     party: cleanParty(en.party, CLASS_IDS),
-    runId: typeof en.runId === 'string' ? en.runId.replace(/[^a-z0-9-]/gi, '').slice(0, 32) : null
+    runId: endRunId(en.runId)
   };
-  if (info.pvp) {
-    info.abandoned = !!en.abandoned;
-    info.silent = !!en.silent;
-    info.title = typeof en.title === 'string' ? en.title.slice(0, 120) : 'DUEL ENDED';
-    info.text = typeof en.text === 'string' ? en.text.slice(0, 300) : '';
-    info.winnerId = en.winnerId == null ? null : finiteOr(en.winnerId, null);
-    info.loserId = en.loserId == null ? null : finiteOr(en.loserId, null);
-    info.winnerName = typeof en.winnerName === 'string' ? en.winnerName.slice(0, 32) : '';
-    info.loserName = typeof en.loserName === 'string' ? en.loserName.slice(0, 32) : '';
-  } else {
-    info.abandoned = false; info.silent = false;
-    info.winnerId = null; info.loserId = null; info.winnerName = ''; info.loserName = '';
-  }
+}
+function addDuelEndFields(info, en) {
+  info.abandoned = !!en.abandoned;
+  info.silent = !!en.silent;
+  info.title = endCopyText(en.title, 120, 'DUEL ENDED');
+  info.text = endCopyText(en.text, 300, '');
+  info.winnerId = en.winnerId == null ? null : finiteOr(en.winnerId, null);
+  info.loserId = en.loserId == null ? null : finiteOr(en.loserId, null);
+  info.winnerName = endCopyText(en.winnerName, 32, '');
+  info.loserName = endCopyText(en.loserName, 32, '');
+}
+function clearDuelEndFields(info) {
+  info.abandoned = false; info.silent = false;
+  info.winnerId = null; info.loserId = null; info.winnerName = ''; info.loserName = '';
+}
+/** Validate the end/duel result payload a host sends to its guests. */
+function sanitizeEndInfo(en) {
+  if (!en || typeof en !== 'object') return null;
+  const info = sanitizeEndCore(en);
+  if (info.pvp) addDuelEndFields(info, en);
+  else clearDuelEndFields(info);
   return info;
 }
 
@@ -6837,6 +7501,108 @@ function applySnapshotMeta(s) {
 }
 
 /** Rebuild the guest player list, reusing player objects and the dashDir object. */
+function applySnapPlayerIdentity(p, o, cls, pal, myId) {
+  p.classId = cls.id; p.slot = o.sl; p.name = o.nm || cls.name; p.title = cls.role; p.color = pal.accent; p.palette = pal.art;
+  p.weapon = WEAPONS[cls.weapon] || WEAPONS.unarmed;
+  if (Array.isArray(o.up)) { p.upgrades = o.up.slice(); p.stats = statsFor(p.upgrades, p.classId); }
+  else if (!Array.isArray(p.upgrades)) { p.upgrades = []; p.stats = statsFor(p.upgrades, p.classId); }
+  p.isLocal = (o.i === myId); p.netIsRemote = false;
+}
+function applySnapPlayerMotion(p, o) {
+  p.x = o.x; p.y = o.y; p.knockX = o.kx; p.knockY = o.ky; p.hp = o.hp; p.maxHp = o.mhp;
+  p.aimAngle = o.aa; p.aimX = o.ax; p.aimY = o.ay; p.faceX = o.fx;
+  if (o.fa != null) p.faceAng = o.fa;
+  p.walkT = o.wt; p.moving = !!o.mv;
+  p.comboIndex = o.ci; p.lastAttackEnd = o.la; p.dashT = o.dt; p.dashCd = o.dc;
+}
+function applySnapPlayerDash(p, o) {
+  const dd = Array.isArray(o.dd) ? o.dd : [0, 0];
+  const dx = dd[0] || 0, dy = dd[1] || 0;
+  if (p.dashDir && typeof p.dashDir === 'object') { p.dashDir.x = dx; p.dashDir.y = dy; }
+  else p.dashDir = { x: dx, y: dy };
+  p.hurtInvuln = o.hi; p.dead = !!o.de; p.deathT = o.det; p.flashT = o.fl;
+  p.queued = false; p.tapQueued = 0;
+}
+function applySnapPlayerCharge(p, o) {
+  p.charging = !!o.cg; p.chargeT = o.cgt || 0; p.chargeHoldT = o.chd || 0; p.chargeReadyT = o.crt || 0; p.chargeExpiredHold = !!o.cex;
+  if (!p.charging) { p.chargeReadyFired = false; p.chargeReadyFlashAt = -1; }
+    else if (p.chargeReadyT > 0 && !p.chargeReadyFired) markChargeReady(p);
+}
+function applySnapPlayerBlock(p, o) {
+  p.blocking = !!o.bl; p.blockBroken = !!o.bb; p.blockHitT = o.bh || 0;
+  if (typeof o.stm === 'number') p.stam = o.stm;
+}
+function localSnapPickOverride(p, old, o, s) {
+  return !!(p.isLocal && old && old.upgradePick && !o.pk && s.st === 'upgrade');
+}
+function resolveSnapUpgradePick(p, old, o, s) {
+  if (localSnapPickOverride(p, old, o, s)) return old.upgradePick; // keep the local pick until the host confirms it
+  return o.pk || null;
+}
+function resolveSnapUpgradeChoices(old, o) {
+  // uc is sent only on full snapshots; an explicit null clears leftover choices.
+  if (Object.prototype.hasOwnProperty.call(o, 'uc')) return Array.isArray(o.uc) ? o.uc.slice() : null;
+  return old ? old.upgradeChoices : null;
+}
+function applySnapPlayerUpgrades(p, o, old, s) {
+  if (o.pk !== undefined) p.upgradePick = resolveSnapUpgradePick(p, old, o, s);
+  else p.upgradePick = old ? old.upgradePick : null;
+  p.upgradeChoices = resolveSnapUpgradeChoices(old, o);
+}
+function applySnapPlayerBoons(p, o) {
+  // The host owns each player's boon history; keep this device's save in step.
+  if (!(p.isLocal && Array.isArray(o.bs))) return;
+  p.boonsSeen = Core.cleanBoonList(o.bs, UPGRADE_IDS);
+  p.boonsPicked = Core.cleanBoonList(o.bp, UPGRADE_IDS);
+  saveBoonHistory(p.boonsSeen, p.boonsPicked);
+}
+function snapPlayerAttackStats(p, atk, cgTier) {
+  if (cgTier) return chargedAttackStats(p, cgTier, atk.ck || 0);
+  return attackStats(p, atk.ty);
+}
+function applySnapPlayerAttack(p, o) {
+  if (!o.atk) { p.attack = null; return; }
+  const cgTier = o.atk.cg || 0;
+  const ck = o.atk.ck || 0;
+  const ast = snapPlayerAttackStats(p, o.atk, cgTier);
+  p.attack = { type: o.atk.ty, t: o.atk.t, dur: o.atk.dur, hitAt: o.atk.hitAt, damage: ast.damage, range: ast.range, arc: ast.arc, width: ast.width, shape: ast.shape, heavy: ast.heavy, slow: ast.slow, lunge: ast.lunge, angle: o.atk.angle, hitDone: !!o.atk.h, lunged: true, charge: cgTier, chargeK: ck };
+}
+function snapEaseFactor(dist) {
+  if (dist < 120) return .78;
+  return dist < 280 ? .3 : 0;
+}
+function canEaseLocalSnap(p, old) {
+  return !p.dead && !old.dead && old.dashT <= 0 && p.dashT <= 0;
+}
+function shouldKeepLocalSwing(p, o, old) {
+  return !o.atk && !!old.attack && !p.dead && old.attack.t < old.attack.dur - .06;
+}
+function easeLocalSnapPlayer(p, o, old) {
+  if (!p.isLocal || !old) return;
+  // keep the local swing animation smooth between snapshots
+  if (shouldKeepLocalSwing(p, o, old)) p.attack = old.attack;
+  if (!canEaseLocalSnap(p, old)) return;
+  // ease toward the host position instead of snapping
+  const dx = old.x - o.x, dy = old.y - o.y, dist = Math.hypot(dx, dy);
+  const k = snapEaseFactor(dist);
+  if (k) { p.x = o.x + dx * k; p.y = o.y + dy * k; }
+}
+function applySnapshotPlayer(o, old, s, myId) {
+  const cls = classFor(o.cl || (old && old.classId));
+  const pal = PALETTES[cls.palette] || PALETTES[0];
+  const p = old || createPlayer(o.i, o.sl, false, cls.id);
+  applySnapPlayerIdentity(p, o, cls, pal, myId);
+  applySnapPlayerMotion(p, o);
+  applySnapPlayerDash(p, o);
+  applySnapPlayerCharge(p, o);
+  applySnapPlayerBlock(p, o);
+  applySnapPlayerUpgrades(p, o, old, s);
+  applySnapPlayerBoons(p, o);
+  applySnapPlayerAttack(p, o);
+  easeLocalSnapPlayer(p, o, old);
+  return p;
+}
+/** Rebuild the guest player list, reusing player objects and the dashDir object. */
 function applySnapshotPlayers(s, myId) {
   const prevPlayers = Array.isArray(players) ? players : [];
   const nextPlayers = snapPlayerBufs[snapPlayerBufIdx ^= 1];
@@ -6844,67 +7610,18 @@ function applySnapshotPlayers(s, myId) {
   for (const o of snapList(s.ps)) {
     if (!o) continue;
     const old = prevPlayers.find(x => x.netId === o.i);
-    const cls = classFor(o.cl || (old && old.classId));
-    const pal = PALETTES[cls.palette] || PALETTES[0];
-    const p = old || createPlayer(o.i, o.sl, false, cls.id);
-    p.classId = cls.id; p.slot = o.sl; p.name = o.nm || cls.name; p.title = cls.role; p.color = pal.accent; p.palette = pal.art;
-    p.weapon = WEAPONS[cls.weapon] || WEAPONS.unarmed;
-    if (Array.isArray(o.up)) { p.upgrades = o.up.slice(); p.stats = statsFor(p.upgrades, p.classId); }
-    else if (!Array.isArray(p.upgrades)) { p.upgrades = []; p.stats = statsFor(p.upgrades, p.classId); }
-    p.isLocal = (o.i === myId); p.netIsRemote = false;
-    p.x = o.x; p.y = o.y; p.knockX = o.kx; p.knockY = o.ky; p.hp = o.hp; p.maxHp = o.mhp;
-    p.aimAngle = o.aa; p.aimX = o.ax; p.aimY = o.ay; p.faceX = o.fx; if (o.fa != null) p.faceAng = o.fa; p.walkT = o.wt; p.moving = !!o.mv;
-    p.comboIndex = o.ci; p.lastAttackEnd = o.la; p.dashT = o.dt; p.dashCd = o.dc;
-    const dd = Array.isArray(o.dd) ? o.dd : [0, 0];
-    if (p.dashDir && typeof p.dashDir === 'object') { p.dashDir.x = dd[0] || 0; p.dashDir.y = dd[1] || 0; }
-    else p.dashDir = { x: dd[0] || 0, y: dd[1] || 0 };
-    p.hurtInvuln = o.hi; p.dead = !!o.de; p.deathT = o.det; p.flashT = o.fl;
-    p.queued = false; p.tapQueued = 0;
-    p.charging = !!o.cg; p.chargeT = o.cgt || 0; p.chargeHoldT = o.chd || 0; p.chargeReadyT = o.crt || 0; p.chargeExpiredHold = !!o.cex;
-    if (!p.charging) { p.chargeReadyFired = false; p.chargeReadyFlashAt = -1; }
-    else if (p.chargeReadyT > 0 && !p.chargeReadyFired) markChargeReady(p);
-    p.blocking = !!o.bl; p.blockBroken = !!o.bb; p.blockHitT = o.bh || 0;
-    if (typeof o.stm === 'number') p.stam = o.stm;
-    if (o.pk !== undefined) {
-      if (p.isLocal && old && old.upgradePick && !o.pk && s.st === 'upgrade') p.upgradePick = old.upgradePick; // keep the local pick until the host confirms it
-      else p.upgradePick = o.pk || null;
-    } else p.upgradePick = old ? old.upgradePick : null;
-    // uc is sent only on full snapshots; an explicit null clears leftover choices.
-    if (Object.prototype.hasOwnProperty.call(o, 'uc')) p.upgradeChoices = Array.isArray(o.uc) ? o.uc.slice() : null;
-    else p.upgradeChoices = old ? old.upgradeChoices : null;
-    // The host owns each player's boon history; keep this device's save in step.
-    if (p.isLocal && Array.isArray(o.bs)) {
-      p.boonsSeen = Core.cleanBoonList(o.bs, UPGRADE_IDS);
-      p.boonsPicked = Core.cleanBoonList(o.bp, UPGRADE_IDS);
-      saveBoonHistory(p.boonsSeen, p.boonsPicked);
-    }
-    if (o.atk) {
-      const cgTier = o.atk.cg || 0;
-      const ast = cgTier ? chargedAttackStats(p, cgTier, o.atk.ck || 0) : attackStats(p, o.atk.ty);
-      p.attack = { type: o.atk.ty, t: o.atk.t, dur: o.atk.dur, hitAt: o.atk.hitAt, damage: ast.damage, range: ast.range, arc: ast.arc, width: ast.width, shape: ast.shape, heavy: ast.heavy, slow: ast.slow, lunge: ast.lunge, angle: o.atk.angle, hitDone: !!o.atk.h, lunged: true, charge: cgTier, chargeK: o.atk.ck || 0 };
-    } else p.attack = null;
-
-    if (p.isLocal && old) {
-      // keep the local swing animation smooth between snapshots
-      if (!o.atk && old.attack && !p.dead && old.attack.t < old.attack.dur - .06) p.attack = old.attack;
-      // ease toward the host position instead of snapping
-      if (!p.dead && !old.dead && old.dashT <= 0 && p.dashT <= 0) {
-        const dx = old.x - o.x, dy = old.y - o.y, dist = Math.hypot(dx, dy);
-        if (dist < 120) { p.x = o.x + dx * .78; p.y = o.y + dy * .78; }
-        else if (dist < 280) { p.x = o.x + dx * .3; p.y = o.y + dy * .3; }
-      }
-    }
-    nextPlayers.push(p);
+    nextPlayers.push(applySnapshotPlayer(o, old, s, myId));
   }
   return nextPlayers;
 }
 
-/** Sync the guest boss, reusing the boss object while key, cycle, party and difficulty match. */
-function applySnapshotBoss(sb) {
-  if (!sb) { boss = null; return; }
-  const idx = Math.max(0, BOSSES.findIndex(d => d.key === sb.k));
+function reusableSnapBoss(sb) {
   const sameBoss = boss && boss.key === sb.k && boss.cycle === game.cycle && boss.partySize === players.length && boss.difficulty === game.difficulty;
-  const b = sameBoss ? boss : makeBoss(idx, players.length, game.cycle, players, game.difficulty);
+  if (sameBoss) return boss;
+  const idx = Math.max(0, BOSSES.findIndex(d => d.key === sb.k));
+  return makeBoss(idx, players.length, game.cycle, players, game.difficulty);
+}
+function applySnapshotBossFields(b, sb) {
   b.x = sb.x; b.y = sb.y; b.maxHp = sb.mhp; b.hp = sb.hp; b.phase = sb.ph; b.state = sb.st;
   b.introT = sb.it; b.castT = sb.ct; b.castDur = sb.cd; b.act = sb.ac; b.recover = sb.rc; b.timer = sb.tm;
   b.dashT = sb.dsh; b.faceX = sb.f; b.flashT = sb.fl; b.dieT = sb.det;
@@ -6912,6 +7629,12 @@ function applySnapshotBoss(sb) {
   b.chargeDir = sb.cdv ? { x: sb.cdv[0] || 0, y: sb.cdv[1] || 0 } : null;
   b.pendingRage = false;
   if (Array.isArray(b.events)) b.events.length = 0; else b.events = [];
+}
+/** Sync the guest boss, reusing the boss object while key, cycle, party and difficulty match. */
+function applySnapshotBoss(sb) {
+  if (!sb) { boss = null; return; }
+  const b = reusableSnapBoss(sb);
+  applySnapshotBossFields(b, sb);
   boss = b;
 }
 
@@ -6925,19 +7648,26 @@ function findReusableSnapEnemy(list, id, kind) {
 }
 
 /** Sync stage foes, reusing enemy objects by id and kind. */
+function applySnapEnemyFields(e, o) {
+  e.id = o.i; e.seed = o.sd || 0; e.x = o.x; e.y = o.y;
+  e.hp = o.hp; e.maxHp = o.mhp; e.faceX = o.fx || 1; e.state = o.st || 'idle'; e.stateT = o.stt || 0;
+  e.moving = !!o.mv; e.walkT = o.wt || 0; e.flashT = o.fl || 0;
+  e.spawnT = typeof o.sp === 'number' ? o.sp : ENEMY_SPAWN_T * Math.max(.05, tuneNum('spawn.timing', 1));
+}
+function buildSnapEnemy(prevEnemies, o) {
+  const kind = o.k === 'ranged' ? 'ranged' : 'melee';
+  const e = findReusableSnapEnemy(prevEnemies, o.i, kind) || createEnemyVisual(kind, o.x, o.y, o.sd || 0, game.roundIndex, game.stageWave || 0);
+  e.kind = kind;
+  applySnapEnemyFields(e, o);
+  return e;
+}
 function applySnapshotEnemies(fo) {
   const prevEnemies = Array.isArray(enemies) ? enemies : [];
   const nextEnemies = snapEnemyBufs[snapEnemyBufIdx ^= 1];
   nextEnemies.length = 0;
   for (const o of fo) {
     if (!o) continue;
-    const kind = o.k === 'ranged' ? 'ranged' : 'melee';
-    const e = findReusableSnapEnemy(prevEnemies, o.i, kind) || createEnemyVisual(kind, o.x, o.y, o.sd || 0, game.roundIndex, game.stageWave || 0);
-    e.id = o.i; e.kind = kind; e.seed = o.sd || 0; e.x = o.x; e.y = o.y;
-    e.hp = o.hp; e.maxHp = o.mhp; e.faceX = o.fx || 1; e.state = o.st || 'idle'; e.stateT = o.stt || 0;
-    e.moving = !!o.mv; e.walkT = o.wt || 0; e.flashT = o.fl || 0;
-    e.spawnT = typeof o.sp === 'number' ? o.sp : ENEMY_SPAWN_T * Math.max(.05, tuneNum('spawn.timing', 1));
-    nextEnemies.push(e);
+    nextEnemies.push(buildSnapEnemy(prevEnemies, o));
   }
   enemies = nextEnemies;
 }
@@ -7116,16 +7846,24 @@ function applySnapshotLobby(s, prevState) {
   else setLobbyStatus(n >= cap ? 'The warband is full. Waiting for the host...' : (n > 1 ? `Vikings gathered: ${n} / ${cap}. Waiting for the host...` : 'Waiting for the host...'), 'ok');
 }
 
-function applySnapshotPlaying(s, prevState) {
-  if (prevState === 'playing') return;
+function guestArrivedFromLobby(prevState) {
+  return prevState === 'lobby' || prevState === 'menu' || prevState === 'connecting';
+}
+function guestRaidClass() {
+  const glp = getLocalPlayer();
+  return glp && CLASS_BY_ID[glp.classId] ? glp.classId : null;
+}
+function resetGuestRaidOnStart(prevState) {
+  if (net.pvp || !guestArrivedFromLobby(prevState)) return;
   // Starting a co-op raid ends any solo run the guest kept while in the lobby
   // and saves the raid class they picked there.
-  if (!net.pvp && (prevState === 'lobby' || prevState === 'menu' || prevState === 'connecting')) {
-    const glp = getLocalPlayer();
-    const raidClass = glp && CLASS_BY_ID[glp.classId] ? glp.classId : null;
-    resetSagaProgress();
-    if (raidClass && raidClass !== save.class) { save.class = raidClass; writeSave(); }
-  }
+  const raidClass = guestRaidClass();
+  resetSagaProgress();
+  if (raidClass && raidClass !== save.class) { save.class = raidClass; writeSave(); }
+}
+function applySnapshotPlaying(s, prevState) {
+  if (prevState === 'playing') return;
+  resetGuestRaidOnStart(prevState);
   showGuestPause(false);
   hideAllOverlays();
   hud.classList.add('show'); hud.setAttribute('aria-hidden', 'false'); hud.classList.add('guest');
@@ -7163,23 +7901,26 @@ function applySnapshotPaused(s, prevState) {
   if (prevState === 'paused') pauseEl.classList.remove('hidden');
 }
 
-function applySnapshotEnded(s, prevState) {
-  showGuestPause(false);
-  setTouchVisible(false);
-  const info = s.en || game.endInfo;
-  if (info && info.pvp) {
-    // Duel result: never resets the guest's solo saga, never writes a board run.
-    if (prevState === 'ended' && duelEndEl && !duelEndEl.classList.contains('hidden')) return;
-    resetInput();
-    showDuelEnd(info, true);
-    return;
-  }
+function applyGuestDuelEnded(info, prevState) {
+  // Duel result: never resets the guest's solo saga, never writes a board run.
+  if (prevState === 'ended' && duelEndEl && !duelEndEl.classList.contains('hidden')) return;
+  resetInput();
+  showDuelEnd(info, true);
+}
+function applyGuestRaidEnded(info, prevState) {
   if (prevState === 'ended' && !endEl.classList.contains('hidden')) return;
   resetInput();
   // The party lost: clear this device's saga progress too, so a later solo
   // run or a rejoin cannot bring old boons back.
   if (info && !info.victory && !info.practice) resetSagaProgress();
   showEndScreen(info, true);
+}
+function applySnapshotEnded(s, prevState) {
+  showGuestPause(false);
+  setTouchVisible(false);
+  const info = s.en || game.endInfo;
+  if (info && info.pvp) applyGuestDuelEnded(info, prevState);
+  else applyGuestRaidEnded(info, prevState);
 }
 
 /** Screen transitions for one guest snapshot, keyed by game.state. */
@@ -7273,81 +8014,95 @@ function guestSendInput(force) {
   sendGuest(msg);
 }
 
-function guestLocalUpdate(dt) {
-  // Keep the host's ground markers running on the same clock between snapshots.
-  // Host pause snapshots freeze the whole fight, so local combat timers stop too.
-  if (game.state === 'playing') {
-  for (const tg of telegraphs) { if (tg.t < tg.delay + .12) tg.t += dt; }
+function guestUpdateRings(dt) {
   for (const r of rings) { if (r.speed > 0) r.r = Math.min(r.maxR || 1e9, r.r + r.speed * dt); }
-  for (const p of players) {
-    p.blockT = p.blocking ? (p.blockT || 0) + dt : 0;
-    if (p.blockHitT > 0) p.blockHitT = Math.max(0, p.blockHitT - dt);
-    if (p.attack) {
-      p.attack.t += dt;
-      if (p.attack.t >= p.attack.dur) { p.lastAttackEnd = game.time; p.attack = null; }
+}
+function guestCanStartCharge(p) {
+  // Local guest feel: a held attack only begins charging after the same hold
+  // delay the host uses. The host stays the judge of every hit.
+  return !!(p.isLocal && game.state === 'playing' && !p.dead && p.dashT <= 0 && !p.attack && !blockHeldLocal());
+}
+function guestApplyChargeInput(p, held, dt) {
+  if (held && !p.charging) {
+    if (p.chargeExpiredHold) p.chargeHoldT = 0;
+    else {
+      const hold = Core.chargeHoldStep(p.chargeHoldT || 0, dt, CHARGE_HOLD_DELAY);
+      p.chargeHoldT = hold.holdT;
+      if (hold.started) { p.charging = true; p.chargeT = 0; p.chargeReadyT = 0; p.chargeReadyFired = false; p.chargeReadyFlashAt = -1; }
     }
-    // Local guest feel: a held attack only begins charging after the same hold
-    // delay the host uses. The host stays the judge of every hit.
-    if (p.isLocal && game.state === 'playing' && !p.dead && p.dashT <= 0 && !p.attack && !blockHeldLocal()) {
-      const held = attackHeldLocal();
-      if (held && !p.charging) {
-        if (p.chargeExpiredHold) p.chargeHoldT = 0;
-        else {
-          const hold = Core.chargeHoldStep(p.chargeHoldT || 0, dt, CHARGE_HOLD_DELAY);
-          p.chargeHoldT = hold.holdT;
-          if (hold.started) { p.charging = true; p.chargeT = 0; p.chargeReadyT = 0; p.chargeReadyFired = false; p.chargeReadyFlashAt = -1; }
-        }
-      } else if (!held) {
-        p.chargeHoldT = 0; p.chargeReadyT = 0; p.chargeExpiredHold = false;
-        // Release returns the guest's model to normal at once; the host snapshot settles the hit.
-        if (p.charging) { p.charging = false; p.chargeT = 0; }
-      }
-    }
-    // smooth local fill for the model charge state between snapshots
-    if (p.charging && !p.dead) {
-      const full = chargeFullFor(p);
-      if (p.chargeT < full) {
-        p.chargeT = Math.min(full, p.chargeT + dt);
-        p.chargeReadyT = 0;
-        p.stam = Math.max(0, (p.stam == null ? STAM_MAX : p.stam) - STAM_DRAIN * dt);
-      } else {
-        const ready = advanceChargeReadyWindow(p, dt);
-        if (ready.expired) {
-          p.charging = false; p.chargeT = 0; p.chargeHoldT = 0; p.chargeReadyT = 0; p.chargeExpiredHold = true;
-        }
-      }
-    }
-    if (p.hurtInvuln > 0) p.hurtInvuln = Math.max(0, p.hurtInvuln - dt);
-    if (p.counterT > 0) p.counterT = Math.max(0, p.counterT - dt);
-    if (p.flashT > 0) p.flashT = Math.max(0, p.flashT - dt);
-    if (p.dead) p.deathT += dt;
-    if (p.dashT > 0) p.dashT = Math.max(0, p.dashT - dt);
-    if (p.dashCd > 0) p.dashCd = Math.max(0, p.dashCd - dt);
+  } else if (!held) {
+    p.chargeHoldT = 0; p.chargeReadyT = 0; p.chargeExpiredHold = false;
+    // Release returns the guest's model to normal at once; the host snapshot settles the hit.
+    if (p.charging) { p.charging = false; p.chargeT = 0; }
   }
+}
+function guestUpdateChargeInput(p, dt) {
+  if (!guestCanStartCharge(p)) return;
+  guestApplyChargeInput(p, attackHeldLocal(), dt);
+}
+function guestUpdateBlockTimers(p, dt) {
+  p.blockT = p.blocking ? (p.blockT || 0) + dt : 0;
+  if (p.blockHitT > 0) p.blockHitT = Math.max(0, p.blockHitT - dt);
+}
+function guestTickPlayerAttack(p, dt) {
+  if (p.attack) {
+    p.attack.t += dt;
+    if (p.attack.t >= p.attack.dur) { p.lastAttackEnd = game.time; p.attack = null; }
   }
+}
+function guestTickPlayerTimers(p, dt) {
+  if (p.hurtInvuln > 0) p.hurtInvuln = Math.max(0, p.hurtInvuln - dt);
+  if (p.counterT > 0) p.counterT = Math.max(0, p.counterT - dt);
+  if (p.flashT > 0) p.flashT = Math.max(0, p.flashT - dt);
+  if (p.dead) p.deathT += dt;
+  if (p.dashT > 0) p.dashT = Math.max(0, p.dashT - dt);
+  if (p.dashCd > 0) p.dashCd = Math.max(0, p.dashCd - dt);
+}
+function guestUpdatePlayer(p, dt) {
+  guestUpdateBlockTimers(p, dt);
+  guestTickPlayerAttack(p, dt);
+  guestUpdateChargeInput(p, dt);
+  guestFillCharge(p, dt);
+  guestTickPlayerTimers(p, dt);
+}
+function guestLocalPlaying(lp) {
+  return !!(lp && !lp.dead && game.state === 'playing');
+}
+function guestCanMoveLocal(lp) {
+  return !!(guestLocalPlaying(lp) && lp.dashT <= 0);
+}
+function guestMoveLocal(lp, dt) {
+  if (!guestCanMoveLocal(lp)) return;
+  const mv = getMoveInput();
+  const sp = PLAYER_SPEED * Math.max(.05, tuneNum('speed.player', 1)) * (lp.stats ? lp.stats.speed : 1) * (lp.attack ? (lp.attack.slow != null ? lp.attack.slow : (lp.attack.type === 2 ? .22 : .48)) : 1);
+  lp.x = clamp(lp.x + mv.x * sp * dt, ARENA.cx - ARENA.rx + 22, ARENA.cx + ARENA.rx - 22);
+  lp.y = clamp(lp.y + mv.y * sp * dt, ARENA.cy - ARENA.ry + 22, ARENA.cy + ARENA.ry - 22);
+  lp.moving = Math.hypot(mv.x, mv.y) > .12;
+  if (lp.moving) {
+    lp.walkT += dt;
+    if (!lp.attack) setPlayerFacing(lp, Math.atan2(mv.y, mv.x));
+  }
+}
+function guestCanHoldGuard(lp, bh) {
+  return !!(bh && !lp.blockBroken && lp.stam > 0 && lp.dashT <= 0 && !lp.attack);
+}
+function guestGuardLocal(lp) {
+  // the local guest shows the guard at once; the host stays the judge of hits
+  if (!guestLocalPlaying(lp)) return;
+  const bh = blockHeldLocal();
+  if (!bh) lp.blockBroken = false;
+  if (guestCanHoldGuard(lp, bh)) {
+    if (!lp.blocking) { lp.blocking = true; lp.blockT = 0; }
+    if (lp.charging) { lp.charging = false; lp.chargeT = 0; lp.chargeHoldT = 0; lp.chargeReadyT = 0; }
+  } else lp.blocking = false;
+}
+function guestUpdateLocalControl(dt) {
   const lp = getLocalPlayer();
   if (lp && game.state === 'playing') spawnChargeParticlesFor(lp, dt);
-  if (lp && !lp.dead && game.state === 'playing' && lp.dashT <= 0) {
-    const mv = getMoveInput();
-    const sp = PLAYER_SPEED * Math.max(.05, tuneNum('speed.player', 1)) * (lp.stats ? lp.stats.speed : 1) * (lp.attack ? (lp.attack.slow != null ? lp.attack.slow : (lp.attack.type === 2 ? .22 : .48)) : 1);
-    lp.x = clamp(lp.x + mv.x * sp * dt, ARENA.cx - ARENA.rx + 22, ARENA.cx + ARENA.rx - 22);
-    lp.y = clamp(lp.y + mv.y * sp * dt, ARENA.cy - ARENA.ry + 22, ARENA.cy + ARENA.ry - 22);
-    lp.moving = Math.hypot(mv.x, mv.y) > .12;
-    if (lp.moving) {
-      lp.walkT += dt;
-      if (!lp.attack) setPlayerFacing(lp, Math.atan2(mv.y, mv.x));
-    }
-  }
-  // the local guest shows the guard at once; the host stays the judge of hits
-  if (lp && !lp.dead && game.state === 'playing') {
-    const bh = blockHeldLocal();
-    if (!bh) lp.blockBroken = false;
-    const canGuard = bh && !lp.blockBroken && lp.stam > 0 && lp.dashT <= 0 && !lp.attack;
-    if (canGuard) {
-      if (!lp.blocking) { lp.blocking = true; lp.blockT = 0; }
-      if (lp.charging) { lp.charging = false; lp.chargeT = 0; lp.chargeHoldT = 0; lp.chargeReadyT = 0; }
-    } else lp.blocking = false;
-  }
+  guestMoveLocal(lp, dt);
+  guestGuardLocal(lp);
+}
+function guestUpdateAmbientFx(dt) {
   updateParticles(dt);
   updateBlood(dt);
   updateTexts(dt);
@@ -7356,45 +8111,81 @@ function guestLocalUpdate(dt) {
   game.redFlash = Math.max(0, game.redFlash - dt * 2.2);
   game.blockFlash = Math.max(0, (game.blockFlash || 0) - dt * 2.2);
 }
+function guestLocalUpdate(dt) {
+  // Keep the host's ground markers running on the same clock between snapshots.
+  // Host pause snapshots freeze the whole fight, so local combat timers stop too.
+  if (game.state === 'playing') {
+  for (const tg of telegraphs) { if (tg.t < tg.delay + .12) tg.t += dt; }
+  guestUpdateRings(dt);
+  for (const p of players) guestUpdatePlayer(p, dt);
+  }
+  guestUpdateLocalControl(dt);
+  guestUpdateAmbientFx(dt);
+}
+function guestFillCharge(p, dt) {
+  // smooth local fill for the model charge state between snapshots
+  if (!(p.charging && !p.dead)) return;
+  const full = chargeFullFor(p);
+  if (p.chargeT < full) {
+    p.chargeT = Math.min(full, p.chargeT + dt);
+    p.chargeReadyT = 0;
+    p.stam = Math.max(0, (p.stam == null ? STAM_MAX : p.stam) - STAM_DRAIN * dt);
+  } else {
+    const ready = advanceChargeReadyWindow(p, dt);
+    if (ready.expired) {
+      p.charging = false; p.chargeT = 0; p.chargeHoldT = 0; p.chargeReadyT = 0; p.chargeExpiredHold = true;
+    }
+  }
+}
 
 function netTick() {
   const now = performance.now();
-  if (net.mode === 'host') {
-    if (game.state === 'upgrade' && now - game.upgradeAt > 30000) hostAutoPick();
-    // A silent rival during a duel is treated as gone, even if the socket hangs.
-    if (net.pvp && game.state === 'playing') {
-      // One rival at most in a duel, so stop after the first silent link
-      // instead of allocating an array from the map every frame.
-      for (const e of net.conns.values()) {
-        if (!e.player || !e.conn) continue;
-        if (now - (e.lastSeen || now) > 7000) {
-          const deadConn = e.conn;
-          try { deadConn.close(); } catch (err) { /* ignore */ }
-          onHostConnClosed(deadConn);
-          break;
-        }
-      }
-    }
-    if (net.conns.size > 0 && now - net.lastSnapAt >= SNAP_MS) hostSendSnapshot();
-  } else if (net.mode === 'guest') {
-    if (net.welcome) {
-      if (!net.lastHostSeenAt) net.lastHostSeenAt = now;
-      // Snapshots arrive every 50 ms; a 7 s silence in a live duel means the host is gone.
-      if (net.pvp && (game.state === 'playing' || game.state === 'paused') && now - net.lastHostSeenAt > 7000) {
-        net.conn = null;
-        destroyPeer();
-        const info = {
-          pvp: true, abandoned: true, title: 'THE HOST LEFT', text: 'The host connection was lost.',
-          winnerId: null, winnerName: '', loserId: null, loserName: ''
-        };
-        game.state = 'ended'; game.endInfo = info;
-        resetInput();
-        showDuelEnd(info, true);
-        return;
-      }
-      if (game.state === 'playing') guestSendInput(false);
+  if (net.mode === 'host') hostNetTick(now);
+  else if (net.mode === 'guest') guestNetTick(now);
+}
+function closeConnQuietly(conn) {
+  try { conn.close(); } catch (err) { /* ignore */ }
+}
+function checkSilentPvpRivals(now) {
+  // A silent rival during a duel is treated as gone, even if the socket hangs.
+  if (!net.pvp || game.state !== 'playing') return;
+  // One rival at most in a duel, so stop after the first silent link
+  // instead of allocating an array from the map every frame.
+  for (const e of net.conns.values()) {
+    if (!e.player || !e.conn) continue;
+    if (now - (e.lastSeen || now) > 7000) {
+      const deadConn = e.conn;
+      closeConnQuietly(deadConn);
+      onHostConnClosed(deadConn);
+      break;
     }
   }
+}
+function hostNetTick(now) {
+  if (game.state === 'upgrade' && now - game.upgradeAt > 30000) hostAutoPick();
+  if (net.pvp) checkSilentPvpRivals(now);
+  if (net.conns.size > 0 && now - net.lastSnapAt >= SNAP_MS) hostSendSnapshot();
+}
+function isPvpHostSilent(now) {
+  return !!(net.pvp && (game.state === 'playing' || game.state === 'paused') && now - net.lastHostSeenAt > 7000);
+}
+function handlePvpHostLost() {
+  net.conn = null;
+  destroyPeer();
+  const info = {
+    pvp: true, abandoned: true, title: 'THE HOST LEFT', text: 'The host connection was lost.',
+    winnerId: null, winnerName: '', loserId: null, loserName: ''
+  };
+  game.state = 'ended'; game.endInfo = info;
+  resetInput();
+  showDuelEnd(info, true);
+}
+function guestNetTick(now) {
+  if (!net.welcome) return;
+  if (!net.lastHostSeenAt) net.lastHostSeenAt = now;
+  // Snapshots arrive every 50 ms; a 7 s silence in a live duel means the host is gone.
+  if (isPvpHostSilent(now)) { handlePvpHostLost(); return; }
+  if (game.state === 'playing') guestSendInput(false);
 }
 
 /* ---- pause / restart / leaving ---- */
@@ -7417,49 +8208,55 @@ function confirmQuitRun() {
   goToMenu('', '');
 }
 
+function closeGuestLocalPause(card) {
+  card.classList.remove('guest', 'local-pause');
+  pauseEl.classList.add('hidden');
+  if (quitBtn) setBtnText(quitBtn, quitBtnLabel, 'QUIT RUN');
+  resetInput();
+  setTouchVisible(true);
+}
+function openGuestLocalPause(card) {
+  resetInput();
+  card.classList.add('guest', 'local-pause');
+  pauseEl.classList.remove('hidden');
+  showQuitConfirm(false);
+  if (quitBtn) setBtnText(quitBtn, quitBtnLabel, net.pvp ? 'LEAVE THE DUEL' : 'LEAVE THE RAID');
+  syncNameInputs();
+  setTouchVisible(false);
+}
+function toggleGuestPause() {
+  // A guest cannot pause the host's raid. The pause button opens a local
+  // menu so the guest can step out and leave the party.
+  if (game.state !== 'playing') return;
+  const card = pauseEl.querySelector('.pause-card');
+  if (!card) return;
+  if (card.classList.contains('local-pause')) closeGuestLocalPause(card);
+  else openGuestLocalPause(card);
+}
+function pauseHostGame() {
+  game.state = 'paused';
+  resetInput();
+  const card = pauseEl.querySelector('.pause-card');
+  if (card) card.classList.remove('guest', 'local-pause');
+  pauseEl.classList.remove('hidden');
+  showQuitConfirm(false);
+  if (quitBtn) setBtnText(quitBtn, quitBtnLabel, 'QUIT RUN');
+  syncNameInputs();
+  setTouchVisible(false);
+  if (net.mode === 'host') hostSendSnapshot();
+}
+function resumeHostGame() {
+  game.state = 'playing';
+  pauseEl.classList.add('hidden');
+  showQuitConfirm(false);
+  resetInput();
+  setTouchVisible(true);
+  if (net.mode === 'host') hostSendSnapshot();
+}
 function togglePause() {
-  if (isGuest()) {
-    // A guest cannot pause the host's raid. The pause button opens a local
-    // menu so the guest can step out and leave the party.
-    if (game.state !== 'playing') return;
-    const card = pauseEl.querySelector('.pause-card');
-    if (!card) return;
-    if (card.classList.contains('local-pause')) {
-      card.classList.remove('guest', 'local-pause');
-      pauseEl.classList.add('hidden');
-      if (quitBtn) setBtnText(quitBtn, quitBtnLabel, 'QUIT RUN');
-      resetInput();
-      setTouchVisible(true);
-    } else {
-      resetInput();
-      card.classList.add('guest', 'local-pause');
-      pauseEl.classList.remove('hidden');
-      showQuitConfirm(false);
-      if (quitBtn) setBtnText(quitBtn, quitBtnLabel, net.pvp ? 'LEAVE THE DUEL' : 'LEAVE THE RAID');
-      syncNameInputs();
-      setTouchVisible(false);
-    }
-    return;
-  }
-  if (game.state === 'playing') {
-    game.state = 'paused';
-    resetInput();
-    const card = pauseEl.querySelector('.pause-card');
-    if (card) card.classList.remove('guest', 'local-pause');
-    pauseEl.classList.remove('hidden');
-    showQuitConfirm(false);
-    if (quitBtn) setBtnText(quitBtn, quitBtnLabel, 'QUIT RUN');
-    syncNameInputs();
-    setTouchVisible(false);
-    if (net.mode === 'host') hostSendSnapshot();
-  } else if (game.state === 'paused') {
-    game.state = 'playing';
-    pauseEl.classList.add('hidden');
-    showQuitConfirm(false);
-    resetInput();
-    setTouchVisible(true);
-    if (net.mode === 'host') hostSendSnapshot();
-  }
+  if (isGuest()) { toggleGuestPause(); return; }
+  if (game.state === 'playing') pauseHostGame();
+  else if (game.state === 'paused') resumeHostGame();
 }
 
 function onNewCycle() {
@@ -7473,16 +8270,16 @@ function onNewCycle() {
   startGame();
 }
 
+function hostStartDuelRematch() {
+  if (players.length >= 2 && hasOpenGuest()) startPvpMatch();
+}
 /* Host starts the next duel round; guest asks the host to start it. */
 function duelRematch() {
   if (!net.pvp || game.state !== 'ended') return;
   const info = game.endInfo || {};
   if (info.abandoned) return;
-  if (net.mode === 'host') {
-    if (players.length >= 2 && hasOpenGuest()) startPvpMatch();
-  } else if (net.mode === 'guest' && guestCanSend()) {
-    sendGuest({ t: 'rematch' });
-  }
+  if (net.mode === 'host') { hostStartDuelRematch(); return; }
+  if (net.mode === 'guest' && guestCanSend()) sendGuest({ t: 'rematch' });
 }
 
 function onAgain() {
@@ -7545,6 +8342,56 @@ function cameraView() {
   };
 }
 
+function drawFloorBackdrop(c, floorB) {
+  if (floorB !== 1 && 'filter' in c) {
+    c.save();
+    c.filter = 'brightness(' + floorB.toFixed(3) + ')';
+    Art.drawBackdrop(c, game.time, game.arena);
+    Art.drawGroundFx(c, game.arena, game.time);
+    c.restore();
+  } else {
+    Art.drawBackdrop(c, game.time, game.arena);
+    Art.drawGroundFx(c, game.arena, game.time);
+  }
+}
+function drawGroundLayer(c) {
+  Art.drawBlood(c, BLOOD_POOL);
+  for (let i = 0; i < telegraphs.length; i++) Art.drawTelegraph(c, telegraphs[i]);
+  for (let i = 0; i < rings.length; i++) Art.drawRing(c, rings[i], game.time);
+  for (let i = 0; i < afterimages.length; i++) Art.drawGhost(c, afterimages[i]);
+  for (let i = 0; i < projectiles.length; i++) Art.drawProjectile(c, projectiles[i]);
+  const EA = IB.EnemyArt;
+  if (EA) {
+    for (let i = 0; i < pickups.length; i++) EA.drawPickup(c, pickups[i], game.time);
+  }
+}
+function drawMarkerRims(c) {
+  // Crisp marker outline above the fighters (below particles and text), so the
+  // danger edge stays readable when a body or blood covers the marker fill.
+  for (let i = 0; i < telegraphs.length; i++) Art.drawMarkerRim(c, telegraphs[i]);
+  for (let i = 0; i < rings.length; i++) Art.drawMarkerRingRim(c, rings[i]);
+}
+function drawFighterLayer(c, EA) {
+  drawFighters(c, EA);
+  if (EA && EA.drawDeaths) EA.drawDeaths(c);
+  drawMarkerRims(c);
+  if (boss) Art.drawBreath(c, boss, game.time);
+  if (IB.BossFx && IB.BossFx.drawBursts) IB.BossFx.drawBursts(c, bursts);
+}
+function drawOverlayLayer(c) {
+  Art.drawParticles(c, particles);
+  Art.drawFloatingTexts(c, texts);
+  Art.drawBanner(c, game.banner, game.time);
+}
+function drawWeatherOverlay(c) {
+  const lp = getLocalPlayer();
+  weatherOpts.lowHp = !!(lp && !lp.dead && lp.hp <= lp.maxHp * .3);
+  const flashK = Math.max(0, tuneNum('fx.screenFlash', 1));
+  weatherOpts.redFlash = Math.min(1.25, game.redFlash * flashK);
+  weatherOpts.blockFlash = Math.min(1, (game.blockFlash || 0) * flashK);
+  weatherOpts.arena = game.arena;
+  Art.drawWeather(c, game.time, weatherOpts);
+}
 function render() {
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   ctx.clearRect(0, 0, W, H);
@@ -7558,45 +8405,12 @@ function render() {
   ctx.translate(W / 2, H / 2 + cam.y);
   ctx.scale(cam.zoom, cam.zoom);
   ctx.translate(-W / 2, -H / 2);
-  if (floorB !== 1 && 'filter' in ctx) {
-    ctx.save();
-    ctx.filter = 'brightness(' + floorB.toFixed(3) + ')';
-    Art.drawBackdrop(ctx, game.time, game.arena);
-    Art.drawGroundFx(ctx, game.arena, game.time);
-    ctx.restore();
-  } else {
-    Art.drawBackdrop(ctx, game.time, game.arena);
-    Art.drawGroundFx(ctx, game.arena, game.time);
-  }
-  Art.drawBlood(ctx, BLOOD_POOL);
-  for (let i = 0; i < telegraphs.length; i++) Art.drawTelegraph(ctx, telegraphs[i]);
-  for (let i = 0; i < rings.length; i++) Art.drawRing(ctx, rings[i], game.time);
-  for (let i = 0; i < afterimages.length; i++) Art.drawGhost(ctx, afterimages[i]);
-  for (let i = 0; i < projectiles.length; i++) Art.drawProjectile(ctx, projectiles[i]);
-  const EA = IB.EnemyArt;
-  if (EA) {
-    for (let i = 0; i < pickups.length; i++) EA.drawPickup(ctx, pickups[i], game.time);
-  }
-  drawFighters(ctx, EA);
-  if (EA && EA.drawDeaths) EA.drawDeaths(ctx);
-  // Crisp marker outline above the fighters (below particles and text), so the
-  // danger edge stays readable when a body or blood covers the marker fill.
-  for (let i = 0; i < telegraphs.length; i++) Art.drawMarkerRim(ctx, telegraphs[i]);
-  for (let i = 0; i < rings.length; i++) Art.drawMarkerRingRim(ctx, rings[i]);
-  if (boss) Art.drawBreath(ctx, boss, game.time);
-  if (IB.BossFx && IB.BossFx.drawBursts) IB.BossFx.drawBursts(ctx, bursts);
-  Art.drawParticles(ctx, particles);
-  Art.drawFloatingTexts(ctx, texts);
-  Art.drawBanner(ctx, game.banner, game.time);
+  drawFloorBackdrop(ctx, floorB);
+  drawGroundLayer(ctx);
+  drawFighterLayer(ctx, IB.EnemyArt);
+  drawOverlayLayer(ctx);
   ctx.restore();
-
-  const lp = getLocalPlayer();
-  weatherOpts.lowHp = !!(lp && !lp.dead && lp.hp <= lp.maxHp * .3);
-  const flashK = Math.max(0, tuneNum('fx.screenFlash', 1));
-  weatherOpts.redFlash = Math.min(1.25, game.redFlash * flashK);
-  weatherOpts.blockFlash = Math.min(1, (game.blockFlash || 0) * flashK);
-  weatherOpts.arena = game.arena;
-  Art.drawWeather(ctx, game.time, weatherOpts);
+  drawWeatherOverlay(ctx);
 }
 
 /* ============================================================
@@ -7744,13 +8558,27 @@ function handlePlayingKey(e) {
 /* F4 developer panel gate. The name must be exactly the dev name; for every
    other name nothing runs and no hint is shown. Panel code is only touched
    after the gate passes. */
-function devGateName() {
+function activeNameFieldValue() {
   const active = typeof document !== 'undefined' ? document.activeElement : null;
   if (active && (active === menuNameEl || active === lobbyNameEl)) return active.value;
+  return null;
+}
+function playerFallbackName() {
   const lp = typeof getLocalPlayer === 'function' ? getLocalPlayer() : null;
-  if (lp && lp.name) return lp.name;
+  return lp && lp.name ? lp.name : null;
+}
+function menuNameFallback() {
   if (game.state === 'menu' && menuNameEl) return menuNameEl.value;
   if ((game.state === 'lobby' || game.state === 'joining') && lobbyNameEl) return lobbyNameEl.value;
+  return null;
+}
+function devGateName() {
+  const active = activeNameFieldValue();
+  if (active !== null) return active;
+  const lpName = playerFallbackName();
+  if (lpName !== null) return lpName;
+  const field = menuNameFallback();
+  if (field !== null) return field;
   return (save && save.name) || '';
 }
 function devPanelOpen() {
@@ -8101,6 +8929,26 @@ function bindEvents() {
 let lastFrame = performance.now();
 let acc = 0;
 
+function guestFrameSimulation(dt) {
+  if (game.state === 'playing' || game.state === 'paused') {
+    guestLocalUpdate(dt);
+    syncHud();
+  }
+}
+function hostFrameSimulation(dt) {
+  acc += dt;
+  let steps = 0;
+  while (acc >= STEP && steps < 5) {
+    acc -= STEP; steps++;
+    if (game.state === 'playing') updateGame(STEP);
+  }
+  if (steps === 5) acc = 0;
+  if (game.state === 'playing' || game.state === 'paused' || game.state === 'ended') syncHud();
+}
+function updateFrameSimulation(dt) {
+  if (net.mode === 'guest') { guestFrameSimulation(dt); return; }
+  hostFrameSimulation(dt);
+}
 function frame(now) {
   requestAnimationFrame(frame);
   let dt = (now - lastFrame) / 1000;
@@ -8118,21 +8966,7 @@ function frame(now) {
     return;
   }
 
-  if (net.mode === 'guest') {
-    if (game.state === 'playing' || game.state === 'paused') {
-      guestLocalUpdate(dt);
-      syncHud();
-    }
-  } else {
-    acc += dt;
-    let steps = 0;
-    while (acc >= STEP && steps < 5) {
-      acc -= STEP; steps++;
-      if (game.state === 'playing') updateGame(STEP);
-    }
-    if (steps === 5) acc = 0;
-    if (game.state === 'playing' || game.state === 'paused' || game.state === 'ended') syncHud();
-  }
+  updateFrameSimulation(dt);
 
   Sound.syncState(game.state);
   syncFxWarmPlan();

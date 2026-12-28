@@ -88,29 +88,34 @@
   // One scratch result reused per call: drawEnemy consumes it immediately, so
   // no animation wrapper object is allocated per enemy per frame.
   const animOut = { a: null, idx: 0, name: 'idle' };
+  function setAnim(a, idx, name) {
+    animOut.a = a; animOut.idx = idx; animOut.name = name;
+    return animOut;
+  }
+  function windAnim(anims, e) {
+    const a = anims.attack || anims.idle;
+    const k = clamp((e.stateT || 0) / Math.max(.05, e.windup || .4), 0, 1);
+    return setAnim(a, Math.min(a.n - 1, Math.floor(k * a.n)), 'attack');
+  }
+  function recoverAnim(anims) {
+    return setAnim(anims.attack, anims.attack.n - 1, 'attack');
+  }
+  function moveAnim(anims, e) {
+    const a = anims.move || anims.idle;
+    const ph = Math.floor((e.walkT || 0) * (a.fps || 10) + (e.seed || 0) * 1.7);
+    return setAnim(a, ((ph % a.n) + a.n) % a.n, anims.move ? 'move' : 'idle');
+  }
+  function idleAnim(anims, e, t) {
+    const a = anims.idle;
+    const ph = Math.floor((t || 0) * (a.fps || 8) + (e.seed || 0) * 2.3);
+    return setAnim(a, ((ph % a.n) + a.n) % a.n, 'idle');
+  }
   function liveAnim(d, e, t) {
     const anims = d.anims;
-    let a;
-    if (e.state === 'wind') {
-      a = anims.attack || anims.idle;
-      const k = clamp((e.stateT || 0) / Math.max(.05, e.windup || .4), 0, 1);
-      animOut.a = a; animOut.idx = Math.min(a.n - 1, Math.floor(k * a.n)); animOut.name = 'attack';
-      return animOut;
-    }
-    if (e.state === 'recover' && (e.stateT || 0) < .09 && anims.attack) {
-      animOut.a = anims.attack; animOut.idx = anims.attack.n - 1; animOut.name = 'attack';
-      return animOut;
-    }
-    if (e.moving) {
-      a = anims.move || anims.idle;
-      const ph = Math.floor((e.walkT || 0) * (a.fps || 10) + (e.seed || 0) * 1.7);
-      animOut.a = a; animOut.idx = ((ph % a.n) + a.n) % a.n; animOut.name = anims.move ? 'move' : 'idle';
-      return animOut;
-    }
-    a = anims.idle;
-    const ph = Math.floor((t || 0) * (a.fps || 8) + (e.seed || 0) * 2.3);
-    animOut.a = a; animOut.idx = ((ph % a.n) + a.n) % a.n; animOut.name = 'idle';
-    return animOut;
+    if (e.state === 'wind') return windAnim(anims, e);
+    if (e.state === 'recover' && (e.stateT || 0) < .09 && anims.attack) return recoverAnim(anims);
+    if (e.moving) return moveAnim(anims, e);
+    return idleAnim(anims, e, t);
   }
 
   function reducedMotion() {
@@ -118,66 +123,92 @@
     return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   }
 
-  function drawEnemy(c, e, t) {
-    if (!e) return;
-    const d = DATA[e.art];
-    const top = -(d ? d.targetH + (d.hover || 0) : 108) - 16;
+  function enemyTop(d) {
+    return -(d ? d.targetH + (d.hover || 0) : 108) - 16;
+  }
+  function enemySpawnInfo(e) {
     // Spawn-in: the foe claws up out of the ground (clipped at the feet line)
     // with fresh earth and a hot seam. With reduced motion it is a plain fade.
     const SPAWN_T = (IB.ENEMY_SPAWN_T || .55) * Math.max(.05, tuneNum('spawn.timing', 1));
     const spt = e.spawnT == null ? SPAWN_T : e.spawnT;
     const spawning = spt < SPAWN_T;
     const sk = spawning ? clamp(spt / SPAWN_T, 0, 1) : 1;
-    const reduced = spawning && reducedMotion();
-    const shOp = clamp(tuneNum('markers.shadowOpacity', 1), 0, 1), shSz = Math.max(.1, tuneNum('markers.shadowSize', 1));
+    return { spawning: spawning, sk: sk, reduced: spawning && reducedMotion() };
+  }
+  function shadowTuning() {
+    return {
+      op: clamp(tuneNum('markers.shadowOpacity', 1), 0, 1),
+      sz: Math.max(.1, tuneNum('markers.shadowSize', 1))
+    };
+  }
+  function drawEnemyShadow(c, d, spawn, sh) {
+    if (!d) return;
+    const rad = d.shadowR || 26;
+    const k = spawn.spawning ? .5 + .5 * spawn.sk : 1;
+    D.ell(c, 0, 4, rad * sh.sz * k, rad * sh.sz * .34, 'rgba(0,0,0,' + (.44 * sh.op).toFixed(3) + ')');
+  }
+  function drawSpawnMound(c, sk) {
+    c.save();
+    c.scale(1, .34);
+    c.fillStyle = 'rgba(18,12,8,' + (.74 * (1 - sk * .3)).toFixed(3) + ')';
+    c.beginPath(); c.arc(0, 12, 18 + 20 * sk, 0, TAU); c.fill();
+    c.restore();
+  }
+  function drawSpawnReduced(c, e, st, sk) {
+    c.globalAlpha = .2 + .8 * sk;
+    c.scale(e.faceX || 1, 1);
+    blit(c, e.art, st.a, st.idx);
+  }
+  function drawSpawnRise(c, e, d, st, sk) {
+    const h = d.targetH || 108;
+    c.beginPath(); c.rect(-110, -h - 140, 220, h + 140); c.clip();
+    c.translate(0, (1 - D.easeOut(sk)) * (h + 16));
+    c.scale(e.faceX || 1, 1);
+    blit(c, e.art, st.a, st.idx);
+  }
+  function drawSpawnEnemy(c, e, d, t, spawn) {
+    if (!(d && ok(e.art))) return;
+    const st = liveAnim(d, e, t);
+    c.save();
+    c.translate(0, -(d.hover || 0));
+    if (spawn.reduced) drawSpawnReduced(c, e, st, spawn.sk);
+    else drawSpawnRise(c, e, d, st, spawn.sk);
+    c.restore();
+  }
+  function drawLiveEnemy(c, e, d, t) {
+    if (!(d && ok(e.art))) return;
+    const st = liveAnim(d, e, t);
+    usage[e.art + '.' + st.name] = (usage[e.art + '.' + st.name] || 0) + 1;
+    c.save();
+    c.translate(0, -(d.hover || 0));
+    c.scale(e.faceX || 1, 1);
+    blit(c, e.art, st.a, st.idx);
+    if (e.flashT > 0.02) {
+      c.save();
+      c.globalCompositeOperation = 'lighter';
+      c.globalAlpha = Math.min(.62, e.flashT * 5.5);
+      blit(c, e.art, st.a, st.idx);
+      c.restore();
+    }
+    c.restore();
+  }
+  function drawEnemy(c, e, t) {
+    if (!e) return;
+    const d = DATA[e.art];
+    const top = enemyTop(d);
+    const spawn = enemySpawnInfo(e);
+    const sh = shadowTuning();
     c.save();
     c.translate(e.x, e.y);
-    if (d) D.ell(c, 0, 4, (d.shadowR || 26) * shSz * (spawning ? .5 + .5 * sk : 1), (d.shadowR || 26) * shSz * .34, 'rgba(0,0,0,' + (.44 * shOp).toFixed(3) + ')');
-    if (spawning) {
-      if (!reduced) {
-        c.save();
-        c.scale(1, .34);
-        c.fillStyle = 'rgba(18,12,8,' + (.74 * (1 - sk * .3)).toFixed(3) + ')';
-        c.beginPath(); c.arc(0, 12, 18 + 20 * sk, 0, TAU); c.fill();
-        c.restore();
-      }
-      if (d && ok(e.art)) {
-        const st = liveAnim(d, e, t);
-        c.save();
-        c.translate(0, -(d.hover || 0));
-        if (reduced) {
-          c.globalAlpha = .2 + .8 * sk;
-          c.scale(e.faceX || 1, 1);
-          blit(c, e.art, st.a, st.idx);
-        } else {
-          const h = d.targetH || 108;
-          c.beginPath(); c.rect(-110, -h - 140, 220, h + 140); c.clip();
-          c.translate(0, (1 - D.easeOut(sk)) * (h + 16));
-          c.scale(e.faceX || 1, 1);
-          blit(c, e.art, st.a, st.idx);
-        }
-        c.restore();
-      }
+    drawEnemyShadow(c, d, spawn, sh);
+    if (spawn.spawning) {
+      if (!spawn.reduced) drawSpawnMound(c, spawn.sk);
+      drawSpawnEnemy(c, e, d, t, spawn);
       c.restore();
       return;
     }
     healthBar(c, e, top);
-    if (d && ok(e.art)) {
-      const st = liveAnim(d, e, t);
-      usage[e.art + '.' + st.name] = (usage[e.art + '.' + st.name] || 0) + 1;
-      c.save();
-      c.translate(0, -(d.hover || 0));
-      c.scale(e.faceX || 1, 1);
-      blit(c, e.art, st.a, st.idx);
-      if (e.flashT > 0.02) {
-        c.save();
-        c.globalCompositeOperation = 'lighter';
-        c.globalAlpha = Math.min(.62, e.flashT * 5.5);
-        blit(c, e.art, st.a, st.idx);
-        c.restore();
-      }
-      c.restore();
-    }
+    drawLiveEnemy(c, e, d, t);
     c.restore();
   }
 
@@ -192,46 +223,42 @@
     if (deaths.length > 24) deaths.shift();
   }
   function clearDeaths() { deaths.length = 0; }
+  function deathRenderState(f, d, now) {
+    const anim = d.anims.death || d.anims.idle;
+    const key = f.art + (d.anims.death ? '.death' : '.idle');
+    usage[key] = (usage[key] || 0) + 1;
+    const dur = Math.max(.46, Math.min(.82, anim.n / Math.max(6, anim.fps || 9) + .1));
+    const k = clamp((now - f.born) / dur, 0, 1);
+    const alpha = k > .72 ? (1 - k) / .28 : 1;
+    const hover = (d.hover || 0) * (1 - k * .85);
+    return {
+      anim: anim, idx: Math.min(anim.n - 1, Math.floor(k * anim.n)),
+      alpha: alpha, hover: hover, k: k
+    };
+  }
+  function drawDeathFrame(c, f, d, st) {
+    c.save();
+    c.globalAlpha = st.alpha;
+    c.translate(f.x, f.y);
+    if (st.k < .4) D.ell(c, 0, 4, (d.shadowR || 26) * (1 - st.k), (d.shadowR || 26) * .34, 'rgba(0,0,0,.32)');
+    c.translate(0, -st.hover);
+    c.scale(f.faceX || 1, 1);
+    blit(c, f.art, st.anim, st.idx);
+    c.restore();
+  }
   function drawDeaths(c) {
     if (!deaths.length) return;
     const now = performance.now() / 1000;
     for (let i = deaths.length - 1; i >= 0; i--) {
       const f = deaths[i], d = DATA[f.art];
       if (!d || !ok(f.art)) { deaths.splice(i, 1); continue; }
-      const anim = d.anims.death || d.anims.idle;
-      usage[f.art + (d.anims.death ? '.death' : '.idle')] = (usage[f.art + (d.anims.death ? '.death' : '.idle')] || 0) + 1;
-      const dur = Math.max(.46, Math.min(.82, anim.n / Math.max(6, anim.fps || 9) + .1));
-      const k = clamp((now - f.born) / dur, 0, 1);
-      if (k >= 1) { deaths.splice(i, 1); continue; }
-      const idx = Math.min(anim.n - 1, Math.floor(k * anim.n));
-      const alpha = k > .72 ? (1 - k) / .28 : 1;
-      const hover = (d.hover || 0) * (1 - k * .85);
-      c.save();
-      c.globalAlpha = alpha;
-      c.translate(f.x, f.y);
-      if (k < .4) D.ell(c, 0, 4, (d.shadowR || 26) * (1 - k), (d.shadowR || 26) * .34, 'rgba(0,0,0,.32)');
-      c.translate(0, -hover);
-      c.scale(f.faceX || 1, 1);
-      blit(c, f.art, anim, idx);
-      c.restore();
+      const st = deathRenderState(f, d, now);
+      if (st.k >= 1) { deaths.splice(i, 1); continue; }
+      drawDeathFrame(c, f, d, st);
     }
   }
 
-  function drawPickup(c, k, t) {
-    if (!k) return;
-    const life = k.life == null ? 10 : k.life;
-    const blink = life < 3 ? (Math.floor(t * 9) % 2 ? .35 : 1) : 1;
-    const age = k.t || 0;
-    const pop = Math.min(1, age * 5);
-    const bob = Math.sin(t * 3.1 + (k.seed || 0)) * 4;
-    const y = -26 - bob;
-    const pkCol = tuneColor('fx.pickupColor', '#b7ff5a');
-    const pkLight = mixHex(pkCol, '#ffffff', .45);
-    const pkSize = Math.max(.1, tuneNum('fx.pickupSize', 1));
-    c.save();
-    c.translate(k.x, k.y);
-    c.scale(pkSize, pkSize);
-    // soft ground glow
+  function drawPickupGlow(c, k, t, pkCol, blink) {
     c.save();
     c.globalCompositeOperation = 'lighter';
     c.globalAlpha = (.38 + Math.sin(t * 4 + (k.seed || 0)) * .12) * blink;
@@ -239,8 +266,8 @@
     g.addColorStop(0, pkRgba(pkCol, .55)); g.addColorStop(.55, pkRgba(pkCol, .18)); g.addColorStop(1, pkRgba(pkCol, 0));
     c.save(); c.scale(1, .42); c.fillStyle = g; c.beginPath(); c.arc(0, 0, 44, 0, TAU); c.fill(); c.restore();
     c.restore();
-    D.ell(c, 0, 2, 17, 6, 'rgba(0,0,0,.45)');
-    // rising healing motes
+  }
+  function drawPickupMotes(c, k, t, age, pkCol, pkLight, blink) {
     for (let i = 0; i < 4; i++) {
       const ph = ((age * .8 + i * .27) % 1);
       const sx = Math.sin(i * 2.1 + (k.seed || 0) + age * 1.3) * (14 + i * 3);
@@ -249,6 +276,8 @@
       c.fillStyle = i % 2 ? pkLight : pkCol;
       c.beginPath(); c.arc(sx, sy, 1.6 + (i % 2), 0, TAU); c.fill();
     }
+  }
+  function drawPickupMedallion(c, t, k, pop, y, blink) {
     c.globalAlpha = blink;
     c.save();
     c.translate(0, y);
@@ -277,6 +306,25 @@
     c.strokeStyle = '#fff3da'; c.lineWidth = 3; c.lineCap = 'butt';
     c.beginPath(); c.moveTo(0, -1.5); c.lineTo(0, 5.5); c.moveTo(-3.5, 2); c.lineTo(3.5, 2); c.stroke();
     c.restore();
+  }
+  function drawPickup(c, k, t) {
+    if (!k) return;
+    const life = k.life == null ? 10 : k.life;
+    const blink = life < 3 ? (Math.floor(t * 9) % 2 ? .35 : 1) : 1;
+    const age = k.t || 0;
+    const pop = Math.min(1, age * 5);
+    const bob = Math.sin(t * 3.1 + (k.seed || 0)) * 4;
+    const y = -26 - bob;
+    const pkCol = tuneColor('fx.pickupColor', '#b7ff5a');
+    const pkLight = mixHex(pkCol, '#ffffff', .45);
+    const pkSize = Math.max(.1, tuneNum('fx.pickupSize', 1));
+    c.save();
+    c.translate(k.x, k.y);
+    c.scale(pkSize, pkSize);
+    drawPickupGlow(c, k, t, pkCol, blink);
+    D.ell(c, 0, 2, 17, 6, 'rgba(0,0,0,.45)');
+    drawPickupMotes(c, k, t, age, pkCol, pkLight, blink);
+    drawPickupMedallion(c, t, k, pop, y, blink);
     c.restore();
   }
 

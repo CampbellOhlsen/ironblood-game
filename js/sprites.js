@@ -12,6 +12,12 @@
   var PLAYER_IDS = ['bjorn', 'astrid', 'halvar', 'sigrun'];
   var images = {}, loaded = {};
   function clamp(v, a, b) { return v < a ? a : (v > b ? b : v); }
+  var HEX6 = /^#[0-9a-f]{6}$/i;
+  function tuneNum(key, def) {
+    var T = IB.Tune || {};
+    var v = T[key];
+    return typeof v === 'number' && isFinite(v) ? v : def;
+  }
   Object.keys(DATA).forEach(function (id) {
     var img = new Image();
     img.onload = function () { loaded[id] = true; };
@@ -55,30 +61,43 @@
     var mx = Math.max(r, g, b), mn = Math.min(r, g, b);
     return mn > 140 && mx - mn < 80;
   }
-  function cleanedAttackFrame(id, a, idx) {
-    var cfg = ATTACK_SLASH[id];
-    if (!cfg || !ok(id)) return null;
-    var d = DATA[id], f = frameAt(a, idx), key = id + ':' + f;
-    if (key in cleanedFrames) return cleanedFrames[key];
-    cleanedFrames[key] = null;
+  function sheetFrameCanvas(id, f) {
+    var d = DATA[id];
     var cv = document.createElement('canvas'); cv.width = d.cw; cv.height = d.ch;
     var g = cv.getContext('2d');
     if (!g) return null;
     g.drawImage(images[id], 0, f * d.ch, d.cw, d.ch, 0, 0, d.cw, d.ch);
     var data;
     try { data = g.getImageData(0, 0, d.cw, d.ch); } catch (err) { return null; }
-    var px = data.data, i, n = 0;
+    return { cv: cv, g: g, data: data };
+  }
+  function countSlashPixels(px) {
+    var i, n = 0;
     for (i = 0; i < px.length; i += 4) {
       if (px[i + 3] > 100 && isSlashPixel(px[i], px[i + 1], px[i + 2])) n++;
     }
-    if (n < cfg.minWhite) return null;
-    for (i = 0; i < px.length; i += 4) {
+    return n;
+  }
+  function eraseSlashPixels(px) {
+    for (var i = 0; i < px.length; i += 4) {
       if (px[i + 3] <= 100 || !isSlashPixel(px[i], px[i + 1], px[i + 2])) continue;
       px[i + 3] = 0;
     }
-    try { g.putImageData(data, 0, 0); } catch (err) { return null; }
-    cleanedFrames[key] = cv;
-    return cv;
+  }
+  function cleanedAttackFrame(id, a, idx) {
+    var cfg = ATTACK_SLASH[id];
+    if (!cfg || !ok(id)) return null;
+    var f = frameAt(a, idx), key = id + ':' + f;
+    if (key in cleanedFrames) return cleanedFrames[key];
+    cleanedFrames[key] = null;
+    var fr = sheetFrameCanvas(id, f);
+    if (!fr) return null;
+    var px = fr.data.data;
+    if (countSlashPixels(px) < cfg.minWhite) return null;
+    eraseSlashPixels(px);
+    try { fr.g.putImageData(fr.data, 0, 0); } catch (err) { return null; }
+    cleanedFrames[key] = fr.cv;
+    return fr.cv;
   }
   // Fafnir's attack frames have an orange breath flame baked into the sheet.
   // Recolour only those flame pixels to his deep red, so the attack art matches
@@ -91,16 +110,12 @@
   }
   function fafnirFlameFrame(a, idx) {
     if (!ok('fafnir')) return null;
-    var d = DATA.fafnir, f = frameAt(a, idx), key = 'fafnir:' + f;
+    var f = frameAt(a, idx), key = 'fafnir:' + f;
     if (key in flameFrames) return flameFrames[key];
     flameFrames[key] = null;
-    var cv = document.createElement('canvas'); cv.width = d.cw; cv.height = d.ch;
-    var g = cv.getContext('2d');
-    if (!g) return null;
-    g.drawImage(images.fafnir, 0, f * d.ch, d.cw, d.ch, 0, 0, d.cw, d.ch);
-    var data;
-    try { data = g.getImageData(0, 0, d.cw, d.ch); } catch (err) { return null; }
-    var px = data.data, i, n = 0;
+    var fr = sheetFrameCanvas('fafnir', f);
+    if (!fr) return null;
+    var px = fr.data.data, i, n = 0;
     // One pass: recolour each flame pixel and count it. No flame pixels means
     // no tinted frame (null is cached too).
     for (i = 0; i < px.length; i += 4) {
@@ -113,9 +128,9 @@
       n++;
     }
     if (!n) return null;
-    try { g.putImageData(data, 0, 0); } catch (err) { return null; }
-    flameFrames[key] = cv;
-    return cv;
+    try { fr.g.putImageData(fr.data, 0, 0); } catch (err) { return null; }
+    flameFrames[key] = fr.cv;
+    return fr.cv;
   }
   function flash(c, id, a, idx, k) {
     // cheap additive redraw of the same frame; no canvas filters
@@ -156,6 +171,25 @@
     if (!/^#[0-9a-f]{6}$/i.test(h)) return 'rgba(255,255,255,' + (a || 0) + ')';
     return 'rgba(' + parseInt(h.slice(1, 3), 16) + ',' + parseInt(h.slice(3, 5), 16) + ',' + parseInt(h.slice(5, 7), 16) + ',' + (a || 0) + ')';
   }
+  function tintableColor(color) {
+    return !!(color && color.toLowerCase() !== '#ffffff' && HEX6.test(color));
+  }
+  function multiplyTintPixels(g, d, color) {
+    // Multiply each opaque pixel by the weapon colour, keeping alpha and
+    // all of the frame's own light and dark shading.
+    try {
+      var im = g.getImageData(0, 0, d.cw, d.ch), px = im.data;
+      var cr = parseInt(color.slice(1, 3), 16) / 255;
+      var cg = parseInt(color.slice(3, 5), 16) / 255;
+      var cb = parseInt(color.slice(5, 7), 16) / 255;
+      for (var i = 0; i < px.length; i += 4) {
+        if (px[i + 3]) {
+          px[i] = Math.round(px[i] * cr); px[i + 1] = Math.round(px[i + 1] * cg); px[i + 2] = Math.round(px[i + 2] * cb);
+        }
+      }
+      g.putImageData(im, 0, 0);
+    } catch (err) { /* tainted canvas: keep the plain frame copy */ }
+  }
   function chargeTintFrame(id, frameImg, f, color) {
     var d = DATA[id];
     if (!d) return null;
@@ -168,22 +202,7 @@
     g.imageSmoothingEnabled = false;
     if (frameImg) g.drawImage(frameImg, 0, 0);
     else g.drawImage(images[id], 0, f * d.ch, d.cw, d.ch, 0, 0, d.cw, d.ch);
-    if (color && color.toLowerCase() !== '#ffffff' && /^#[0-9a-f]{6}$/i.test(color)) {
-      // Multiply each opaque pixel by the weapon colour, keeping alpha and
-      // all of the frame's own light and dark shading.
-      try {
-        var im = g.getImageData(0, 0, d.cw, d.ch), px = im.data;
-        var cr = parseInt(color.slice(1, 3), 16) / 255;
-        var cg = parseInt(color.slice(3, 5), 16) / 255;
-        var cb = parseInt(color.slice(5, 7), 16) / 255;
-        for (var i = 0; i < px.length; i += 4) {
-          if (px[i + 3]) {
-            px[i] = Math.round(px[i] * cr); px[i + 1] = Math.round(px[i + 1] * cg); px[i + 2] = Math.round(px[i + 2] * cb);
-          }
-        }
-        g.putImageData(im, 0, 0);
-      } catch (err) { /* tainted canvas: keep the plain frame copy */ }
-    }
+    if (tintableColor(color)) multiplyTintPixels(g, d, color);
     return cacheStore(tintCache, key, cv, 400);
   }
   // A cached rim copy: the tinted frame shifted in 8 directions, with the
@@ -212,50 +231,111 @@
     g.globalCompositeOperation = 'source-over';
     return cacheStore(rimCache, key, cv, 400);
   }
+  function chargePalette(chg) {
+    var pal = chg.pal || {};
+    return { col: pal.col || '#ffffff', hot: pal.hot || '#ffffff' };
+  }
+  function chargeWarnLevels(chg, flashS, strength) {
+    // Last seconds of the ready window: hard 5 Hz flash between white-hot and dim.
+    var fk = Math.min(1, flashS);
+    var colA, hotA, rimA, rimPx, orbA, orbR;
+    colA = chg.flash ? fk : .06;
+    hotA = chg.flash ? .78 * fk : .01;
+    rimA = chg.flash ? fk : .02;
+    rimPx = chg.flash ? 3.2 : .5;
+    orbA = (chg.flash ? .9 : .05) * fk;
+    orbR = (chg.flash ? .55 : .32) * strength;
+    return { colA: colA, hotA: hotA, rimA: rimA, rimPx: rimPx, orbA: orbA, orbR: orbR };
+  }
+  function chargeReadyLevels(chg) {
+    var pu = chg.pulse || 0;
+    var colA, hotA, rimA, rimPx, orbA, orbR;
+    colA = .55 + .10 * pu;
+    hotA = .18 + .10 * pu;
+    rimA = .62 + .10 * pu;
+    rimPx = 1.7 + .5 * pu;
+    orbA = .55 + .12 * pu;
+    orbR = .48 + .06 * pu;
+    return { colA: colA, hotA: hotA, rimA: rimA, rimPx: rimPx, orbA: orbA, orbR: orbR };
+  }
+  function chargeBuildLevels(k) {
+    var colA, hotA, rimA, rimPx, orbA, orbR;
+    colA = .14 + .34 * k;
+    hotA = .03 + .13 * k * k;
+    rimA = .30 + .32 * k;
+    rimPx = .6 + 1.3 * k;
+    orbA = .20 + .35 * k;
+    orbR = .42 + .12 * k;
+    return { colA: colA, hotA: hotA, rimA: rimA, rimPx: rimPx, orbA: orbA, orbR: orbR };
+  }
+  function chargeLevels(chg, strength, edge, opacity, flashS) {
+    var k = clamp(chg.k || 0, 0, 1);
+    var out;
+    if (chg.warn) out = chargeWarnLevels(chg, flashS, strength);
+    else if (chg.ready) out = chargeReadyLevels(chg);
+    else out = chargeBuildLevels(k);
+    out.colA = Math.min(1, out.colA * opacity);
+    out.hotA = Math.min(1, out.hotA * opacity * edge);
+    out.rimA = Math.min(1, out.rimA * opacity * edge);
+    out.rimPx = Math.max(.5, out.rimPx * strength * (.75 + .25 * edge));
+    out.orbA = Math.min(1, out.orbA * opacity);
+    return out;
+  }
+  function drawChargeOrb(c, d, gx, gy, orb, orbR, orbA, strength, col, hot, baseAlpha) {
+    var gr = Math.max(d.cw, d.ch) * d.s * orbR * orb;
+    var grad = c.createRadialGradient(gx, gy, gr * .10, gx, gy, gr);
+    grad.addColorStop(0, tintRgba(col, Math.min(1, orbA * .92)));
+    grad.addColorStop(.38, tintRgba(hot, Math.min(1, orbA * .58)));
+    grad.addColorStop(.72, tintRgba(col, Math.min(1, orbA * .32)));
+    grad.addColorStop(1, tintRgba(col, 0));
+    c.globalAlpha = baseAlpha;
+    c.fillStyle = grad;
+    c.beginPath(); c.ellipse(gx, gy, gr, gr * .88, 0, 0, Math.PI * 2); c.fill();
+  }
+  function drawChargeLayers(c, frames, lv, baseAlpha, ox, oy, dw, dh) {
+    // Colour rim outside the silhouette, then the toned-down body tint on top.
+    if (frames.rimCv && lv.rimA > 0) {
+      c.globalAlpha = baseAlpha * lv.rimA;
+      c.drawImage(frames.rimCv, ox, oy, dw, dh);
+    }
+    if (frames.colCv && lv.colA > 0) {
+      c.globalAlpha = baseAlpha * lv.colA;
+      c.drawImage(frames.colCv, ox, oy, dw, dh);
+    }
+    if (frames.hotCv && lv.hotA > 0) {
+      c.globalAlpha = baseAlpha * lv.hotA;
+      c.drawImage(frames.hotCv, ox, oy, dw, dh);
+    }
+  }
+  function chargeTargetReady(d, chg) {
+    return !!d && !!chg;
+  }
+  function drawReadyLayers(c, rfRim, rfWarm, rfCol, baseAlpha, rf, ox, oy, dw, dh) {
+    if (rfRim) {
+      c.globalAlpha = baseAlpha * Math.min(1, rf * .95);
+      c.drawImage(rfRim, ox, oy, dw, dh);
+    }
+    if (rfWarm) {
+      c.globalAlpha = baseAlpha * Math.min(1, rf * .5);
+      c.drawImage(rfWarm, ox, oy, dw, dh);
+    }
+    if (rfCol) {
+      c.globalAlpha = baseAlpha * Math.min(1, rf * .72);
+      c.drawImage(rfCol, ox, oy, dw, dh);
+    }
+  }
   function drawChargeTint(c, id, frameImg, f, chg) {
     var d = DATA[id];
-    if (!d || !chg) return;
-    var T = IB.Tune || {};
-    function tn(k, def) { var v = T[k]; return typeof v === 'number' && isFinite(v) ? v : def; }
-    var pal = chg.pal || {};
-    var col = pal.col || '#ffffff', hot = pal.hot || '#ffffff';
-    var k = clamp(chg.k || 0, 0, 1);
+    if (!chargeTargetReady(d, chg)) return;
+    var tn = tuneNum;
+    var pal = chargePalette(chg), col = pal.col, hot = pal.hot;
     var opacity = Math.max(0, tn('charge.glowOpacity', 1));
     var strength = Math.max(0, tn('charge.glowStrength', 1));
     var edge = Math.max(0, tn('charge.edgeBrightness', 1));
     var flashS = Math.max(0, tn('charge.flashStrength', 1));
     var orb = Math.max(0, tn('charge.orbSize', 0));
-    var colA, hotA, rimA, rimPx, orbA, orbR;
-    if (chg.warn) {
-      // Last seconds of the ready window: hard 5 Hz flash between white-hot and dim.
-      var fk = Math.min(1, flashS);
-      colA = chg.flash ? fk : .06;
-      hotA = chg.flash ? .78 * fk : .01;
-      rimA = chg.flash ? fk : .02;
-      rimPx = chg.flash ? 3.2 : .5;
-      orbA = (chg.flash ? .9 : .05) * fk;
-      orbR = (chg.flash ? .55 : .32) * strength;
-    } else if (chg.ready) {
-      var pu = chg.pulse || 0;
-      colA = .55 + .10 * pu;
-      hotA = .18 + .10 * pu;
-      rimA = .62 + .10 * pu;
-      rimPx = 1.7 + .5 * pu;
-      orbA = .55 + .12 * pu;
-      orbR = .48 + .06 * pu;
-    } else {
-      colA = .14 + .34 * k;
-      hotA = .03 + .13 * k * k;
-      rimA = .30 + .32 * k;
-      rimPx = .6 + 1.3 * k;
-      orbA = .20 + .35 * k;
-      orbR = .42 + .12 * k;
-    }
-    colA = Math.min(1, colA * opacity);
-    hotA = Math.min(1, hotA * opacity * edge);
-    rimA = Math.min(1, rimA * opacity * edge);
-    rimPx = Math.max(.5, rimPx * strength * (.75 + .25 * edge));
-    orbA = Math.min(1, orbA * opacity);
+    var lv = chargeLevels(chg, strength, edge, opacity, flashS);
+    var colA = lv.colA, hotA = lv.hotA, rimA = lv.rimA, rimPx = lv.rimPx, orbA = lv.orbA, orbR = lv.orbR;
     var baseAlpha = c.globalAlpha;
     var colCv = chargeTintFrame(id, frameImg, f, col);
     var hotCv = chargeTintFrame(id, frameImg, f, hot);
@@ -266,83 +346,55 @@
     var gx = (d.cw * 0.5 - d.ax) * d.s, gy = (d.ch * 0.5 - d.ay) * d.s;
     // Optional big orb: off by default (orbSize 0); the slider adds it back.
     if (orb > 0 && orbA > 0 && strength > 0) {
-      var gr = Math.max(d.cw, d.ch) * d.s * orbR * orb;
-      var grad = c.createRadialGradient(gx, gy, gr * .10, gx, gy, gr);
-      grad.addColorStop(0, tintRgba(col, Math.min(1, orbA * .92)));
-      grad.addColorStop(.38, tintRgba(hot, Math.min(1, orbA * .58)));
-      grad.addColorStop(.72, tintRgba(col, Math.min(1, orbA * .32)));
-      grad.addColorStop(1, tintRgba(col, 0));
-      c.globalAlpha = baseAlpha;
-      c.fillStyle = grad;
-      c.beginPath(); c.ellipse(gx, gy, gr, gr * .88, 0, 0, Math.PI * 2); c.fill();
+      drawChargeOrb(c, d, gx, gy, orb, orbR, orbA, strength, col, hot, baseAlpha);
     }
     var ox = -d.ax * d.s, oy = -d.ay * d.s, dw = d.cw * d.s, dh = d.ch * d.s;
-    // Colour rim outside the silhouette, then the toned-down body tint on top.
-    if (rimCv && rimA > 0) {
-      c.globalAlpha = baseAlpha * rimA;
-      c.drawImage(rimCv, ox, oy, dw, dh);
-    }
-    if (colCv && colA > 0) {
-      c.globalAlpha = baseAlpha * colA;
-      c.drawImage(colCv, ox, oy, dw, dh);
-    }
-    if (hotCv && hotA > 0) {
-      c.globalAlpha = baseAlpha * hotA;
-      c.drawImage(hotCv, ox, oy, dw, dh);
-    }
-    // Ready moment: one quick bright pulse on the sprite itself in the weapon
-    // colour: a thicker rim and white-hot/colour tint over the same frame.
-    // No pose change, no ground ring, no big orb.
+    drawChargeLayers(c, { rimCv: rimCv, colCv: colCv, hotCv: hotCv }, lv, baseAlpha, ox, oy, dw, dh);
     var rf = Math.max(0, chg.readyFlash || 0);
     if (rf > 0) {
+      // Ready moment: one quick bright pulse on the sprite itself in the weapon
+      // colour: a thicker rim and white-hot/colour tint over the same frame.
+      // No pose change, no ground ring, no big orb.
       var rfl = Math.min(1, rf);
       var rfPx = Math.max(2, Math.min(5, Math.round(2 + 2 * rfl)));
       var rfRim = chargeRimFrame(id, frameImg, f, col, rfPx);
       var rfCol = chargeTintFrame(id, frameImg, f, hot);
       var rfWarm = chargeTintFrame(id, frameImg, f, col);
-      if (rfRim) {
-        c.globalAlpha = baseAlpha * Math.min(1, rf * .95);
-        c.drawImage(rfRim, ox, oy, dw, dh);
-      }
-      if (rfWarm) {
-        c.globalAlpha = baseAlpha * Math.min(1, rf * .5);
-        c.drawImage(rfWarm, ox, oy, dw, dh);
-      }
-      if (rfCol) {
-        c.globalAlpha = baseAlpha * Math.min(1, rf * .72);
-        c.drawImage(rfCol, ox, oy, dw, dh);
-      }
+      drawReadyLayers(c, rfRim, rfWarm, rfCol, baseAlpha, rf, ox, oy, dw, dh);
     }
     c.restore();
   }
 
-  function drawPlayer(c, p, t, chg) {
-    var id = playerId(p);
-    if (!ok(id)) return false;
-    if (!chg && IB.Draw && IB.Draw.chargeStateFor) chg = IB.Draw.chargeStateFor(p, t);
-    var d = DATA[id], a, idx;
+  function playerAttackFrame(d, at) {
+    var kind = at.type === 2 ? 'attack3' : (at.type === 1 ? 'attack2' : 'attack1');
+    var a = d.anims[kind] || d.anims.attack1 || d.anims.idle;
+    // Frame timing follows the weapon attack: wind-up frames over hitAt, a
+    // fast strike that lands at hitAt, then the recovery frames.
+    var hitAt = Math.max(0.02, at.hitAt || at.dur * 0.35), dur = Math.max(hitAt + 0.02, at.dur);
+    var u = at.t < hitAt ? (at.t / hitAt) * 0.55 : 0.55 + 0.45 * (1 - Math.pow(1 - clamp((at.t - hitAt) / (dur - hitAt), 0, 1), 3));
+    return { a: a, idx: Math.min(a.n - 1, Math.floor(clamp(u, 0, 0.999) * a.n)) };
+  }
+  function animOr(anims, key, fallback) {
+    return anims[key] || anims[fallback];
+  }
+  function playerPose(d, p, t) {
     if (p.dead) {
-      a = d.anims.death || d.anims.idle;
-      idx = Math.min(a.n - 1, Math.floor(clamp(p.deathT / 0.62, 0, 1) * a.n));
-    } else if (p.attack) {
-      var kind = p.attack.type === 2 ? 'attack3' : (p.attack.type === 1 ? 'attack2' : 'attack1');
-      a = d.anims[kind] || d.anims.attack1 || d.anims.idle;
-      // Frame timing follows the weapon attack: wind-up frames over hitAt, a
-      // fast strike that lands at hitAt, then the recovery frames.
-      var at = p.attack, hitAt = Math.max(0.02, at.hitAt || at.dur * 0.35), dur = Math.max(hitAt + 0.02, at.dur);
-      var u = at.t < hitAt ? (at.t / hitAt) * 0.55 : 0.55 + 0.45 * (1 - Math.pow(1 - clamp((at.t - hitAt) / (dur - hitAt), 0, 1), 3));
-      idx = Math.min(a.n - 1, Math.floor(clamp(u, 0, 0.999) * a.n));
-    } else if (p.hurtInvuln > 0.74 && d.anims.hit) {
-      a = d.anims.hit;
-      idx = Math.min(a.n - 1, Math.floor(clamp((1 - p.hurtInvuln) / 0.26, 0, 1) * a.n));
-    } else if (p.moving) {
-      a = d.anims.run || d.anims.idle;
-      idx = Math.floor(p.walkT * (a.fps || 12)) % a.n;
-    } else {
-      a = d.anims.idle;
-      idx = Math.floor(t * (a.fps || 8) + (p.slot | 0) * 2.3) % a.n;
+      var da = animOr(d.anims, 'death', 'idle');
+      return { a: da, idx: Math.min(da.n - 1, Math.floor(clamp(p.deathT / 0.62, 0, 1) * da.n)) };
     }
-    c.save();
+    if (p.attack) return playerAttackFrame(d, p.attack);
+    if (p.hurtInvuln > 0.74 && d.anims.hit) {
+      var ha = d.anims.hit;
+      return { a: ha, idx: Math.min(ha.n - 1, Math.floor(clamp((1 - p.hurtInvuln) / 0.26, 0, 1) * ha.n)) };
+    }
+    if (p.moving) {
+      var ra = animOr(d.anims, 'run', 'idle');
+      return { a: ra, idx: Math.floor(p.walkT * (ra.fps || 12)) % ra.n };
+    }
+    var ia = d.anims.idle;
+    return { a: ia, idx: Math.floor(t * (ia.fps || 8) + (p.slot | 0) * 2.3) % ia.n };
+  }
+  function playerTurn(p) {
     // 8-way facing on the side-view sheet: mirror left/right only. Facing the
     // camera or turning away widens the shoulders a little and changes height;
     // diagonals lean into the walk. The model is never flipped upside down.
@@ -353,8 +405,18 @@
     var wid = 1 + 0.30 * turn * down - 0.10 * turn * up;
     var hgt = 1 + 0.10 * turn * down - 0.14 * turn * up;
     var lean = -0.10 * Math.abs(fdx) * Math.abs(fdy);
+    return { wid: wid, hgt: hgt, lean: lean };
+  }
+  function drawPlayer(c, p, t, chg) {
+    var id = playerId(p);
+    if (!ok(id)) return false;
+    if (!chg && IB.Draw && IB.Draw.chargeStateFor) chg = IB.Draw.chargeStateFor(p, t);
+    var d = DATA[id];
+    var pose = playerPose(d, p, t), a = pose.a, idx = pose.idx;
+    c.save();
+    var tr = playerTurn(p);
     c.scale(p.faceX || 1, 1);
-    c.transform(wid, 0, lean, hgt, 0, 0);
+    c.transform(tr.wid, 0, tr.lean, tr.hgt, 0, 0);
     var tint = p.attack ? cleanedAttackFrame(id, a, idx) : null;
     var f = frameAt(a, idx);
     blit(c, id, a, idx, tint);
@@ -365,50 +427,67 @@
     c.restore();
     return true;
   }
-
-  function drawBoss(c, b, t) {
-    var id = b.key;
-    if (!DATA[id] || !ok(id)) return false;
-    var d = DATA[id];
+  function bossDyingPose(d, b, t) {
+    var hasDeath = !!d.anims.death;
+    var a = d.anims.death || d.anims.idle;
+    var idx = hasDeath
+      ? Math.min(a.n - 1, Math.floor(clamp(b.dieT / 1.05, 0, 1) * a.n))
+      : Math.floor(t * (a.fps || 8)) % a.n;
+    return { a: a, idx: idx };
+  }
+  function bossCastAnim(d, b) {
+    var atk = d.anims.attack;
+    if (!atk) {
+      var vars = d.atkVariants || [];
+      if (vars.length) {
+        if (b.__sprAct !== b.act || (b.__sprCastT || 0) > b.castT) {
+          b.__sprAct = b.act;
+          b.__sprVar = ((b.__sprVar || 0) + 1) % vars.length;
+        }
+        b.__sprCastT = b.castT;
+        atk = d.anims[vars[b.__sprVar]];
+      }
+    }
+    return atk || d.anims.idle;
+  }
+  function bossCastPose(d, b) {
+    var a = bossCastAnim(d, b);
+    return { a: a, idx: Math.min(a.n - 1, Math.floor(clamp(b.castT / Math.max(0.05, b.castDur), 0, 1) * a.n)) };
+  }
+  function bossDashPose(d, b) {
+    var a = d.anims.run || d.anims.idle;
+    return { a: a, idx: Math.floor(b.dashT * 16) % a.n };
+  }
+  function bossMovePose(d, b) {
+    var a = d.anims.run || d.anims.idle;
+    var ph = Math.floor((b.moveT || 0) * (a.fps || 10) * 0.85);
+    return { a: a, idx: ((ph % a.n) + a.n) % a.n };
+  }
+  function bossIdlePose(d, b, t) {
+    var a = d.anims.idle;
+    return { a: a, idx: Math.floor(t * (a.fps || 8) + (b.order || 0) * 1.7) % a.n };
+  }
+  function bossPose(d, b, t, moving) {
+    if (b.state === 'dying') return bossDyingPose(d, b, t);
+    if (b.state === 'cast') return bossCastPose(d, b);
+    if (b.state === 'dash') return bossDashPose(d, b);
+    if (moving && b.state === 'idle') return bossMovePose(d, b);
+    return bossIdlePose(d, b, t);
+  }
+  function bossMoving(b) {
     // is the boss really sliding along the floor this frame? (idleBoss moves b.x/b.y in place)
     var step = (b.__sprX == null) ? 0 : Math.hypot(b.x - b.__sprX, b.y - b.__sprY);
     b.__sprX = b.x; b.__sprY = b.y;
     var wantMove = b.state === 'dash' || (b.state === 'idle' && step > 0.55);
     b.__sprMv = clamp((b.__sprMv || 0) + (wantMove ? 0.34 : -0.22), 0, 1);
-    var moving = b.__sprMv > 0.35;
-    var a, idx;
-    if (b.state === 'dying') {
-      var hasDeath = !!d.anims.death;
-      a = d.anims.death || d.anims.idle;
-      idx = hasDeath
-        ? Math.min(a.n - 1, Math.floor(clamp(b.dieT / 1.05, 0, 1) * a.n))
-        : Math.floor(t * (a.fps || 8)) % a.n;
-    } else if (b.state === 'cast') {
-      var atk = d.anims.attack;
-      if (!atk) {
-        var vars = d.atkVariants || [];
-        if (vars.length) {
-          if (b.__sprAct !== b.act || (b.__sprCastT || 0) > b.castT) {
-            b.__sprAct = b.act;
-            b.__sprVar = ((b.__sprVar || 0) + 1) % vars.length;
-          }
-          b.__sprCastT = b.castT;
-          atk = d.anims[vars[b.__sprVar]];
-        }
-      }
-      a = atk || d.anims.idle;
-      idx = Math.min(a.n - 1, Math.floor(clamp(b.castT / Math.max(0.05, b.castDur), 0, 1) * a.n));
-    } else if (b.state === 'dash') {
-      a = d.anims.run || d.anims.idle;
-      idx = Math.floor(b.dashT * 16) % a.n;
-    } else if (moving && b.state === 'idle') {
-      a = d.anims.run || d.anims.idle;
-      var ph = Math.floor((b.moveT || 0) * (a.fps || 10) * 0.85);
-      idx = ((ph % a.n) + a.n) % a.n;
-    } else {
-      a = d.anims.idle;
-      idx = Math.floor(t * (a.fps || 8) + (b.order || 0) * 1.7) % a.n;
-    }
+    return b.__sprMv > 0.35;
+  }
+  function drawBoss(c, b, t) {
+    var id = b.key;
+    if (!DATA[id] || !ok(id)) return false;
+    var d = DATA[id];
+    var moving = bossMoving(b);
+    var pose = bossPose(d, b, t, moving), a = pose.a, idx = pose.idx;
     c.save();
     c.scale(b.faceX || 1, 1);
     var flame = (id === 'fafnir' && b.state === 'cast') ? fafnirFlameFrame(a, idx) : null;

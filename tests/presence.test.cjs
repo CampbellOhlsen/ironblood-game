@@ -441,14 +441,14 @@ test('presence worker isolates schema/cleanup per database and hardens request e
   const first = await call('GET', '/presence');
   assert.equal(first.status, 200);
   assert.equal(first.headers.get('x-content-type-options'), 'nosniff');
-  assert.equal(countSql(/^CREATE TABLE/), 2, 'presence and leaderboard tables created once');
+  assert.equal(countSql(/^CREATE TABLE/), 4, 'presence, leaderboard and limit tables created once');
   assert.equal(countSql(/^CREATE INDEX/), 2, 'presence and leaderboard indexes created once');
   assert.equal(countSql(/^DELETE FROM presence WHERE last_seen/), 1, 'first count cleans stale rows');
 
   // Second request on the same database reuses the schema and cleanup throttle.
   await call('POST', '/presence', { id: 'session-one' });
   await call('GET', '/presence');
-  assert.equal(countSql(/^CREATE TABLE/), 2);
+  assert.equal(countSql(/^CREATE TABLE/), 4);
   assert.equal(countSql(/^CREATE INDEX/), 2);
   assert.equal(countSql(/^DELETE FROM presence WHERE last_seen/), 1, 'cleanup throttled inside the interval');
   assert.equal(db.rows.size, 1);
@@ -458,7 +458,7 @@ test('presence worker isolates schema/cleanup per database and hardens request e
   const env2 = { PRESENCE_DB: db2, PRESENCE_CLEANUP_MS: 60000 };
   const second = await worker.fetch(new Request('https://presence.test/presence'), env2);
   assert.equal(second.status, 200);
-  assert.equal(db2.log.filter((sql) => /^CREATE TABLE/.test(sql)).length, 2);
+  assert.equal(db2.log.filter((sql) => /^CREATE TABLE/.test(sql)).length, 4);
   assert.equal(db2.log.filter((sql) => /^DELETE FROM presence WHERE last_seen/.test(sql)).length, 1);
 
   // Origin handling at the HTTP boundary.
@@ -552,10 +552,12 @@ test('presence worker never invents a count from malformed database rows', async
 
 function makeFakeBoardD1() {
   const rows = new Map();
+  const ips = new Map();
+  const names = new Map();
   const log = [];
   const cols = ['id', 'name', 'cls', 'cycle', 'diff', 'score', 'bosses', 'party', 'at'];
   const db = {
-    rows, log,
+    rows, ips, names, log,
     prepare(sql) {
       log.push(sql);
       let args = [];
@@ -567,6 +569,24 @@ function makeFakeBoardD1() {
             const row = {};
             for (let i = 0; i < cols.length; i++) row[cols[i]] = args[i];
             rows.set(row.id, row);
+            return {};
+          }
+          if (/^INSERT INTO leaderboard_ips \(ip, window_start, count\) VALUES \(\?, \?, \?\) ON CONFLICT/.test(sql)) {
+            assert.equal(/ON CONFLICT\(ip\) DO UPDATE SET window_start = excluded\.window_start, count = excluded\.count/.test(sql), true);
+            ips.set(args[0], { window_start: args[1], count: args[2] });
+            return {};
+          }
+          if (/^INSERT INTO leaderboard_names \(name, last_at\) VALUES \(\?, \?\) ON CONFLICT/.test(sql)) {
+            assert.equal(/ON CONFLICT\(name\) DO UPDATE SET last_at = excluded\.last_at/.test(sql), true);
+            names.set(args[0], args[1]);
+            return {};
+          }
+          if (/^DELETE FROM leaderboard_ips WHERE window_start < \?/.test(sql)) {
+            for (const [ip, rec] of ips) if (rec.window_start < args[0]) ips.delete(ip);
+            return {};
+          }
+          if (/^DELETE FROM leaderboard_names WHERE last_at < \?/.test(sql)) {
+            for (const [name, at] of names) if (at < args[0]) names.delete(name);
             return {};
           }
           throw new Error('unexpected SQL: ' + sql);
@@ -582,6 +602,17 @@ function makeFakeBoardD1() {
         },
         async first() {
           if (/^SELECT COUNT\(\*\) AS n FROM runs$/.test(sql)) return { n: rows.size };
+          if (/^SELECT id, name FROM runs WHERE id = \?$/.test(sql)) {
+            const row = rows.get(args[0]);
+            return row ? { id: row.id, name: row.name } : null;
+          }
+          if (/^SELECT window_start, count FROM leaderboard_ips WHERE ip = \?$/.test(sql)) {
+            const rec = ips.get(args[0]);
+            return rec ? { window_start: rec.window_start, count: rec.count } : null;
+          }
+          if (/^SELECT last_at FROM leaderboard_names WHERE name = \?$/.test(sql)) {
+            return names.has(args[0]) ? { last_at: names.get(args[0]) } : null;
+          }
           throw new Error('unexpected SQL: ' + sql);
         }
       };
@@ -670,8 +701,130 @@ test('leaderboard worker stores shared runs from allowed origins and returns eve
   assert.equal((await call('POST', '/leaderboard', { id: 'x' }, 'https://campbellohlsen.github.io')).status, 400);
   assert.equal((await call('POST', '/leaderboard', 'x'.repeat(5000), 'https://campbellohlsen.github.io')).status, 413);
   assert.equal((await call('GET', '/leaderboard', undefined, 'https://evil.example')).status, 200, 'reading the board needs no origin');
-  assert.equal(db.log.filter((sql) => /^CREATE TABLE/.test(sql)).length, 2, 'both tables are ensured once');
+  assert.equal(db.log.filter((sql) => /^CREATE TABLE/.test(sql)).length, 4, 'all tables are ensured once');
   assert.equal(db.log.filter((sql) => /^CREATE INDEX/.test(sql)).length, 2, 'both indexes are ensured once');
+});
+
+test('leaderboard worker caps posts per IP and enforces a per-name cooldown with same-id updates exempt', async () => {
+  const mod = await loadWorker();
+  const worker = mod.default;
+  const T = mod.__test;
+  assert.equal(T.IP_LIMIT, 10);
+  assert.equal(T.IP_WINDOW_MS, 600000);
+  assert.equal(T.NAME_COOLDOWN_MS, 30000);
+  const db = makeFakeBoardD1();
+  const env = { PRESENCE_DB: db, PRESENCE_CLEANUP_MS: 60000 };
+  const call = async (method, route, body, origin, ip) => {
+    const headers = { 'content-type': 'text/plain;charset=UTF-8' };
+    const originValue = origin === undefined ? 'https://campbellohlsen.github.io' : origin;
+    if (originValue !== null) headers.origin = originValue;
+    if (ip) headers['cf-connecting-ip'] = ip;
+    const init = { method, headers };
+    if (body !== undefined) init.body = typeof body === 'string' ? body : JSON.stringify(body);
+    const res = await worker.fetch(new Request('https://presence.test' + route, init), env);
+    return { status: res.status, data: await res.json().catch(() => null) };
+  };
+  const run = (id, name, score) => ({
+    id, name, cls: 'astrid', cycle: 1, diff: 'normal', score: score || 100, bosses: 1, party: [], at: Date.now()
+  });
+  assert.equal(T.clientIp({ headers: new Headers({ 'cf-connecting-ip': '203.0.113.5' }) }), '203.0.113.5');
+  assert.equal(T.clientIp({ headers: new Headers() }), 'unknown');
+  assert.deepEqual(T.quotaState(null, 1000), { start: 1000, count: 0 });
+  assert.deepEqual(T.quotaState({ window_start: 'bad', count: 'bad' }, 1000), { start: 1000, count: 0 });
+  assert.deepEqual(T.quotaState({ window_start: 900, count: 3 }, 1000), { start: 900, count: 3 });
+  assert.deepEqual(T.quotaState({ window_start: 900, count: -2 }, 1000), { start: 900, count: 0 });
+
+  const first = await call('POST', '/leaderboard', run('limit-name-1', 'RUNE'), undefined, '203.0.113.1');
+  assert.equal(first.status, 200);
+  // The same name from another IP is in cooldown, and the key is case-insensitive.
+  const sameName = await call('POST', '/leaderboard', run('limit-name-2', 'rune'), undefined, '203.0.113.2');
+  assert.equal(sameName.status, 429);
+  assert.equal(sameName.data.error, 'name_cooldown');
+  // A retry that updates the same run id and name is exempt from the name cooldown.
+  const update = await call('POST', '/leaderboard', run('limit-name-1', 'RUNE', 900), undefined, '203.0.113.1');
+  assert.equal(update.status, 200);
+  assert.equal(db.rows.get('limit-name-1').score, 900);
+  // The same id with a different name is not exempt.
+  const renamed = await call('POST', '/leaderboard', run('limit-name-1', 'rune', 901), undefined, '203.0.113.1');
+  assert.equal(renamed.status, 429);
+  assert.equal(renamed.data.error, 'name_cooldown');
+
+  // One IP gets ten accepted posts per window; the eleventh is refused even with a new name.
+  for (let i = 0; i < T.IP_LIMIT; i++) {
+    const ok = await call('POST', '/leaderboard', run('limit-ip-' + i, 'IPNAME' + i), undefined, '203.0.113.9');
+    assert.equal(ok.status, 200, 'accepted post ' + i);
+  }
+  const blocked = await call('POST', '/leaderboard', run('limit-ip-extra', 'NEWNAME'), undefined, '203.0.113.9');
+  assert.equal(blocked.status, 429);
+  assert.equal(blocked.data.error, 'rate_limited');
+  const otherIp = await call('POST', '/leaderboard', run('limit-ip-other', 'NEWNAME'), undefined, '203.0.113.10');
+  assert.equal(otherIp.status, 200);
+
+  // An old window resets the counter; malformed stored quota rows also reset safely.
+  db.ips.get('203.0.113.9').window_start = Date.now() - T.IP_WINDOW_MS - 1;
+  const reset = await call('POST', '/leaderboard', run('limit-ip-reset', 'RESETNAME'), undefined, '203.0.113.9');
+  assert.equal(reset.status, 200);
+  assert.equal(db.ips.get('203.0.113.9').count, 1);
+  db.ips.set('203.0.113.11', { window_start: 'bad', count: 'bad' });
+  const malformed = await call('POST', '/leaderboard', run('limit-ip-bad', 'BADQUOTA'), undefined, '203.0.113.11');
+  assert.equal(malformed.status, 200);
+  assert.equal(db.ips.get('203.0.113.11').count, 1);
+  assert.equal(typeof db.ips.get('203.0.113.11').window_start, 'number');
+});
+
+test('leaderboard origin, size and shape checks run before limits and stale limit rows are cleaned', async () => {
+  const mod = await loadWorker();
+  const worker = mod.default;
+  const db = makeFakeBoardD1();
+  const env = { PRESENCE_DB: db, PRESENCE_CLEANUP_MS: 60000 };
+  const call = async (method, route, body, origin, ip) => {
+    const headers = { 'content-type': 'text/plain;charset=UTF-8' };
+    const originValue = origin === undefined ? 'https://campbellohlsen.github.io' : origin;
+    if (originValue !== null) headers.origin = originValue;
+    if (ip) headers['cf-connecting-ip'] = ip;
+    const init = { method, headers };
+    if (body !== undefined) init.body = typeof body === 'string' ? body : JSON.stringify(body);
+    const res = await worker.fetch(new Request('https://presence.test' + route, init), env);
+    return { status: res.status, data: await res.json().catch(() => null) };
+  };
+  const valid = (id, name) => ({
+    id, name, cls: 'bjorn', cycle: 1, diff: 'normal', score: 100, bosses: 1, party: [], at: Date.now()
+  });
+  const rateSql = () => db.log.filter((sql) => /^(SELECT|INSERT|DELETE|UPDATE)\b/.test(sql) && /leaderboard_(ips|names)/.test(sql));
+
+  assert.equal((await call('GET', '/leaderboard', undefined, null)).status, 200);
+  assert.equal(rateSql().length, 0, 'schema creation is not a rate table read');
+  assert.equal((await call('POST', '/leaderboard', valid('order-1', 'ORDERA'), 'https://evil.example', '198.51.100.1')).status, 403);
+  assert.equal((await call('POST', '/leaderboard', 'x'.repeat(5000), undefined, '198.51.100.1')).status, 413);
+  assert.equal((await call('POST', '/leaderboard', '{', undefined, '198.51.100.1')).status, 400);
+  assert.equal((await call('POST', '/leaderboard', { id: 'x' }, undefined, '198.51.100.1')).status, 400);
+  assert.equal(rateSql().length, 0, 'refused requests never touch limit tables');
+
+  // The first accepted post cleans stale limit rows.
+  db.ips.set('stale-ip', { window_start: 0, count: 5 });
+  db.names.set('stale-name', 0);
+  const ok = await call('POST', '/leaderboard', valid('order-2', 'ORDERB'), undefined, '198.51.100.50');
+  assert.equal(ok.status, 200);
+  assert.equal(db.ips.has('stale-ip'), false);
+  assert.equal(db.names.has('stale-name'), false);
+  assert.equal(db.ips.has('198.51.100.50'), true);
+
+  // Malformed live rows reset safely instead of blocking a legitimate run.
+  db.ips.set('198.51.100.77', { window_start: 'bad', count: 'bad' });
+  const fixed = await call('POST', '/leaderboard', valid('order-3', 'ORDERC'), undefined, '198.51.100.77');
+  assert.equal(fixed.status, 200);
+  assert.equal(db.ips.get('198.51.100.77').count, 1);
+  assert.equal(typeof db.ips.get('198.51.100.77').window_start, 'number');
+  db.names.set('orderd', 'bad');
+  const fixedName = await call('POST', '/leaderboard', valid('order-4', 'ORDERD'), undefined, '198.51.100.78');
+  assert.equal(fixedName.status, 200);
+  assert.equal(typeof db.names.get('orderd'), 'number');
+
+  // Cleanup is throttled inside RATE_CLEANUP_MS: a newly seeded old row survives the next post.
+  db.names.set('still-old', 0);
+  const second = await call('POST', '/leaderboard', valid('order-5', 'ORDERE'), undefined, '198.51.100.79');
+  assert.equal(second.status, 200);
+  assert.equal(db.names.has('still-old'), true);
 });
 
 test('worker streams request bodies with a hard byte cap and cancels oversized uploads', async () => {
@@ -726,6 +879,7 @@ test('worker streams request bodies with a hard byte cap and cancels oversized u
   assert.equal(boardPulls, 2);
   assert.equal(boardCancelled, 1);
   assert.equal(db.rows.size, 0);
+  assert.equal(db.log.filter((sql) => /leaderboard_(ips|names)/.test(sql) && !/^CREATE/.test(sql)).length, 0, 'oversized uploads never touch limit tables');
 
   // A valid body split at arbitrary byte boundaries (including inside a UTF-8 char) still parses.
   const raw = JSON.stringify({

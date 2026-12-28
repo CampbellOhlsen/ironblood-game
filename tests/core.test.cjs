@@ -299,6 +299,19 @@ test('parseSave stores seen and picked boon history, validates it and migrates o
   assert.deepEqual(reload.boonsPicked, out.boonsPicked);
 });
 
+test('rollUpgradesFor handles large card counts after the own pool runs out', () => {
+  for (const cls of CLASS_IDS) {
+    const cards = C.rollUpgradesFor(cls, 7, lcg(1234), []);
+    assert.equal(cards.length, 7);
+    assert.equal(new Set(cards).size, 7);
+    const pool = C.BOON_POOLS[cls];
+    const maxCards = pool.own.length + pool.common.filter(id => !pool.own.some(e => e[0] === id)).length;
+    const all = C.rollUpgradesFor(cls, 50, lcg(77), []);
+    assert.equal(all.length, maxCards);
+    assert.equal(new Set(all).size, maxCards);
+  }
+});
+
 test('rollUpgradesFor follows the documented rules at boundaries', () => {
   // rng 0 always takes the first weighted entry; rng near 1 takes the last.
   assert.deepEqual(C.rollUpgradesFor('halvar', 0, () => 0), []);

@@ -214,7 +214,8 @@ PvP deltas on this model:
   `welcome` carries `pv: 1`; a third joiner gets `full` with `pv: 1`, and a
   joiner during a match gets `busy`. `joinRoom()` no longer resets the saga:
   a co-op guest resets on its welcome (`!net.pvp`), while a PvP guest keeps
-  the solo saga. `goToMenu()` only resets a saga when the room was not PvP.
+  the solo saga. `goToMenu()` resets through `shouldResetSagaOnLeave()`, which
+  never resets for PvP or an unstarted co-op lobby.
 - `startPvpMatch()` resets both players to class base stats (no boons),
   spawns them at `ARENA.cx ± 190` in arena A, and starts the normal
   `updatePlayer` loop without stage, boss, pickups or hazards (`inMud` / `onIce`
@@ -226,10 +227,13 @@ PvP deltas on this model:
   stamina and knockback; the post-hit invulnerability is shortened to 0.16 s
   for duel exchanges. `endPvpRound()` sets `game.state = 'ended'` and sends
   `en = { pvp, winnerId, winnerName, loserId, loserName }`; the guest
-  `applySnapshotEnded()` shows `#duelEnd` and never resets the saga.
+  `applySnapshotEnded()` routes PvP results through `applyGuestDuelEnded()`,
+  which shows `#duelEnd` and never resets the saga; other results go through
+  `applyGuestRaidEnded()`.
 - `HOST_HANDLERS.rematch` calls `startPvpMatch()` on the host; a guest's
-  REMATCH sends `{ t: 'rematch' }`. `onPvpGuestLeft()` shows OPPONENT LEFT
-  and removes the rival; `onGuestConnClosed()` and a 7 s silent-peer timeout
+  REMATCH sends `{ t: 'rematch' }`. `onPvpGuestLeftMatch()` shows OPPONENT LEFT
+  and removes the rival (`onPvpGuestLeft()` chooses the lobby or match path);
+  `onGuestConnClosed()` and a 7 s silent-peer timeout
   show THE HOST LEFT. `#duelEnd` buttons and Enter/Escape call `duelRematch()`
   or `goToMenu()`. Duel paths never call `recordEndRun`, `saveBest`,
   `applyFreshSaga` or `resetSagaProgress`.
@@ -267,8 +271,8 @@ Timeline and teardown rules:
   return to the menu. `net.conns` is a `Map` keyed by peer id (`{ conn, player }`).
 - Timers live in named fields: `net.retryTimer`, `net.timeoutTimer`,
   `copyLinkTimer` and `net.closeTimers` (a `Set` of 160 / 220 ms hot-join
-  closes added by `closeConnSoon()` and cleared by `clearCloseTimers()` in
-  `destroyPeer()`). `pagehide` sends `bye` through `safeSend()` and calls
+  closes added by `closeConnSoon()` and cleared by `clearCloseTimers()`, which
+  `clearPeerTimers()` calls from `destroyPeer()`). `pagehide` sends `bye` through `safeSend()` and calls
   `destroyPeer()`.
 - Every network send goes through `safeSend(conn, msg)` or `sendGuest(msg)`;
   a null, closed or throwing connection is ignored instead of throwing. Host
@@ -304,6 +308,19 @@ Timeline and teardown rules:
   `snapPlayer`, `snapBoss`, `snapTelegraph`, `snapRing`, `snapProjectile`,
   `snapPickup`, `snapBurst`, `snapText` (see `docs/API.md`). No wire fields
   changed in the 2026-12-27 pass.
+
+Shared leaderboard limits: `POST /leaderboard` checks the allowed Origin, the
+4096-byte body cap and the run shape before it touches the limit tables. Each
+valid run POST then consumes one slot in a fixed 10-minute window of 10 per
+client IP (`CF-Connecting-IP`, 64-character cap, `unknown` fallback) stored in
+`leaderboard_ips(ip, window_start, count)`; a cleaned player name has a
+30-second cooldown stored lowercase in `leaderboard_names(name, last_at)`.
+Over-limit posts return HTTP 429 (`rate_limited` / `name_cooldown`). Updating
+the same run id with the same cleaned name skips the name cooldown but still
+consumes an IP slot. Accepted posts upsert `runs`, update the name timestamp,
+and delete stale limit rows at most every 60 s per database (`WeakMap`). The
+Worker creates all four tables and both indexes on first request (also kept
+in `presence/schema.sql`). Leaderboard reads never touch the limit tables.
 
 ## 6. Data structures and memory
 
@@ -401,6 +418,9 @@ loops. The cached layers keep the same shapes, colours and animation.
   charge-ready helpers + sprite ready pulse ──► tests/readyflash.test.cjs
   refactor helpers ──► tests/refactor.test.cjs (structure, VM behaviour)
   js/settings.js + js/devpanel.js ──► tests/settings.test.cjs (gate, registry, JSON, reset)
+  split helpers ──► tests/art-splits, boss-arena-splits, game-splits, small-splits, sprite-fx-splits
+  all shipped JS + Worker ──► tests/complexity.test.cjs (every named function < 10 decisions)
+  Worker limits ──► tests/presence.test.cjs (IP window, name cooldown, cleanup)
   static wiring ──► tests/ui.test.cjs   (DOM/script wiring + security checks)
   browser only ──► manual + scripted checks at 1280×720 and 844×390
               ──► tools/browser-perf.js (rAF frame sampling via DevTools)
@@ -413,20 +433,29 @@ free of browser globals so Node can test them with no dependencies.
 Everything that needs a DOM, canvas, audio context or RTCPeerConnection is
 verified in the browser.
 
-Current suite: 172 tests pass; `js/core.js` coverage is 100 % lines, 95.00 %
-branches and 100 % functions (`tests/core.test.cjs` 75, `tests/ui.test.cjs`
-50, `tests/presence.test.cjs` 16, `tests/perf.test.cjs` 6,
+Current suite: 197 tests pass; `js/core.js` coverage is 100 % lines, 95.93 %
+branches and 100 % functions (`tests/core.test.cjs` 76, `tests/ui.test.cjs`
+50, `tests/presence.test.cjs` 18, `tests/perf.test.cjs` 6,
 `tests/refactor.test.cjs` 8, `tests/settings.test.cjs` 8,
 `tests/leaderboard.test.cjs` 4, `tests/leaderboard-state.test.cjs` 2,
-`tests/readyflash.test.cjs` 3).
+`tests/readyflash.test.cjs` 3, `tests/art-splits.test.cjs` 4,
+`tests/boss-arena-splits.test.cjs` 3, `tests/game-splits.test.cjs` 7,
+`tests/small-splits.test.cjs` 3, `tests/sprite-fx-splits.test.cjs` 4,
+`tests/complexity.test.cjs` 1).
 `tests/presence.test.cjs` checks the count text, fallback words,
 heartbeat/leave/error handling, HTTP/JSON/network/timeout failures, in-flight
 refresh collapsing, late replies after stop, hidden-menu cadence, no repeat
 announcements for an unchanged count and the worker logic with a fake D1
 binding (origin checks, per-database schema/cleanup state, body/header/count
-validation, 413/405/503 included). V8 coverage of `presence/worker.js` from
-those tests and the worker is deployed live on Freebuff Sites (preview) with
-`/presence` and `/leaderboard`. `tests/refactor.test.cjs` covers the six rewritten
+validation, 413/405/503 included, plus the per-IP fixed window, per-name
+cooldown, same-id update exemption, limit-table cleanup/throttling, malformed
+stored limit rows and pre-limit origin/size/shape ordering). V8 coverage of
+`presence/worker.js` from those tests and the worker is deployed live on
+Freebuff Sites (preview) with `/presence` and `/leaderboard`.
+`tests/complexity.test.cjs` enforces every named function in `js/*.js` (except
+generated data-only `js/enemysprites.js`) and `presence/worker.js` stays under
+10 decisions; the split test files check the extracted helpers preserve
+behaviour. `tests/refactor.test.cjs` covers the six rewritten
 functions and their helpers, the snapshot object pools, class attacks,
 charging, boss phases, enemy waves, upgrade buying/refusals and keyboard
 guards. `tests/ui.test.cjs` checks the

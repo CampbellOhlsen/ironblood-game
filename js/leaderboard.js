@@ -20,26 +20,29 @@
    * @param {Array<object>} [remote] runs returned by the shared service
    * @returns {Array<object>}
    */
+  function mergeAdd(byId, list) {
+    if (!Array.isArray(list)) return;
+    for (const r of list) {
+      if (!r || typeof r !== 'object' || r.id == null) continue;
+      const id = String(r.id);
+      if (!id || Object.prototype.hasOwnProperty.call(byId, id)) continue;
+      byId[id] = r;
+    }
+  }
+
+  function compareRuns(a, b) {
+    const sd = (Number(b.score) || 0) - (Number(a.score) || 0);
+    if (sd) return sd;
+    const td = (Number(b.at) || 0) - (Number(a.at) || 0);
+    if (td) return td;
+    return String(a.id) < String(b.id) ? 1 : -1;
+  }
+
   function mergeRuns(local, remote) {
     const byId = Object.create(null);
-    function add(list) {
-      if (!Array.isArray(list)) return;
-      for (const r of list) {
-        if (!r || typeof r !== 'object' || r.id == null) continue;
-        const id = String(r.id);
-        if (!id) continue;
-        if (!Object.prototype.hasOwnProperty.call(byId, id)) byId[id] = r;
-      }
-    }
-    add(remote);
-    add(local);
-    return Object.keys(byId).map(function (id) { return byId[id]; }).sort(function (a, b) {
-      const sd = (Number(b.score) || 0) - (Number(a.score) || 0);
-      if (sd) return sd;
-      const td = (Number(b.at) || 0) - (Number(a.at) || 0);
-      if (td) return td;
-      return String(a.id) < String(b.id) ? 1 : -1;
-    });
+    mergeAdd(byId, remote);
+    mergeAdd(byId, local);
+    return Object.keys(byId).map(function (id) { return byId[id]; }).sort(compareRuns);
   }
 
   /**
@@ -57,15 +60,27 @@
     return typeof root.fetch === 'function' ? root.fetch.bind(root) : null;
   }
 
+  function requestInit(init, controller) {
+    return controller ? Object.assign({}, init, { signal: controller.signal }) : init;
+  }
+
+  function requestTimeout(opts) {
+    return opts.timeoutMs > 0 ? opts.timeoutMs : TIMEOUT_MS;
+  }
+
+  function requestController() {
+    return typeof AbortController !== 'undefined' ? new AbortController() : null;
+  }
+
   async function requestJson(url, init, opts) {
     const o = opts || {};
     const fetchFn = typeof o.fetch === 'function' ? o.fetch : defaultFetch();
     if (!fetchFn) throw new Error('fetch unavailable');
-    const timeoutMs = o.timeoutMs > 0 ? o.timeoutMs : TIMEOUT_MS;
-    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timeoutMs = requestTimeout(o);
+    const controller = requestController();
     const timer = controller ? setTimeout(function () { controller.abort(); }, timeoutMs) : 0;
     try {
-      const res = await fetchFn(url, controller ? Object.assign({}, init, { signal: controller.signal }) : init);
+      const res = await fetchFn(url, requestInit(init, controller));
       if (!res || !res.ok) throw new Error('bad status');
       return await res.json();
     } finally {
@@ -99,20 +114,26 @@
    * @param {{endpoint?: string, fetch?: Function, timeoutMs?: number}} [opts]
    * @returns {Promise<object>} the accepted run
    */
-  async function submitRun(run, opts) {
-    if (!run || typeof run !== 'object' || Array.isArray(run)) throw new Error('bad run');
-    const o = opts || {};
-    const url = o.endpoint || ENDPOINT;
-    const data = await requestJson(url, {
+  function submitInit(run) {
+    return {
       method: 'POST',
       headers: { 'Content-Type': 'text/plain;charset=UTF-8' },
       body: JSON.stringify(run),
       cache: 'no-store',
       credentials: 'omit'
-    }, o);
-    if (!data || data.ok !== true || !data.run || typeof data.run !== 'object') {
-      throw new Error('bad submit reply');
-    }
+    };
+  }
+
+  function validSubmitReply(data) {
+    return !!data && data.ok === true && !!data.run && typeof data.run === 'object';
+  }
+
+  async function submitRun(run, opts) {
+    if (!run || typeof run !== 'object' || Array.isArray(run)) throw new Error('bad run');
+    const o = opts || {};
+    const url = o.endpoint || ENDPOINT;
+    const data = await requestJson(url, submitInit(run), o);
+    if (!validSubmitReply(data)) throw new Error('bad submit reply');
     return data.run;
   }
 

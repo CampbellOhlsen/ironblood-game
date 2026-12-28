@@ -104,13 +104,17 @@
     return muted;
   }
 
+  function errorText(err) {
+    return err && err.message ? err.message : String(err);
+  }
+
   function preload() {
     for (const path of ALL_PATHS) {
       const p = fetch(BASE + path).then((r) => {
         if (!r.ok) throw new Error('HTTP ' + r.status);
         return r.arrayBuffer();
       }).catch((err) => {
-        loadErrors.push(path + ': ' + (err && err.message ? err.message : String(err)));
+        loadErrors.push(path + ': ' + errorText(err));
         return null;
       });
       rawReady.set(path, p);
@@ -158,7 +162,7 @@
         if (buf) buffers.set(path, buf);
         else decodeErrors.push(path + ': empty buffer');
       } catch (err) {
-        decodeErrors.push(path + ': ' + (err && err.message ? err.message : String(err)));
+        decodeErrors.push(path + ': ' + errorText(err));
       }
     }));
     // Decoded AudioBuffers are kept; the raw fetched copies are not needed any more.
@@ -166,6 +170,15 @@
     ready = true;
     unlocking = false;
     applyMusic();
+  }
+
+  function startAudioContext(AC) {
+    actx = new AC();
+    unlocked = true;
+    setupGraph();
+    const resumed = actx.resume ? actx.resume() : Promise.resolve();
+    if (resumed && resumed.catch) resumed.catch(() => { /* browser decides */ });
+    decodeAll();
   }
 
   function unlock() {
@@ -177,16 +190,11 @@
     }
     unlocking = true;
     try {
-      actx = new AC();
-      unlocked = true;
-      setupGraph();
-      const resumed = actx.resume ? actx.resume() : Promise.resolve();
-      if (resumed && resumed.catch) resumed.catch(() => { /* browser decides */ });
-      decodeAll();
+      startAudioContext(AC);
     } catch (err) {
       unlocking = false;
       unlocked = false;
-      loadErrors.push('AudioContext: ' + (err && err.message ? err.message : String(err)));
+      loadErrors.push('AudioContext: ' + errorText(err));
     }
   }
 
@@ -197,31 +205,21 @@
     }
   }
 
-  function applyMusic() {
-    if (!ready || !actx) return;
-    const def = MUSIC[wantedMusic];
-    if (!def) return;
-    if (musicNodes && musicNodes.key === wantedMusic) return;
+  function fadeOutMusic(old, now) {
+    try {
+      const og = old.gain.gain;
+      og.cancelScheduledValues(now);
+      og.setValueAtTime(og.value, now);
+      og.linearRampToValueAtTime(0, now + 0.5);
+      old.src.onended = function () {
+        try { old.src.disconnect(); } catch (e) { /* ignore */ }
+        try { old.gain.disconnect(); } catch (e) { /* ignore */ }
+      };
+      old.src.stop(now + 0.6);
+    } catch (e) { /* ignore */ }
+  }
 
-    const now = actx.currentTime;
-    const old = musicNodes;
-    if (old) {
-      try {
-        const og = old.gain.gain;
-        og.cancelScheduledValues(now);
-        og.setValueAtTime(og.value, now);
-        og.linearRampToValueAtTime(0, now + 0.5);
-        old.src.onended = function () {
-          try { old.src.disconnect(); } catch (e) { /* ignore */ }
-          try { old.gain.disconnect(); } catch (e) { /* ignore */ }
-        };
-        old.src.stop(now + 0.6);
-      } catch (e) { /* ignore */ }
-    }
-    musicNodes = null;
-
-    const buf = buffers.get(def.file);
-    if (!buf) return;
+  function startMusicNode(def, buf, now) {
     try {
       const src = actx.createBufferSource();
       src.buffer = buf;
@@ -232,9 +230,33 @@
       src.connect(gain);
       gain.connect(musicDuckGain);
       src.start(now);
-      musicNodes = { key: wantedMusic, src, gain };
+      return { key: wantedMusic, src, gain };
     } catch (err) {
-      decodeErrors.push('music start: ' + (err && err.message ? err.message : String(err)));
+      decodeErrors.push('music start: ' + errorText(err));
+      return null;
+    }
+  }
+
+  function applyMusic() {
+    if (!ready || !actx) return;
+    const def = MUSIC[wantedMusic];
+    if (!def) return;
+    if (musicNodes && musicNodes.key === wantedMusic) return;
+    const now = actx.currentTime;
+    if (musicNodes) fadeOutMusic(musicNodes, now);
+    musicNodes = null;
+    const buf = buffers.get(def.file);
+    if (!buf) return;
+    musicNodes = startMusicNode(def, buf, now);
+  }
+
+  function applyDuck(duck) {
+    if (Math.abs(duck - currentDuck) <= 0.01) return;
+    currentDuck = duck;
+    if (musicDuckGain && actx) {
+      try { musicDuckGain.gain.setTargetAtTime(duck, actx.currentTime, 0.12); } catch (e) { /* ignore */ }
+    } else if (musicDuckGain) {
+      musicDuckGain.gain.value = duck;
     }
   }
 
@@ -243,42 +265,35 @@
     syncPanel(state);
     const fight = state === 'playing' || state === 'paused';
     const want = fight ? 'fight' : 'menu';
-    const duck = state === 'paused' ? 0.45 : 1;
     if (want !== wantedMusic) {
       wantedMusic = want;
       applyMusic();
     }
-    if (Math.abs(duck - currentDuck) > 0.01) {
-      currentDuck = duck;
-      if (musicDuckGain && actx) {
-        try { musicDuckGain.gain.setTargetAtTime(duck, actx.currentTime, 0.12); } catch (e) { /* ignore */ }
-      } else if (musicDuckGain) {
-        musicDuckGain.gain.value = duck;
-      }
-    }
+    applyDuck(state === 'paused' ? 0.45 : 1);
   }
 
-  function sfx(name, opts) {
-    if (!ready || !actx || muted) return false;
-    const def = SFX[name];
-    if (!def) return false;
-    if (actx.state === 'suspended' && actx.resume) {
-      try { actx.resume(); } catch (e) { /* ignore */ }
-    }
-    const now = actx.currentTime;
-    const gap = def.gap || 0;
-    if (now - (lastPlay[name] == null ? -99 : lastPlay[name]) < gap) return false;
-    const buf = buffers.get(def.file);
-    if (!buf) return false;
-    lastPlay[name] = now;
+  function resumeSfxContext() {
+    if (!actx || actx.state !== 'suspended' || !actx.resume) return;
+    try { actx.resume(); } catch (e) { /* ignore */ }
+  }
+
+  function sfxPlaybackRate(def, opts) {
+    let rate = (def.rate || 1) * (opts && opts.rate ? opts.rate : 1);
+    if (def.rateVar) rate *= 1 + (Math.random() * 2 - 1) * def.rateVar;
+    return Math.max(0.5, Math.min(2, rate));
+  }
+
+  function sfxGainLevel(def, opts) {
+    return def.gain * (opts && opts.gain ? opts.gain : 1);
+  }
+
+  function playSfxNode(def, buf, now, opts) {
     try {
       const src = actx.createBufferSource();
       src.buffer = buf;
-      let rate = (def.rate || 1) * (opts && opts.rate ? opts.rate : 1);
-      if (def.rateVar) rate *= 1 + (Math.random() * 2 - 1) * def.rateVar;
-      src.playbackRate.value = Math.max(0.5, Math.min(2, rate));
+      src.playbackRate.value = sfxPlaybackRate(def, opts);
       const gain = actx.createGain();
-      gain.gain.value = def.gain * (opts && opts.gain ? opts.gain : 1);
+      gain.gain.value = sfxGainLevel(def, opts);
       src.connect(gain);
       gain.connect(sfxBus);
       // Release the one-shot nodes as soon as playback ends so they do not pile up.
@@ -287,9 +302,29 @@
         try { gain.disconnect(); } catch (e) { /* ignore */ }
       };
       src.start(now);
+      return true;
     } catch (err) {
       return false;
     }
+  }
+
+  function sfxCooldownPassed(def, name, now) {
+    const gap = def.gap || 0;
+    const previous = lastPlay[name] == null ? -99 : lastPlay[name];
+    return now - previous >= gap;
+  }
+
+  function sfx(name, opts) {
+    if (!ready || !actx || muted) return false;
+    const def = SFX[name];
+    if (!def) return false;
+    resumeSfxContext();
+    const now = actx.currentTime;
+    if (!sfxCooldownPassed(def, name, now)) return false;
+    const buf = buffers.get(def.file);
+    if (!buf) return false;
+    lastPlay[name] = now;
+    if (!playSfxNode(def, buf, now, opts)) return false;
     plays[name] = (plays[name] || 0) + 1;
     totalPlays++;
     return true;

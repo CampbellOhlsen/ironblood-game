@@ -1,5 +1,5 @@
--- IRONBLOOD online player count (D1).
--- The worker also creates this table on its first request.
+-- IRONBLOOD online player count and shared leaderboard (D1).
+-- The worker also creates these tables on its first request.
 CREATE TABLE IF NOT EXISTS presence (
   id TEXT PRIMARY KEY,
   last_seen INTEGER NOT NULL
@@ -19,3 +19,14 @@ CREATE TABLE IF NOT EXISTS runs (
   at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_runs_board ON runs(score DESC, at DESC, id ASC);
+
+-- Cheap leaderboard spam protection: per-IP fixed window and per-name cooldown.
+CREATE TABLE IF NOT EXISTS leaderboard_ips (
+  ip TEXT PRIMARY KEY,
+  window_start INTEGER NOT NULL,
+  count INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS leaderboard_names (
+  name TEXT PRIMARY KEY,
+  last_at INTEGER NOT NULL
+);

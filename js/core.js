@@ -158,20 +158,30 @@
    * @param {number} [maxPlayers=4]
    * @returns {Array<{name: string, cls: string, dmg: number}>}
    */
+  function cleanPartyCap(maxPlayers) {
+    const cap = maxPlayers == null ? 4 : Math.floor(Number(maxPlayers));
+    return cap > 0 ? cap : 0;
+  }
+  function partyClassIds(classIds) {
+    return Array.isArray(classIds) ? classIds : [];
+  }
+  function cleanPartyMember(m, ids) {
+    const name = cleanPlayerName(m.name) || 'VIKING';
+    const cls = ids.indexOf(m.cls) !== -1 ? m.cls : (ids[0] || 'bjorn');
+    const rawDmg = Number(m.dmg);
+    const dmg = isFinite(rawDmg) ? Math.max(0, Math.round(rawDmg)) : 0;
+    return { name, cls, dmg };
+  }
   function cleanParty(list, classIds, maxPlayers) {
     const out = [];
     if (!Array.isArray(list)) return out;
-    const ids = Array.isArray(classIds) ? classIds : [];
-    let cap = maxPlayers == null ? 4 : Math.floor(Number(maxPlayers));
-    if (!(cap > 0)) return out;
+    const ids = partyClassIds(classIds);
+    const cap = cleanPartyCap(maxPlayers);
+    if (!cap) return out;
     for (const m of list) {
       if (out.length >= cap) break;
       if (!m || typeof m !== 'object') continue;
-      const name = cleanPlayerName(m.name) || 'VIKING';
-      const cls = ids.indexOf(m.cls) !== -1 ? m.cls : (ids[0] || 'bjorn');
-      const rawDmg = Number(m.dmg);
-      const dmg = isFinite(rawDmg) ? Math.max(0, Math.round(rawDmg)) : 0;
-      out.push({ name, cls, dmg });
+      out.push(cleanPartyMember(m, ids));
     }
     return out;
   }
@@ -183,18 +193,35 @@
    * @param {{players?: Object<string, {amount?: number}>}} board
    * @returns {Array<{name: string, cls: string, dmg: number}>}
    */
-  function partyFromRun(playerList, board) {
-    if (!Array.isArray(playerList) || playerList.length < 2) return [];
+  function partyIsRun(playerList) {
+    return Array.isArray(playerList) && playerList.length >= 2;
+  }
+  function partyDamageMap(board) {
     const raw = board && typeof board === 'object' ? board.players : null;
-    const dmgMap = raw && typeof raw === 'object' ? raw : {};
+    return raw && typeof raw === 'object' ? raw : {};
+  }
+  function partyDamageFor(dmgMap, netId) {
+    const e = dmgMap[String(netId)];
+    const rawDmg = Number(e && e.amount);
+    return Number.isFinite(rawDmg) ? Math.max(0, Math.round(rawDmg)) : 0;
+  }
+  function partyClassOf(classId) {
+    return typeof classId === 'string' && /^[a-z]+$/.test(classId) ? classId : 'bjorn';
+  }
+  function partyRunMember(p, dmgMap) {
+    return {
+      name: cleanPlayerName(p.name) || 'VIKING',
+      cls: partyClassOf(p.classId),
+      dmg: partyDamageFor(dmgMap, p.netId)
+    };
+  }
+  function partyFromRun(playerList, board) {
     const out = [];
+    if (!partyIsRun(playerList)) return out;
+    const dmgMap = partyDamageMap(board);
     for (const p of playerList) {
       if (!p || typeof p !== 'object') continue;
-      const e = dmgMap[String(p.netId)];
-      const rawDmg = Number(e && e.amount);
-      const dmg = Number.isFinite(rawDmg) ? Math.max(0, Math.round(rawDmg)) : 0;
-      const cls = typeof p.classId === 'string' && /^[a-z]+$/.test(p.classId) ? p.classId : 'bjorn';
-      out.push({ name: cleanPlayerName(p.name) || 'VIKING', cls, dmg });
+      out.push(partyRunMember(p, dmgMap));
     }
     return out;
   }
@@ -258,15 +285,24 @@
    * @param {Array<object>|null|undefined} list party players
    * @returns {string}
    */
+  function partyNumberOrZero(value) {
+    return Math.max(0, Math.ceil(Number(value) || 0));
+  }
+  function partyFlag(value) {
+    return value ? 1 : 0;
+  }
+  function partyRowKey(p) {
+    return p.netId + ':' + p.slot + ':' + (p.name || '') + ':' + (p.classId || '') + ':' +
+      partyNumberOrZero(p.hp) + ':' + partyNumberOrZero(p.maxHp) + ':' +
+      partyFlag(p.dead) + ':' + partyFlag(p.isLocal);
+  }
   function partyKey(list) {
     let key = '';
     if (!Array.isArray(list)) return key;
     for (const p of list) {
       if (!p) continue;
       if (key) key += '|';
-      const hp = Math.max(0, Math.ceil(Number(p.hp) || 0));
-      const maxHp = Math.max(0, Math.ceil(Number(p.maxHp) || 0));
-      key += p.netId + ':' + p.slot + ':' + (p.name || '') + ':' + (p.classId || '') + ':' + hp + ':' + maxHp + ':' + (p.dead ? 1 : 0) + ':' + (p.isLocal ? 1 : 0);
+      key += partyRowKey(p);
     }
     return key;
   }
@@ -330,19 +366,28 @@
    * @param {number} [wave=0] 0 = normal wave, 1 = hard wave
    * @returns {{wave: number, count: number, rangedCount: number, hpMul: number, dmgMul: number, speedMul: number, windupMul: number, recoverMul: number, gapMul: number}}
    */
+  function stageInputCount(value) {
+    return Math.max(1, Number(value) || 1);
+  }
+  function stageWaveBase(cyc, nP) {
+    return Math.min(6, 3 + (nP >= 2 ? 1 : 0) + (nP >= 4 ? 1 : 0) + (cyc >= 3 ? 1 : 0));
+  }
+  function stageRangedCount(count, cyc, nP) {
+    return Math.min(count - 1, (nP >= 3 || cyc >= 4) ? 2 : 1);
+  }
   function stageWaveSpec(cycle, partySize, wave) {
-    const cyc = Math.max(1, Number(cycle) || 1);
-    const nP = Math.max(1, Number(partySize) || 1);
-    const base = Math.min(6, 3 + (nP >= 2 ? 1 : 0) + (nP >= 4 ? 1 : 0) + (cyc >= 3 ? 1 : 0));
+    const cyc = stageInputCount(cycle);
+    const nP = stageInputCount(partySize);
+    const base = stageWaveBase(cyc, nP);
     if (!(Number(wave) >= 1)) {
       return {
-        wave: 0, count: base, rangedCount: Math.min(base - 1, (nP >= 3 || cyc >= 4) ? 2 : 1),
+        wave: 0, count: base, rangedCount: stageRangedCount(base, cyc, nP),
         hpMul: 1, dmgMul: 1, speedMul: 1, windupMul: 1, recoverMul: 1, gapMul: 1
       };
     }
     const count = Math.min(6, base + 1);
     return {
-      wave: 1, count, rangedCount: Math.min(count - 1, (nP >= 3 || cyc >= 4) ? 2 : 1),
+      wave: 1, count, rangedCount: stageRangedCount(count, cyc, nP),
       hpMul: 1.24, dmgMul: 1.12, speedMul: 1.08, windupMul: 0.88, recoverMul: 0.92, gapMul: 0.85
     };
   }
@@ -478,15 +523,24 @@
    * @param {number} [cap=500] maximum list length
    * @returns {string[]}
    */
+  function cleanBoonValidSet(validIds) {
+    return Array.isArray(validIds) ? new Set(validIds) : null;
+  }
+  function cleanBoonLimit(cap) {
+    return Math.max(0, cap == null ? SAVE_UPGRADES_MAX : parseInt(cap, 10) || 0);
+  }
+  function boonIdUsable(id, valid, seen) {
+    if (typeof id !== 'string' || !id || seen.has(id)) return false;
+    return !valid || valid.has(id);
+  }
   function cleanBoonList(raw, validIds, cap) {
     if (!Array.isArray(raw)) return [];
-    const valid = Array.isArray(validIds) ? new Set(validIds) : null;
-    const limit = Math.max(0, cap == null ? SAVE_UPGRADES_MAX : parseInt(cap, 10) || 0);
+    const valid = cleanBoonValidSet(validIds);
+    const limit = cleanBoonLimit(cap);
     const seen = new Set(), out = [];
     for (const id of raw) {
       if (out.length >= limit) break;
-      if (typeof id !== 'string' || !id || seen.has(id)) continue;
-      if (valid && !valid.has(id)) continue;
+      if (!boonIdUsable(id, valid, seen)) continue;
       seen.add(id); out.push(id);
     }
     return out;
@@ -535,34 +589,60 @@
    * @param {Iterable<string>|null} [seen] boon ids this player has been offered
    * @returns {string[]} distinct boon ids
    */
+  function boonPoolFor(classId) {
+    return Object.prototype.hasOwnProperty.call(BOON_POOLS, classId) ? BOON_POOLS[classId] : BOON_POOLS.halvar;
+  }
+  function boonIsOwned(id, own) {
+    for (const e of own) if (e[0] === id) return true;
+    return false;
+  }
+  function boonCommonEntries(pool) {
+    const common = [];
+    for (const id of pool.common) if (!boonIsOwned(id, pool.own)) common.push([id, 1]);
+    return common;
+  }
+  function boonHistoryWeight(id, seenSet) {
+    return seenSet.has(id) ? 1 : BOON_UNSEEN_MULT;
+  }
+  function boonAvailableEntries(entries, out, seenSet) {
+    return entries
+      .filter(e => out.indexOf(e[0]) === -1)
+      .map(e => [e[0], e[1] * boonHistoryWeight(e[0], seenSet)]);
+  }
+  function boonOwnLeft(own, out) {
+    return own.some(e => out.indexOf(e[0]) === -1);
+  }
+  function boonTakeFrom(entries, out, seenSet, rand) {
+    const id = weightedPick(boonAvailableEntries(entries, out, seenSet), rand);
+    if (id) out.push(id);
+    return !!id;
+  }
+  function boonTakeEither(takeOwn, takeCommon) {
+    return takeOwn() || takeCommon();
+  }
+  function boonTakeTwoLeft(own, out, takeOwn, takeCommon) {
+    if (boonOwnLeft(own, out) && takeOwn()) return true;
+    return takeCommon();
+  }
+  function boonTakeLastCard(own, out, takeOwn, takeCommon, rand) {
+    if (!boonOwnLeft(own, out) || rand() >= .75) return boonTakeEither(takeCommon, takeOwn);
+    return takeOwn() || boonTakeEither(takeCommon, takeOwn);
+  }
   function rollUpgradesFor(classId, n, rng, seen) {
     const rand = rng || Math.random;
-    const pool = Object.prototype.hasOwnProperty.call(BOON_POOLS, classId) ? BOON_POOLS[classId] : BOON_POOLS.halvar;
+    const pool = boonPoolFor(classId);
     const own = pool.own;
-    const ownIds = {};
-    for (const e of own) ownIds[e[0]] = true;
-    const common = [];
-    for (const id of pool.common) if (!ownIds[id]) common.push([id, 1]);
+    const common = boonCommonEntries(pool);
     const seenSet = boonSet(seen);
-    const withHistory = (entries) => entries.map(e => [e[0], e[1] * (seenSet.has(e[0]) ? 1 : BOON_UNSEEN_MULT)]);
     const out = [];
-    const leftOf = (entries) => withHistory(entries.filter(e => out.indexOf(e[0]) === -1));
-    const takeOwn = () => {
-      const id = weightedPick(leftOf(own), rand);
-      if (id) out.push(id);
-      return !!id;
-    };
-    const takeCommon = () => {
-      const id = weightedPick(leftOf(common), rand);
-      if (id) out.push(id);
-      return !!id;
-    };
-    const ownLeft = () => own.some(e => out.indexOf(e[0]) === -1);
+    const takeOwn = () => boonTakeFrom(own, out, seenSet, rand);
+    const takeCommon = () => boonTakeFrom(common, out, seenSet, rand);
     while (out.length < n) {
-      if (out.length === 0) { if (!takeOwn() && !takeCommon()) break; }
-      else if (n - out.length >= 2) { if (!(ownLeft() && takeOwn())) { if (!takeCommon()) break; } }
-      else if (ownLeft() && rand() < .75) { if (takeOwn()) continue; if (!takeCommon() && !takeOwn()) break; }
-      else if (!takeCommon() && !takeOwn()) break;
+      let ok;
+      if (out.length === 0) ok = boonTakeEither(takeOwn, takeCommon);
+      else if (n - out.length >= 2) ok = boonTakeTwoLeft(own, out, takeOwn, takeCommon);
+      else ok = boonTakeLastCard(own, out, takeOwn, takeCommon, rand);
+      if (!ok) break;
     }
     return out;
   }
@@ -622,26 +702,17 @@
    * @param {number} tr target ground radius
    * @returns {boolean}
    */
-  function floorMeleeHits(a, px, py, tx, ty, tr) {
-    if (!a) return false;
-    const dx = tx - px, dy = (ty - py) / GYS, d = Math.hypot(dx, dy);
-    const R = Math.max(0, tr || 0);
-    const angle = Number(a.angle) || 0;
-    const ux = Math.cos(angle), uy = Math.sin(angle);
-    if (a.shape === 'line') {
-      const L = a.range || 0, hw = (a.width || 0) * .5;
-      if (L <= 0 || hw <= 0) return false;
-      const along = dx * ux + dy * uy, perp = Math.abs(-dx * uy + dy * ux);
-      const ca = clamp(along, 0, L), cp = Math.min(perp, hw);
-      return Math.hypot(along - ca, perp - cp) <= R;
-    }
-    const L = a.range || 0, half = Math.min(Math.PI, a.arc || 0);
-    if (L <= 0 || half <= 0) return false;
-    if (d <= R) return true;
-    if (d > L + R) return false;
-    const phi = angDiff(Math.atan2(dy, dx), angle);
-    if (Math.abs(phi) <= half) return true;
-    // The target centre is outside the arc: its body circle can still reach an edge.
+  function meleeLineHit(a, dx, dy, ux, uy, R) {
+    const L = a.range || 0, hw = (a.width || 0) * .5;
+    if (L <= 0 || hw <= 0) return false;
+    const along = dx * ux + dy * uy, perp = Math.abs(-dx * uy + dy * ux);
+    const ca = clamp(along, 0, L), cp = Math.min(perp, hw);
+    return Math.hypot(along - ca, perp - cp) <= R;
+  }
+  function meleeArcShape(a) {
+    return { L: a.range || 0, half: Math.min(Math.PI, a.arc || 0) };
+  }
+  function meleeEdgeReach(dx, dy, angle, half, L, R) {
     for (const s of [-1, 1]) {
       const ea = angle + s * half;
       const ex = Math.cos(ea) * L, ey = Math.sin(ea) * L;
@@ -649,6 +720,29 @@
       if (Math.hypot(dx - ex * t, dy - ey * t) <= R) return true;
     }
     return false;
+  }
+  function meleeTargetRadius(tr) {
+    return Math.max(0, tr || 0);
+  }
+  function meleeAimAngle(a) {
+    return Number(a.angle) || 0;
+  }
+  function floorMeleeHits(a, px, py, tx, ty, tr) {
+    if (!a) return false;
+    const dx = tx - px, dy = (ty - py) / GYS, d = Math.hypot(dx, dy);
+    const R = meleeTargetRadius(tr);
+    const angle = meleeAimAngle(a);
+    const ux = Math.cos(angle), uy = Math.sin(angle);
+    if (a.shape === 'line') return meleeLineHit(a, dx, dy, ux, uy, R);
+    const shape = meleeArcShape(a);
+    const L = shape.L, half = shape.half;
+    if (L <= 0 || half <= 0) return false;
+    if (d <= R) return true;
+    if (d > L + R) return false;
+    const phi = angDiff(Math.atan2(dy, dx), angle);
+    if (Math.abs(phi) <= half) return true;
+    // The target centre is outside the arc: its body circle can still reach an edge.
+    return meleeEdgeReach(dx, dy, angle, half, L, R);
   }
 
   /**
@@ -716,11 +810,14 @@
    * @param {number} [strength=1] pulse strength (0 = off)
    * @returns {number} 0 at or after ms; strength at age 0; fades quadratically
    */
+  function validFlashInput(age, len, strength) {
+    return isFinite(strength) && strength > 0 && isFinite(len) && len > 0 && isFinite(age) && age >= 0 && age < len;
+  }
   function chargeReadyFlashAlpha(age, ms, strength) {
     const s = strength == null ? 1 : Number(strength);
     const len = (ms == null ? 220 : Number(ms)) / 1000;
     const a = Number(age);
-    if (!isFinite(s) || s <= 0 || !isFinite(len) || len <= 0 || !isFinite(a) || a < 0 || a >= len) return 0;
+    if (!validFlashInput(a, len, s)) return 0;
     const left = 1 - a / len;
     return s * left * left;
   }
@@ -938,48 +1035,81 @@
    * @returns {{cycle: number, highestBoss: number, runActive: boolean, upgrades: string[], name: string, nameRejected: boolean, class: string, difficulty: string, blood: boolean, bestScore: number, musicVol: number, sfxVol: number}|null}
    *   null when there is no usable save
    */
-  function parseSave(raw, opts) {
-    opts = opts || {};
-    if (raw == null) return null;
-    let s;
-    try { s = JSON.parse(raw); } catch (e) { return null; }
-    if (!s || typeof s !== 'object') return null;
-    const validUpgrades = new Set(Array.isArray(opts.upgradeIds) ? opts.upgradeIds : []);
-    const classIds = Array.isArray(opts.classIds) ? opts.classIds : [];
-    const diffIds = Array.isArray(opts.difficultyIds) ? opts.difficultyIds : [];
-    const rawBossCount = Number(opts.bossCount);
-    const bossCount = opts.bossCount != null && Number.isFinite(rawBossCount) && rawBossCount > 0 ? Math.floor(rawBossCount) : 10;
-    const allowed = typeof opts.nameAllowed === 'function' ? opts.nameAllowed : null;
-    const oldName = typeof s.name === 'string' ? cleanPlayerName(s.name, opts.nameMax) : '';
-    const nameRejected = !!oldName && !!allowed && !allowed(oldName);
-    const upgrades = [];
-    if (Array.isArray(s.upgrades)) {
-      for (const id of s.upgrades) {
-        if (validUpgrades.has(id) && upgrades.length < SAVE_UPGRADES_MAX) upgrades.push(id);
-      }
+  function parseSaveJson(raw) {
+    try {
+      const s = JSON.parse(raw);
+      return s && typeof s === 'object' ? s : null;
+    } catch (e) { return null; }
+  }
+  function parseSaveBossCount(raw) {
+    const n = Number(raw);
+    return raw != null && Number.isFinite(n) && n > 0 ? Math.floor(n) : 10;
+  }
+  function parseSaveOptions(opts) {
+    const o = opts || {};
+    const ids = Array.isArray(o.upgradeIds) ? o.upgradeIds : null;
+    return {
+      validUpgrades: new Set(ids || []),
+      validIds: ids,
+      classIds: Array.isArray(o.classIds) ? o.classIds : [],
+      diffIds: Array.isArray(o.difficultyIds) ? o.difficultyIds : [],
+      bossCount: parseSaveBossCount(o.bossCount),
+      allowed: typeof o.nameAllowed === 'function' ? o.nameAllowed : null,
+      nameMax: o.nameMax
+    };
+  }
+  function parseSaveUpgrades(raw, validUpgrades) {
+    const out = [];
+    if (!Array.isArray(raw)) return out;
+    for (const id of raw) {
+      if (validUpgrades.has(id) && out.length < SAVE_UPGRADES_MAX) out.push(id);
     }
-    const validIds = Array.isArray(opts.upgradeIds) ? opts.upgradeIds : null;
-    const boonsSeen = cleanBoonList(s.boonsSeen, validIds, SAVE_UPGRADES_MAX);
-    const boonsPicked = cleanBoonList(s.boonsPicked, validIds, SAVE_UPGRADES_MAX);
-    const cycle = clamp(parseInt(s.cycle, 10) || 1, 1, 999);
-    const highestBoss = clamp(parseInt(s.highestBoss, 10) || 0, 0, bossCount);
-    // A run is active from its first step until death, Saga Complete, or an
-    // explicit end. Old saves have no flag: boss progress below the final boss,
-    // or a later cycle with no boss beaten yet, means a run was under way.
-    // A completed cycle (highestBoss === bossCount) is never an active run.
+    return out;
+  }
+  function parseSaveName(o, s) {
+    const oldName = typeof s.name === 'string' ? cleanPlayerName(s.name, o.nameMax) : '';
+    const rejected = !!oldName && !!o.allowed && !o.allowed(oldName);
+    return { oldName, nameRejected: rejected };
+  }
+  function parseSaveCycle(raw) {
+    return clamp(parseInt(raw, 10) || 1, 1, 999);
+  }
+  function parseSaveHighestBoss(raw, bossCount) {
+    return clamp(parseInt(raw, 10) || 0, 0, bossCount);
+  }
+  function parseSaveRunActive(s, highestBoss, bossCount, cycle) {
     const legacyActive = highestBoss < bossCount && (highestBoss > 0 || cycle > 1);
-    const runActive = typeof s.runActive === 'boolean' ? (s.runActive && highestBoss < bossCount) : legacyActive;
+    if (typeof s.runActive === 'boolean') return s.runActive && highestBoss < bossCount;
+    return legacyActive;
+  }
+  function parseSaveChoice(value, ids, fallback) {
+    return ids.indexOf(value) !== -1 ? value : fallback;
+  }
+  function parseSaveBestScore(raw) {
+    return Math.max(0, parseInt(raw, 10) || 0);
+  }
+  function parseSave(raw, opts) {
+    const o = parseSaveOptions(opts);
+    if (raw == null) return null;
+    const s = parseSaveJson(raw);
+    if (!s) return null;
+    const nameInfo = parseSaveName(o, s);
+    const upgrades = parseSaveUpgrades(s.upgrades, o.validUpgrades);
+    const boonsSeen = cleanBoonList(s.boonsSeen, o.validIds, SAVE_UPGRADES_MAX);
+    const boonsPicked = cleanBoonList(s.boonsPicked, o.validIds, SAVE_UPGRADES_MAX);
+    const cycle = parseSaveCycle(s.cycle);
+    const highestBoss = parseSaveHighestBoss(s.highestBoss, o.bossCount);
     return {
       cycle,
       highestBoss,
-      runActive,
+      runActive: parseSaveRunActive(s, highestBoss, o.bossCount, cycle),
       upgrades,
-      name: nameRejected ? '' : oldName,
-      nameRejected,
-      class: classIds.indexOf(s.class) !== -1 ? s.class : 'bjorn',
-      difficulty: diffIds.indexOf(s.difficulty) !== -1 ? s.difficulty : 'normal',
+      name: nameInfo.nameRejected ? '' : nameInfo.oldName,
+      nameRejected: nameInfo.nameRejected,
+      class: parseSaveChoice(s.class, o.classIds, 'bjorn'),
+      difficulty: parseSaveChoice(s.difficulty, o.diffIds, 'normal'),
       blood: s.blood !== false,
-      bestScore: Math.max(0, parseInt(s.bestScore, 10) || 0),
+      bestScore: parseSaveBestScore(s.bestScore),
       musicVol: parseVolume(s.musicVol),
       sfxVol: parseVolume(s.sfxVol),
       boonsSeen,
@@ -995,12 +1125,84 @@
     hrimgrim: ['lightning', 'fireball'], nidhogg: ['darkbolt', 'earth_spike']
   };
   const FX_FOE_EXTRA = ['earth_spike', 'geyser', 'lightning'];
+  const FX_BOSS_FIXED = {
+    skarn: [['explosion', '#ff5a32'], ['explosion', '#ff8a3d'], ['explosion', '#ff6a32'], ['explosion', '#8b7862'], ['rocks', '#ff8a3d']],
+    syldr: [],
+    vargr: [['earth_spike', '#8fd8ff'], ['earth_spike', '#9fe6ff'], ['explosion', '#c8d8e8']],
+    fafnir: [],
+    mordred: [['wind', '#5fe0c8'], ['water', '#5fe0c8'], ['geyser', '#5fe0c8'], ['geyser', '#a8fff0'], ['earth_spike', '#5fe0c8']],
+    ran: [['geyser', '#4fd0ff'], ['geyser', '#a8ecff'], ['water', '#4fd0ff'], ['tornado', '#4fd0ff']],
+    eirvig: [['explosion', '#ff6a4a'], ['explosion', '#ffb04d'], ['explosion', '#c88a7a'], ['wind', '#ff6a4a'], ['spear', '#ff6a4a']],
+    ironblood: [['wind', '#ff5a2e'], ['explosion', '#ff5a2e'], ['explosion', '#ffb04d'], ['explosion', '#ff8a3d'], ['explosion', '#b08a7a'], ['rocks', '#ff7a33'], ['fireball', '#ff5a2e']],
+    hrimgrim: [['lightning', '#ffe07a'], ['lightning', '#fff6d0'], ['fireball', '#f2c94c'], ['explosion', '#ffd76a'], ['wind', '#ffe07a']],
+    nidhogg: [['darkbolt', '#9fce58'], ['darkbolt', '#c8ea7a'], ['earth_spike', '#9fce58'], ['explosion', '#b4dc66'], ['wind', '#c8ea7a']]
+  };
+  const FX_PREWARM_FIXED = [
+    ['fireball', '#ff5a2e'], ['water', '#5fe0c8'], ['water', '#4fd0ff'],
+    ['spear', '#ff6a4a'], ['tornado', '#4fd0ff'], ['lightning', '#f2c94c'],
+    ['lightning', '#ffe07a'], ['lightning', '#fff6d0'], ['darkbolt', '#9fce58'],
+    ['darkbolt', '#c8ea7a'], ['fireball', '#f2c94c']
+  ];
+  const FX_PREWARM_EXPLOSIONS = [
+    '#ff8a3d', '#8b7862', '#ff6a32', '#ffb04d', '#ff5a2e', '#ff6a4a', '#ff7a33', '#a24cff',
+    '#8fd8ff', '#38d8c0', '#4fd0ff', '#ff3b2e', '#ffb066', '#bfeaff', '#ff9a7a', '#ff7a6a',
+    '#c8d8e8', '#c88a7a', '#b08a7a', '#ffd76a', '#ffe07a', '#f2c94c', '#b4dc66', '#9fce58'
+  ];
+  const FX_PREWARM_SMALL = [
+    ['rocks', '#ff8a3d'], ['rocks', '#ff7a33'],
+    ['earth_spike', '#8fd8ff'], ['earth_spike', '#9fe6ff'], ['earth_spike', '#5fe0c8'], ['earth_spike', '#ff7a33'],
+    ['geyser', '#5fe0c8'], ['geyser', '#a8fff0'], ['geyser', '#a8ecff'], ['geyser', '#4fd0ff'],
+    ['wind', '#5fe0c8'], ['wind', '#7fe8ff'], ['wind', '#ff6a4a'], ['wind', '#ff5a2e'],
+    ['wind', '#ffe07a'], ['wind', '#c8ea7a'], ['earth_spike', '#9fce58'], ['fireball', '#f2c94c']
+  ];
+  const FX_PREWARM_SHOTS = [
+    ['spell_orb', '#ffd38a'], ['spell_fireball', '#ffb24a'], ['spell_icelance', '#d8f2ff'],
+    ['spell_firebomb', '#e8ff8a'], ['spell_darkorb', '#8fe8d8'], ['spell_waterorb', '#a8e4ff'],
+    ['spell_arcanebolt', '#ff8a7a'], ['spell_rocksling', '#ffc06a'], ['spell_lightbolt', '#f2c94c'],
+    ['spell_plantmissile', '#c8ea7a']
+  ];
   function addFxPair(out, seen, id, color) {
     if (!id || !color) return;
     const key = id + '|' + color;
     if (seen[key]) return;
     seen[key] = 1;
     out.push([id, color]);
+  }
+  function fxSafeObject(value) {
+    return value && typeof value === 'object' ? value : {};
+  }
+  function fxPalPart(pal, key) {
+    return pal && pal[key] ? pal[key] : {};
+  }
+  function fxAddBaseStyles(add, color, foe) {
+    add('portal', color); add('explosion', color); add('wind', color);
+    add('portal', foe); add('explosion', foe); add('wind', foe);
+  }
+  function fxAddPairs(add, pairs) {
+    for (let i = 0; i < pairs.length; i++) add(pairs[i][0], pairs[i][1]);
+  }
+  function fxAddPairsWithColor(add, ids, color) {
+    for (let i = 0; i < ids.length; i++) add(ids[i], color);
+  }
+  function fxAddMany(add, id, colors) {
+    for (let i = 0; i < colors.length; i++) add(id, colors[i]);
+  }
+  function fxAddBossDynamic(key, add, syl, faf) {
+    if (key === 'syldr') { add('portal', syl.mid); add('explosion', syl.hot); }
+    else if (key === 'fafnir') add('fireball', faf.color);
+  }
+  function fxAddArenaHazards(add, inf, foe) {
+    if (inf.arena === 2) { add('geyser', foe); add('geyser', '#5fe0c8'); }
+    else if (inf.arena === 3) { add('earth_spike', foe); add('earth_spike', '#ff7a33'); }
+    else if (inf.arena === 4) { add('lightning', foe); add('lightning', '#f2c94c'); }
+  }
+  function fxWarmStyleColors(add, extra, sc) {
+    for (const style of Object.keys(extra)) {
+      const color = sc[style];
+      if (!color) continue;
+      add('portal', color); add('explosion', color); add('wind', color);
+      fxAddPairsWithColor(add, extra[style], color);
+    }
   }
 
   /**
@@ -1016,55 +1218,23 @@
     const out = [];
     const seen = Object.create(null);
     const add = (id, color) => addFxPair(out, seen, id, color);
-    const sc = styleColors && typeof styleColors === 'object' ? styleColors : {};
-    const inf = info && typeof info === 'object' ? info : {};
+    const sc = fxSafeObject(styleColors);
+    const inf = fxSafeObject(info);
     const key = inf.key;
     const color = key ? sc[key] : null;
     if (!key || !color) return out;
     const foe = sc.foe;
-    add('portal', color); add('explosion', color); add('wind', color);
-    add('portal', foe); add('explosion', foe); add('wind', foe);
-    const extra = FX_BOSS_EXTRA[key] || [];
-    for (let i = 0; i < extra.length; i++) add(extra[i], color);
+    fxAddBaseStyles(add, color, foe);
+    fxAddPairsWithColor(add, FX_BOSS_EXTRA[key] || [], color);
     // The ranged stage foe's real projectile strip in its own attack colour.
     if (inf.stageShot) add(inf.stageShot, inf.stageShotColor);
-    const syl = pal && pal.syldr ? pal.syldr : {};
-    const faf = pal && pal.fafnir ? pal.fafnir : {};
+    const syl = fxPalPart(pal, 'syldr');
+    const faf = fxPalPart(pal, 'fafnir');
     if (inf.aura) add('explosion', inf.aura);
-    switch (key) {
-      case 'skarn':
-        add('explosion', '#ff5a32'); add('explosion', '#ff8a3d'); add('explosion', '#ff6a32');
-        add('explosion', '#8b7862'); add('rocks', '#ff8a3d'); break;
-      case 'syldr':
-        add('portal', syl.mid); add('explosion', syl.hot); break;
-      case 'vargr':
-        add('earth_spike', '#8fd8ff'); add('earth_spike', '#9fe6ff'); add('explosion', '#c8d8e8'); break;
-      case 'fafnir':
-        add('fireball', faf.color); break;
-      case 'mordred':
-        add('geyser', color); add('wind', '#5fe0c8'); add('water', '#5fe0c8');
-        add('geyser', '#5fe0c8'); add('geyser', '#a8fff0'); add('earth_spike', '#5fe0c8'); break;
-      case 'ran':
-        add('geyser', '#4fd0ff'); add('geyser', '#a8ecff'); add('water', '#4fd0ff');
-        add('tornado', '#4fd0ff'); break;
-      case 'eirvig':
-        add('explosion', '#ff6a4a'); add('explosion', '#ffb04d'); add('explosion', '#c88a7a');
-        add('wind', '#ff6a4a'); add('spear', '#ff6a4a'); break;
-      case 'ironblood':
-        add('wind', '#ff5a2e'); add('explosion', '#ff5a2e'); add('explosion', '#ffb04d');
-        add('explosion', '#ff8a3d'); add('explosion', '#b08a7a'); add('rocks', '#ff7a33');
-        add('fireball', '#ff5a2e'); break;
-      case 'hrimgrim':
-        add('lightning', '#ffe07a'); add('lightning', '#fff6d0'); add('fireball', '#f2c94c');
-        add('explosion', '#ffd76a'); add('wind', '#ffe07a'); break;
-      case 'nidhogg':
-        add('darkbolt', '#9fce58'); add('darkbolt', '#c8ea7a'); add('earth_spike', '#9fce58');
-        add('explosion', '#b4dc66'); add('wind', '#c8ea7a'); break;
-    }
+    fxAddPairs(add, FX_BOSS_FIXED[key] || []);
+    fxAddBossDynamic(key, add, syl, faf);
     add('explosion', inf.stageColor);
-    if (inf.arena === 2) { add('geyser', foe); add('geyser', '#5fe0c8'); }
-    else if (inf.arena === 3) { add('earth_spike', foe); add('earth_spike', '#ff7a33'); }
-    else if (inf.arena === 4) { add('lightning', foe); add('lightning', '#f2c94c'); }
+    fxAddArenaHazards(add, inf, foe);
     return out;
   }
 
@@ -1080,52 +1250,21 @@
     const seen = Object.create(null);
     const add = (id, color) => addFxPair(out, seen, id, color);
     const extra = Object.assign({ foe: FX_FOE_EXTRA }, FX_BOSS_EXTRA);
-    const sc = styleColors && typeof styleColors === 'object' ? styleColors : {};
-    for (const style of Object.keys(extra)) {
-      const color = sc[style];
-      if (!color) continue;
-      add('portal', color);
-      add('explosion', color);
-      add('wind', color);
-      for (let i = 0; i < extra[style].length; i++) add(extra[style][i], color);
-    }
-    const syl = pal && pal.syldr ? pal.syldr : {};
-    const faf = pal && pal.fafnir ? pal.fafnir : {};
+    const sc = fxSafeObject(styleColors);
+    fxWarmStyleColors(add, extra, sc);
+    const syl = fxPalPart(pal, 'syldr');
+    const faf = fxPalPart(pal, 'fafnir');
     // Projectiles and extra bursts use colours that differ from marker styles.
     add('fireball', faf.color);
-    add('fireball', '#ff5a2e');
-    add('water', '#5fe0c8');
-    add('water', '#4fd0ff');
-    add('spear', '#ff6a4a');
-    add('tornado', '#4fd0ff');
-    add('lightning', '#f2c94c'); add('lightning', '#ffe07a'); add('lightning', '#fff6d0');
-    add('darkbolt', '#9fce58'); add('darkbolt', '#c8ea7a'); add('fireball', '#f2c94c');
+    fxAddPairs(add, FX_PREWARM_FIXED);
     add('portal', syl.mid);
     add('explosion', syl.hot);
     // Impact bursts, boss auras, arena hazards and stage foes use their own
     // colours. Warm them too so the first hit of a fight reuses the cache.
-    const BURST_EXPLOSIONS = [
-      '#ff8a3d', '#8b7862', '#ff6a32', '#ffb04d', '#ff5a2e', '#ff6a4a', '#ff7a33', '#a24cff',
-      '#8fd8ff', '#38d8c0', '#4fd0ff', '#ff3b2e', '#ffb066', '#bfeaff', '#ff9a7a', '#ff7a6a',
-      '#c8d8e8', '#c88a7a', '#b08a7a', '#ffd76a', '#ffe07a', '#f2c94c', '#b4dc66', '#9fce58'
-    ];
-    for (let i = 0; i < BURST_EXPLOSIONS.length; i++) add('explosion', BURST_EXPLOSIONS[i]);
-    const BURST_SMALL = [
-      ['rocks', '#ff8a3d'], ['rocks', '#ff7a33'],
-      ['earth_spike', '#8fd8ff'], ['earth_spike', '#9fe6ff'], ['earth_spike', '#5fe0c8'], ['earth_spike', '#ff7a33'],
-      ['geyser', '#5fe0c8'], ['geyser', '#a8fff0'], ['geyser', '#a8ecff'], ['geyser', '#4fd0ff'],
-      ['wind', '#5fe0c8'], ['wind', '#7fe8ff'], ['wind', '#ff6a4a'], ['wind', '#ff5a2e'],
-      ['wind', '#ffe07a'], ['wind', '#c8ea7a'], ['earth_spike', '#9fce58'], ['fireball', '#f2c94c']
-    ];
-    for (let i = 0; i < BURST_SMALL.length; i++) add(BURST_SMALL[i][0], BURST_SMALL[i][1]);
+    fxAddMany(add, 'explosion', FX_PREWARM_EXPLOSIONS);
+    fxAddPairs(add, FX_PREWARM_SMALL);
     // Real projectile strips for the ten ranged stage-foe sets.
-    const STAGE_SHOTS = [
-      ['spell_orb', '#ffd38a'], ['spell_fireball', '#ffb24a'], ['spell_icelance', '#d8f2ff'],
-      ['spell_firebomb', '#e8ff8a'], ['spell_darkorb', '#8fe8d8'], ['spell_waterorb', '#a8e4ff'],
-      ['spell_arcanebolt', '#ff8a7a'], ['spell_rocksling', '#ffc06a'], ['spell_lightbolt', '#f2c94c'],
-      ['spell_plantmissile', '#c8ea7a']
-    ];
-    for (let i = 0; i < STAGE_SHOTS.length; i++) add(STAGE_SHOTS[i][0], STAGE_SHOTS[i][1]);
+    fxAddPairs(add, FX_PREWARM_SHOTS);
     return out;
   }
 

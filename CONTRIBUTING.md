@@ -33,7 +33,14 @@ Both call Node's built-in test runner and need no network.
   `tests/settings.test.cjs`. Shared leaderboard client and Worker run tests
   live in `tests/leaderboard.test.cjs`; game-side shared board state tests live
   in `tests/leaderboard-state.test.cjs`; ready-flash helper, state and renderer
-  tests live in `tests/readyflash.test.cjs`.
+  tests live in `tests/readyflash.test.cjs`. The Worker presence and leaderboard
+  tests live in `tests/presence.test.cjs` (18 tests, including IP/name limits).
+- Split-helper tests live in `tests/art-splits.test.cjs`,
+  `tests/boss-arena-splits.test.cjs`, `tests/game-splits.test.cjs`,
+  `tests/small-splits.test.cjs` and `tests/sprite-fx-splits.test.cjs`.
+  `tests/complexity.test.cjs` enforces that every named function in `js/*.js`
+  (except generated data-only `js/enemysprites.js`) and `presence/worker.js`
+  stays under 10 decisions by the Part A heuristic.
 - Never put the project owner's real name in game text, placeholders, tests
   or new documentation prose. Keep names in-world (Vikings, gods and places).
 - Performance budgets live in `tests/perf.test.cjs`. If a change makes one
@@ -45,12 +52,15 @@ Both call Node's built-in test runner and need no network.
   escaped leaderboard rows, no inline handlers, no external scripts, no
   `eval` / `new Function` / `document.write`, no webhook URLs). Keep them in
   sync when you move a helper or rename a constant.
-- The suite currently has 172 tests (core 75, leaderboard 4, leaderboard state
-  2, ready flash 3, perf 6, presence 16, UI 50, refactor 8, settings 8);
-  `js/core.js` coverage is 100 % lines, 95.00 % branches and 100 % functions. `tests/presence.test.cjs`
-  exercises the Worker's presence and leaderboard routes against a fake D1
-  database, and the Worker and schema are deployed live on Freebuff Sites.
-  `npm run test:coverage` must stay above the 80 % line and branch target.
+- The suite currently has 197 tests (core 76, leaderboard 4, leaderboard state
+  2, ready flash 3, perf 6, presence 18, UI 50, refactor 8, settings 8, art
+  splits 4, boss/arena splits 3, game splits 7, small-module splits 3,
+  sprite/fx splits 4, complexity 1); `js/core.js` coverage is 100 % lines,
+  95.93 % branches and 100 % functions. `tests/presence.test.cjs` exercises
+  the Worker's presence and leaderboard routes (including the per-IP and
+  per-name limits and limit-table cleanup) against a fake D1 database, and the
+  Worker and schema are deployed live on Freebuff Sites. `npm run test:coverage`
+  must stay above the 80 % line and branch target.
 
 ## Check in a real browser
 
@@ -71,7 +81,7 @@ audio module needs a browser check before you open a pull request:
 4. Shared leaderboard: finish or submit a run in one context and confirm a
    fresh context (localStorage empty) shows the same entry and the online
    status line; confirm offline fallback shows local runs.
-4. Frame time probe (optional): paste `tools/browser-perf.js` in the DevTools
+5. Frame time probe (optional): paste `tools/browser-perf.js` in the DevTools
    console during a run and call `await IRONBLOOD_PERF(3000)`.
 
 ## Code style
@@ -80,7 +90,7 @@ Follow [docs/STYLE.md](docs/STYLE.md). Key points:
 
 - 2-space indent, single quotes, semicolons, `.editorconfig` handles editors.
 - Pure rules go in `js/core.js` with JSDoc and no browser globals.
-- Keep functions under about 10 decision points; extract helpers.
+- Keep every named function under 10 decisions; extract helpers. `tests/complexity.test.cjs` enforces this.
 - Do not allocate objects in per-frame loops when a scratch value will do.
 - Never write untrusted text with `innerHTML`; use `textContent`,
   `escapeHtml` or `cleanPlayerName`.
@@ -93,6 +103,8 @@ Update these when your change affects them:
 - `docs/API.md` for module exports or the co-op snapshot fields.
 - `docs/ARCHITECTURE.md` for new modules, load-order changes or new data
   flows.
+- `docs/CODE-REVIEW.md` for audit findings, fixes and live verification logs.
+- `presence/README.md` for Worker routes, limits or D1 schema changes.
 - `CHANGELOG.md` under `Unreleased` for player-visible or breaking changes.
 - `README.md` for controls, rules or how to play.
 

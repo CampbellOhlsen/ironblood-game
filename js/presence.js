@@ -65,146 +65,192 @@
     return !menu || !menu.classList.contains('hidden');
   }
 
-  function createPresence(options) {
+  function presenceMs(value, fallback) {
+    return value > 0 ? value : fallback;
+  }
+
+  function presenceFetch(opts) {
+    return opts.fetch || (typeof root.fetch === 'function' ? root.fetch.bind(root) : null);
+  }
+
+  function presenceActive(opts) {
+    return typeof opts.isActive === 'function' ? opts.isActive : defaultActive;
+  }
+
+  function presenceOnChange(opts) {
+    return typeof opts.onChange === 'function' ? opts.onChange : function () {};
+  }
+
+  function presenceConfig(options) {
     const opts = options || {};
-    const endpoint = opts.endpoint || ENDPOINT;
-    const heartbeatMs = opts.heartbeatMs > 0 ? opts.heartbeatMs : HEARTBEAT_MS;
-    const hiddenMs = opts.hiddenHeartbeatMs > 0 ? opts.hiddenHeartbeatMs : HIDDEN_HEARTBEAT_MS;
-    const timeoutMs = opts.timeoutMs > 0 ? opts.timeoutMs : REQUEST_TIMEOUT_MS;
-    const isActive = typeof opts.isActive === 'function' ? opts.isActive : defaultActive;
-    const fetchFn = opts.fetch || (typeof root.fetch === 'function' ? root.fetch.bind(root) : null);
-    const onChange = typeof opts.onChange === 'function' ? opts.onChange : function () {};
+    return {
+      endpoint: opts.endpoint || ENDPOINT,
+      heartbeatMs: presenceMs(opts.heartbeatMs, HEARTBEAT_MS),
+      hiddenMs: presenceMs(opts.hiddenHeartbeatMs, HIDDEN_HEARTBEAT_MS),
+      timeoutMs: presenceMs(opts.timeoutMs, REQUEST_TIMEOUT_MS),
+      isActive: presenceActive(opts),
+      fetchFn: presenceFetch(opts),
+      onChange: presenceOnChange(opts),
+      rawSessionId: opts.sessionId
+    };
+  }
 
-    let sessionId = null;
-    let state = 'checking';
-    let count = null;
-    let timer = 0;
-    let inFlight = false;
-    let pending = false;
-    let stopped = true;
-    let lastEmit = '';
+  function newPresenceState(config) {
+    return {
+      cfg: config,
+      sessionId: null,
+      state: 'checking',
+      count: null,
+      timer: 0,
+      inFlight: false,
+      pending: false,
+      stopped: true,
+      lastEmit: '',
+      listeners: []
+    };
+  }
 
-    function text() { return formatPresence(state, count); }
+  // Only tell the page when the words, state or number really change, so a
+  // polite live region is not re-announced on every unchanged heartbeat.
+  function emitPresence(c) {
+    const label = formatPresence(c.state, c.count);
+    const key = c.state + '|' + (c.count === null ? '' : c.count) + '|' + label;
+    const lastEmit = c.lastEmit;
+    if (key === lastEmit) return;
+    c.lastEmit = key;
+    c.cfg.onChange(label, c.state, c.count);
+  }
 
-    // Only tell the page when the words, state or number really change, so a
-    // polite live region is not re-announced on every unchanged heartbeat.
-    function emit() {
-      const label = text();
-      const key = state + '|' + (count === null ? '' : count) + '|' + label;
-      if (key === lastEmit) return;
-      lastEmit = key;
-      onChange(label, state, count);
+  function setPresenceOnline(c, n) {
+    c.state = 'online';
+    c.count = n;
+    emitPresence(c);
+  }
+
+  function setPresenceOffline(c) {
+    c.state = 'offline';
+    c.count = null;
+    emitPresence(c);
+  }
+
+  async function sendPresence(c, payload, keepalive) {
+    const cfg = c.cfg;
+    if (!cfg.fetchFn) throw new Error('fetch unavailable');
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timeout = controller ? setTimeout(function () { controller.abort(); }, cfg.timeoutMs) : 0;
+    try {
+      const res = await cfg.fetchFn(cfg.endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=UTF-8' },
+        body: JSON.stringify(payload),
+        cache: 'no-store',
+        credentials: 'omit',
+        keepalive: !!keepalive,
+        signal: controller ? controller.signal : undefined
+      });
+      if (!res || !res.ok) throw new Error('bad status');
+      return await res.json();
+    } finally {
+      if (timeout) clearTimeout(timeout);
     }
-    function setOnline(n) { state = 'online'; count = n; emit(); }
-    function setOffline() { state = 'offline'; count = null; emit(); }
+  }
 
-    async function send(payload, keepalive) {
-      if (!fetchFn) throw new Error('fetch unavailable');
-      const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
-      const timeout = controller ? setTimeout(function () { controller.abort(); }, timeoutMs) : 0;
-      try {
-        const res = await fetchFn(endpoint, {
-          method: 'POST',
-          headers: { 'Content-Type': 'text/plain;charset=UTF-8' },
-          body: JSON.stringify(payload),
-          cache: 'no-store',
-          credentials: 'omit',
-          keepalive: !!keepalive,
-          signal: controller ? controller.signal : undefined
-        });
-        if (!res || !res.ok) throw new Error('bad status');
-        return await res.json();
-      } finally {
-        if (timeout) clearTimeout(timeout);
-      }
+  function schedulePresence(c) {
+    if (c.stopped || c.timer) return;
+    c.timer = setTimeout(function () { c.timer = 0; beatPresence(c); }, c.cfg.isActive() ? c.cfg.heartbeatMs : c.cfg.hiddenMs);
+  }
+
+  function finishPresenceBeat(c) {
+    c.inFlight = false;
+    if (c.stopped) return;
+    if (c.pending) { c.pending = false; beatPresence(c); }
+    else schedulePresence(c);
+  }
+
+  async function beatPresence(c) {
+    if (c.stopped || c.inFlight || !c.sessionId) return;
+    c.inFlight = true; c.timer = 0;
+    const sessionId = c.sessionId;
+    const send = function (payload, keepalive) { return sendPresence(c, payload, keepalive); };
+    const setOffline = function () { setPresenceOffline(c); };
+    const setOnline = function (n) { setPresenceOnline(c, n); };
+    try {
+      const data = await send({ id: sessionId }, false);
+      if (c.stopped) return;
+      const n = parsePresenceResponse(data);
+      if (n === null) setOffline(); else setOnline(n);
+    } catch (err) {
+      if (!c.stopped) setOffline();
+    } finally {
+      finishPresenceBeat(c);
     }
+  }
 
-    function schedule() {
-      if (stopped || timer) return;
-      timer = setTimeout(function () { timer = 0; beat(); }, isActive() ? heartbeatMs : hiddenMs);
-    }
+  function refreshPresenceNow(c) {
+    if (c.stopped) return;
+    if (c.timer) { clearTimeout(c.timer); c.timer = 0; }
+    if (c.inFlight) { c.pending = true; return; }
+    beatPresence(c);
+  }
 
-    async function beat() {
-      if (stopped || inFlight || !sessionId) return;
-      inFlight = true; timer = 0;
-      try {
-        const data = await send({ id: sessionId }, false);
-        if (stopped) return;
-        const n = parsePresenceResponse(data);
-        if (n === null) setOffline(); else setOnline(n);
-      } catch (err) {
-        if (!stopped) setOffline();
-      } finally {
-        inFlight = false;
-        if (!stopped) {
-          if (pending) { pending = false; beat(); }
-          else schedule();
-        }
-      }
-    }
+  function leavePresence(c) {
+    if (!c.sessionId) return;
+    try {
+      const done = sendPresence(c, { id: c.sessionId, leave: true }, true);
+      if (done && typeof done.catch === 'function') done.catch(function () {});
+    } catch (err) { /* leaving is best effort */ }
+  }
 
-    function refreshNow() {
-      if (stopped) return;
-      if (timer) { clearTimeout(timer); timer = 0; }
-      if (inFlight) { pending = true; return; }
-      beat();
-    }
+  function onPresenceVisibility(c) {
+    if (root.document && root.document.visibilityState === 'visible') refreshPresenceNow(c);
+  }
 
-    function leave() {
-      if (!sessionId) return;
-      try {
-        const done = send({ id: sessionId, leave: true }, true);
-        if (done && typeof done.catch === 'function') done.catch(function () {});
-      } catch (err) { /* leaving is best effort */ }
-    }
+  function onPresencePageHide(c) { leavePresence(c); }
 
-    function handleVisibility() {
-      if (root.document && root.document.visibilityState === 'visible') refreshNow();
-    }
-
-    function handlePageHide() { leave(); }
-
-    const listeners = [];
-    function bind(target, type, fn) {
+  function bindPresenceEvents(c) {
+    function add(target, type, fn) {
       if (target && typeof target.addEventListener === 'function') {
         target.addEventListener(type, fn);
-        listeners.push([target, type, fn]);
+        c.listeners.push([target, type, fn]);
       }
     }
+    add(root.document, 'visibilitychange', function () { onPresenceVisibility(c); });
+    add(root, 'focus', function () { refreshPresenceNow(c); });
+    add(root, 'pageshow', function () { refreshPresenceNow(c); });
+    add(root, 'pagehide', function () { onPresencePageHide(c); });
+  }
 
-    function start() {
-      if (!stopped) return;
-      const given = validSessionId(opts.sessionId) ? opts.sessionId : null;
-      sessionId = given || makeSessionId();
-      stopped = false; state = 'checking'; count = null; lastEmit = '';
-      emit();
-      bind(root.document, 'visibilitychange', handleVisibility);
-      bind(root, 'focus', refreshNow);
-      bind(root, 'pageshow', refreshNow);
-      bind(root, 'pagehide', handlePageHide);
-      beat();
+  function startPresence(c) {
+    if (!c.stopped) return;
+    c.sessionId = validSessionId(c.cfg.rawSessionId) ? c.cfg.rawSessionId : makeSessionId();
+    c.stopped = false; c.state = 'checking'; c.count = null; c.lastEmit = '';
+    emitPresence(c);
+    bindPresenceEvents(c);
+    beatPresence(c);
+  }
+
+  function stopPresence(c) {
+    if (c.stopped) return;
+    c.stopped = true;
+    if (c.timer) { clearTimeout(c.timer); c.timer = 0; }
+    c.pending = false;
+    for (const item of c.listeners) {
+      try { item[0].removeEventListener(item[1], item[2]); } catch (err) { /* ignore */ }
     }
+    c.listeners.length = 0;
+    leavePresence(c);
+  }
 
-    function stop() {
-      if (stopped) return;
-      stopped = true;
-      if (timer) { clearTimeout(timer); timer = 0; }
-      pending = false;
-      for (const item of listeners) {
-        try { item[0].removeEventListener(item[1], item[2]); } catch (err) { /* ignore */ }
-      }
-      listeners.length = 0;
-      leave();
-    }
-
+  function createPresence(options) {
+    const c = newPresenceState(presenceConfig(options));
     return {
-      start: start,
-      stop: stop,
-      refreshNow: refreshNow,
-      getState: function () { return state; },
-      getCount: function () { return count; },
-      getText: text,
-      getSessionId: function () { return sessionId; }
+      start: function () { startPresence(c); },
+      stop: function () { stopPresence(c); },
+      refreshNow: function () { refreshPresenceNow(c); },
+      getState: function () { return c.state; },
+      getCount: function () { return c.count; },
+      getText: function () { return formatPresence(c.state, c.count); },
+      getSessionId: function () { return c.sessionId; }
     };
   }
 
@@ -223,19 +269,16 @@
   root.IB = root.IB || {};
   let current = null;
 
-  function init() {
-    const badge = root.document.getElementById('menuPresence');
-    const textEl = root.document.getElementById('menuPresenceText');
-    if (!badge || !textEl) return;
-    let shownState = badge.dataset.state || 'checking';
-    let shownText = textEl.textContent;
-    current = createPresence({
-      onChange: function (label, state) {
-        if (state !== shownState) { badge.dataset.state = state; shownState = state; }
-        if (label !== shownText) { textEl.textContent = label; shownText = label; }
-      }
-    });
-    root.IB.Presence = Object.assign({}, api, {
+  function badgeUpdater(badge, textEl) {
+    const shown = { state: badge.dataset.state || 'checking', text: textEl.textContent };
+    return function (label, state) {
+      if (state !== shown.state) { badge.dataset.state = state; shown.state = state; }
+      if (label !== shown.text) { textEl.textContent = label; shown.text = label; }
+    };
+  }
+
+  function presenceFacade() {
+    return Object.assign({}, api, {
       start: function () { if (current) current.start(); },
       stop: function () { if (current) current.stop(); },
       refreshNow: function () { if (current) current.refreshNow(); },
@@ -243,6 +286,14 @@
       count: function () { return current ? current.getCount() : null; },
       text: function () { return current ? current.getText() : TEXT_UNAVAILABLE; }
     });
+  }
+
+  function init() {
+    const badge = root.document.getElementById('menuPresence');
+    const textEl = root.document.getElementById('menuPresenceText');
+    if (!badge || !textEl) return;
+    current = createPresence({ onChange: badgeUpdater(badge, textEl) });
+    root.IB.Presence = presenceFacade();
     current.start();
   }
 

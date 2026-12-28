@@ -518,7 +518,7 @@ test('boss state machine keeps intro, idle, cast, recover, rage phase, breath an
 });
 
 test('enemy waves keep spawn order, hard-wave set, timers, melee/ranged states, separation and shots', () => {
-  const region = sliceBetween(game, 'function spawnStageEnemies(index, wave) {', 'function updateStage(dt) {');
+  const region = sliceBetween(game, 'function stageEnemySpot(i) {', 'function updateStage(dt) {');
   const calls = { erupt: 0, melee: [], shot: 0, ground: [], fire: 0, burst: 0, created: [] };
   let nearest = { x: 200, y: 300 };
   const ctx = {
@@ -633,7 +633,7 @@ test('enemy waves keep spawn order, hard-wave set, timers, melee/ranged states, 
 });
 
 test('upgrade buying, co-op sync and refusals keep the same boon rules', () => {
-  const region = sliceBetween(game, 'function pickUpgrade(i) {', '/* ------------------------------------------------------------\n   ROUND FLOW');
+  const region = sliceBetween(game, 'function guestPickUpgrade(lp, choice, i) {', '/* ------------------------------------------------------------\n   ROUND FLOW');
   const ctx = {
     game: { state: 'upgrade', roundIndex: 0, practice: null, upgradeChoices: [] },
     players: [], net: { mode: 'solo', conn: { open: true } }, save: { upgrades: [], highestBoss: 0 },

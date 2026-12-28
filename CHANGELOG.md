@@ -8,6 +8,32 @@ All notable changes to IRONBLOOD are listed here. The format follows
 
 ### Added
 
+- 2026-12-28: audit round 2: function splits, complexity guard and Worker
+  leaderboard limits. **Complexity:** every named function in `js/*.js` and
+  `presence/worker.js` now stays under 10 decisions by the Part A heuristic
+  (1 + `if`/`for`/`while`/`case`/`catch` + `&&`/`||`/`?`), with no change to
+  behaviour, RNG/update/DOM order, save/wire formats or public names. Split
+  helpers were added across `js/game.js`, `js/art.js`, `js/bossart.js`,
+  `js/arenaart.js`, `js/sprites.js`, `js/fxart.js`, `js/enemyart.js`,
+  `js/audio.js`, `js/presence.js`, `js/leaderboard.js`, `js/settings.js`,
+  `js/core.js` and `presence/worker.js`. `tests/game-splits.test.cjs`,
+  `tests/art-splits.test.cjs`, `tests/boss-arena-splits.test.cjs`,
+  `tests/sprite-fx-splits.test.cjs`, `tests/small-splits.test.cjs` and
+  `tests/complexity.test.cjs` guard the splits, behaviour and complexity.
+  **Worker spam protection:** valid `POST /leaderboard` runs are limited to 10
+  per IP per 10-minute fixed window and player names have a 30-second cooldown
+  keyed case-insensitively; over-limit replies are HTTP 429 (`rate_limited` /
+  `name_cooldown`). Updating the same run id with the same cleaned name skips
+  the name cooldown but still counts toward the IP window; origin, byte-cap
+  and shape checks run before the limit tables, and stale limit rows are
+  cleaned at most every 60 s. New D1 tables `leaderboard_ips` and
+  `leaderboard_names` are in `presence/schema.sql` and are auto-created by the
+  Worker. UI static checks were updated to the new helper structure while
+  keeping their assertions. Docs were swept for the new limits and helper
+  boundaries. Tests grow to 197 (core 76, leaderboard 4, leaderboard state 2,
+  ready flash 3, perf 6, presence 18, UI 50, refactor 8, settings 8, art 4,
+  boss/arena 3, game 7, small modules 3, sprite/fx 4, complexity 1);
+  `js/core.js` coverage is 100 % lines, 95.93 % branches and 100 % functions.
 - 2026-12-28: audit round 1 fixes. **Shared leaderboard:** a failed fetch now
   clears stale shared rows so the offline label never sits over old online
   runs; a successful run submit reloads the full shared list so other runs and

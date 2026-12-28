@@ -291,7 +291,7 @@ test('reset and a new session restore defaults, clear storage and never auto-loa
 test('F4 handler checks the exact name before any panel call, toggles without reload and rejects repeats', () => {
   const ctx = loadSettings();
   const gameSrc = read('js/game.js');
-  const start = gameSrc.indexOf('function devGateName()');
+  const start = gameSrc.indexOf('function activeNameFieldValue()');
   const end = gameSrc.indexOf('const KEY_GUARDS =', start);
   assert.ok(start > 0 && end > start);
   const calls = { toggle: 0, reads: 0 };

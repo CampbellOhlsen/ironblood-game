@@ -114,29 +114,42 @@
 
   function isDevName(name) { return name === DEV_NAME; }
 
+  const TOGGLE_TRUE = ['true', 1, '1', 'on'];
+  const TOGGLE_FALSE = ['false', 0, '0', 'off'];
+
+  function stepDecimals(step) {
+    const stepStr = String(step);
+    const part = stepStr.indexOf('.') >= 0 ? stepStr.split('.')[1].length : 0;
+    return Math.min(6, part);
+  }
+
+  function normalizeRange(d, raw) {
+    const n = Number(raw);
+    if (!isFinite(n)) return null;
+    const clamped = Math.max(d.min, Math.min(d.max, n));
+    const decimals = stepDecimals(d.step || .01);
+    const rounded = Number(clamped.toFixed(decimals));
+    return rounded === 0 ? 0 : rounded;
+  }
+
+  function normalizeToggle(raw) {
+    if (raw === true || raw === false) return raw;
+    if (TOGGLE_TRUE.indexOf(raw) !== -1) return true;
+    if (TOGGLE_FALSE.indexOf(raw) !== -1) return false;
+    return Boolean(raw);
+  }
+
+  function normalizeColor(raw) {
+    if (typeof raw !== 'string') return null;
+    const s = raw.trim();
+    return HEX6.test(s) ? s.toLowerCase() : null;
+  }
+
   function normalize(d, raw) {
     if (!d) return null;
-    if (d.type === 'range') {
-      const n = Number(raw);
-      if (!isFinite(n)) return null;
-      const clamped = Math.max(d.min, Math.min(d.max, n));
-      const step = d.step || .01;
-      const stepStr = String(step);
-      const decimals = Math.min(6, stepStr.indexOf('.') >= 0 ? stepStr.split('.')[1].length : 0);
-      const rounded = Number(clamped.toFixed(decimals));
-      return rounded === 0 ? 0 : rounded;
-    }
-    if (d.type === 'toggle') {
-      if (raw === true || raw === false) return raw;
-      if (raw === 'true' || raw === 1 || raw === '1' || raw === 'on') return true;
-      if (raw === 'false' || raw === 0 || raw === '0' || raw === 'off') return false;
-      return Boolean(raw);
-    }
-    if (d.type === 'color') {
-      if (typeof raw !== 'string') return null;
-      const s = raw.trim();
-      return HEX6.test(s) ? s.toLowerCase() : null;
-    }
+    if (d.type === 'range') return normalizeRange(d, raw);
+    if (d.type === 'toggle') return normalizeToggle(raw);
+    if (d.type === 'color') return normalizeColor(raw);
     return null;
   }
 
@@ -202,13 +215,12 @@
     return buildExport();
   }
 
-  function formatValue(def, value) {
-    if (!def) return String(value);
-    if (def.type === 'toggle') return value ? (def.onLabel || 'ON') : 'OFF';
-    if (def.type === 'color') {
-      const v = String(value);
-      return def.auto && v.toLowerCase() === '#ffffff' ? v + ' · auto' : v;
-    }
+  function formatColorValue(def, value) {
+    const v = String(value);
+    return def.auto && v.toLowerCase() === '#ffffff' ? v + ' · auto' : v;
+  }
+
+  function formatUnitValue(def, value) {
     const n = Number(value);
     if (def.unit === '×') return n.toFixed(2) + '×';
     if (def.unit === 'px') return Math.round(n) + ' px';
@@ -216,6 +228,13 @@
     if (def.unit === 's') return n.toFixed(2) + ' s';
     if (def.unit === '/s') return Math.round(n) + '/s';
     return Number.isInteger(n) ? String(n) : n.toFixed(2);
+  }
+
+  function formatValue(def, value) {
+    if (!def) return String(value);
+    if (def.type === 'toggle') return value ? (def.onLabel || 'ON') : 'OFF';
+    if (def.type === 'color') return formatColorValue(def, value);
+    return formatUnitValue(def, value);
   }
 
   const api = {

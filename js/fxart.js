@@ -76,6 +76,38 @@
   }
   function mix(a, b, t) { return a + (b - a) * t; }
 
+  // Syldr (violet) and Fafnir (deep red) keep a stronger hue in their
+  // effect sprites so projectiles and bursts read clearly in their family.
+  // Keyed by IB.BOSS_PAL colour: the value is the high-tone white mix.
+  const STRONG_TINT = { '#b45cff': .42, '#d62828': .18, '#f2c94c': .34, '#9fce58': .32 };
+  function tintFactor(id, color) {
+    // Ground-marker sprites (portal, wind) keep more of the boss colour so
+    // each boss's marker stays recognisable; other effects keep the pale core.
+    const marker = id === 'portal' || id === 'wind';
+    const strong = STRONG_TINT[color] || 0;
+    const hiMix = strong || (marker ? .42 : .8);
+    return { marker: marker, hiMix: hiMix };
+  }
+  function recolorTintPixels(d, color, marker, hiMix) {
+    const c = hexRgb(color);
+    const lo = [c[0] * .16, c[1] * .16, c[2] * .16];
+    const mid = [c[0], c[1], c[2]];
+    const hi = [mix(c[0], 255, hiMix), mix(c[1], 255, hiMix), mix(c[2], 255, hiMix)];
+    for (let i = 0; i < d.length; i += 4) {
+      if (d[i + 3] === 0) continue;
+      let l = (d[i] * .299 + d[i + 1] * .587 + d[i + 2] * .114) / 255;
+      l = Math.min(1, Math.pow(l, .72) * (marker ? 1.04 : 1.22));
+      let r, gg, b;
+      if (l < .55) {
+        const k = l / .55;
+        r = mix(lo[0], mid[0], k); gg = mix(lo[1], mid[1], k); b = mix(lo[2], mid[2], k);
+      } else {
+        const k = (l - .55) / .45;
+        r = mix(mid[0], hi[0], k); gg = mix(mid[1], hi[1], k); b = mix(mid[2], hi[2], k);
+      }
+      d[i] = r; d[i + 1] = gg; d[i + 2] = b;
+    }
+  }
   // Recolour a strip by luminance so the same sprite reads as fire, ice,
   // acid, water or blood without breaking its pixel shading.
   function buildTint(id, color) {
@@ -90,34 +122,8 @@
       g.imageSmoothingEnabled = false;
       g.drawImage(img, 0, 0);
       const data = g.getImageData(0, 0, w, h);
-      const d = data.data;
-      const c = hexRgb(color);
-      // Ground-marker sprites (portal, wind) keep more of the boss colour so
-      // each boss's marker stays recognisable; other effects keep the pale core.
-      const marker = id === 'portal' || id === 'wind';
-      // Syldr (violet) and Fafnir (deep red) keep a stronger hue in their
-      // effect sprites so projectiles and bursts read clearly in their family.
-      // Keyed by IB.BOSS_PAL colour: the value is the high-tone white mix.
-      const STRONG_TINT = { '#b45cff': .42, '#d62828': .18, '#f2c94c': .34, '#9fce58': .32 };
-      const strong = STRONG_TINT[color] || 0;
-      const hiMix = strong || (marker ? .42 : .8);
-      const lo = [c[0] * .16, c[1] * .16, c[2] * .16];
-      const mid = [c[0], c[1], c[2]];
-      const hi = [mix(c[0], 255, hiMix), mix(c[1], 255, hiMix), mix(c[2], 255, hiMix)];
-      for (let i = 0; i < d.length; i += 4) {
-        if (d[i + 3] === 0) continue;
-        let l = (d[i] * .299 + d[i + 1] * .587 + d[i + 2] * .114) / 255;
-        l = Math.min(1, Math.pow(l, .72) * (marker ? 1.04 : 1.22));
-        let r, gg, b;
-        if (l < .55) {
-          const k = l / .55;
-          r = mix(lo[0], mid[0], k); gg = mix(lo[1], mid[1], k); b = mix(lo[2], mid[2], k);
-        } else {
-          const k = (l - .55) / .45;
-          r = mix(mid[0], hi[0], k); gg = mix(mid[1], hi[1], k); b = mix(mid[2], hi[2], k);
-        }
-        d[i] = r; d[i + 1] = gg; d[i + 2] = b;
-      }
+      const tf = tintFactor(id, color);
+      recolorTintPixels(data.data, color, tf.marker, tf.hiMix);
       g.putImageData(data, 0, 0);
       return cv;
     } catch (e) {
@@ -158,7 +164,7 @@
       ready: prewarmState.ready, cached: Object.keys(tints).length, offPlan: Object.keys(offPlan).length
     };
   }
-  function prewarm(plan) {
+  function collectPrewarmItems(plan) {
     const items = [];
     const wanted = Object.create(null);
     const seen = Object.create(null);
@@ -172,42 +178,50 @@
       wanted[key] = 1;
       if (!tints[key]) items.push([it[0], it[1]]);
     }
-    if (hasPlan) {
-      planKeys = wanted;
-      const cached = Object.keys(tints);
-      for (let i = 0; i < cached.length; i++) {
-        if (wanted[cached[i]]) continue;
-        releaseTint(tints[cached[i]]);
-        delete tints[cached[i]];
-      }
+    return { items: items, wanted: wanted, hasPlan: hasPlan };
+  }
+  function evictPrewarmTints(wanted) {
+    const cached = Object.keys(tints);
+    for (let i = 0; i < cached.length; i++) {
+      if (wanted[cached[i]]) continue;
+      releaseTint(tints[cached[i]]);
+      delete tints[cached[i]];
     }
+  }
+  function prewarmNext(state, seq) {
+    if (seq !== prewarmSeq) return { done: true, value: prewarmState.done, delay: -1 };
+    if (state.i >= state.items.length) return { done: true, value: state.items.length, delay: -1 };
+    const id = state.items[state.i][0], color = state.items[state.i][1];
+    if (!loaded[id]) {
+      state.waitTicks++;
+      if (state.waitTicks < 600) return { done: false, value: 0, delay: 30 };
+      // Missing strip: skip it after about 18 s so the queue cannot hang.
+      state.waitTicks = 0; state.i++; prewarmState.done = state.i;
+      return { done: false, value: 0, delay: 0 };
+    }
+    state.waitTicks = 0;
+    try { sheetFor(id, color); } catch (e) { /* keep loading the rest */ }
+    state.i++; prewarmState.done = state.i;
+    return { done: false, value: 0, delay: 0 };
+  }
+  function prewarm(plan) {
+    const scan = collectPrewarmItems(plan);
+    const items = scan.items;
+    if (scan.hasPlan) { planKeys = scan.wanted; evictPrewarmTints(scan.wanted); }
     const seq = ++prewarmSeq;
     prewarmState.total = items.length; prewarmState.done = 0;
     prewarmState.active = items.length > 0; prewarmState.ready = items.length === 0;
     return new Promise((resolve) => {
-      let i = 0;
-      let waitTicks = 0;
-      const finish = () => {
-        if (seq !== prewarmSeq) { resolve(prewarmState.done); return; }
-        prewarmState.done = items.length;
-        prewarmState.active = false; prewarmState.ready = true;
-        resolve(items.length);
-      };
-      const step = () => {
-        if (seq !== prewarmSeq) { resolve(prewarmState.done); return; }
-        if (i >= items.length) { finish(); return; }
-        const id = items[i][0], color = items[i][1];
-        if (!loaded[id]) {
-          waitTicks++;
-          if (waitTicks < 600) { setTimeout(step, 30); return; }
-          // Missing strip: skip it after about 18 s so the queue cannot hang.
-          waitTicks = 0; i++; prewarmState.done = i; setTimeout(step, 0); return;
+      const state = { items: items, i: 0, waitTicks: 0 };
+      function step() {
+        const next = prewarmNext(state, seq);
+        if (!next.done) { setTimeout(step, next.delay); return; }
+        if (seq === prewarmSeq) {
+          prewarmState.done = next.value;
+          prewarmState.active = false; prewarmState.ready = true;
         }
-        waitTicks = 0;
-        try { sheetFor(id, color); } catch (e) { /* keep loading the rest */ }
-        i++; prewarmState.done = i;
-        setTimeout(step, 0);
-      };
+        resolve(next.value);
+      }
       setTimeout(step, 0);
     });
   }
@@ -217,6 +231,12 @@
     if (sh.loop) f = ((f % sh.frames) + sh.frames) % sh.frames;
     else f = clamp(f, 0, sh.frames - 1);
     return f;
+  }
+  function applyDrawOptions(c, o) {
+    if (o.rot) c.rotate(o.rot);
+    if (o.flip) c.scale(-1, 1);
+    if (o.alpha != null) c.globalAlpha *= clamp(o.alpha, 0, 1);
+    if (o.blend) c.globalCompositeOperation = o.blend;
   }
   function draw(c, id, x, y, o) {
     o = o || {};
@@ -232,10 +252,7 @@
     c.save();
     c.imageSmoothingEnabled = false;
     c.translate(x, y);
-    if (o.rot) c.rotate(o.rot);
-    if (o.flip) c.scale(-1, 1);
-    if (o.alpha != null) c.globalAlpha *= clamp(o.alpha, 0, 1);
-    if (o.blend) c.globalCompositeOperation = o.blend;
+    applyDrawOptions(c, o);
     c.drawImage(sheet, f * sh.fw, 0, sh.fw, sh.fh, -dw / 2, -dh / 2, dw, dh);
     c.restore();
     return true;
@@ -309,10 +326,34 @@
     if (!SHEETS[id] || !loaded[id]) return false;
     const sh = SHEETS[id];
     const col = p.color || '#ff8a3a';
+    const ang = projectileAngle(p);
+    const geo = projectileGeometry(c, p, sh);
+    const flight = geo.flight, vr = geo.vr;
+    drawProjectileTrail(c, p, geo, col);
+    c.save();
+    c.translate(p.x, p.y - flight.lift);
+    c.globalCompositeOperation = 'lighter';
+    c.fillStyle = projectileGlow(c, col, vr);
+    c.beginPath(); c.arc(0, 0, vr * 2.5, 0, TAU); c.fill();
+    c.globalCompositeOperation = 'source-over';
+    c.rotate(ang);
+    draw(c, id, 0, 0, {
+      frame: projectileFrame(id, p, sh),
+      rot: projectileRotation(id, sh, p),
+      scale: projectileScale(id, sh) * geo.sizeMul,
+      color: col
+    });
+    c.restore();
+    return true;
+  }
+  function projectileAngle(p) {
     const vx = p.vx || 0, vy = p.vy || 0;
     // Screen travel angle (vy already includes the floor squash) so the art
     // faces the direction the shot visibly flies. Fallback uses floor azimuth.
     const ang = (vx || vy) ? Math.atan2(vy, vx) : Math.atan2(Math.sin(p.ang || 0) * GYS, Math.cos(p.ang || 0));
+    return ang;
+  }
+  function projectileGeometry(c, p, sh) {
     // Real sprites read better with a glow at least as wide as the sprite;
     // this visual radius never touches the hit radius p.r used by combat.
     const sizeMul = Math.max(.1, tuneNum('projectile.size', 1));
@@ -325,60 +366,44 @@
     const flight = { lift: spec.lift * liftMul, shadow: spec.scale };
     // Ground shadow at the shot's floor point: moves with it, shrinks when higher.
     drawProjectileShadow(c, p.x, p.y, spec.radius * shadowMul, spec.alpha);
-    if (p.trail) {
-      const n = p.trail.length;
-      for (let i = 0; i < n; i++) {
-        const tr = p.trail[i], k = (i + 1) / n;
-        const back = (n - 1 - i) / 60;
-        const tf = IB.Core && IB.Core.projectileFlight ? IB.Core.projectileFlight(Math.max(0, (p.age || 0) - back), p.seed) : flight;
-        c.fillStyle = rgba(col, k * .24);
-        c.beginPath(); c.ellipse(tr.x, tr.y - tf.lift * liftMul, vr * k * .72, vr * k * .72 * .85, 0, 0, TAU); c.fill();
-      }
+    return { flight: flight, liftMul: liftMul, vr: vr, sizeMul: sizeMul };
+  }
+  function drawProjectileTrail(c, p, geo, col) {
+    if (!p.trail) return;
+    const n = p.trail.length;
+    for (let i = 0; i < n; i++) {
+      const tr = p.trail[i], k = (i + 1) / n;
+      const back = (n - 1 - i) / 60;
+      const tf = IB.Core && IB.Core.projectileFlight ? IB.Core.projectileFlight(Math.max(0, (p.age || 0) - back), p.seed) : geo.flight;
+      c.fillStyle = rgba(col, k * .24);
+      c.beginPath(); c.ellipse(tr.x, tr.y - tf.lift * geo.liftMul, geo.vr * k * .72, geo.vr * k * .72 * .85, 0, 0, TAU); c.fill();
     }
-    c.save();
-    c.translate(p.x, p.y - flight.lift);
-    c.globalCompositeOperation = 'lighter';
-    c.fillStyle = projectileGlow(c, col, vr);
-    c.beginPath(); c.arc(0, 0, vr * 2.5, 0, TAU); c.fill();
-    c.globalCompositeOperation = 'source-over';
-    c.rotate(ang);
-    let frame;
+  }
+  function projectileFrame(id, p, sh) {
     if (id === 'darkbolt') {
       // The dark-bolt strip starts with five spinning missile frames, then
       // its impact burst; a flying projectile only uses the missile frames.
-      frame = Math.floor((p.age || 0) * 24 + (p.seed || 0) * 2.7) % 5;
-    } else {
-      const tick = Math.floor((p.age || 0) * sh.fps + (p.seed || 0) * 2.7);
-      frame = ((tick % sh.frames) + sh.frames) % sh.frames;
+      return Math.floor((p.age || 0) * 24 + (p.seed || 0) * 2.7) % 5;
     }
+    const tick = Math.floor((p.age || 0) * sh.fps + (p.seed || 0) * 2.7);
+    return ((tick % sh.frames) + sh.frames) % sh.frames;
+  }
+  function projectileScale(id, sh) {
+    return (sh.proj || (id === 'fireball' ? 1.16 : (id === 'darkbolt' ? 1.08 : 1.3)));
+  }
+  function projectileRotation(id, sh, p) {
     // Fireball/spear/darkbolt art points along the local x axis; the water
     // orb and rock spin in place.
-    const rot = id === 'water' || sh.spin ? (p.age || 0) * (sh.spin || 2.4) : 0;
-    draw(c, id, 0, 0, {
-      frame,
-      rot,
-      scale: (sh.proj || (id === 'fireball' ? 1.16 : (id === 'darkbolt' ? 1.08 : 1.3))) * sizeMul,
-      color: col
-    });
-    c.restore();
-    return true;
+    return id === 'water' || sh.spin ? (p.age || 0) * (sh.spin || 2.4) : 0;
   }
 
   /* ---- expanding ground rings: a ring of wind blades ---- */
-  function drawRing(c, r, t) {
-    if (!loaded.wind) return false;
+  function ringColor(r) {
     const mst = IB.Draw && IB.Draw.markerStyle ? IB.Draw.markerStyle(r.style, 'ring') : null;
-    const col = mst ? mst.color : (r.color || '#ff8a3a');
+    return mst ? mst.color : (r.color || '#ff8a3a');
+  }
+  function drawRingBlades(c, r, col) {
     const radius = r.r;
-    if (radius < 8) return false;
-    c.save();
-    c.translate(r.x, r.y); c.scale(1, GYS);
-    c.save();
-    c.globalCompositeOperation = 'lighter';
-    c.strokeStyle = rgba(col, .2);
-    c.lineWidth = Math.max(6, (r.thickness || 20) * 1.6);
-    c.beginPath(); c.arc(0, 0, radius, 0, TAU); c.stroke();
-    c.restore();
     const n = clamp(Math.round(TAU * radius / 46), 8, 44);
     const sc = clamp((r.thickness || 20) / 17, .8, 1.7);
     const spin = (r.age || 0) * 1.9;
@@ -392,6 +417,21 @@
         alpha: .96
       });
     }
+  }
+  function drawRing(c, r, t) {
+    if (!loaded.wind) return false;
+    const col = ringColor(r);
+    const radius = r.r;
+    if (radius < 8) return false;
+    c.save();
+    c.translate(r.x, r.y); c.scale(1, GYS);
+    c.save();
+    c.globalCompositeOperation = 'lighter';
+    c.strokeStyle = rgba(col, .2);
+    c.lineWidth = Math.max(6, (r.thickness || 20) * 1.6);
+    c.beginPath(); c.arc(0, 0, radius, 0, TAU); c.stroke();
+    c.restore();
+    drawRingBlades(c, r, col);
     c.restore();
     return true;
   }
@@ -445,101 +485,116 @@
     return true;
   }
 
-  function drawTelegraphOver(c, tg) {
+  function telegraphLook(tg) {
     const mst = IB.Draw && IB.Draw.markerStyle ? IB.Draw.markerStyle(tg.style) : null;
     const col = mst ? mst.color : (tg.color || '#ff5a32');
-    const p = clamp(tg.t / tg.delay, 0, 1);
     const fx = tg.fx || (tg.shape === 'circle' ? 'explosion' : 'wind');
     const info = TELL[fx] || TELL.explosion;
-    if (tg.shape === 'circle') {
-      if (info.fall && loaded[info.fall]) {
-        const sh = SHEETS[info.fall];
-        const fa = FALL_ART[info.fall] || {};
-        const drop = 1 - p;
-        const y = tg.y - 40 - drop * 300;
-        const baseSc = fa.scale != null ? fa.scale : 1.05;
-        const sc = baseSc * clamp(tg.r / 58, .78, 2.2) * (1 - .12 * drop);
-        const first = fa.first || 0;
-        const last = fa.last != null ? fa.last : sh.frames - 1;
-        const span = Math.max(1, last - first + 1);
-        const tick = Math.floor((tg.t || 0) * (fa.fps || sh.fps || 16));
-        const frame = first + (((tick % span) + span) % span);
-        // Soft shadow on the floor under the falling shot: small while it is
-        // high, growing as it drops. The sprite still points down along its
-        // travel (FALL_ART rotation) and the hit area stays untouched.
-        const shR = clamp(tg.r * .22, 10, 34) * (.55 + .45 * p);
-        drawProjectileShadow(c, tg.x, tg.y, shR, .22 + .3 * p);
-        // Head-first toward the ground (screen +y): the marker and hit area
-        // still use the untouched circle at (tg.x, tg.y, tg.r).
-        draw(c, info.fall, tg.x + Math.sin(tg.t * 7) * 5 * drop, y, {
-          frame, scale: sc, color: col, rot: fa.rot || 0, alpha: .96
-        });
-      } else if (info.burst && loaded[info.burst]) {
-        const sh = SHEETS[info.burst];
-        const f = Math.min(sh.frames - 1, Math.floor(p * sh.frames * .6));
-        draw(c, info.burst, tg.x, tg.y - 14, {
-          frame: f,
-          scale: info.burst === 'wind' ? 1.7 : (info.burst === 'tornado' ? 1.5 : 1.35),
-          color: col,
-          alpha: .3 + .36 * p,
-          rot: info.burst === 'wind' ? tg.t * 3 : 0
-        });
-      }
-    } else if (tg.shape === 'line') {
-      if (loaded.wind) {
-        // Same floor-plane frame as Art.drawTelegraph's line marker.
-        c.save();
-        c.translate(tg.x, tg.y); c.scale(1, GYS); c.rotate(Math.atan2(tg.dir.y, tg.dir.x));
-        const n = clamp(Math.floor((tg.length || 200) / 130), 1, 5);
-        for (let i = 1; i <= n; i++) {
-          const d = (tg.length || 200) * (i / (n + .3));
-          draw(c, 'wind', d, 0, {
-            age: tg.t * 1.4 + i * .2,
-            rot: 0,
-            scale: clamp((tg.width || 80) / 52, .9, 1.9),
-            color: col,
-            alpha: .32 + .3 * p
-          });
-        }
-        c.restore();
-      }
-    } else if (tg.shape === 'cone') {
-      if (loaded.wind) {
-        // Same floor-plane frame as Art.drawTelegraph's cone marker.
-        c.save();
-        c.translate(tg.x, tg.y); c.scale(1, GYS); c.rotate(tg.dir || 0);
-        const len = tg.length || 220;
-        draw(c, 'wind', len * .58, 0, {
-          age: tg.t * 1.8,
-          rot: 0,
-          scale: clamp(len / 70, 1.8, 4.2),
-          color: col,
-          alpha: .26 + .3 * p
-        });
-        c.restore();
-      }
-    }
+    return { col: col, info: info };
+  }
+  function drawTelegraphOver(c, tg) {
+    const look = telegraphLook(tg);
+    const p = clamp(tg.t / tg.delay, 0, 1);
+    if (tg.shape === 'circle') drawTellCircle(c, tg, look.info, look.col, p);
+    else if (tg.shape === 'line') drawTellLine(c, tg, look.col, p);
+    else if (tg.shape === 'cone') drawTellCone(c, tg, look.col, p);
     return true;
+  }
+  function drawTellCircle(c, tg, info, col, p) {
+    if (info.fall && loaded[info.fall]) { drawTellFall(c, tg, info, col, p); return; }
+    if (info.burst && loaded[info.burst]) drawTellBurst(c, tg, info, col, p);
+  }
+  function drawTellFall(c, tg, info, col, p) {
+    const sh = SHEETS[info.fall];
+    const fa = FALL_ART[info.fall] || {};
+    const drop = 1 - p;
+    const y = tg.y - 40 - drop * 300;
+    const baseSc = fa.scale != null ? fa.scale : 1.05;
+    const sc = baseSc * clamp(tg.r / 58, .78, 2.2) * (1 - .12 * drop);
+    const first = fa.first || 0;
+    const last = fa.last != null ? fa.last : sh.frames - 1;
+    const span = Math.max(1, last - first + 1);
+    const tick = Math.floor((tg.t || 0) * (fa.fps || sh.fps || 16));
+    const frame = first + (((tick % span) + span) % span);
+    // Soft shadow on the floor under the falling shot: small while it is
+    // high, growing as it drops. The sprite still points down along its
+    // travel (FALL_ART rotation) and the hit area stays untouched.
+    const shR = clamp(tg.r * .22, 10, 34) * (.55 + .45 * p);
+    drawProjectileShadow(c, tg.x, tg.y, shR, .22 + .3 * p);
+    // Head-first toward the ground (screen +y): the marker and hit area
+    // still use the untouched circle at (tg.x, tg.y, tg.r).
+    draw(c, info.fall, tg.x + Math.sin(tg.t * 7) * 5 * drop, y, {
+      frame, scale: sc, color: col, rot: fa.rot || 0, alpha: .96
+    });
+  }
+  function drawTellBurst(c, tg, info, col, p) {
+    const sh = SHEETS[info.burst];
+    const f = Math.min(sh.frames - 1, Math.floor(p * sh.frames * .6));
+    draw(c, info.burst, tg.x, tg.y - 14, {
+      frame: f,
+      scale: info.burst === 'wind' ? 1.7 : (info.burst === 'tornado' ? 1.5 : 1.35),
+      color: col,
+      alpha: .3 + .36 * p,
+      rot: info.burst === 'wind' ? tg.t * 3 : 0
+    });
+  }
+  function drawTellLine(c, tg, col, p) {
+    if (!loaded.wind) return;
+    // Same floor-plane frame as Art.drawTelegraph's line marker.
+    c.save();
+    c.translate(tg.x, tg.y); c.scale(1, GYS); c.rotate(Math.atan2(tg.dir.y, tg.dir.x));
+    const n = clamp(Math.floor((tg.length || 200) / 130), 1, 5);
+    const len = tg.length || 200;
+    for (let i = 1; i <= n; i++) {
+      const d = len * (i / (n + .3));
+      draw(c, 'wind', d, 0, {
+        age: tg.t * 1.4 + i * .2,
+        rot: 0,
+        scale: clamp((tg.width || 80) / 52, .9, 1.9),
+        color: col,
+        alpha: .32 + .3 * p
+      });
+    }
+    c.restore();
+  }
+  function drawTellCone(c, tg, col, p) {
+    if (!loaded.wind) return;
+    // Same floor-plane frame as Art.drawTelegraph's cone marker.
+    c.save();
+    c.translate(tg.x, tg.y); c.scale(1, GYS); c.rotate(tg.dir || 0);
+    const len = tg.length || 220;
+    draw(c, 'wind', len * .58, 0, {
+      age: tg.t * 1.8,
+      rot: 0,
+      scale: clamp(len / 70, 1.8, 4.2),
+      color: col,
+      alpha: .26 + .3 * p
+    });
+    c.restore();
   }
 
   /* ---- impact bursts (explosions, spikes, geysers, slashes, portals) ---- */
+  function burstOffsetY(id) {
+    if (id === 'geyser' || id === 'earth_spike' || id === 'portal') return -14;
+    if (id === 'wind') return -22;
+    if (id === 'lightning' || id === 'darkbolt') return -12;
+    return 0;
+  }
+  function burstFade(k) {
+    return k > .84 ? Math.max(0, (1 - k) / .16) : 1;
+  }
   function drawBursts(c, list) {
     if (!list || !list.length) return;
     for (let i = 0; i < list.length; i++) {
       const b = list[i];
       if (!SHEETS[b.id] || !loaded[b.id]) continue;
       const k = clamp(b.age / b.dur, 0, 1);
-      const fade = k > .84 ? Math.max(0, (1 - k) / .16) : 1;
-      let y = b.y;
-      if (b.id === 'geyser' || b.id === 'earth_spike' || b.id === 'portal') y -= 14;
-      else if (b.id === 'wind') y -= 22;
-      else if (b.id === 'lightning' || b.id === 'darkbolt') y -= 12;
-      draw(c, b.id, b.x, y, {
+      draw(c, b.id, b.x, b.y + burstOffsetY(b.id), {
         age: b.age,
         scale: b.scale || 1.6,
         rot: b.rot || 0,
         color: b.color || null,
-        alpha: fade
+        alpha: burstFade(k)
       });
     }
   }

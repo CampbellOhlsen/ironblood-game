@@ -13,8 +13,17 @@ presence rows had a heartbeat in the last 20 seconds.
 - `GET /leaderboard` returns `{ "runs": [...], "limit": 500 }`, the newest
   shared runs ordered by score (highest first), time (newest first) and id.
 - `POST /leaderboard` upserts one finished run (`id`, `name`, `cls`, `cycle`,
-  `diff`, `score`, `bosses`, `party`, `at`) and returns `{ "run": {...} }`.
-  Bodies are capped at 4096 UTF-8 bytes and fields are sanitised/clamped.
+  `diff`, `score`, `bosses`, `party`, `at`) and returns
+  `{ "ok": true, "run": {...}, "count": N }`. Bodies are capped at 4096
+  UTF-8 bytes and fields are sanitised/clamped.
+- Valid run posts are limited to 10 per client IP (`CF-Connecting-IP`, with
+  `unknown` fallback) per 10-minute fixed window, and each cleaned player
+  name has a 30-second cooldown keyed lowercase. Over-limit posts return HTTP
+  429 with `{ "error": "rate_limited" }` or `{ "error": "name_cooldown" }`.
+  Updating the same run id with the same cleaned name skips the name cooldown
+  but still counts toward the IP window. Origin, byte-cap and run-shape checks
+  run before the limit tables, and stale limit rows are cleaned at most every
+  60 s per database.
 - `POST` requests must carry an allowed game `Origin`: the GitHub Pages game,
   the Freebuff Sites preview (`*.freebuff.site`) or localhost. Other origins
   and requests with no Origin get HTTP 403. `GET /leaderboard` is public.
@@ -28,8 +37,9 @@ presence rows had a heartbeat in the last 20 seconds.
   the leaderboard opens, posts each finished solo/host run, and merges shared
   runs with local runs by id. If the service is unreachable the board keeps
   showing this device's runs and the status line says so.
-- `schema.sql` matches the two tables (`presence`, `runs`) and two indexes the
-  worker creates on its first request.
+- `schema.sql` matches the four tables (`presence`, `runs`, `leaderboard_ips`,
+  `leaderboard_names`) and two indexes the worker creates on its first
+  request.
 
 Published from `presence/` with Freebuff Sites (preview environment, D1 binding
 `PRESENCE_DB`). The client endpoints are the `ENDPOINT` constants in
