@@ -10,6 +10,7 @@
 
 const TTL_MS = 20000;
 const CLEANUP_MS = 30000;
+const MAX_BODY = 256;
 const ID_RE = /^[A-Za-z0-9_-]{8,64}$/;
 const ALLOWED_ORIGINS = [
   /^https:\/\/[a-z0-9-]+\.github\.io$/,
@@ -23,18 +24,21 @@ const CORS = {
   'Access-Control-Max-Age': '86400'
 };
 
-let schemaReady = false;
-let lastCleanupAt = 0;
+// Per-database state keeps separate test databases isolated and avoids global
+// flags leaking between Worker requests or local test runs.
+const schemaReady = new WeakSet();
+const lastCleanupAt = new WeakMap();
 
 async function ensureSchema(env) {
-  if (schemaReady) return;
-  await env.PRESENCE_DB.prepare(
+  const db = env.PRESENCE_DB;
+  if (schemaReady.has(db)) return;
+  await db.prepare(
     'CREATE TABLE IF NOT EXISTS presence (id TEXT PRIMARY KEY, last_seen INTEGER NOT NULL)'
   ).run();
-  await env.PRESENCE_DB.prepare(
+  await db.prepare(
     'CREATE INDEX IF NOT EXISTS idx_presence_last_seen ON presence(last_seen)'
   ).run();
-  schemaReady = true;
+  schemaReady.add(db);
 }
 
 function json(data, status) {
@@ -42,7 +46,8 @@ function json(data, status) {
     status: status || 200,
     headers: Object.assign({}, CORS, {
       'content-type': 'application/json; charset=utf-8',
-      'cache-control': 'no-store'
+      'cache-control': 'no-store',
+      'x-content-type-options': 'nosniff'
     })
   });
 }
@@ -53,11 +58,18 @@ function originAllowed(origin) {
   return false;
 }
 
+function cleanupInterval(env) {
+  const raw = Number(env.PRESENCE_CLEANUP_MS);
+  return Number.isFinite(raw) && raw > 0 ? raw : CLEANUP_MS;
+}
+
 async function cleanupStale(env, now) {
-  const every = Number(env.PRESENCE_CLEANUP_MS) > 0 ? Number(env.PRESENCE_CLEANUP_MS) : CLEANUP_MS;
-  if (lastCleanupAt && now - lastCleanupAt < every) return;
-  lastCleanupAt = now;
-  await env.PRESENCE_DB.prepare('DELETE FROM presence WHERE last_seen < ?').bind(now - TTL_MS).run();
+  const db = env.PRESENCE_DB;
+  const every = cleanupInterval(env);
+  const last = lastCleanupAt.get(db) || 0;
+  if (last && now - last < every) return;
+  lastCleanupAt.set(db, now);
+  await db.prepare('DELETE FROM presence WHERE last_seen < ?').bind(now - TTL_MS).run();
 }
 
 async function liveCount(env, now) {
@@ -69,6 +81,22 @@ async function liveCount(env, now) {
   return Number.isFinite(n) && n >= 0 ? Math.floor(n) : 0;
 }
 
+function declaredTooLarge(request) {
+  const raw = request.headers.get('content-length');
+  if (raw == null) return false;
+  const n = Number(raw);
+  return Number.isFinite(n) && n > MAX_BODY;
+}
+
+function parsePresenceBody(raw) {
+  if (raw.length > MAX_BODY) return { error: 'too_large', status: 413 };
+  let data = null;
+  try { data = JSON.parse(raw); } catch (err) { return { error: 'bad_json', status: 400 }; }
+  const id = data && typeof data === 'object' && typeof data.id === 'string' ? data.id : '';
+  if (!ID_RE.test(id)) return { error: 'bad_id', status: 400 };
+  return { data, id };
+}
+
 async function handlePresence(request, env) {
   const now = Date.now();
   if (request.method === 'GET') {
@@ -78,14 +106,13 @@ async function handlePresence(request, env) {
   if (!originAllowed(request.headers.get('origin') || '')) {
     return json({ error: 'origin_not_allowed' }, 403);
   }
+  if (declaredTooLarge(request)) return json({ error: 'too_large' }, 413);
 
   let raw = '';
   try { raw = await request.text(); } catch (err) { return json({ error: 'bad_body' }, 400); }
-  if (raw.length > 256) return json({ error: 'too_large' }, 413);
-  let data = null;
-  try { data = JSON.parse(raw); } catch (err) { return json({ error: 'bad_json' }, 400); }
-  const id = data && typeof data.id === 'string' ? data.id : '';
-  if (!ID_RE.test(id)) return json({ error: 'bad_id' }, 400);
+  const parsed = parsePresenceBody(raw);
+  if (parsed.error) return json({ error: parsed.error }, parsed.status);
+  const { data, id } = parsed;
 
   if (data.leave === true) {
     await env.PRESENCE_DB.prepare('DELETE FROM presence WHERE id = ?').bind(id).run();
@@ -97,6 +124,8 @@ async function handlePresence(request, env) {
   return json({ count: await liveCount(env, now), ttlMs: TTL_MS });
 }
 
+export const __test = { originAllowed, cleanupInterval, parsePresenceBody, declaredTooLarge };
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -106,6 +135,7 @@ export default {
       await ensureSchema(env);
       if (url.pathname === '/presence') return await handlePresence(request, env);
       if (url.pathname === '/' || url.pathname === '/health') {
+        if (request.method !== 'GET') return json({ error: 'method_not_allowed' }, 405);
         return json({ ok: true, service: 'ironblood-presence', ttlMs: TTL_MS });
       }
       return json({ error: 'not_found' }, 404);

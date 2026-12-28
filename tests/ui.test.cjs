@@ -753,10 +753,13 @@ test('PvP HUD shows both names and health bars, with rematch and safe menu exit 
   assert.match(css, /\.duel-actions \{\n\s*display: flex;\n\s*flex-wrap: wrap;/);
   assert.match(css, /\.lobby-card\.pvp \.lobby-hint span \{ color: #ffb066; \}/);
   // Keyboard: Enter asks for a rematch, Escape leaves safely.
-  const keys = game.match(/function onKeyDown\(e\)\s*\{([\s\S]*?)\n\}/);
-  assert.ok(keys, 'onKeyDown found');
-  assert.match(keys[1], /if \(game\.state === 'ended' && net\.pvp\) \{\n\s*if \(e\.repeat\) return;\n\s*if \(e\.code === 'Escape'\) \{ e\.preventDefault\(\); goToMenu\('', ''\); return; \}/);
-  assert.match(keys[1], /if \(e\.code === 'Enter' \|\| e\.code === 'NumpadEnter'\) \{\n\s*if \(tag === 'button'\) return;\n\s*e\.preventDefault\(\);\n\s*duelRematch\(\);/);
+  const keys = game.match(/function handleDuelEndKey\(e, tag\)\s*\{([\s\S]*?)\n\}/);
+  assert.ok(keys, 'handleDuelEndKey found');
+  assert.match(keys[1], /if \(!\(game\.state === 'ended' && net\.pvp\)\) return false;/);
+  assert.match(keys[1], /if \(e\.repeat\) return true;/);
+  assert.match(keys[1], /if \(e\.code === 'Escape'\) \{ e\.preventDefault\(\); goToMenu\('', ''\); return true; \}/);
+  assert.match(keys[1], /if \(isEnterKey\(e\)\) \{\n\s*if \(tag === 'button'\) return true;\n\s*e\.preventDefault\(\);\n\s*duelRematch\(\);/);
+  assert.match(game, /const KEY_GUARDS = \[[^\]]*handleDuelEndKey\];/);
   // Pause rules: duel pause text keeps the solo saga; guest local pause offers LEAVE THE DUEL.
   assert.match(game, /'You will return to the main menu and leave the duel\. Your solo saga is unchanged\.'/);
   assert.match(game, /if \(quitBtn\) setBtnText\(quitBtn, quitBtnLabel, net\.pvp \? 'LEAVE THE DUEL' : 'LEAVE THE RAID'\);/);
@@ -926,7 +929,7 @@ test('enemy orbs use the real Pixel Art Spells strips with the same colours, hit
   assert.match(fx, /spin: 2\.0/);
   // Network snapshots keep the new sprite id.
   assert.match(game, /x: r1\(p\.x\), y: r1\(p\.y\), vx: r1\(p\.vx\), vy: r1\(p\.vy\), r: p\.r, c: p\.color, d: p\.dark, f: p\.fx \|\| null,/);
-  assert.match(game, /kind: 'ember', fx: p\.f \|\| 'fireball'/);
+  assert.match(game, /k\.kind = 'ember'; k\.fx = p\.f \|\| 'fireball'; k\.x = p\.x;/);
   // Credits and licence files name the pack and every new strip.
   assert.match(credits, /DevWizard/);
   assert.match(credits, /Pixel Art Spells/);
@@ -961,7 +964,8 @@ test('airborne projectile rendering lifts sprites along the height axis with a s
   // Snapshot fields carry age and seed, so co-op guests derive the same height.
   const game = read('js/game.js');
   assert.match(game, /l: r2\(p\.life\), a: r2\(p\.age\), tr: tr, sd: r2\(p\.seed \|\| 0\)/);
-  assert.match(game, /life: p\.l, age: p\.a, trail: trail, seed: p\.sd, damage: 0/);
+  assert.match(game, /k\.r = p\.r; k\.color = p\.c; k\.dark = p\.d; k\.life = p\.l; k\.age = p\.a; k\.seed = p\.sd; k\.damage = 0;/);
+  assert.match(game, /k\.trail = copySnapshotTrail\(p, k\);/);
 });
 
 test('boss death stays exactly at the death spot for every boss and Skarn death frames share the feet anchor', () => {
@@ -970,8 +974,11 @@ test('boss death stays exactly at the death spot for every boss and Skarn death 
   assert.match(bossDraw, /if \(b\.state === 'dying'\) \{[\s\S]*?alpha = k > \.72 \? clamp\(\(1 - k\) \/ \.28, 0, 1\) : 1;/);
   assert.equal(/Math\.sin\(t \* 75|xOff|yOff/.test(bossDraw), false, 'no dying slide, hop or dead offset variables');
   assert.equal((bossDraw.match(/c\.translate\(b\.x, b\.y\);/g) || []).length, 1, 'boss draws at its own position once');
-  assert.match(game, /if \(b\.state === 'dying'\) \{\s*\n\s*b\.dieT \+= dt; b\.deathFx -= dt;/);
+  assert.match(game, /if \(b\.state === 'dying'\) \{ updateBossDying\(b, dt\); return; \}/);
+  const dying = game.match(/function updateBossDying\(b, dt\)\s*\{([\s\S]*?)\n\}/);
+  assert.ok(dying && /b\.dieT \+= dt; b\.deathFx -= dt;/.test(dying[1]), 'dying tick lives in updateBossDying');
   assert.equal(/b\.state === 'dying'[\s\S]{0,400}?b\.x\s*\+=|b\.state === 'dying'[\s\S]{0,400}?b\.y\s*\+=/.test(game), false, 'dying never moves the boss position');
+  assert.equal(/b\.x\s*[+\-]?=|b\.y\s*[+\-]?=/.test(dying[1]), false, 'updateBossDying never changes boss x or y');
   // Sprites draw every boss at its own feet anchor; Skarn's burn strip is nudged back onto it.
   const sprites = read('js/sprites.js');
   assert.match(sprites, /c\.scale\(b\.faceX \|\| 1, 1\);\n\s*var flame = .*?;\n\s*blit\(c, id, a, idx, flame\);/);
@@ -1051,9 +1058,11 @@ test('dash keeps an attack that is already running and never starts a new attack
   }
   // While dashT > 0 the attack update is still allowed to finish, and the
   // attack input gate is closed until the dash ends (no queued new swing).
-  const upd = game.slice(game.indexOf('// attack state\n  if (p.attack) {'), game.indexOf('// hold-to-charge:', game.indexOf('// attack state\n  if (p.attack) {')));
-  assert.match(upd, /if \(p\.attack && a\.t >= a\.dur\) \{/);
-  assert.equal(/dashT/.test(upd.slice(0, upd.indexOf('// hold-to-charge:'))), false, 'the running attack advances even while dashing');
+  const upd = game.match(/function advancePlayerAttack\(p, dt\)\s*\{([\s\S]*?)\n\}/);
+  assert.ok(upd, 'advancePlayerAttack found');
+  assert.match(upd[1], /if \(p\.attack && a\.t >= a\.dur\) finishPlayerAttack\(p\);/);
+  assert.equal(/dashT/.test(upd[1]), false, 'the running attack advances even while dashing');
+  assert.match(game, /if \(p\.attack\) advancePlayerAttack\(p, dt\);\n\s*stepPlayerChargeInput\(p, dt, blockHeld\);/);
 });
 
 test('every title and pause button has a clear inline icon and dynamic labels keep it', () => {
@@ -1169,14 +1178,18 @@ test('the main menu offers END CURRENT RUN with a plain confirm and keeps leader
   assert.match(game, /if \(endRunBtn\) endRunBtn\.addEventListener\('click', \(\) => \{ if \(game\.state === 'menu' && hasRunInProgress\(\)\) showEndRunConfirm\(true\); \}\);/);
   assert.match(game, /if \(endRunYesBtn\) endRunYesBtn\.addEventListener\('click', confirmEndRun\);/);
   assert.match(game, /if \(endRunNoBtn\) endRunNoBtn\.addEventListener\('click', \(\) => showEndRunConfirm\(false\)\);/);
-  assert.match(game, /if \(endRunConfirmEl\) endRunConfirmEl\.addEventListener\('click', \(e\) => \{ if \(e\.target === endRunConfirmEl\) showEndRunConfirm\(false\); \}\);/);
+  assert.match(game, /if \(endRunConfirmEl\) endRunConfirmEl\.addEventListener\('click', onEndRunDialogClick\);/);
+  const endDialog = game.match(/function onEndRunDialogClick\(e\)\s*\{([\s\S]*?)\n\}/);
+  assert.ok(endDialog && /if \(e\.target === endRunConfirmEl\) showEndRunConfirm\(false\);/.test(endDialog[1]));
   assert.match(game, /if \(endRunConfirmEl\) endRunConfirmEl\.classList\.add\(\x27hidden\x27\);\n\s*endEl\.classList\.add/);
   // Keyboard guard: Enter cannot start a run behind the dialog; Escape and P cancel it.
-  const key = game.match(/function onKeyDown\(e\) \{([\s\S]*?)\n\}/);
-  assert.ok(key, 'onKeyDown found');
-  assert.match(key[1], /const endRunOpen = game\.state === 'menu' && endRunConfirmEl && !endRunConfirmEl\.classList\.contains\('hidden'\);/);
-  assert.match(key[1], /if \(endRunOpen\) \{\n\s*if \(e\.code === 'Escape' \|\| e\.code === 'KeyP'\) \{ e\.preventDefault\(\); showEndRunConfirm\(false\); return; \}/);
-  assert.match(key[1], /if \(\(e\.code === 'Enter' \|\| e\.code === 'NumpadEnter'\) && tag !== 'button'\) \{ e\.preventDefault\(\); return; \}/);
+  assert.match(game, /function isEndRunConfirmOpen\(\) \{\n  return game\.state === 'menu' && endRunConfirmEl && !endRunConfirmEl\.classList\.contains\('hidden'\);\n\}/);
+  const endKey = game.match(/function handleEndRunConfirmKey\(e, tag\)\s*\{([\s\S]*?)\n\}/);
+  assert.ok(endKey, 'handleEndRunConfirmKey found');
+  assert.match(endKey[1], /if \(!isEndRunConfirmOpen\(\)\) return false;/);
+  assert.match(endKey[1], /if \(isPauseKey\(e\.code\)\) \{ e\.preventDefault\(\); showEndRunConfirm\(false\); return true; \}/);
+  assert.match(endKey[1], /if \(isEnterKey\(e\) && tag !== 'button'\) \{ e\.preventDefault\(\); return true; \}/);
+  assert.match(game, /const KEY_GUARDS = \[[^\]]*handleEndRunConfirmKey[^\]]*\];/);
   // The button keeps its inline icon and label span.
   assert.match(buttonHtml(html, 'endRunBtn'), /<svg class="btn-ico"[\s\S]*?<span class="btn-label">END CURRENT RUN<\/span>/);
 });
@@ -1264,7 +1277,8 @@ test('Saga Complete and the victory ledger fit, scroll inside the card, and offe
   assert.match(game, /const lbScroll = document\.querySelector\('#leaderboard \.board-scroll'\);\n\s*if \(lbScroll\) lbScroll\.scrollTop = 0;/);
   assert.match(game, /if \(lbBackBtn\) lbBackBtn\.addEventListener\('click', closeLeaderboard\);/);
   assert.match(game, /function closeLeaderboard\(\) \{\n  goToMenu\('', ''\);\n\}/);
-  assert.match(game, /if \(endMenuBtn\) endMenuBtn\.addEventListener\('click', \(\) => \{ if \(game\.state === 'ended'\) goToMenu\('', ''\); \}\);/);
+  assert.match(game, /if \(endMenuBtn\) endMenuBtn\.addEventListener\('click', onEndMenuButtonClick\);/);
+  assert.match(game, /function onEndMenuButtonClick\(\) \{ if \(game\.state === 'ended'\) goToMenu\('', ''\); \}/);
   // Solo victory opens the ledger; SAGA SUMMARY leads to the scrollable end card with Quit.
   assert.match(game, /openLeaderboard\(run\.id, 'victory'\)/);
   assert.match(game, /if \(lbSummaryBtn\) lbSummaryBtn\.classList\.toggle\('hidden', !victory\);/);

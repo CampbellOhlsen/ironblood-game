@@ -3,7 +3,9 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
+const { pathToFileURL } = require('node:url');
 const P = require('../js/presence.js');
 
 const root = path.resolve(__dirname, '..');
@@ -245,9 +247,11 @@ test('presence client collapses overlapping refreshes and ignores a reply that l
 
 function makeFakeD1() {
   const rows = new Map();
+  const log = [];
   const db = {
-    rows,
+    rows, log,
     prepare(sql) {
+      log.push(sql);
       let args = [];
       const stmt = {
         bind(...values) { args = values; return stmt; },
@@ -290,7 +294,7 @@ test('presence worker counts live heartbeats, removes leavers and drops stale ro
   assert.match(src, /'Access-Control-Allow-Origin': '\*'/);
   assert.ok(src.indexOf('function originAllowed') > 0 && src.indexOf("request.headers.get('origin')") > 0, 'POST heartbeats check Origin');
   assert.equal(/Math\.random/.test(src), false, 'the service never invents a random count');
-  const worker = (await import('data:text/javascript;base64,' + Buffer.from(src).toString('base64'))).default;
+  const worker = (await loadWorker()).default;
   const db = makeFakeD1();
   const env = { PRESENCE_DB: db, PRESENCE_CLEANUP_MS: 1 };
   const call = async (method, route, body, origin) => {
@@ -354,4 +358,187 @@ test('presence worker counts live heartbeats, removes leavers and drops stale ro
   const failed = await worker.fetch(new Request('https://presence.test/presence', { method: 'GET' }), { PRESENCE_DB: broken });
   assert.equal(failed.status, 503);
   assert.equal((await failed.json()).error, 'unavailable');
+});
+
+let cachedWorker = null;
+async function loadWorker() {
+  // Cloudflare loads presence/worker.js as an ES module. This repo is CommonJS,
+  // so copy the exact source to a temporary .mjs file for an isolated import.
+  // The module keeps all state per database (WeakSet/WeakMap), so one import
+  // can serve every test and stays valid after the temporary file is removed.
+  if (cachedWorker) return cachedWorker;
+  const src = fs.readFileSync(path.join(root, 'presence/worker.js'), 'utf8');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ib-presence-'));
+  const file = path.join(dir, 'worker.mjs');
+  fs.writeFileSync(file, src);
+  try {
+    cachedWorker = await import(pathToFileURL(file).href);
+    return cachedWorker;
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+test('presence worker validates origins, cleanup intervals and body shape', async () => {
+  const mod = await loadWorker();
+  const T = mod.__test;
+  assert.ok(T && typeof T.originAllowed === 'function' && typeof T.cleanupInterval === 'function');
+  for (const origin of [
+    'https://campbellohlsen.github.io', 'https://game.github.io', 'https://team-1.github.io',
+    'https://pv-test.freebuff.site', 'https://a.b.freebuff.site',
+    'http://localhost:3000', 'http://127.0.0.1:5173'
+  ]) assert.equal(T.originAllowed(origin), true, origin);
+  for (const origin of [
+    '', null, undefined, 42, 'http://game.github.io', 'https://github.io', 'https://a.b.github.io',
+    'https://freebuff.site', 'https://evil-example.freebuff.site.evil', 'https://evil.example',
+    'http://localhost.evil.com', 'https://game.github.io/path', 'https://game.github.io:443',
+    'https://GAME.github.io', 'ftp://localhost:3000'
+  ]) assert.equal(T.originAllowed(origin), false, String(origin));
+  assert.equal(T.cleanupInterval({}), 30000);
+  for (const bad of [0, -1, 'nope', '0', NaN, Infinity, null]) {
+    assert.equal(T.cleanupInterval({ PRESENCE_CLEANUP_MS: bad }), 30000, String(bad));
+  }
+  assert.equal(T.cleanupInterval({ PRESENCE_CLEANUP_MS: '1' }), 1);
+  assert.equal(T.cleanupInterval({ PRESENCE_CLEANUP_MS: 60000 }), 60000);
+  assert.deepEqual(T.parsePresenceBody('x'.repeat(257)), { error: 'too_large', status: 413 });
+  assert.deepEqual(T.parsePresenceBody('{'), { error: 'bad_json', status: 400 });
+  for (const raw of ['null', '[]', '"abc"', '3', '{}', '{"id":123}', '{"id":null}', '{"id":[]}']) {
+    assert.deepEqual(T.parsePresenceBody(raw), { error: 'bad_id', status: 400 }, raw);
+  }
+  assert.equal(T.parsePresenceBody('{"id":"short"}').error, 'bad_id');
+  assert.equal(T.parsePresenceBody('{"id":"' + 'x'.repeat(65) + '"}').error, 'bad_id');
+  const okMin = T.parsePresenceBody('{"id":"12345678"}');
+  assert.equal(okMin.id, '12345678');
+  assert.equal(T.parsePresenceBody('{"id":"' + 'x'.repeat(64) + '"}').id.length, 64);
+  assert.equal(T.parsePresenceBody('{"id":"A_z-09XY","leave":true}').data.leave, true);
+  const request = (header) => ({ headers: new Headers(header) });
+  assert.equal(T.declaredTooLarge(request({})), false);
+  assert.equal(T.declaredTooLarge(request({ 'content-length': '256' })), false);
+  assert.equal(T.declaredTooLarge(request({ 'content-length': '257' })), true);
+  assert.equal(T.declaredTooLarge(request({ 'content-length': 'nope' })), false);
+  assert.equal(T.declaredTooLarge(request({ 'content-length': 'Infinity' })), false);
+});
+
+test('presence worker isolates schema/cleanup per database and hardens request errors', async () => {
+  const mod = await loadWorker();
+  const worker = mod.default;
+  const db = makeFakeD1();
+  const env = { PRESENCE_DB: db, PRESENCE_CLEANUP_MS: 60000 };
+  const call = async (method, route, body, origin, extraHeaders) => {
+    const headers = Object.assign({ 'content-type': 'text/plain;charset=UTF-8' }, extraHeaders || {});
+    const originValue = origin === undefined ? 'https://game.github.io' : origin;
+    if (originValue !== null) headers.origin = originValue;
+    const init = { method, headers };
+    if (body !== undefined) init.body = typeof body === 'string' ? body : JSON.stringify(body);
+    const res = await worker.fetch(new Request('https://presence.test' + route, init), env);
+    return { status: res.status, data: await res.json().catch(() => null), headers: res.headers };
+  };
+  const countSql = (re) => db.log.filter((sql) => re.test(sql)).length;
+
+  const first = await call('GET', '/presence');
+  assert.equal(first.status, 200);
+  assert.equal(first.headers.get('x-content-type-options'), 'nosniff');
+  assert.equal(countSql(/^CREATE TABLE/), 1, 'schema table created once');
+  assert.equal(countSql(/^CREATE INDEX/), 1, 'schema index created once');
+  assert.equal(countSql(/^DELETE FROM presence WHERE last_seen/), 1, 'first count cleans stale rows');
+
+  // Second request on the same database reuses the schema and cleanup throttle.
+  await call('POST', '/presence', { id: 'session-one' });
+  await call('GET', '/presence');
+  assert.equal(countSql(/^CREATE TABLE/), 1);
+  assert.equal(countSql(/^CREATE INDEX/), 1);
+  assert.equal(countSql(/^DELETE FROM presence WHERE last_seen/), 1, 'cleanup throttled inside the interval');
+  assert.equal(db.rows.size, 1);
+
+  // A second database gets its own schema and first cleanup, even with the same module instance.
+  const db2 = makeFakeD1();
+  const env2 = { PRESENCE_DB: db2, PRESENCE_CLEANUP_MS: 60000 };
+  const second = await worker.fetch(new Request('https://presence.test/presence'), env2);
+  assert.equal(second.status, 200);
+  assert.equal(db2.log.filter((sql) => /^CREATE TABLE/.test(sql)).length, 1);
+  assert.equal(db2.log.filter((sql) => /^DELETE FROM presence WHERE last_seen/.test(sql)).length, 1);
+
+  // Origin handling at the HTTP boundary.
+  assert.equal((await call('POST', '/presence', { id: 'session-two' }, 'https://pv-demo.freebuff.site')).status, 200);
+  assert.equal((await call('POST', '/presence', { id: 'session-three' }, 'http://localhost:3000')).status, 200);
+  assert.equal((await call('POST', '/presence', { id: 'session-four' }, 'https://evil.example')).status, 403);
+  assert.equal((await call('POST', '/presence', { id: 'session-five' }, 'https://GAME.github.io')).status, 403);
+  assert.equal((await call('POST', '/presence', { id: 'session-six' }, '')).status, 403);
+
+  // Malformed JSON values and ids take the bad_id path at the HTTP boundary.
+  for (const raw of ['null', '[]', '"text"', '7', '{}', JSON.stringify({ id: 123 })]) {
+    assert.equal((await call('POST', '/presence', raw)).status, 400, raw);
+  }
+  assert.equal((await call('POST', '/presence', JSON.stringify({ id: 'x'.repeat(65) }))).status, 400);
+  assert.equal((await call('POST', '/presence', JSON.stringify({ id: 'session-one' }))).status, 200, '8+ char id accepted');
+  assert.equal((await call('POST', '/presence', JSON.stringify({ id: 'session-one', leave: 'true' }))).status, 200);
+  assert.equal(db.rows.has('session-one'), true, 'only boolean true leave removes a session');
+  assert.equal((await call('POST', '/presence', JSON.stringify({ id: 'y'.repeat(64) }))).status, 200, '64 char id accepted');
+  assert.equal((await call('POST', '/presence', 'x'.repeat(300))).status, 413);
+  const insertsBeforeBadBodies = db.log.filter((sql) => /^INSERT/.test(sql)).length;
+  assert.equal(insertsBeforeBadBodies, 6);
+
+  // Health/root methods are GET only; unknown methods and paths do not touch the database.
+  assert.equal((await call('GET', '/')).status, 200);
+  assert.equal((await call('POST', '/health', {})).status, 405);
+  assert.equal((await call('DELETE', '/health')).status, 405);
+  assert.equal((await call('POST', '/nope', {})).status, 404);
+  assert.equal((await call('HEAD', '/presence')).status, 405);
+  assert.equal((await call('PATCH', '/presence', {})).status, 405);
+
+  // A declared oversized body is rejected before reading the stream.
+  const big = {
+    method: 'POST', url: 'https://presence.test/presence',
+    headers: new Headers({ origin: 'https://game.github.io', 'content-length': '300' }),
+    async text() { throw new Error('body must not be read'); }
+  };
+  const bigRes = await worker.fetch(big, env);
+  assert.equal(bigRes.status, 413);
+  assert.equal((await bigRes.json()).error, 'too_large');
+
+  // A body stream failure returns bad_body rather than a 503.
+  const brokenBody = {
+    method: 'POST', url: 'https://presence.test/presence',
+    headers: new Headers({ origin: 'https://game.github.io' }),
+    async text() { throw new Error('stream broke'); }
+  };
+  const bodyRes = await worker.fetch(brokenBody, env);
+  assert.equal(bodyRes.status, 400);
+  assert.equal((await bodyRes.json()).error, 'bad_body');
+  assert.equal(db.log.filter((sql) => /^INSERT/.test(sql)).length, insertsBeforeBadBodies, 'bad bodies write no rows');
+
+  // A write failure reports unavailable and does not invent success.
+  const writeFail = {
+    prepare(sql) {
+      if (/^INSERT/.test(sql)) throw new Error('write down');
+      return db.prepare(sql);
+    }
+  };
+  const wf = await worker.fetch(new Request('https://presence.test/presence', {
+    method: 'POST', headers: { origin: 'https://game.github.io' }, body: JSON.stringify({ id: 'write-fail-id' })
+  }), { PRESENCE_DB: writeFail });
+  assert.equal(wf.status, 503);
+  assert.equal((await wf.json()).error, 'unavailable');
+});
+
+test('presence worker never invents a count from malformed database rows', async () => {
+  const worker = (await loadWorker()).default;
+  const cases = [
+    [{ n: 'many' }, 0], [{ n: -3 }, 0], [{ n: Infinity }, 0], [{ n: NaN }, 0],
+    [null, 0], [{}, 0], [{ n: '2.9' }, 2], [{ n: 4.7 }, 4]
+  ];
+  for (const [row, expected] of cases) {
+    const db = {
+      prepare() {
+        return {
+          bind() { return this; },
+          async run() { return {}; },
+          async first() { return row; }
+        };
+      }
+    };
+    const res = await worker.fetch(new Request('https://presence.test/presence'), { PRESENCE_DB: db });
+    assert.equal(res.status, 200, JSON.stringify(row));
+    assert.equal((await res.json()).count, expected, JSON.stringify(row));
+  }
 });

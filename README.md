@@ -17,7 +17,7 @@ The fifth arena, **The Storm-Howe**, holds the last two lords. Its ward stones c
 - On a phone, turn the screen sideways and use the on-screen stick, BLOCK, DASH and weapon (STRIKE / SWORD / SPEAR) buttons. Hold BLOCK to guard the front, and hold the STRIKE button to charge and release it to strike.
 - **Online player count:** the main menu shows `N playing now` (for example `3 playing now`) from real open game connections. Each open page sends a heartbeat every 5 s while the menu is visible (every 15 s during a run or in a hidden tab) to the tiny presence service in `presence/`; sessions older than 20 s are dropped, and closing a tab removes its session at once. Heartbeats must come from an allowed game origin (`https://...github.io` game page, `*.freebuff.site` previews or localhost). The count updates live while the menu is open and refreshes on page load, on run start and on return to the menu. A real zero shows `0 playing now`; if the service cannot be reached the badge shows `player count unavailable` and the game stays playable. The digits use Barlow Condensed with tabular numerals so `3` reads clearly as a number.
 - **Solo:** press PLAY SOLO (or Enter) on the title screen.
-- **Co-op:** press HOST CO-OP and share the room code or invite link, or join with a code. In the raid lobby (host or join) each player can type a username: it is checked by the name filter ("That name is not allowed. Please pick another." if refused), the last good name is remembered in the save, and an empty field uses the class name. Your name shows above your character for every player in the raid. A guest picks their class before joining. Each player keeps their own class, sprite, weapon and weapon boons. Co-op uses the public PeerJS broker, so the game itself is still a static site. Co-op keeps 60 fps by sending snapshots at most 20 times a second with only the data that changed (a full refresh once a second) and guest input at most 20 times a second plus a 5 Hz heartbeat, with hot loops reusing buffers, gradients and scratch objects to keep allocations low. When the whole party loses, every player's boons, health, stamina, score, kills and leftover boon picks clear on every screen; the same fresh state applies when the host starts a new run or cycle, quits, or a guest leaves and rejoins. A solo run keeps its boons only when it resumes a saga still in progress.
+- **Co-op:** press HOST CO-OP and share the room code or invite link, or join with a code. In the raid lobby (host or join) each player can type a username: it is checked by the name filter ("That name is not allowed. Please pick another." if refused), the last good name is remembered in the save, and an empty field uses the class name. Your name shows above your character for every player in the raid. A guest picks their class before joining. Each player keeps their own class, sprite, weapon and weapon boons. Co-op uses the public PeerJS broker, so the game itself is still a static site. Co-op keeps 60 fps by sending snapshots at most 20 times a second with only the data that changed (a full refresh once a second) and guest input at most 20 times a second plus a 5 Hz heartbeat, with hot loops reusing buffers, gradients, scratch objects, and pooled snapshot item objects and trail points to keep allocations low. When the whole party loses, every player's boons, health, stamina, score, kills and leftover boon picks clear on every screen; the same fresh state applies when the host starts a new run or cycle, quits, or a guest leaves and rejoins. A solo run keeps its boons only when it resumes a saga still in progress.
 - **PvP 1v1 duel:** press PVP 1V1 on the title screen to open a duel room, then share its code or invite link. The same room flow as co-op is used: the host creates the room, the rival joins with the code or link and picks a class and name. A duel has exactly two fighters (a third joiner is refused). Both fighters start apart in the Ashen Pit with their class's normal attacks, charge, block and dash, no boons and no arena hazards. The HUD shows both names and health bars: your bar at top left, your rival's bar at top centre, both rows in the party list, and name tags over both fighters. The host runs the fight; the first fighter to reach 0 HP loses the round. The round-over screen shows VICTORY or DEFEAT, both names, a REMATCH button (Enter) and RETURN TO MAIN MENU (Esc). Either fighter can press REMATCH: the guest asks the host and the host starts the next round. If a fighter leaves or drops, the other sees a clear OPPONENT LEFT or THE HOST LEFT screen and can return to the menu. Duels never touch the solo saga, boons, best score or leaderboards. In a duel the host's pause also pauses the guest, while the guest's pause only offers LEAVE THE DUEL.
 - **Pick a class** on the title screen before you start: Bjorn (unarmed brawler), Astrið (spear huntress), Halvar (sword-skald) or Sigrún (axe rune-knight). Each class has its own sprite, weapon, strengths and weapon boons. The chosen class is saved with your saga. You can also change class in the co-op lobby before a raid; the sprite, weapon and weapon boons update at once. Once a solo run starts, the chosen Viking is locked for the whole run: the title-screen cards are disabled and the pause screen has no class picker. The lock lifts after a death, after Saga Complete, or when you end the run yourself. To end a saved run from the main menu, press END CURRENT RUN (shown while a run is in progress), read the confirm, and choose YES, END CURRENT RUN. This clears the saved cycle, bosses and boons back to the start so you can pick a new Viking and start fresh. Your leaderboard, best score and boon history stay as they are; the score of the ended run is not recorded. Ending a run from the pause menu's QUIT RUN also clears the saved run.
 - **Difficulty:** choose Easy, Normal or Hard on the title screen. Easy bosses are slower, weaker and attack less often; Hard bosses are faster, stronger and attack more often. The choice is saved, shown in the HUD and in the co-op lobby, and the host's choice sets the raid difficulty.
@@ -84,7 +84,7 @@ js/bossart.js         boss art (IB.BossArt)
 js/arenaart.js        arena backgrounds and weather (IB.ArenaArt)
 js/vendor/peerjs.min.js  online co-op transport (MIT)
 assets/               sprites, FX strips, class portraits, audio
-tests/                Node tests (core.test.cjs, presence.test.cjs, perf.test.cjs, ui.test.cjs)
+tests/                Node tests (core.test.cjs, presence.test.cjs, perf.test.cjs, ui.test.cjs, refactor.test.cjs)
 presence/             tiny Cloudflare Worker + D1 online player count service
 tools/                asset build scripts (including make_sigrun_axes.py), browser-perf.js, post_discord.sh
 assets/sprites/candidates/  three Sigrún axe candidate sheets (preview only, not live)
@@ -101,7 +101,7 @@ render.yaml           Render Blueprint (static site named "ironblood")
 The test suite uses Node's built-in runner (Node 20+) and needs no install:
 
 ```sh
-npm test                # 136 tests: unit, edge, integration, presence, UI wiring/security and perf budgets
+npm test                # 146 tests: unit, edge, integration, presence, UI wiring/security, refactor and perf budgets
 npm run test:coverage   # line/branch coverage for js/core.js
 ```
 
@@ -122,20 +122,31 @@ single-pass Fafnir flame, per-round FX plan and prewarm eviction/release,
 no inline handlers, external scripts, unsafe sinks or webhook URLs, the
 Sigrún axe candidate sheets and unchanged live sheet hash, and the shipped
 Skarn death-frame anchor decoded from the PNG, the axe hit-flash frame 38
-silhouette, and the 400-entry charge tint/rim cache eviction behaviour). `tests/presence.test.cjs`
-(9 tests) covers the menu count text and fallback words,
+silhouette, and the 400-entry charge tint/rim cache eviction behaviour). `tests/refactor.test.cjs`
+(7 tests) checks the six rewritten functions and their helpers stay under 10
+decisions, guest snapshot lists and trail points reuse objects with steady
+counts across changing sizes and shape flips, class attacks keep their
+shapes/damage/charge tiers/counters, host player simulation covers charging,
+release, stamina, block, attacks, movement and dash, boss phases cover intro,
+cast/recover, rage, breath and dying anchoring, enemy waves cover spawn
+order/hard waves/timers/steering/shots/separation, and upgrade buying covers
+solo, practice, co-op sync and refusals. `tests/presence.test.cjs`
+(12 tests) covers the menu count text and fallback words,
 heartbeat/leave/error behaviour, HTTP/JSON/network/timeout failures,
 in-flight refresh collapsing and late replies after stop, hidden-menu
 cadence, no repeat announcements for an unchanged count, and the real
 `presence/worker.js` logic against a fake D1 database (heartbeats, leave,
-stale-row expiry, bad ids, origin checks, CORS, 413/405/503).
+stale-row expiry, bad ids, origin checks, CORS, per-database schema/cleanup
+state, malformed bodies/headers/count rows, 413/405/503).
 `tests/perf.test.cjs` (6 tests) keeps the hot pure helpers, projectile flight
 and the 20 Hz co-op helpers inside generous time budgets.
 
 The suite also covers the extra hard wave rules, unseen-boon weighting and saved history, floor-plane aim/hit/block helpers, the new 0.18 s charge hold delay, `inFloorLine`/`inFloorCone` floor-plane enemy markers, the stamina bar and pause-name rules, the ten-boss rotation/scaling/cycle and leaderboard counts, the two new lords and stages, the run-in-progress class lock and main-menu end-run confirm, and the PvP room, host-authoritative combat, HUD, rematch and disconnect wiring.
 
-Current result: 136 tests pass; `js/core.js` is at 100 % lines, 94.80 %
-branches and 100 % functions.
+Current result: 146 tests pass (core 73, perf 6, presence 12, UI 48,
+refactor 7); `js/core.js` is at 100 % lines, 94.80 % branches and 100 %
+functions. V8 coverage of `presence/worker.js` through the presence tests is
+71/71 ranges and 11/11 functions; the deployed Worker was left unchanged.
 
 The browser-only code (loop, canvas, audio, PeerJS, DOM) is checked in a real
 browser at 1280×720 and 844×390 (touch) with the console open, including a

@@ -339,7 +339,11 @@ and `#menuPresenceText`, sets `data-state` to `checking`, `online` or
 D1 `presence(id, last_seen)` (with a `last_seen` index), serves `POST
 /presence` (heartbeat / leave; allowed game Origin required), `GET /presence`
 (count) and CORS, ignores rows older than 20 s and deletes stale rows at most
-every 30 s.
+every 30 s. Schema/cleanup state is kept per database (`WeakSet`/`WeakMap`),
+request bodies are capped at 256 bytes (declared oversized bodies are refused
+before reading), responses carry `nosniff`, and malformed database rows count
+as zero. `presence/worker.js` exports `__test` helpers for the Node tests;
+the deployed Worker was not changed.
 
 ## 12. `js/game.js` boundaries
 
@@ -458,12 +462,20 @@ Sending rates and omission rules:
   player objects and their `dashDir`; `applySnapshotBoss()` reuses the boss
   object while key, cycle, party size and difficulty match;
   `applySnapshotEnemies()` swaps two buffers (`snapEnemyBufs`) and reuses an
-  enemy with the same id and kind; `snapPickupsBuf`, `snapTelegraphsBuf`,
-  `snapRingsBuf`, `snapProjectilesBuf`, `snapBurstsBuf` and `snapTextsBuf` are
-  refilled in place. Missing lists count as empty (`snapList`), a bad `dd`
-  falls back to `[0, 0]`, a bad projectile `tr` to an empty trail, and a
-  missing `uc` keeps the previous upgrade choices. `SNAPSHOT_SCREENS` maps
-  `st` to the lobby / playing / upgrade / paused / ended handler.
+  enemy with the same id and kind. Pickups, telegraphs, rings, projectiles,
+  bursts and texts each use two swap buffers plus a free pool
+  (`snapPickupBufs`/`snapPickupFree`, `snapTelegraphBufs`/`snapTelegraphFree`,
+  `snapRingBufs`/`snapRingFree`, `snapProjectileBufs`/`snapProjectileFree`,
+  `snapBurstBufs`/`snapBurstFree`, `snapTextBufs`/`snapTextFree`, and
+  `snapTrailPointFree` for projectile trail points). `takeSnapItem` reuses a
+  pooled wrapper or creates one only on first use; `releaseSnapTail` returns
+  the unused tail to the pool so live lengths and pool sizes stay bounded.
+  Reused rings clear `hitIds` in place, and line telegraphs keep one
+  `lineDir` object across shape flips. Missing lists count as empty
+  (`snapList`), a bad `dd` falls back to `[0, 0]`, a bad projectile `tr` to an
+  empty trail, and a missing `uc` keeps the previous upgrade choices.
+  `SNAPSHOT_SCREENS` maps `st` to the lobby / playing / upgrade / paused /
+  ended handler.
 - Delayed connection closes (160 ms for a full room, 220 ms for a refused
   name) are tracked in `net.closeTimers` via `closeConnSoon()` and cleared by
   `destroyPeer()` through `clearCloseTimers()`. Every send goes through

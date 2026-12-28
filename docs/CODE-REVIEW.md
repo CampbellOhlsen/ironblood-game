@@ -3,7 +3,10 @@
 Review date: 2026-12-27 (follow-up changes 2026-12-28 are listed in
 [CHANGELOG.md](../CHANGELOG.md): charge tint and ready window, real enemy shot
 sprites, head-first sky rain, dash attack rule, button icons, Skarn spawn
-sprites, and scrollable Saga Complete/ledger cards with Quit).
+sprites, scrollable Saga Complete/ledger cards with Quit, guest snapshot list
+pooling, six legacy function rewrites, and the presence Worker tests).
+Part D at the end of this file records the latest state; earlier Part A/B/C
+tables are kept as their original baselines.
 Baseline: commit `655848d` (tree identical to `7f66d8b`)
 Scope: every project file (HTML, CSS, JavaScript, Python build tools, docs).
 
@@ -175,8 +178,10 @@ Severity: **H** = correctness or risk, **M** = maintainability or waste,
 | `guestLocalUpdate` | 44 | 57 | Guest prediction |
 | `updateBoss` | 42 | 91 | Boss state machine |
 
-69 of 312 functions have a heuristic count above 10. Most are dispatch-style
-code, so stage 4 extracts only pure, low-risk helpers (see section 10).
+69 of 312 functions have a heuristic count above 10 at this baseline. Most
+are dispatch-style code, so stage 4 extracts only pure, low-risk helpers (see
+section 10). The six largest gameplay/dispatch exceptions were later split in
+Part D; see Part D for the current count and remaining list.
 
 ## 6. Performance assessment
 
@@ -371,11 +376,11 @@ Every stage was checked with a clean console at 1280×720 and 844×390:
 
 ### Remaining notes and exceptions
 
-- Large dispatch functions in `js/game.js` (`updateGame`, `applySnapshot`,
-  `onKeyDown`, `bindEvents`) still exceed the 10-decision target by design:
-  they are the game's rule table and event map. Low-risk helpers were
-  extracted; further splitting needs gameplay regression checks beyond this
-  pass and is listed as follow-up work.
+- Large functions in `js/game.js` that were not part of the Part D rewrites
+  (`guestLocalUpdate`, `endGame`, `startGame`, `applyGuestFx`, `syncHud`,
+  `applySnapshotPlayers` and other legacy handlers) still exceed
+  the 10-decision target. Part D lists the current 61 of 545 count, the
+  six exceptions that were removed from this list, and why the rest remain.
 - Art-only modules (`js/art.js`, `js/bossart.js`, `js/arenaart.js`,
   `js/fxart.js`, `js/sprites.js`, `js/enemyart.js`) were reviewed for
   structure and resource use but not reformatted, to keep visuals identical.
@@ -480,7 +485,7 @@ New-code strengths (no change needed):
 | `hostSendSnapshot` | 15 | 19 | new |
 | `renderRunBoard` | 9 | 47 | new |
 
-Target for this pass: bring the new / grown functions (`applySnapshot` top level, `onHostData` top level, `guestSendInput`, `setSavedName`, `hostSendSnapshot`) under 10 decisions by extracting helpers. Old dispatch functions (`bindEvents`, `onKeyDown`, `updatePlayer`, `guestLocalUpdate`, `renderUpgradeScreen`, `updateBoss`, `updateEnemies`, `applyGuestFx`, `hurtPlayer`) remain large by design and are listed as follow-up, as in Part A.
+Target for this pass: bring the new / grown functions (`applySnapshot` top level, `onHostData` top level, `guestSendInput`, `setSavedName`, `hostSendSnapshot`) under 10 decisions by extracting helpers. Old dispatch functions (`guestLocalUpdate`, `applyGuestFx`, `hurtPlayer` and others) were left as follow-up in that pass; Part D later splits six of the old dispatch functions and gives the current list.
 
 ## B5. Performance and memory baseline (before stage 2)
 
@@ -615,7 +620,7 @@ Notes:
 
 New split helpers under 10: `hostHandleJoin` 8, `hostHandleInput` 9, `hostHandleName` 3, `hostHandleClass` 4, `guestInputDue` 3, `guestUpdateAim` 5, `runRowHtml` 7, `runNameCell` 3, `runPartyHtml` 2, `publishLobbyClass` 7, `pickLobbyClass` 5, `applyLocalName` 9, `updateGuestRoster` 7, `applyFreshSaga` 1, `hideBoonHud` 3, `safeSend` 3, `closeConnSoon` 2, `hasOpenGuest` 5, `applySnapshotScreen` 2.
 
-Remaining functions above 10: **62 of 359** (baseline 66 of 283; the new count includes the new single-purpose helpers). New helpers above 10 are single-purpose wire mappers where inline defaults and `||` / `?:` inflate the heuristic: `applySnapshotPlayers` (51, 53 lines), `applySnapshotTelegraphs` (17), `applySnapshotEnemies` (14), `applySnapshotMeta` (13), `applySnapshotBoss` (11). They are safe and readable; split further only when changing them. Old dispatch and gameplay functions remain documented exceptions, unchanged by this pass: `bindEvents` 92, `onKeyDown` 75, `updatePlayer` 65, `renderUpgradeScreen` 42, `updateBoss` 42, `updateEnemies` 38, `endGame` 36, `applyGuestFx` 32, `hurtPlayer` 30, `hitBossWithMelee` 29, `hitEnemyWithMelee` 28, `startGame` 28, `syncHudCentre` 26, `syncHud` 22, `handleGuestData` 22.
+Remaining functions above 10 at the end of Part B: **62 of 359** (baseline 66 of 283; the new count includes the new single-purpose helpers). New helpers above 10 were single-purpose wire mappers where inline defaults and `||` / `?:` inflate the heuristic: `applySnapshotPlayers` (51, 53 lines), `applySnapshotTelegraphs` (17), `applySnapshotEnemies` (14), `applySnapshotMeta` (13), `applySnapshotBoss` (11). They are safe and readable; split further only when changing them. Old dispatch and gameplay functions left as follow-up by that pass included `endGame` 36, `applyGuestFx` 32, `hurtPlayer` 30, `hitBossWithMelee` 29, `hitEnemyWithMelee` 28, `startGame` 28, `syncHudCentre` 26, `syncHud` 22, `handleGuestData` 22. Part D later split six of the old dispatch exceptions (`bindEvents`, `onKeyDown`, `updatePlayer`, `updateBoss`, `updateEnemies`, `renderUpgradeScreen`); see Part D for the current 61 of 545 count.
 
 ### Tests and coverage
 
@@ -647,8 +652,8 @@ Behaviour checks at both widths and in co-op:
 
 ### Residual follow-ups
 
-- Single-purpose snapshot mappers above 10 decisions (`applySnapshotPlayers`, `applySnapshotTelegraphs`, `applySnapshotEnemies`, `applySnapshotMeta`, `applySnapshotBoss`) are readable and tested in the browser; split them only if they need changes.
-- The old dispatch/gameplay functions listed above remain for a future pass; they are outside this feature set.
+- Single-purpose snapshot mappers above 10 decisions (`applySnapshotPlayers` 55, `applySnapshotEnemies` 15, `applySnapshotBoss` 11 after Part D; `applySnapshotTelegraphs` and `applySnapshotMeta` are now under 10) are readable and tested in the browser; split them only if they need changes.
+- The old dispatch/gameplay functions left by Part B were followed up in Part D: six were split under 10 decisions and the remaining 61 functions above 10 are listed there.
 - `applyVolumes()` still cancels scheduled gain values on each slider input; documented, no issue measured.
 - No change to look, gameplay, balance, boss colours, charge HUD size, leaderboard layout, pause rules, wire format or save format. Old saves and old solo run records keep working (covered by `parseSave` tests and browser save flows).
 
@@ -709,11 +714,12 @@ doc, and fixed the findings below. No new runtime dependency was added.
 
 No new helper exceeds the 10-decision target: `finiteOr`, `safeColor`,
 `projectileFlight`, `liveAnim`, `healthBarGradient`, `sanitize*` and
-`drawProjectileShadow` are simple guard/loop helpers. Legacy dispatch and
-gameplay functions listed in B11 (`bindEvents`, `onKeyDown`, `updatePlayer`,
-`updateBoss`, `updateEnemies`, `renderUpgradeScreen`, etc.) remain above 10;
-they were not rewritten because their behaviour is covered and a broad
-rewrite would add gameplay risk without a measured problem.
+`drawProjectileShadow` are simple guard/loop helpers. The legacy functions
+that pass left above 10 were not rewritten in Part C because that pass was
+scoped to the feature fixes; Part D then split six of them (`bindEvents`,
+`onKeyDown`, `updatePlayer`, `updateBoss`, `updateEnemies`,
+`renderUpgradeScreen`) with behaviour tests and records the current 61 of 545
+remaining functions.
 
 ### Local browser verification (desktop + phone, clean console)
 
@@ -769,11 +775,11 @@ frame by frame. Its worthwhile findings were fixed in a follow-up commit:
   wording.
 - **Stale docs:** `CONTRIBUTING.md` now states 136 tests and 94.80 % core
   branch coverage, matching the suite (README updated too).
-- **Deliberately not done:** the large legacy dispatch/gameplay functions
-  listed in B11 were not rewritten under this pass; splitting them is a
-  separate, higher-risk refactor with no current correctness failure. The
-  game also stays in one `js/game.js` shell; splitting HUD/transport modules
-  is the recommended next structural pass.
+- **Deliberately not done in Part C:** the large legacy dispatch/gameplay
+  functions were not rewritten under that pass; Part D followed up with the
+  six documented exceptions and behaviour tests. The game still stays in one
+  `js/game.js` shell; splitting HUD/transport modules is the recommended next
+  structural pass.
 
 ### Live verification (GitHub Pages)
 
@@ -828,19 +834,116 @@ Online live smoke (separate browser contexts, public PeerJS broker):
   showed `PVP DUEL · 125 / 125 HP`, `pvp: true` on both, solo `runActive`
   stayed false; zero errors.
 
-### Remaining trade-offs (not "nothing left")
+### Remaining trade-offs after Part D
 
-- Legacy large dispatch/gameplay functions above 10 decisions remain as
-  documented in B11; splitting them is a separate refactor.
-- Guest snapshot list buffers are reused in place, but individual wrapper
-  objects for pickups/telegraphs/rings/projectiles/bursts/texts are still
-  created per snapshot at 20 Hz. Player, enemy, boss and dash-direction reuse
-  stays; item-level pooling was not added because the allocation rate is small
-  and measured browser frame time stayed clean.
-- All ten arena canvases are prebuilt at boot; kept because it prevents a
-  first-frame hitch and the count is bounded.
-- Presence worker origin/rate/body limits live in the deployed Worker service,
-  which cannot be redeployed from this pass; the browser client was hardened
-  and tested for HTTP, JSON, network, timeout, in-flight and late-reply cases.
+- The six legacy dispatch/gameplay exceptions named in Part C were split into
+  helpers under 10 decisions in Part D; the current remaining list (61 of
+  545 functions above 10) and why are in Part D.
+- Guest snapshot wrapper objects for pickups/telegraphs/rings/projectiles/
+  bursts/texts are now pooled and reused in Part D (double buffers plus free
+  pools), so the 20 Hz snapshot no longer allocates new wrappers per item.
+- The presence Worker was hardened and covered by tests in Part D; its
+  deployed copy was left alone because a live test or redeploy is outside
+  this workspace.
+- Still open: all ten arena canvases are prebuilt at boot (bounded, prevents a
+  first-frame hitch), and `js/game.js` remains one shell. See Part D.
 - The axe candidates are intentionally not swapped live; the live Sigrún
   sprite stays byte-identical until the owner picks one.
+
+## Part D. 2026-12-28 legacy refactor, snapshot pooling and Worker pass
+
+Baseline: Part C final state. This pass keeps all features, balance, art,
+audio, save format and wire format the same. The live Sigrún sprite and the
+three axe candidate sheets in `assets/sprites/candidates/` are untouched.
+
+### Legacy functions rewritten (exception list updated)
+
+- `bindEvents`: 1 decision (was ~93). Listener wiring is split into named
+  binders (`bindKeyboardAndMouse`, `bindPrimaryMenuButtons`,
+  `bindDuelResultButtons`, `bindEndRunButtons`, `bindLobbyScreenButtons`,
+  `bindPauseAndEndButtons`, `bindDocumentClickBlur`, `bindPageHide`,
+  `bindTouchJoystick`, `bindTouchAttackButtons`, `bindNameInputs`).
+- `onKeyDown`: 8 decisions (was ~75). Key handling is split into guard and
+  screen helpers (`handleTextFieldKey`, `handleLeaderboardKey`,
+  `handleDuelEndKey`, `handleGuestPauseKey`, `handleUpgradeChoiceKey`,
+  `handleNonPlayingKey`, `handlePlayingRepeat`, `handlePlayingKey`).
+- `updatePlayer`: 5 decisions (was ~65). Simulation is split into
+  `tickPlayerTimers`, `updatePlayerAim`, `updatePlayerBlock`,
+  `advancePlayerAttack`, `stepPlayerChargeInput`, `regenPlayerStamina`,
+  `updateDashMotion`, `updateWalkMotion` and their small helpers.
+- `updateBoss`: 5 decisions (was ~42). State machine steps are
+  `tickBossTimers`, `updateBossIntro`, `updateBossIdle`, `updateBossCast`,
+  `updateBossRecover`, `updateBossBreath`, `updateBossDying`,
+  `tryStartPendingRage`.
+- `updateEnemies`: 2 decisions (was ~38). Per-foe work is split into
+  `updateEnemy`, `tickEnemyTimers`, `advanceEnemySpawn`,
+  `updateEnemyCombat`, `steerMeleeEnemy`, `steerRangedEnemy`,
+  `moveEnemyBySteer`, `separateEnemy`, `enemyStartMelee`, `enemyStartShot`,
+  `enemyFireShot`.
+- `renderUpgradeScreen`: 5 decisions (was ~42). Markup is built by
+  `upgradeRenderStateKey`, `renderUpgradeHeader`, `renderUpgradeOptions`,
+  `renderUpgradePicks`, `renderUpgradeBoard`, `renderUpgradeHint`.
+- All six names are removed from the exception lists. A new structural test
+  in `tests/refactor.test.cjs` asserts every rewritten function and every
+  extracted helper has fewer than 10 decisions.
+
+The current heuristic count (same measure as Part A) is **61 of 545 named
+functions above 10**. Reasons the rest remain: this pass was scoped to the six
+documented exceptions; the largest untouched functions are legacy monoliths
+whose rules are already covered and whose split would add regression risk
+without a measured problem — `guestLocalUpdate` 61 (guest prediction loop),
+`applySnapshotPlayers` 55 (wire field copy with inline defaults),
+`endGame` 42, `startGame` 37, `applyGuestFx` 34, `syncHud` 32,
+`handleGuestData` 31, `syncHudCentre` 31, `hurtPlayer` 30,
+`hitBossWithMelee` 29, `hitEnemyWithMelee` 28, `updateArena` 28. The other 49
+are 11–24 decision single-purpose handlers, HUD builders, net setup and
+snapshot mappers; they are readable and covered by the browser/static tests,
+so they are left for a future pass that changes them.
+
+### Guest snapshot object reuse
+
+- Pickups, telegraphs, rings, projectiles, bursts and texts now use double
+  buffers plus free pools: `snapPickupBufs`/`snapPickupFree`,
+  `snapTelegraphBufs`/`snapTelegraphFree`, `snapRingBufs`/`snapRingFree`,
+  `snapProjectileBufs`/`snapProjectileFree`, `snapBurstBufs`/`snapBurstFree`,
+  `snapTextBufs`/`snapTextFree`, and `snapTrailPointFree` for trail points.
+- `takeSnapItem` reuses a pooled object (or allocates only on first use) and
+  `releaseSnapTail` returns the unused tail after a shorter snapshot. Live
+  lists hold only live objects, both buffers hold only live references, and
+  rings clear `hitIds` in place. `snapDirForTelegraph` keeps one reusable
+  `lineDir` vector per telegraph across line/cone shape flips.
+- `tests/refactor.test.cjs` runs 120 snapshots with counts cycling through
+  5/2/0/4/1/3 plus null entries and non-array inputs, asserting live lengths,
+  buffer totals and that the distinct wrapper/trail-point object sets stay
+  bounded by the largest live count; a reset to five proves every wrapper is
+  reused from the existing set.
+
+### Tests and coverage
+
+- `node --test tests/*.test.cjs`: **146 tests, 146 pass, 0 fail** — core 73,
+  perf 6, presence 12, UI 48, refactor 7.
+- `npm run test:coverage`: 73 core tests; `js/core.js` 100 % lines, 94.80 %
+  branches, 100 % functions (unchanged).
+- `tests/refactor.test.cjs` (new) proves the refactors keep behaviour: class
+  attack shapes/damage/timing/charge tiers/counters, charging hold/release/
+  fade/out-of-breath/stamina/block/dash, boss intro/idle/cast/recover/rage/
+  breath/dying timing and anchored position, enemy spawn order/hard wave/
+  timers/melee and ranged steering/shots/separation, and upgrade buying/
+  co-op sync/guest refusal/solo save/practice no-save/auto-pick rules.
+- Presence Worker V8 coverage through `tests/presence.test.cjs`: **71/71
+  ranges and 11/11 functions** (`NODE_V8_COVERAGE` on the exact worker source
+  loaded as a temporary `.mjs`). All tests use one imported worker module;
+  per-database `WeakSet`/`WeakMap` state keeps separate fake D1 databases
+  isolated. New cases cover malformed/negative/fractional count rows and the
+  worker hardening (early `content-length` 413 before reading the body, body
+  stream failure -> 400, method/path separation, per-database schema/cleanup,
+  `nosniff`, `__test` helpers, odd cleanup intervals).
+- Worker deployment: the deployed Worker was **not** redeployed or live-tested
+  because it cannot be exercised from this workspace without a redeploy;
+  hardening and coverage are local-only. The browser client continues to be
+  tested for HTTP, JSON, network, timeout and late replies.
+
+### Live verification
+
+Live boss death, fresh co-op/PvP and screenshot results on the final deploy
+are recorded in the release notes below (added after the deploy).

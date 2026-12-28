@@ -1204,85 +1204,122 @@ function enemyFireShot(e) {
   });
   emberBurst(ox, oy, e.color || '#e8e0b0', 5, 160);
 }
-function updateEnemies(dt) {
-  for (const e of enemies) {
-    e.flashT = Math.max(0, e.flashT - dt);
-    if (e.cd > 0) e.cd -= dt;
-    if (e.spawnT < ENEMY_SPAWN_T) {
-      // Clawing out of the ground: harmless and does not act yet. Its first-attack
-      // timer still ticks, so the first strike lands at about the old time.
-      const was = e.spawnT;
-      e.spawnT += dt;
-      e.moving = false;
-      if (was < 0 && e.spawnT >= 0) enemyErupt(e);
-      continue;
-    }
-    if (e.staggerT > 0) { e.staggerT -= dt; e.moving = false; continue; }
-    e.stateT += dt;
-    const tgt = nearestAlive(e.x, e.y);
-    if (!tgt) { e.moving = false; continue; }
-    const dx = tgt.x - e.x, dy = tgt.y - e.y, d = Math.hypot(dx, dy) || 1;
-    if (e.state === 'wind') {
-      e.moving = false;
-      if (e.stateT >= e.windup) {
-        if (e.kind === 'ranged') enemyFireShot(e);
-        e.state = 'recover'; e.stateT = 0;
-      }
-    } else if (e.state === 'recover') {
-      e.moving = false;
-      if (e.stateT >= e.recover) { e.state = 'idle'; e.stateT = 0; }
-    } else {
-      e.faceX = dx < 0 ? -1 : 1;
-      const nx = dx / d, ny = dy / d;
-      let mx = 0, my = 0;
-      if (e.kind === 'melee') {
-        if (e.cd <= 0 && d <= e.meleeR + 8) {
-          enemyStartMelee(e, tgt);
-        } else if (d > e.meleeR - 2) {
-          // Curve in around the target, so packs flank instead of lining up.
-          const bend = (e.orbit || 1) * Math.sin((game.time + e.seed) * .85 + e.seed) * .55;
-          mx = nx - ny * bend; my = ny + nx * bend;
-          if (d > 260) { mx += nx * .25; my += ny * .25; }
-        } else {
-          // Stalk and circle while the next strike is prepared: no passive standing.
-          const dir = e.orbit || 1;
-          const radial = clamp((d - (e.meleeR + 20)) / 34, -1, 1);
-          mx = -ny * dir * .95 + nx * radial * .75;
-          my = nx * dir * .95 + ny * radial * .75;
-        }
-      } else {
-        const minR = e.rangeMin || 210, maxR = e.rangeMax || 360;
-        const dir = Math.sin((game.time + e.seed) * .55 + e.seed * 2.1) >= 0 ? 1 : -1;
-        if (d < minR) {
-          // Backpedal fast when crowded and slide sideways along the arena edge.
-          const back = d < minR * .55 ? 1.25 : 1;
-          mx = -nx * back - ny * dir * .6; my = -ny * back + nx * dir * .6;
-        } else if (d > maxR) {
-          mx = nx - ny * dir * .4; my = ny + nx * dir * .4;
-        } else {
-          // Circle at range inside the band and keep drifting between shots.
-          const band = clamp((d - (minR + maxR) * .5) / ((maxR - minR) * .5 || 1), -1, 1);
-          mx = -ny * dir - nx * band * .35; my = nx * dir - ny * band * .35;
-        }
-        if (e.cd <= 0 && d < (e.shotRange || 560)) enemyStartShot(e, tgt);
-      }
-      if (e.state === 'idle') {
-        const ml = Math.hypot(mx, my);
-        if (ml > .001) {
-          mx /= ml; my /= ml;
-          e.x += mx * e.speed * dt; e.y += my * e.speed * dt;
-          e.walkT += dt; e.moving = true;
-        } else e.moving = false;
-      }
-    }
-    // Keep foes from stacking on each other.
-    for (const o of enemies) {
-      if (o === e) continue;
-      const sx = e.x - o.x, sy = (e.y - o.y) / .7, sd = Math.hypot(sx, sy) || 1;
-      if (sd < 56) { const push = (56 - sd) / 56 * 78 * dt; e.x += sx / sd * push; e.y += sy / sd * push * .7; }
-    }
-    clampObjToArena(e, 30);
+const enemySteer = { x: 0, y: 0 };
+
+function tickEnemyTimers(e, dt) {
+  e.flashT = Math.max(0, e.flashT - dt);
+  if (e.cd > 0) e.cd -= dt;
+}
+
+function advanceEnemySpawn(e, dt) {
+  if (e.spawnT >= ENEMY_SPAWN_T) return false;
+  // Clawing out of the ground: harmless and does not act yet. Its first-attack
+  // timer still ticks, so the first strike lands at about the old time.
+  const was = e.spawnT;
+  e.spawnT += dt;
+  e.moving = false;
+  if (was < 0 && e.spawnT >= 0) enemyErupt(e);
+  return true;
+}
+
+function handleEnemyWind(e) {
+  e.moving = false;
+  if (e.stateT < e.windup) return;
+  if (e.kind === 'ranged') enemyFireShot(e);
+  e.state = 'recover'; e.stateT = 0;
+}
+
+function handleEnemyRecover(e) {
+  e.moving = false;
+  if (e.stateT >= e.recover) { e.state = 'idle'; e.stateT = 0; }
+}
+
+function steerMeleeEnemy(e, nx, ny, d, tgt) {
+  if (e.cd <= 0 && d <= e.meleeR + 8) {
+    enemyStartMelee(e, tgt);
+    return;
   }
+  const dir = e.orbit || 1;
+  if (d > e.meleeR - 2) {
+    // Curve in around the target, so packs flank instead of lining up.
+    const bend = dir * Math.sin((game.time + e.seed) * .85 + e.seed) * .55;
+    enemySteer.x = nx - ny * bend; enemySteer.y = ny + nx * bend;
+    if (d > 260) { enemySteer.x += nx * .25; enemySteer.y += ny * .25; }
+    return;
+  }
+  // Stalk and circle while the next strike is prepared: no passive standing.
+  const radial = clamp((d - (e.meleeR + 20)) / 34, -1, 1);
+  enemySteer.x = -ny * dir * .95 + nx * radial * .75;
+  enemySteer.y = nx * dir * .95 + ny * radial * .75;
+}
+
+function fillRangedSteer(e, nx, ny, d, minR, maxR) {
+  const dir = Math.sin((game.time + e.seed) * .55 + e.seed * 2.1) >= 0 ? 1 : -1;
+  if (d < minR) {
+    // Backpedal fast when crowded and slide sideways along the arena edge.
+    const back = d < minR * .55 ? 1.25 : 1;
+    enemySteer.x = -nx * back - ny * dir * .6; enemySteer.y = -ny * back + nx * dir * .6;
+    return;
+  }
+  if (d > maxR) {
+    enemySteer.x = nx - ny * dir * .4; enemySteer.y = ny + nx * dir * .4;
+    return;
+  }
+  // Circle at range inside the band and keep drifting between shots.
+  const band = clamp((d - (minR + maxR) * .5) / ((maxR - minR) * .5 || 1), -1, 1);
+  enemySteer.x = -ny * dir - nx * band * .35; enemySteer.y = nx * dir - ny * band * .35;
+}
+
+function steerRangedEnemy(e, nx, ny, d, tgt) {
+  const minR = e.rangeMin || 210, maxR = e.rangeMax || 360;
+  fillRangedSteer(e, nx, ny, d, minR, maxR);
+  if (e.cd <= 0 && d < (e.shotRange || 560)) enemyStartShot(e, tgt);
+}
+
+function moveEnemyBySteer(e, dt) {
+  if (e.state !== 'idle') return;
+  const mx = enemySteer.x, my = enemySteer.y;
+  const ml = Math.hypot(mx, my);
+  if (ml <= .001) { e.moving = false; return; }
+  e.x += mx / ml * e.speed * dt; e.y += my / ml * e.speed * dt;
+  e.walkT += dt; e.moving = true;
+}
+
+function updateEnemyCombat(e, tgt, dt) {
+  const dx = tgt.x - e.x, dy = tgt.y - e.y, d = Math.hypot(dx, dy) || 1;
+  if (e.state === 'wind') { handleEnemyWind(e); return; }
+  if (e.state === 'recover') { handleEnemyRecover(e); return; }
+  e.faceX = dx < 0 ? -1 : 1;
+  const nx = dx / d, ny = dy / d;
+  enemySteer.x = 0; enemySteer.y = 0;
+  if (e.kind === 'melee') steerMeleeEnemy(e, nx, ny, d, tgt);
+  else steerRangedEnemy(e, nx, ny, d, tgt);
+  moveEnemyBySteer(e, dt);
+}
+
+function separateEnemy(e, dt) {
+  // Keep foes from stacking on each other.
+  for (const o of enemies) {
+    if (o === e) continue;
+    const sx = e.x - o.x, sy = (e.y - o.y) / .7, sd = Math.hypot(sx, sy) || 1;
+    if (sd < 56) { const push = (56 - sd) / 56 * 78 * dt; e.x += sx / sd * push; e.y += sy / sd * push * .7; }
+  }
+}
+
+function updateEnemy(e, dt) {
+  tickEnemyTimers(e, dt);
+  if (advanceEnemySpawn(e, dt)) return;
+  if (e.staggerT > 0) { e.staggerT -= dt; e.moving = false; return; }
+  e.stateT += dt;
+  const tgt = nearestAlive(e.x, e.y);
+  if (!tgt) { e.moving = false; return; }
+  updateEnemyCombat(e, tgt, dt);
+  separateEnemy(e, dt);
+  clampObjToArena(e, 30);
+}
+
+function updateEnemies(dt) {
+  for (const e of enemies) updateEnemy(e, dt);
 }
 function updateStage(dt) {
   if (!game.stageActive) return;
@@ -2498,19 +2535,24 @@ function beginUpgradePhase() {
 }
 
 let upgradeRenderKey = '';
-function renderUpgradeScreen() {
-  if (game.state !== 'upgrade') return;
-  const lp = getLocalPlayer();
-  const weapon = (lp && lp.weapon) || WEAPONS.sword;
-  const cls = classFor(lp && lp.classId);
-  const choices = (lp && lp.upgradeChoices) || [];
-  const fb = net.mode === 'guest' ? (game.fightBoard || { rows: [], total: 0 }) : leaderboardRows(game.fightDamage);
-  const fbRows = Array.isArray(fb.rows) ? fb.rows : [];
+function upgradeWeaponFor(lp) { return (lp && lp.weapon) || WEAPONS.sword; }
+function upgradeChoicesFor(lp) { return (lp && lp.upgradeChoices) || []; }
+function upgradeFightBoard() {
+  if (net.mode === 'guest') return game.fightBoard || { rows: [], total: 0 };
+  return leaderboardRows(game.fightDamage);
+}
+function upgradeBoardRows(fb) { return Array.isArray(fb.rows) ? fb.rows : []; }
+
+function upgradeRenderStateKey(lp, choices, weapon, cls, fbRows) {
+  const pick = lp ? (lp.upgradePick || '-') : '-';
+  const upgrades = lp && lp.upgrades ? lp.upgrades.join(',') : '';
+  const picks = players.map(p => p.upgradePick || '-').join('|');
   const fbKey = fbRows.map(r => r.name + ':' + r.amount).join(',');
   // Rebuild the cards only when something changed, so hover and clicks stay steady between snapshots.
-  const key = [choices.join(','), players.length, lp ? (lp.upgradePick || '-') : '-', lp && lp.upgrades ? lp.upgrades.join(',') : '', players.map(p => p.upgradePick || '-').join('|'), isTouch ? 1 : 0, weapon.id, cls.id, fbKey].join(';');
-  if (key === upgradeRenderKey) return;
-  upgradeRenderKey = key;
+  return [choices.join(','), players.length, pick, upgrades, picks, isTouch ? 1 : 0, weapon.id, cls.id, fbKey].join(';');
+}
+
+function renderUpgradeHeader(lp, weapon, cls) {
   if (upgradePool) {
     upgradePool.innerHTML = `<span class="upgrade-pool-mark">${escapeHtml(cls.name)}</span><span class="upgrade-pool-text">YOUR BOON POOL · ${escapeHtml(cls.role)} · ${escapeHtml(weapon.label)}</span>`;
   }
@@ -2520,51 +2562,102 @@ function renderUpgradeScreen() {
   upgradeSub.textContent = (players.length > 1
     ? 'Every Viking picks one boon. The next lord wakes when all have chosen.'
     : `Pick one boon. It stays in your saga for every later run. You carry ${save.upgrades.length} boon${save.upgrades.length === 1 ? '' : 's'}.`) + ` Next foes: ${nextFoes.name} — ${nextFoes.melee.name} and ${nextFoes.ranged.name}.`;
+}
+
+function upgradeFootHtml(weapon, owned, mine) {
+  if (mine) return `<span class="upgrade-picked">${boonNumHtml(`CHOSEN · NOW ×${owned + 1}`)}</span>`;
+  return `<span class="upgrade-own">${owned ? boonNumHtml(`STACK ×${owned} → ×${owned + 1}`) : 'NEW BOON'}</span>`;
+}
+
+function upgradeCardClass(lpPicked, mine) {
+  if (mine) return lpPicked ? 'upgrade-card locked chosen' : 'upgrade-card chosen';
+  return lpPicked ? 'upgrade-card locked' : 'upgrade-card';
+}
+
+function upgradeCardOpenHtml(i, lpPicked, mine, color) {
+  const disabled = lpPicked && !mine ? ' disabled' : '';
+  return `<button class="${upgradeCardClass(lpPicked, mine)}" data-i="${i}" type="button"${disabled} style="--u-col:${color}">`;
+}
+
+function upgradeCountHtml(owned) {
+  return owned ? ` <i class="upgrade-count">×${owned + 1}</i>` : '';
+}
+
+function upgradeNowHtml(weapon, owned, now) {
+  return owned ? `<span class="upgrade-now">NOW: ${boonNumHtml(now)}</span>` : '';
+}
+
+function upgradeOptionHtml(id, i, lp, weapon, lpPicked) {
+  const u = UPGRADE_BY_ID[id];
+  if (!u) return '';
   const myList = (lp && lp.upgrades) || [];
+  const owned = myList.filter(x => x === id).length;
+  const mine = !!(lp && lp.upgradePick === id);
+  const nm = boonName(u, weapon);
+  const total = boonDesc(u, weapon, owned + 1);
+  const now = owned ? boonDesc(u, weapon, owned) : '';
+  return upgradeCardOpenHtml(i, lpPicked, mine, u.color) +
+    `<span class="upgrade-key">${i + 1}</span>` +
+    `<span class="upgrade-rune">${boonIconHtml(u)}</span>` +
+    `<span class="upgrade-name">${escapeHtml(nm)}${upgradeCountHtml(owned)}</span>` +
+    `<span class="upgrade-desc">${boonNumHtml(total)}</span>` +
+    upgradeNowHtml(weapon, owned, now) +
+    upgradeFootHtml(weapon, owned, mine) + '</button>';
+}
+
+function renderUpgradeOptions(lp, weapon, choices) {
   const lpPicked = !!(lp && lp.upgradePick);
-  upgradeOptions.innerHTML = choices.map((id, i) => {
-    const u = UPGRADE_BY_ID[id];
-    if (!u) return '';
-    const owned = myList.filter(x => x === id).length;
-    const mine = lp && lp.upgradePick === id;
-    const nm = boonName(u, weapon);
-    const total = boonDesc(u, weapon, owned + 1);
-    const now = owned ? boonDesc(u, weapon, owned) : '';
-    const foot = mine
-      ? `<span class="upgrade-picked">${boonNumHtml(`CHOSEN · NOW ×${owned + 1}`)}</span>`
-      : `<span class="upgrade-own">${owned ? boonNumHtml(`STACK ×${owned} → ×${owned + 1}`) : 'NEW BOON'}</span>`;
-    return `<button class="upgrade-card${lpPicked ? ' locked' : ''}${mine ? ' chosen' : ''}" data-i="${i}" type="button"${lpPicked && !mine ? ' disabled' : ''} style="--u-col:${u.color}">` +
-      `<span class="upgrade-key">${i + 1}</span>` +
-      `<span class="upgrade-rune">${boonIconHtml(u)}</span>` +
-      `<span class="upgrade-name">${escapeHtml(nm)}${owned ? ` <i class="upgrade-count">×${owned + 1}</i>` : ''}</span>` +
-      `<span class="upgrade-desc">${boonNumHtml(total)}</span>` +
-      (owned ? `<span class="upgrade-now">NOW: ${boonNumHtml(now)}</span>` : '') +
-      foot + '</button>';
-  }).join('');
-  if (players.length > 1) {
-    upgradePicks.innerHTML = players.map(p => {
-      const u = p.upgradePick ? UPGRADE_BY_ID[p.upgradePick] : null;
-      const nm = u ? boonName(u, p.weapon || WEAPONS.sword) : '';
-      return `<span class="upgrade-pick${p.upgradePick ? ' done' : ''}"><i style="background:${Core.safeColor(p.color, '#e0a84a')}"></i>${escapeHtml(p.name)}: ${u ? escapeHtml(nm) : (p.upgradePick ? 'READY' : 'choosing...')}</span>`;
-    }).join('');
-  } else {
-    upgradePicks.innerHTML = '';
-  }
-  if (upgradeBoardEl) {
-    upgradeBoardEl.innerHTML = fbRows.length
-      ? `<span class="ub-label">DAMAGE · BOSS ${game.roundIndex + 1}</span>` + fbRows.map(r => {
-          const fbCol = r.kind === 'players' ? '#e0a84a' : (r.kind === 'env' ? '#8d8476' : '#c65a3a');
-          const col = Core.safeColor(r.color, fbCol);
-          return `<span class="ub-row"><i style="background:${col}"></i>${escapeHtml(r.name)} <b>${formatScore(r.amount)}</b> <em>${Math.round(finiteOr(r.share, 0) * 100)}%</em></span>`;
-        }).join('')
-      : '';
-  }
+  upgradeOptions.innerHTML = choices.map((id, i) => upgradeOptionHtml(id, i, lp, weapon, lpPicked)).join('');
+}
+
+function upgradePickChipHtml(p) {
+  const u = p.upgradePick ? UPGRADE_BY_ID[p.upgradePick] : null;
+  const nm = u ? boonName(u, p.weapon || WEAPONS.sword) : '';
+  const label = u ? escapeHtml(nm) : (p.upgradePick ? 'READY' : 'choosing...');
+  return `<span class="upgrade-pick${p.upgradePick ? ' done' : ''}"><i style="background:${Core.safeColor(p.color, '#e0a84a')}"></i>${escapeHtml(p.name)}: ${label}</span>`;
+}
+
+function renderUpgradePicks() {
+  upgradePicks.innerHTML = players.length > 1 ? players.map(upgradePickChipHtml).join('') : '';
+}
+
+function upgradeBoardRowHtml(r) {
+  const fbCol = r.kind === 'players' ? '#e0a84a' : (r.kind === 'env' ? '#8d8476' : '#c65a3a');
+  const col = Core.safeColor(r.color, fbCol);
+  return `<span class="ub-row"><i style="background:${col}"></i>${escapeHtml(r.name)} <b>${formatScore(r.amount)}</b> <em>${Math.round(finiteOr(r.share, 0) * 100)}%</em></span>`;
+}
+
+function renderUpgradeBoard(fbRows) {
+  if (!upgradeBoardEl) return;
+  upgradeBoardEl.innerHTML = fbRows.length
+    ? `<span class="ub-label">DAMAGE · BOSS ${game.roundIndex + 1}</span>` + fbRows.map(upgradeBoardRowHtml).join('')
+    : '';
+}
+
+function renderUpgradeHint(lpPicked) {
   if (lpPicked) {
     const waiting = players.filter(p => !p.upgradePick);
     upgradeHint.textContent = players.length > 1 && waiting.length ? `WAITING FOR ${waiting.map(p => p.name).join(', ')}...` : 'THE NEXT LORD WAKES...';
-  } else {
-    upgradeHint.textContent = isTouch ? 'TAP A CARD TO CHOOSE' : 'PRESS 1, 2 OR 3 · OR CLICK A CARD';
+    return;
   }
+  upgradeHint.textContent = isTouch ? 'TAP A CARD TO CHOOSE' : 'PRESS 1, 2 OR 3 · OR CLICK A CARD';
+}
+
+function renderUpgradeScreen() {
+  if (game.state !== 'upgrade') return;
+  const lp = getLocalPlayer();
+  const weapon = upgradeWeaponFor(lp);
+  const cls = classFor(lp && lp.classId);
+  const choices = upgradeChoicesFor(lp);
+  const fbRows = upgradeBoardRows(upgradeFightBoard());
+  const key = upgradeRenderStateKey(lp, choices, weapon, cls, fbRows);
+  if (key === upgradeRenderKey) return;
+  upgradeRenderKey = key;
+  renderUpgradeHeader(lp, weapon, cls);
+  renderUpgradeOptions(lp, weapon, choices);
+  renderUpgradePicks();
+  renderUpgradeBoard(fbRows);
+  renderUpgradeHint(!!(lp && lp.upgradePick));
 }
 
 function pickUpgrade(i) {
@@ -4270,143 +4363,238 @@ function idleBoss(b, dt) {
   }
 }
 
-function updateBoss(b, dt) {
+function tickBossTimers(b, dt) {
   b.flashT = Math.max(0, b.flashT - dt);
   const attackGap = b.attackGap || BOSS_ATTACK_MIN_GAP;
   b.sinceAttack = Math.min(attackGap, (b.sinceAttack || 0) + dt);
   b.sinceTeleport = (b.sinceTeleport || 0) + dt;
   if (b.teleportCd > 0) b.teleportCd = Math.max(0, b.teleportCd - dt);
+}
 
-  if (b.state === 'intro') {
-    const wasIntro = b.introT;
-    b.introT += dt;
-    // The moment the lord breaks through the ground: dirt, embers, shake and a ground ring.
-    if (wasIntro < 0 && b.introT >= 0) bossErupt(b);
-    if (b.introT >= BOSS_SPAWN_T) { b.state = 'idle'; b.cd = .25; }
-    setBossFace(b);
-    return;
+function updateBossIntro(b, dt) {
+  const wasIntro = b.introT;
+  b.introT += dt;
+  // The moment the lord breaks through the ground: dirt, embers, shake and a ground ring.
+  if (wasIntro < 0 && b.introT >= 0) bossErupt(b);
+  if (b.introT >= BOSS_SPAWN_T) { b.state = 'idle'; b.cd = .25; }
+  setBossFace(b);
+}
+
+function updateBossDying(b, dt) {
+  b.dieT += dt; b.deathFx -= dt;
+  if (b.deathFx <= 0 && b.dieT < 1.3) { b.deathFx = .075; spawnDeathBurst(b); }
+  if (!b.finisher && b.dieT >= 1.12) {
+    // Boss defeat moment: a heavy collapse of smoke and debris (no fire ring).
+    b.finisher = true;
+    game.shake = Math.max(game.shake, 26);
+    smokePuff(b.x, b.y - 60, '#3a2c24', 9, 62);
+    shardBurst(b.x, b.y - 70, '#8c7a66', 14, 380);
+    spawnDust(b.x, b.y, 10);
   }
-  if (b.state === 'dying') {
-    b.dieT += dt; b.deathFx -= dt;
-    if (b.deathFx <= 0 && b.dieT < 1.3) { b.deathFx = .075; spawnDeathBurst(b); }
-    if (!b.finisher && b.dieT >= 1.12) {
-      // Boss defeat moment: a heavy collapse of smoke and debris (no fire ring).
-      b.finisher = true;
-      game.shake = Math.max(game.shake, 26);
-      smokePuff(b.x, b.y - 60, '#3a2c24', 9, 62);
-      shardBurst(b.x, b.y - 70, '#8c7a66', 14, 380);
-      spawnDust(b.x, b.y, 10);
+  if (b.dieT >= 1.55) finishBossDeath(b);
+}
+
+function updateBossBreath(b, dt) {
+  if (b.breathT <= 0) return;
+  b.breathT -= dt;
+  spawnBreathParticles(b, dt);
+}
+
+function tryStartPendingRage(b) {
+  const gap = b.attackGap || BOSS_ATTACK_MIN_GAP;
+  if (!b.pendingRage) return false;
+  if (b.state !== 'idle' && b.state !== 'recover') return false;
+  if (b.sinceAttack < gap) return false;
+  startRage(b);
+  return true;
+}
+
+function updateBossCast(b, dt) {
+  b.castT += dt;
+  for (let i = 0; i < b.events.length; i++) {
+    const e = b.events[i];
+    if (!e.done && b.castT >= e.t) {
+      e.done = true;
+      e.fn();
+      if (b.state !== 'cast') break;
     }
-    if (b.dieT >= 1.55) finishBossDeath(b);
-    return;
   }
-  if (b.breathT > 0) {
-    b.breathT -= dt;
-    spawnBreathParticles(b, dt);
+  if (b.state === 'cast' && b.castT >= b.castDur) {
+    b.state = 'recover'; b.timer = b.recover;
   }
-  if (b.pendingRage && (b.state === 'idle' || b.state === 'recover') && b.sinceAttack >= attackGap) {
-    startRage(b);
-    return;
-  }
+  setBossFace(b);
+}
 
-  if (b.state === 'cast') {
-    b.castT += dt;
-    for (let i = 0; i < b.events.length; i++) {
-      const e = b.events[i];
-      if (!e.done && b.castT >= e.t) {
-        e.done = true;
-        e.fn();
-        if (b.state !== 'cast') break;
-      }
-    }
-    if (b.state === 'cast' && b.castT >= b.castDur) {
-      b.state = 'recover'; b.timer = b.recover;
-    }
-    setBossFace(b);
-    return;
-  }
+function tryBossRageBurst(b) {
+  b.rageChain++;
+  if (b.rageChain % 2 !== 0) return;
+  const tg = nearestAlive(b.x, b.y);
+  if (tg) addGroundHit(tg.x + rand(-24, 24), tg.y + rand(-14, 14), 58, .5, bd(b, 13), b.aura || b.color || '#ff8a3d', { force: .9, fx: 'explosion' });
+}
 
-  if (b.state === 'dash') {
-    updateSkarnDash(b, dt);
-    return;
+function updateBossRecover(b, dt) {
+  b.timer -= dt;
+  if (b.timer <= 0) {
+    b.state = 'idle'; b.act = null; b.cd = (b.phase === 2 ? .18 : .38) * (b.pace || 1);
+    if (b.followUp) { b.forceAct = b.followUp; b.followUp = null; b.cd = .04; }
+    // Enraged bosses keep the pressure on: every other attack in phase 2
+    // is followed by a quick aimed ground burst under the nearest Viking.
+    if (b.phase === 2 && !b.forceAct) tryBossRageBurst(b);
   }
+  setBossFace(b);
+}
 
-  if (b.state === 'recover') {
-    b.timer -= dt;
-    if (b.timer <= 0) {
-      b.state = 'idle'; b.act = null; b.cd = (b.phase === 2 ? .18 : .38) * (b.pace || 1);
-      if (b.followUp) { b.forceAct = b.followUp; b.followUp = null; b.cd = .04; }
-      // Enraged bosses keep the pressure on: every other attack in phase 2
-      // is followed by a quick aimed ground burst under the nearest Viking.
-      if (b.phase === 2 && !b.forceAct) {
-        b.rageChain++;
-        if (b.rageChain % 2 === 0) {
-          const tg = nearestAlive(b.x, b.y);
-          if (tg) addGroundHit(tg.x + rand(-24, 24), tg.y + rand(-14, 14), 58, .5, bd(b, 13), b.aura || b.color || '#ff8a3d', { force: .9, fx: 'explosion' });
-        }
-      }
-    }
-    setBossFace(b);
-    return;
-  }
+function updateBossIdle(b, dt) {
+  idleBoss(b, dt);
+  setBossFace(b);
+  b.cd -= dt;
+  const attackGap = b.attackGap || BOSS_ATTACK_MIN_GAP;
+  if (b.cd <= 0 && b.sinceAttack >= attackGap) chooseBossAttack(b);
+}
 
-  if (b.state === 'idle') {
-    idleBoss(b, dt);
-    setBossFace(b);
-    b.cd -= dt;
-    if (b.cd <= 0 && b.sinceAttack >= attackGap) chooseBossAttack(b);
-  }
+const BOSS_STATE_STEPS = {
+  cast: updateBossCast, dash: updateSkarnDash, recover: updateBossRecover, idle: updateBossIdle
+};
+
+function updateBoss(b, dt) {
+  tickBossTimers(b, dt);
+  if (b.state === 'intro') { updateBossIntro(b, dt); return; }
+  if (b.state === 'dying') { updateBossDying(b, dt); return; }
+  updateBossBreath(b, dt);
+  if (tryStartPendingRage(b)) return;
+  const step = BOSS_STATE_STEPS[b.state];
+  if (step) step(b, dt);
 }
 
 /* ------------------------------------------------------------
    UPDATE
    ------------------------------------------------------------ */
-function updatePlayer(p, dt) {
+function tickPlayerTimers(p, dt) {
   p.hurtInvuln = Math.max(0, p.hurtInvuln - dt);
   if (p.counterT > 0) p.counterT = Math.max(0, p.counterT - dt);
   p.flashT = Math.max(0, p.flashT - dt);
   if (p.dashCd > 0) p.dashCd = Math.max(0, p.dashCd - dt);
-  if (p.dead) { p.deathT += dt; return; }
+}
 
+function updatePlayerAim(p) {
   if (p.netIsRemote) {
     setPlayerAim(p, p.netAim);
     if (p.netDash) { p.netDash = false; tryDashFor(p, p.netMove); }
-  } else {
-    updateAimFor(p);
+    return;
   }
+  updateAimFor(p);
+}
 
-  // attack state
+function playerCanGuard(p, blockHeld) {
+  if (!blockHeld || p.blockBroken || p.stam <= 0) return false;
+  return p.dashT <= 0 && !p.attack && !p.dead;
+}
+
+function startPlayerBlock(p) {
+  if (p.blocking) return;
+  p.blocking = true; p.blockT = 0;
+}
+
+function updatePlayerBlock(p, dt, blockHeld) {
   // block: guard the front while the right mouse button or touch BLOCK is
   // held. Blocking cancels a charge and holds off a new charge until dropped.
-  const blockHeld = blockHeldFor(p);
   if (!blockHeld) p.blockBroken = false;
-  const canGuard = blockHeld && !p.blockBroken && p.stam > 0 && p.dashT <= 0 && !p.attack && !p.dead;
-  if (canGuard) { if (!p.blocking) { p.blocking = true; p.blockT = 0; } }
+  if (playerCanGuard(p, blockHeld)) startPlayerBlock(p);
   else p.blocking = false;
   p.blockT = p.blocking ? (p.blockT || 0) + dt : 0;
   if (p.blockHitT > 0) p.blockHitT = Math.max(0, p.blockHitT - dt);
   if (blockHeld) { p.charging = false; p.chargeT = 0; p.chargeHoldT = 0; p.chargeReadyT = 0; p.chargeExpiredHold = false; p.tapQueued = 0; }
+}
+
+function startPlayerLunge(p, a) {
+  if (a.lunge != null) return a.lunge;
+  return a.type === 2 ? 20 : 12;
+}
+
+function finishPlayerAttack(p) {
+  p.attack = null;
+  p.lastAttackEnd = game.time;
+  p.queued = false;
+  // a buffered tap fires after the swing; holding starts a fresh charge next
+  if (!attackHeldFor(p) && p.tapQueued > 0) { p.tapQueued--; startAttackFor(p); }
+  else if (attackHeldFor(p)) p.tapQueued = 0;
+}
+
+function advancePlayerAttack(p, dt) {
   // attack state
-  if (p.attack) {
-    const a = p.attack;
-    a.t += dt;
-    if (!a.lunged && a.t >= .02) {
-      a.lunged = true;
-      const l = a.lunge != null ? a.lunge : (a.type === 2 ? 20 : 12);
-      // Step along the same floor line the swing is drawn on.
-      const sd = Core.aimScreenDir(a.angle);
-      p.x += sd.x * l; p.y += sd.y * l;
-    }
-    if (!a.hitDone && a.t >= a.hitAt) { a.hitDone = true; doMeleeHit(p, a); }
-    if (p.attack && a.t >= a.dur) {
-      p.attack = null;
-      p.lastAttackEnd = game.time;
-      p.queued = false;
-      // a buffered tap fires after the swing; holding starts a fresh charge next
-      if (!attackHeldFor(p) && p.tapQueued > 0) { p.tapQueued--; startAttackFor(p); }
-      else if (attackHeldFor(p)) p.tapQueued = 0;
+  const a = p.attack;
+  a.t += dt;
+  if (!a.lunged && a.t >= .02) {
+    a.lunged = true;
+    const l = startPlayerLunge(p, a);
+    // Step along the same floor line the swing is drawn on.
+    const sd = Core.aimScreenDir(a.angle);
+    p.x += sd.x * l; p.y += sd.y * l;
+  }
+  if (!a.hitDone && a.t >= a.hitAt) { a.hitDone = true; doMeleeHit(p, a); }
+  if (p.attack && a.t >= a.dur) finishPlayerAttack(p);
+}
+
+function cancelExhaustedCharge(p) {
+  // Out of stamina: the charge cancels into a normal light attack.
+  p.charging = false; p.chargeT = 0; p.chargeHoldT = 0; p.chargeReadyT = 0; p.tapQueued = 0;
+  startAttackFor(p);
+  addFloating(p.x, p.y - 136, 'OUT OF BREATH', '#ffb09a', 22, 800, .7);
+  sparkBurst(p.x, p.y - 70, '#ff8f7a', 6, 200);
+}
+
+function expireFullCharge(p) {
+  // Full charge: 4 s to release the heavy hit. The last 2 s flash on the
+  // sprite; if the window runs out the charge fades and the player must
+  // release and press again for a new attack.
+  p.charging = false; p.chargeT = 0; p.chargeHoldT = 0; p.chargeReadyT = 0;
+  p.chargeExpiredHold = true; p.tapQueued = 0;
+  addFloating(p.x, p.y - 136, 'CHARGE FADED', '#e6d6b4', 22, 800, .7);
+  sparkBurst(p.x, p.y - 70, '#b9a98e', 6, 180);
+}
+
+function advanceHeldCharge(p, dt) {
+  const full = chargeFullFor(p);
+  if (p.chargeT < full) {
+    p.chargeT = Math.min(full, p.chargeT + dt);
+    p.chargeReadyT = 0;
+    p.stam = Math.max(0, p.stam - STAM_DRAIN * dt);
+    p.stamDelay = STAM_DELAY;
+    if (p.stam <= 0) cancelExhaustedCharge(p);
+    return;
+  }
+  const ready = Core.chargeReadyStep(p.chargeReadyT || 0, dt, CHARGE_READY_WINDOW, CHARGE_WARN_TIME);
+  p.chargeReadyT = ready.readyT;
+  if (ready.expired) expireFullCharge(p);
+}
+
+function updateHeldCharge(p, dt) {
+  if (!p.charging) {
+    if (p.chargeExpiredHold) {
+      // A full charge expired while the button stayed held: wait for a
+      // fresh press before charging again (a new tap is a light hit).
+      p.chargeHoldT = 0; p.chargeReadyT = 0;
+    } else {
+      const hold = Core.chargeHoldStep(p.chargeHoldT || 0, dt, CHARGE_HOLD_DELAY);
+      p.chargeHoldT = hold.holdT;
+      if (hold.started) { p.charging = true; p.chargeT = 0; p.chargeReadyT = 0; }
     }
   }
+  if (p.charging) advanceHeldCharge(p, dt);
+}
+
+function releaseChargedAttack(p) {
+  // released: medium for a part charge (charging only began after the hold
+  // delay, so even a short charge is a real charged hit), heavy at full
+  const chargeT = p.chargeT;
+  const full = chargeFullFor(p);
+  p.charging = false; p.chargeT = 0; p.chargeHoldT = 0; p.chargeReadyT = 0; p.chargeExpiredHold = false; p.stamDelay = STAM_DELAY; p.tapQueued = 0;
+  const ratio = clamp(chargeT / full, 0, 1);
+  if (ratio >= 1) startAttackFor(p, { tier: 2, k: 1 });
+  else startAttackFor(p, { tier: 1, k: ratio });
+}
+
+function stepPlayerChargeInput(p, dt, blockHeld) {
   // hold-to-charge: a short hold delay must pass before the charge begins, so a
   // quick tap is always a normal light attack. A charge in progress drains
   // stamina and releases as medium (part charge) or heavy (full).
@@ -4418,107 +4606,92 @@ function updatePlayer(p, dt) {
       p.charging = false; p.chargeT = 0; p.chargeHoldT = 0; p.chargeReadyT = 0; p.chargeExpiredHold = false;
       startAttackFor(p);
     } else if (held) {
-      if (!p.charging) {
-        if (p.chargeExpiredHold) {
-          // A full charge expired while the button stayed held: wait for a
-          // fresh press before charging again (a new tap is a light hit).
-          p.chargeHoldT = 0; p.chargeReadyT = 0;
-        } else {
-          const hold = Core.chargeHoldStep(p.chargeHoldT || 0, dt, CHARGE_HOLD_DELAY);
-          p.chargeHoldT = hold.holdT;
-          if (hold.started) { p.charging = true; p.chargeT = 0; p.chargeReadyT = 0; }
-        }
-      }
-      if (p.charging) {
-        const full = chargeFullFor(p);
-        if (p.chargeT < full) {
-          p.chargeT = Math.min(full, p.chargeT + dt);
-          p.chargeReadyT = 0;
-          p.stam = Math.max(0, p.stam - STAM_DRAIN * dt);
-          p.stamDelay = STAM_DELAY;
-          if (p.stam <= 0) {
-            // Out of stamina: the charge cancels into a normal light attack.
-            p.charging = false; p.chargeT = 0; p.chargeHoldT = 0; p.chargeReadyT = 0; p.tapQueued = 0;
-            startAttackFor(p);
-            addFloating(p.x, p.y - 136, 'OUT OF BREATH', '#ffb09a', 22, 800, .7);
-            sparkBurst(p.x, p.y - 70, '#ff8f7a', 6, 200);
-          }
-        } else {
-          // Full charge: 4 s to release the heavy hit. The last 2 s flash on
-          // the sprite; if the window runs out the charge fades and the
-          // player must release and press again for a new attack.
-          const ready = Core.chargeReadyStep(p.chargeReadyT || 0, dt, CHARGE_READY_WINDOW, CHARGE_WARN_TIME);
-          p.chargeReadyT = ready.readyT;
-          if (ready.expired) {
-            p.charging = false; p.chargeT = 0; p.chargeHoldT = 0; p.chargeReadyT = 0;
-            p.chargeExpiredHold = true; p.tapQueued = 0;
-            addFloating(p.x, p.y - 136, 'CHARGE FADED', '#e6d6b4', 22, 800, .7);
-            sparkBurst(p.x, p.y - 70, '#b9a98e', 6, 180);
-          }
-        }
-      }
+      updateHeldCharge(p, dt);
     } else if (p.charging) {
-      // released: medium for a part charge (charging only began after the hold
-      // delay, so even a short charge is a real charged hit), heavy at full
-      const chargeT = p.chargeT;
-      const full = chargeFullFor(p);
-      p.charging = false; p.chargeT = 0; p.chargeHoldT = 0; p.chargeReadyT = 0; p.chargeExpiredHold = false; p.stamDelay = STAM_DELAY; p.tapQueued = 0;
-      const ratio = clamp(chargeT / full, 0, 1);
-      if (ratio >= 1) startAttackFor(p, { tier: 2, k: 1 });
-      else startAttackFor(p, { tier: 1, k: ratio });
+      releaseChargedAttack(p);
     } else {
       // A quick tap (or a release before the hold delay elapsed) is a light hit.
       p.chargeHoldT = 0; p.chargeReadyT = 0; p.chargeExpiredHold = false;
       if (p.tapQueued > 0) { p.tapQueued--; startAttackFor(p); }
     }
   }
+}
+
+function regenPlayerStamina(p, dt) {
   // stamina comes back after a short pause and keeps recovering while not charging
-  if (!p.charging) {
-    if (p.stamDelay > 0) p.stamDelay = Math.max(0, p.stamDelay - dt);
-    else if (p.stam < STAM_MAX) p.stam = Math.min(STAM_MAX, p.stam + STAM_REGEN * dt);
-  }
+  if (p.charging) return;
+  if (p.stamDelay > 0) p.stamDelay = Math.max(0, p.stamDelay - dt);
+  else if (p.stam < STAM_MAX) p.stam = Math.min(STAM_MAX, p.stam + STAM_REGEN * dt);
+}
 
-  // motion
-  if (p.dashT > 0) {
-    p.dashT -= dt;
-    p.ghostT -= dt;
-    p.x += p.dashDir.x * DASH_SPEED * dt;
-    p.y += p.dashDir.y * DASH_SPEED * dt;
-    if (p.ghostT <= 0) {
-      p.ghostT = .035;
-      if (!p.netIsRemote) { spawnGhost(p); spawnDust(p.x, p.y, 1); }
-    }
-    if (p.dashT <= 0) { p.dashT = 0; if (!p.netIsRemote) spawnDust(p.x, p.y, 3); }
-  } else {
-    const mv = moveFor(p);
-    let sp = PLAYER_SPEED * (p.stats ? p.stats.speed : 1);
-    if (p.attack) sp *= p.attack.slow != null ? p.attack.slow : (p.attack.type === 2 ? .22 : .48);
-    if (onIce(p)) {
-      // Black ice: poor grip, so you build speed slowly and keep sliding.
-      const k = 1 - Math.exp(-3.0 * dt);
-      p.slideX += (mv.x * sp - p.slideX) * k;
-      p.slideY += (mv.y * sp - p.slideY) * k;
-      p.x += p.slideX * dt; p.y += p.slideY * dt;
-    } else {
-      if (inMud(p)) sp *= .65;
-      if (p.slideX || p.slideY) {
-        p.x += p.slideX * dt; p.y += p.slideY * dt;
-        const k = Math.exp(-9 * dt);
-        p.slideX *= k; p.slideY *= k;
-        if (Math.abs(p.slideX) < 5) p.slideX = 0;
-        if (Math.abs(p.slideY) < 5) p.slideY = 0;
-      }
-      p.x += mv.x * sp * dt; p.y += mv.y * sp * dt;
-    }
-    const mvLen = Math.hypot(mv.x, mv.y);
-    p.moving = mvLen > .12 || Math.hypot(p.slideX, p.slideY) > 70;
-    if (mvLen > .12) {
-      p.walkT += dt;
-      if (!p.attack) setPlayerFacing(p, Math.atan2(mv.y, mv.x));
-    }
+function updateDashMotion(p, dt) {
+  p.dashT -= dt;
+  p.ghostT -= dt;
+  p.x += p.dashDir.x * DASH_SPEED * dt;
+  p.y += p.dashDir.y * DASH_SPEED * dt;
+  if (p.ghostT <= 0) {
+    p.ghostT = .035;
+    if (!p.netIsRemote) { spawnGhost(p); spawnDust(p.x, p.y, 1); }
   }
+  if (p.dashT <= 0) { p.dashT = 0; if (!p.netIsRemote) spawnDust(p.x, p.y, 3); }
+}
+
+function playerAttackSlow(p) {
+  if (!p.attack) return 1;
+  if (p.attack.slow != null) return p.attack.slow;
+  return p.attack.type === 2 ? .22 : .48;
+}
+
+function playerMoveSpeed(p) {
+  const stats = p.stats ? p.stats.speed : 1;
+  return PLAYER_SPEED * stats * playerAttackSlow(p);
+}
+
+function movePlayerOnIce(p, mv, sp, dt) {
+  // Black ice: poor grip, so you build speed slowly and keep sliding.
+  const k = 1 - Math.exp(-3.0 * dt);
+  p.slideX += (mv.x * sp - p.slideX) * k;
+  p.slideY += (mv.y * sp - p.slideY) * k;
+  p.x += p.slideX * dt; p.y += p.slideY * dt;
+}
+
+function movePlayerOnGround(p, mv, sp, dt) {
+  if (inMud(p)) sp *= .65;
+  if (p.slideX || p.slideY) {
+    p.x += p.slideX * dt; p.y += p.slideY * dt;
+    const k = Math.exp(-9 * dt);
+    p.slideX *= k; p.slideY *= k;
+    if (Math.abs(p.slideX) < 5) p.slideX = 0;
+    if (Math.abs(p.slideY) < 5) p.slideY = 0;
+  }
+  p.x += mv.x * sp * dt; p.y += mv.y * sp * dt;
+}
+
+function updateWalkMotion(p, dt) {
+  const mv = moveFor(p);
+  const sp = playerMoveSpeed(p);
+  if (onIce(p)) movePlayerOnIce(p, mv, sp, dt);
+  else movePlayerOnGround(p, mv, sp, dt);
+  const mvLen = Math.hypot(mv.x, mv.y);
+  p.moving = mvLen > .12 || Math.hypot(p.slideX, p.slideY) > 70;
+  if (mvLen > .12) {
+    p.walkT += dt;
+    if (!p.attack) setPlayerFacing(p, Math.atan2(mv.y, mv.x));
+  }
+}
+
+function updatePlayer(p, dt) {
+  tickPlayerTimers(p, dt);
+  if (p.dead) { p.deathT += dt; return; }
+  updatePlayerAim(p);
+  const blockHeld = blockHeldFor(p);
+  updatePlayerBlock(p, dt, blockHeld);
+  if (p.attack) advancePlayerAttack(p, dt);
+  stepPlayerChargeInput(p, dt, blockHeld);
+  regenPlayerStamina(p, dt);
+  if (p.dashT > 0) updateDashMotion(p, dt);
+  else updateWalkMotion(p, dt);
   if (p.dashT > 0) p.moving = false;
-
   p.x += p.knockX * dt; p.y += p.knockY * dt;
   const kd = Math.exp(-6.2 * dt);
   p.knockX *= kd; p.knockY *= kd;
@@ -6316,14 +6489,25 @@ function showGuestPause(show) {
   }
 }
 
-/* Guest snapshot scratch space. Two player and enemy buffers swap each
-   snapshot so the previous list stays readable while the next one is filled;
-   the single-entity lists are refilled in place. Objects are reused when the
-   player id, enemy id + kind or boss identity matches. */
+/* Guest snapshot scratch space. Two buffers per list swap each snapshot so
+   the previous list stays readable while the next one is filled. Every object
+   (and projectile trail array/point) is reused by position; the old buffer is
+   cleared after its live objects move to the next buffer, so no list grows
+   past the current wire count. Players and enemies also reuse by id. */
 const snapPlayerBufs = [[], []];
 const snapEnemyBufs = [[], []];
+const snapPickupBufs = [[], []];
+const snapTelegraphBufs = [[], []];
+const snapRingBufs = [[], []];
+const snapProjectileBufs = [[], []];
+const snapBurstBufs = [[], []];
+const snapTextBufs = [[], []];
+const snapPickupFree = [], snapTelegraphFree = [], snapRingFree = [];
+const snapProjectileFree = [], snapBurstFree = [], snapTextFree = [];
+const snapTrailPointFree = [];
 let snapPlayerBufIdx = 0, snapEnemyBufIdx = 0;
-const snapPickupsBuf = [], snapTelegraphsBuf = [], snapRingsBuf = [], snapProjectilesBuf = [], snapBurstsBuf = [], snapTextsBuf = [];
+let snapPickupBufIdx = 0, snapTelegraphBufIdx = 0, snapRingBufIdx = 0;
+let snapProjectileBufIdx = 0, snapBurstBufIdx = 0, snapTextBufIdx = 0;
 
 /** Treat a missing or non-array snapshot list as empty. */
 function snapList(v) { return Array.isArray(v) ? v : []; }
@@ -6542,65 +6726,158 @@ function applySnapshotEnemies(fo) {
   enemies = nextEnemies;
 }
 
-function applySnapshotPickups(pk) {
-  snapPickupsBuf.length = 0;
-  for (const o of snapList(pk)) {
-    if (o) snapPickupsBuf.push({ id: o.i, x: o.x, y: o.y, heal: PICKUP_HEAL, t: o.t || 0, life: o.life, maxLife: PICKUP_LIFE, seed: o.sd || 0 });
+function takeSnapItem(prev, n, free) {
+  return prev[n] || free.pop() || {};
+}
+
+function releaseSnapTail(prev, live, free) {
+  for (let i = live; i < prev.length; i++) free.push(prev[i]);
+  prev.length = 0;
+}
+
+function snapDirForTelegraph(t, g) {
+  if (g.sh === 'line') {
+    const dir = t.lineDir && typeof t.lineDir === 'object' ? t.lineDir : (t.lineDir = {});
+    dir.x = Math.cos(g.dr || 0); dir.y = Math.sin(g.dr || 0);
+    return dir;
   }
-  pickups = snapPickupsBuf;
+  return g.sh === 'cone' ? (g.dr || 0) : 0;
+}
+
+function applySnapshotPickups(pk) {
+  const prev = snapPickupBufs[snapPickupBufIdx];
+  const next = snapPickupBufs[snapPickupBufIdx ^= 1];
+  next.length = 0;
+  let n = 0;
+  for (const o of snapList(pk)) {
+    if (!o) continue;
+    const k = takeSnapItem(prev, n, snapPickupFree);
+    n++;
+    k.id = o.i; k.x = o.x; k.y = o.y; k.heal = PICKUP_HEAL; k.t = o.t || 0;
+    k.life = o.life; k.maxLife = PICKUP_LIFE; k.seed = o.sd || 0;
+    next.push(k);
+  }
+  releaseSnapTail(prev, n, snapPickupFree);
+  pickups = next;
+}
+
+function fillSnapshotTelegraphCore(t, g) {
+  t.shape = g.sh; t.x = g.x; t.y = g.y; t.r = g.r || 0;
+  t.dir = snapDirForTelegraph(t, g);
+  t.half = g.ha || 0; t.length = g.le || 0; t.width = g.w || 0;
+}
+
+function fillSnapshotTelegraphFx(t, g) {
+  t.delay = g.dl || .05; t.t = g.t || 0; t.color = g.c || '#ff5a32';
+  t.fx = g.f || null; t.style = g.sk || 'foe'; t.dead = false; t.onHit = null;
 }
 
 function applySnapshotTelegraphs(tg) {
-  snapTelegraphsBuf.length = 0;
+  const prev = snapTelegraphBufs[snapTelegraphBufIdx];
+  const next = snapTelegraphBufs[snapTelegraphBufIdx ^= 1];
+  next.length = 0;
+  let n = 0;
   for (const g of snapList(tg)) {
     if (!g) continue;
-    snapTelegraphsBuf.push({
-      shape: g.sh, x: g.x, y: g.y, r: g.r || 0,
-      dir: g.sh === 'line' ? { x: Math.cos(g.dr || 0), y: Math.sin(g.dr || 0) } : (g.sh === 'cone' ? (g.dr || 0) : 0),
-      half: g.ha || 0, length: g.le || 0, width: g.w || 0,
-      delay: g.dl || .05, t: g.t || 0, color: g.c || '#ff5a32', fx: g.f || null, style: g.sk || 'foe', dead: false, onHit: null
-    });
+    const t = takeSnapItem(prev, n, snapTelegraphFree);
+    n++;
+    fillSnapshotTelegraphCore(t, g);
+    fillSnapshotTelegraphFx(t, g);
+    next.push(t);
   }
-  telegraphs = snapTelegraphsBuf;
+  releaseSnapTail(prev, n, snapTelegraphFree);
+  telegraphs = next;
+}
+
+function clearHitIds(hitIds) {
+  for (const key in hitIds) delete hitIds[key];
+}
+
+function fillSnapshotRing(k, r) {
+  k.x = r.x; k.y = r.y; k.r = r.r; k.thickness = r.th; k.color = r.c || '#ff8a3a';
+  k.age = r.age; k.speed = r.sp || 0; k.damage = 0; k.maxR = r.mx || 1e9; k.style = r.sk || 'foe';
+  if (!k.hitIds || typeof k.hitIds !== 'object') k.hitIds = {};
+  else clearHitIds(k.hitIds);
 }
 
 function applySnapshotRings(rg) {
-  snapRingsBuf.length = 0;
+  const prev = snapRingBufs[snapRingBufIdx];
+  const next = snapRingBufs[snapRingBufIdx ^= 1];
+  next.length = 0;
+  let n = 0;
   for (const r of snapList(rg)) {
     if (!r) continue;
-    snapRingsBuf.push({ x: r.x, y: r.y, r: r.r, thickness: r.th, color: r.c || '#ff8a3a', age: r.age, speed: r.sp || 0, damage: 0, maxR: r.mx || 1e9, hitIds: {}, style: r.sk || 'foe' });
+    const k = takeSnapItem(prev, n, snapRingFree);
+    n++;
+    fillSnapshotRing(k, r);
+    next.push(k);
   }
-  rings = snapRingsBuf;
+  releaseSnapTail(prev, n, snapRingFree);
+  rings = next;
+}
+
+function copySnapshotTrail(p, out) {
+  const trail = Array.isArray(out.trail) ? out.trail : [];
+  let tn = 0;
+  if (Array.isArray(p.tr)) for (const q of p.tr) {
+    if (!Array.isArray(q)) continue;
+    const pt = trail[tn] || snapTrailPointFree.pop() || {};
+    pt.x = q[0]; pt.y = q[1]; trail[tn] = pt; tn++;
+  }
+  for (let i = tn; i < trail.length; i++) snapTrailPointFree.push(trail[i]);
+  trail.length = tn;
+  return trail;
 }
 
 function applySnapshotProjectiles(pj) {
-  snapProjectilesBuf.length = 0;
+  const prev = snapProjectileBufs[snapProjectileBufIdx];
+  const next = snapProjectileBufs[snapProjectileBufIdx ^= 1];
+  next.length = 0;
+  let n = 0;
   for (const p of snapList(pj)) {
     if (!p) continue;
-    const trail = [];
-    if (Array.isArray(p.tr)) for (const q of p.tr) if (Array.isArray(q)) trail.push({ x: q[0], y: q[1] });
-    snapProjectilesBuf.push({
-      kind: 'ember', fx: p.f || 'fireball', x: p.x, y: p.y, vx: p.vx, vy: p.vy, r: p.r, color: p.c, dark: p.d,
-      life: p.l, age: p.a, trail: trail, seed: p.sd, damage: 0
-    });
+    const k = takeSnapItem(prev, n, snapProjectileFree);
+    n++;
+    k.kind = 'ember'; k.fx = p.f || 'fireball'; k.x = p.x; k.y = p.y; k.vx = p.vx; k.vy = p.vy;
+    k.r = p.r; k.color = p.c; k.dark = p.d; k.life = p.l; k.age = p.a; k.seed = p.sd; k.damage = 0;
+    k.trail = copySnapshotTrail(p, k);
+    next.push(k);
   }
-  projectiles = snapProjectilesBuf;
+  releaseSnapTail(prev, n, snapProjectileFree);
+  projectiles = next;
 }
 
 function applySnapshotBursts(bs) {
-  snapBurstsBuf.length = 0;
+  const prev = snapBurstBufs[snapBurstBufIdx];
+  const next = snapBurstBufs[snapBurstBufIdx ^= 1];
+  next.length = 0;
+  let n = 0;
   for (const b of snapList(bs)) {
-    if (b) snapBurstsBuf.push({ id: b.i, x: b.x, y: b.y, age: b.a, dur: b.d, scale: b.s, rot: b.r || 0, color: b.c || null });
+    if (!b) continue;
+    const k = takeSnapItem(prev, n, snapBurstFree);
+    n++;
+    k.id = b.i; k.x = b.x; k.y = b.y; k.age = b.a; k.dur = b.d; k.scale = b.s; k.rot = b.r || 0; k.color = b.c || null;
+    next.push(k);
   }
-  bursts = snapBurstsBuf;
+  releaseSnapTail(prev, n, snapBurstFree);
+  bursts = next;
 }
 
 function applySnapshotTexts(tx) {
-  snapTextsBuf.length = 0;
+  const prev = snapTextBufs[snapTextBufIdx];
+  const next = snapTextBufs[snapTextBufIdx ^= 1];
+  next.length = 0;
+  let n = 0;
   for (const t of snapList(tx)) {
-    if (t) snapTextsBuf.push({ x: t.x, y: t.y, vx: t.vx, vy: t.vy, text: t.tx, color: t.c, size: t.s, weight: t.w, life: t.l, maxLife: t.ml });
+    if (!t) continue;
+    const k = takeSnapItem(prev, n, snapTextFree);
+    n++;
+    k.x = t.x; k.y = t.y; k.vx = t.vx; k.vy = t.vy; k.text = t.tx; k.color = t.c;
+    k.size = t.s; k.weight = t.w; k.life = t.l; k.maxLife = t.ml;
+    next.push(k);
   }
-  texts = snapTextsBuf;
+  releaseSnapTail(prev, n, snapTextFree);
+  texts = next;
 }
 
 /** Lobby roster echo and one-shot guest effects from a snapshot. */
@@ -7088,84 +7365,146 @@ function canvasPos(e) {
   input.my = (e.clientY - r.top) / r.height * H;
 }
 
-function onKeyDown(e) {
-  if (e.ctrlKey || e.metaKey || e.altKey) return;
-  const tag = (e.target && e.target.tagName || '').toLowerCase();
-  const inField = tag === 'input' || tag === 'textarea' || tag === 'select';
-  if (inField) {
-    if (e.code === 'Enter' && e.target === joinCodeEl && !joinBtn.disabled) { e.preventDefault(); joinBtn.click(); }
-    else if (e.code === 'Enter' && (e.target === menuNameEl || e.target === lobbyNameEl)) { e.preventDefault(); e.target.blur(); }
-    return;
-  }
+function isModifiedKey(e) { return e.ctrlKey || e.metaKey || e.altKey; }
+function activeKeyTag(e) { return (e.target && e.target.tagName || '').toLowerCase(); }
+function isTextFieldTag(tag) { return tag === 'input' || tag === 'textarea' || tag === 'select'; }
+function isEnterKey(e) { return e.code === 'Enter' || e.code === 'NumpadEnter'; }
+function isPauseKey(code) { return code === 'KeyP' || code === 'Escape'; }
+
+function handleTextFieldKey(e, tag) {
+  if (e.code === 'Enter' && e.target === joinCodeEl && !joinBtn.disabled) { e.preventDefault(); joinBtn.click(); return; }
+  if (e.code === 'Enter' && (e.target === menuNameEl || e.target === lobbyNameEl)) { e.preventDefault(); e.target.blur(); }
+}
+
+function isQuitConfirmOpen() {
+  return game.state === 'paused' && quitConfirmEl && !quitConfirmEl.classList.contains('hidden');
+}
+
+function handleQuitConfirmKey(e) {
   // Escape and P cancel the quit confirmation and keep the run, even when a
   // button in the confirmation has focus.
-  const confirmOpen = game.state === 'paused' && quitConfirmEl && !quitConfirmEl.classList.contains('hidden');
-  if (confirmOpen && (e.code === 'Escape' || e.code === 'KeyP')) { e.preventDefault(); showQuitConfirm(false); return; }
+  if (!isQuitConfirmOpen()) return false;
+  if (isPauseKey(e.code)) { e.preventDefault(); showQuitConfirm(false); return true; }
+  return false;
+}
+
+function isEndRunConfirmOpen() {
+  return game.state === 'menu' && endRunConfirmEl && !endRunConfirmEl.classList.contains('hidden');
+}
+
+function handleEndRunConfirmKey(e, tag) {
   // The main-menu end-run confirmation takes the keyboard until it closes.
-  const endRunOpen = game.state === 'menu' && endRunConfirmEl && !endRunConfirmEl.classList.contains('hidden');
-  if (endRunOpen) {
-    if (e.code === 'Escape' || e.code === 'KeyP') { e.preventDefault(); showEndRunConfirm(false); return; }
-    if ((e.code === 'Enter' || e.code === 'NumpadEnter') && tag !== 'button') { e.preventDefault(); return; }
-    return;
-  }
-  if (game.state === 'joining') {
-    if (e.code === 'Escape') { e.preventDefault(); cancelJoinPick(); return; }
-    if (e.repeat) return;
-    if (tag !== 'button' && (e.code === 'Enter' || e.code === 'NumpadEnter') && pendingJoinClass) { e.preventDefault(); confirmJoinPick(); }
-    return;
-  }
+  if (!isEndRunConfirmOpen()) return false;
+  if (isPauseKey(e.code)) { e.preventDefault(); showEndRunConfirm(false); return true; }
+  if (isEnterKey(e) && tag !== 'button') { e.preventDefault(); return true; }
+  return true;
+}
+
+function handleJoiningKey(e, tag) {
+  if (game.state !== 'joining') return false;
+  if (e.code === 'Escape') { e.preventDefault(); cancelJoinPick(); return true; }
+  if (e.repeat) return true;
+  if (tag !== 'button' && isEnterKey(e) && pendingJoinClass) { e.preventDefault(); confirmJoinPick(); }
+  return true;
+}
+
+function handleLeaderboardKey(e, tag) {
   // Leaderboard screen: Escape or Enter goes back to the main menu.
-  if (game.boardOpen) {
-    if (e.repeat) return;
-    if (e.code === 'Escape') { e.preventDefault(); closeLeaderboard(); }
-    else if ((e.code === 'Enter' || e.code === 'NumpadEnter') && tag !== 'button') { e.preventDefault(); closeLeaderboard(); }
-    return;
-  }
+  if (!game.boardOpen) return false;
+  if (e.repeat) return true;
+  if (e.code === 'Escape') { e.preventDefault(); closeLeaderboard(); }
+  else if (isEnterKey(e) && tag !== 'button') { e.preventDefault(); closeLeaderboard(); }
+  return true;
+}
+
+function handleDuelEndKey(e, tag) {
   // Duel result: Enter asks for a rematch, Escape returns safely to the menu.
-  if (game.state === 'ended' && net.pvp) {
-    if (e.repeat) return;
-    if (e.code === 'Escape') { e.preventDefault(); goToMenu('', ''); return; }
-    if (e.code === 'Enter' || e.code === 'NumpadEnter') {
-      if (tag === 'button') return;
-      e.preventDefault();
-      duelRematch();
-    }
-    return;
+  if (!(game.state === 'ended' && net.pvp)) return false;
+  if (e.repeat) return true;
+  if (e.code === 'Escape') { e.preventDefault(); goToMenu('', ''); return true; }
+  if (isEnterKey(e)) {
+    if (tag === 'button') return true;
+    e.preventDefault();
+    duelRematch();
   }
-  if (tag === 'button') return;
-  if (isGuest() && pauseEl && !pauseEl.classList.contains('hidden') && pauseEl.querySelector('.pause-card.local-pause')) {
-    if (e.code === 'Escape' || e.code === 'KeyP') { e.preventDefault(); togglePause(); }
-    return;
-  }
+  return true;
+}
 
-  if (game.state !== 'playing') {
-    if (e.repeat) return;
-    if (confirmOpen && (e.code === 'Enter' || e.code === 'NumpadEnter')) { e.preventDefault(); showQuitConfirm(false); return; }
-    if (game.state === 'upgrade') {
-      const idx = { Digit1: 0, Numpad1: 0, Digit2: 1, Numpad2: 1, Digit3: 2, Numpad3: 2 }[e.code];
-      if (idx != null) { e.preventDefault(); pickUpgrade(idx); }
-      return;
-    }
-    if (e.code === 'Enter' || e.code === 'NumpadEnter') {
-      if (game.state === 'menu' && !startBtn.disabled) { e.preventDefault(); startGame(); }
-      else if (game.state === 'ended' && !againBtn.disabled) { e.preventDefault(); onAgain(); }
-      else if (game.state === 'paused' && !isGuest()) { e.preventDefault(); togglePause(); }
-    } else if ((e.code === 'KeyP' || e.code === 'Escape') && !isGuest()) {
-      if (game.state === 'playing' || game.state === 'paused') { e.preventDefault(); togglePause(); }
-    }
-    return;
-  }
+function guestLocalPauseOpen() {
+  return isGuest() && pauseEl && !pauseEl.classList.contains('hidden') && pauseEl.querySelector('.pause-card.local-pause');
+}
 
-  if (e.repeat) {
-    if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
-    return;
+function handleGuestPauseKey(e) {
+  if (!guestLocalPauseOpen()) return false;
+  if (isPauseKey(e.code)) { e.preventDefault(); togglePause(); }
+  return true;
+}
+
+const UPGRADE_CHOICE_KEYS = { Digit1: 0, Numpad1: 0, Digit2: 1, Numpad2: 1, Digit3: 2, Numpad3: 2 };
+
+function handleUpgradeChoiceKey(e) {
+  const idx = UPGRADE_CHOICE_KEYS[e.code];
+  if (idx == null) return;
+  e.preventDefault(); pickUpgrade(idx);
+}
+
+function handleNonPlayingEnterKey(e) {
+  if (game.state === 'menu' && !startBtn.disabled) { e.preventDefault(); startGame(); return; }
+  if (game.state === 'ended' && !againBtn.disabled) { e.preventDefault(); onAgain(); return; }
+  if (game.state === 'paused' && !isGuest()) { e.preventDefault(); togglePause(); }
+}
+
+function handleNonPlayingPauseKey(e) {
+  if (!isPauseKey(e.code)) return;
+  if (isGuest() || game.state !== 'paused') return;
+  e.preventDefault(); togglePause();
+}
+
+function handleNonPlayingKey(e) {
+  if (e.repeat) return;
+  if (isQuitConfirmOpen() && isEnterKey(e)) { e.preventDefault(); showQuitConfirm(false); return; }
+  if (game.state === 'upgrade') { handleUpgradeChoiceKey(e); return; }
+  if (isEnterKey(e)) { handleNonPlayingEnterKey(e); return; }
+  handleNonPlayingPauseKey(e);
+}
+
+function isDashKey(code) { return code === 'Space' || code === 'ShiftLeft' || code === 'ShiftRight'; }
+function isArrowKey(code) { return ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(code); }
+function isAttackKey(code) { return code === 'KeyJ' || code === 'KeyK'; }
+
+function handlePlayingRepeat(e) {
+  if (isDashKey(e.code) || isArrowKey(e.code)) e.preventDefault();
+}
+
+function tryHandlePlayingAction(e) {
+  if (isDashKey(e.code)) { e.preventDefault(); tryDash(); return true; }
+  if (isPauseKey(e.code)) {
+    e.preventDefault();
+    if (!isGuest() || game.state === 'playing') togglePause();
+    return true;
   }
+  return false;
+}
+
+function handlePlayingKey(e) {
+  if (e.repeat) { handlePlayingRepeat(e); return; }
   input.keys.add(e.code);
-  if (e.code === 'KeyJ' || e.code === 'KeyK') input.keyAtkAt = performance.now();
-  if (e.code === 'Space' || e.code === 'ShiftLeft' || e.code === 'ShiftRight') { e.preventDefault(); tryDash(); }
-  else if (e.code === 'KeyP' || e.code === 'Escape') { e.preventDefault(); if (!isGuest() || game.state === 'playing') togglePause(); }
-  else if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
-  else if (e.code === 'KeyJ' || e.code === 'KeyK') e.preventDefault();
+  if (isAttackKey(e.code)) input.keyAtkAt = performance.now();
+  if (tryHandlePlayingAction(e)) return;
+  if (isArrowKey(e.code) || isAttackKey(e.code)) e.preventDefault();
+}
+
+const KEY_GUARDS = [handleQuitConfirmKey, handleEndRunConfirmKey, handleJoiningKey, handleLeaderboardKey, handleDuelEndKey];
+
+function onKeyDown(e) {
+  if (isModifiedKey(e)) return;
+  const tag = activeKeyTag(e);
+  if (isTextFieldTag(tag)) { handleTextFieldKey(e, tag); return; }
+  for (const guard of KEY_GUARDS) if (guard(e, tag)) return;
+  if (tag === 'button') return;
+  if (handleGuestPauseKey(e)) return;
+  if (game.state !== 'playing') { handleNonPlayingKey(e); return; }
+  handlePlayingKey(e);
 }
 
 function onKeyUp(e) {
@@ -7173,192 +7512,303 @@ function onKeyUp(e) {
   input.keys.delete(e.code);
 }
 
-function bindEvents() {
-  window.addEventListener('keydown', onKeyDown);
-  window.addEventListener('keyup', onKeyUp);
-  window.addEventListener('blur', () => { resetInput(); });
+function onWindowBlur() { resetInput(); }
 
-  window.addEventListener('mousemove', (e) => {
-    canvasPos(e);
-    input.mouseMovedAt = performance.now();
-  }, { passive: true });
-  window.addEventListener('mousedown', (e) => {
-    if (game.state !== 'playing' || e.target !== canvas) return;
-    if (e.button === 2) {
-      // right mouse button: hold to block, release to drop the block
-      e.preventDefault();
-      canvasPos(e);
-      input.mouseBlock = true;
-      return;
-    }
-    if (e.button !== 0) return;
+function onWindowMouseMove(e) {
+  canvasPos(e);
+  input.mouseMovedAt = performance.now();
+}
+
+function onWindowMouseDown(e) {
+  if (game.state !== 'playing' || e.target !== canvas) return;
+  if (e.button === 2) {
+    // right mouse button: hold to block, release to drop the block
     e.preventDefault();
     canvasPos(e);
-    input.mouseDown = true; input.mouseDownAt = performance.now();
-  });
-  window.addEventListener('mouseup', (e) => {
-    if (e.button === 2) { input.mouseBlock = false; return; }
-    if (e.button !== 0) return;
-    if (input.mouseDown && performance.now() - (input.mouseDownAt || 0) < CHARGE_HOLD_DELAY * 1000) queueLocalTap();
-    input.mouseDown = false;
-  });
-  canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+    input.mouseBlock = true;
+    return;
+  }
+  if (e.button !== 0) return;
+  e.preventDefault();
+  canvasPos(e);
+  input.mouseDown = true; input.mouseDownAt = performance.now();
+}
 
-  startBtn.addEventListener('click', () => { if (game.state === 'menu' || game.state === 'ended') startGame(); });
+function onWindowMouseUp(e) {
+  if (e.button === 2) { input.mouseBlock = false; return; }
+  if (e.button !== 0) return;
+  if (input.mouseDown && performance.now() - (input.mouseDownAt || 0) < CHARGE_HOLD_DELAY * 1000) queueLocalTap();
+  input.mouseDown = false;
+}
+
+function bindKeyboardAndMouse() {
+  window.addEventListener('keydown', onKeyDown);
+  window.addEventListener('keyup', onKeyUp);
+  window.addEventListener('blur', onWindowBlur);
+  window.addEventListener('mousemove', onWindowMouseMove, { passive: true });
+  window.addEventListener('mousedown', onWindowMouseDown);
+  window.addEventListener('mouseup', onWindowMouseUp);
+  canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+}
+
+function onStartButtonClick() { if (game.state === 'menu' || game.state === 'ended') startGame(); }
+function openLeaderboardFromMenu() { if (game.state === 'menu' && !game.boardOpen) openLeaderboard(null, 'menu'); }
+function openEndRunFromMenu() { if (game.state === 'menu' && hasRunInProgress()) showEndRunConfirm(true); }
+
+function onEndRunDialogClick(e) {
+  if (e.target === endRunConfirmEl) showEndRunConfirm(false);
+}
+
+function onLbSummaryClick() {
+  if (!game.boardOpen) return;
+  const info = game.endInfo;
+  if (info && info.victory) showEndScreen(info, false);
+  else goToMenu('', '');
+}
+
+function onDiffButtonsClick(e) {
+  const btn = e.target && e.target.closest ? e.target.closest('.diff-btn') : null;
+  if (!btn || game.state !== 'menu') return;
+  setSavedDifficulty(btn.getAttribute('data-diff'));
+}
+
+function onJoinCodeInput() {
+  joinCodeEl.value = joinCodeEl.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
+}
+
+function bindPrimaryMenuButtons() {
+  startBtn.addEventListener('click', onStartButtonClick);
   hostBtn.addEventListener('click', hostOpen);
   if (pvpBtn) pvpBtn.addEventListener('click', pvpOpen);
+  if (leaderboardBtn) leaderboardBtn.addEventListener('click', openLeaderboardFromMenu);
+  joinBtn.addEventListener('click', () => openJoinPick(joinCodeEl.value));
+  if (diffButtonsEl) diffButtonsEl.addEventListener('click', onDiffButtonsClick);
+  if (practiceChipsEl) practiceChipsEl.addEventListener('click', onPracticeChipsClick);
+}
+
+function bindDuelResultButtons() {
   if (duelRematchBtn) duelRematchBtn.addEventListener('click', duelRematch);
   if (duelMenuBtn) duelMenuBtn.addEventListener('click', () => goToMenu('', ''));
-  if (leaderboardBtn) leaderboardBtn.addEventListener('click', () => { if (game.state === 'menu' && !game.boardOpen) openLeaderboard(null, 'menu'); });
+  if (lbBackBtn) lbBackBtn.addEventListener('click', closeLeaderboard);
+  if (lbSummaryBtn) lbSummaryBtn.addEventListener('click', onLbSummaryClick);
+}
+
+function bindEndRunButtons() {
   if (endRunBtn) endRunBtn.addEventListener('click', () => { if (game.state === 'menu' && hasRunInProgress()) showEndRunConfirm(true); });
   if (endRunYesBtn) endRunYesBtn.addEventListener('click', confirmEndRun);
   if (endRunNoBtn) endRunNoBtn.addEventListener('click', () => showEndRunConfirm(false));
-  if (endRunConfirmEl) endRunConfirmEl.addEventListener('click', (e) => { if (e.target === endRunConfirmEl) showEndRunConfirm(false); });
-  if (lbBackBtn) lbBackBtn.addEventListener('click', closeLeaderboard);
-  if (lbSummaryBtn) lbSummaryBtn.addEventListener('click', () => {
-    if (!game.boardOpen) return;
-    const info = game.endInfo;
-    if (info && info.victory) showEndScreen(info, false);
-    else goToMenu('', '');
-  });
-  joinBtn.addEventListener('click', () => openJoinPick(joinCodeEl.value));
-  if (diffButtonsEl) diffButtonsEl.addEventListener('click', (e) => {
-    const btn = e.target && e.target.closest ? e.target.closest('.diff-btn') : null;
-    if (!btn || game.state !== 'menu') return;
-    setSavedDifficulty(btn.getAttribute('data-diff'));
-  });
-  if (lobbyClassCardsEl) lobbyClassCardsEl.addEventListener('click', (e) => {
-    const card = e.target && e.target.closest ? e.target.closest('.class-card') : null;
-    if (!card || game.state !== 'lobby') return;
-    pickLobbyClass(card.getAttribute('data-class'));
-  });
-  if (joinClassCardsEl) joinClassCardsEl.addEventListener('click', (e) => {
-    const card = e.target && e.target.closest ? e.target.closest('.class-card') : null;
-    if (!card || game.state !== 'joining') return;
-    chooseJoinClass(card.getAttribute('data-class'));
-  });
-  if (joinPickConfirm) joinPickConfirm.addEventListener('click', confirmJoinPick);
-  if (joinPickCancel) joinPickCancel.addEventListener('click', cancelJoinPick);
-  joinCodeEl.addEventListener('input', () => {
-    joinCodeEl.value = joinCodeEl.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
-  });
-  lobbyStartBtn.addEventListener('click', () => {
-    if (net.mode === 'host' && game.state === 'lobby') startGame();
-  });
-  lobbyLeaveBtn.addEventListener('click', () => goToMenu('', ''));
-  copyLinkBtn.addEventListener('click', copyInvite);
-  shareLinkEl.addEventListener('focus', () => { try { shareLinkEl.select(); } catch (e) { /* ignore */ } });
-  const bindNameInput = (el) => {
-    if (!el) return;
-    el.addEventListener('input', () => checkNameInput(el));
-    el.addEventListener('change', () => { if (setSavedName(el.value, el)) { try { el.blur(); } catch (err) { /* ignore */ } } });
-  };
+  if (endRunConfirmEl) endRunConfirmEl.addEventListener('click', onEndRunDialogClick);
+}
+
+function onLobbyClassClick(e) {
+  const card = e.target && e.target.closest ? e.target.closest('.class-card') : null;
+  if (!card || game.state !== 'lobby') return;
+  pickLobbyClass(card.getAttribute('data-class'));
+}
+
+function onJoinClassClick(e) {
+  const card = e.target && e.target.closest ? e.target.closest('.class-card') : null;
+  if (!card || game.state !== 'joining') return;
+  chooseJoinClass(card.getAttribute('data-class'));
+}
+
+function onLobbyStartClick() {
+  if (net.mode === 'host' && game.state === 'lobby') startGame();
+}
+
+function onShareLinkFocus() { try { shareLinkEl.select(); } catch (e) { /* ignore */ } }
+
+function bindNameInput(el) {
+  if (!el) return;
+  el.addEventListener('input', () => checkNameInput(el));
+  el.addEventListener('change', () => { if (setSavedName(el.value, el)) { try { el.blur(); } catch (err) { /* ignore */ } } });
+}
+
+function bindNameInputs() {
   bindNameInput(menuNameEl);
   bindNameInput(lobbyNameEl);
-  pauseBtn.addEventListener('click', () => { if (game.state === 'playing' || game.state === 'paused') togglePause(); });
+}
+
+function onPauseButtonClick() { if (game.state === 'playing' || game.state === 'paused') togglePause(); }
+
+function onQuitButtonClick() {
+  if (isGuest()) {
+    if (game.state === 'playing' && pauseEl.querySelector('.pause-card.local-pause')) goToMenu(net.pvp ? 'You left the duel.' : 'You left the raid.', '');
+    return;
+  }
+  if (game.state === 'paused') showQuitConfirm(true);
+}
+
+function onClassCardsClick(e) {
+  const card = e.target && e.target.closest ? e.target.closest('.class-card') : null;
+  if (!card || card.disabled || !canChangeClass(game.state, hasRunInProgress())) return;
+  setSavedClass(card.getAttribute('data-class'));
+}
+
+function onAgainButtonClick() { if (game.state === 'ended' && !isGuest()) onAgain(); }
+function onEndMenuButtonClick() { if (game.state === 'ended') goToMenu('', ''); }
+
+function onUpgradeOptionsClick(e) {
+  const btn = e.target && e.target.closest ? e.target.closest('.upgrade-card') : null;
+  if (!btn || btn.disabled) return;
+  pickUpgrade(parseInt(btn.getAttribute('data-i'), 10) || 0);
+}
+
+function onPracticeChipsClick(e) {
+  const btn = e.target && e.target.closest ? e.target.closest('.practice-chip') : null;
+  if (!btn || game.state !== 'menu') return;
+  const idx = parseInt(btn.getAttribute('data-practice'), 10);
+  if (!isNaN(idx)) startGame(idx);
+}
+
+function bindLobbyScreenButtons() {
+  if (lobbyClassCardsEl) lobbyClassCardsEl.addEventListener('click', onLobbyClassClick);
+  if (joinClassCardsEl) joinClassCardsEl.addEventListener('click', onJoinClassClick);
+  if (joinPickConfirm) joinPickConfirm.addEventListener('click', confirmJoinPick);
+  if (joinPickCancel) joinPickCancel.addEventListener('click', cancelJoinPick);
+  joinCodeEl.addEventListener('input', onJoinCodeInput);
+  lobbyStartBtn.addEventListener('click', onLobbyStartClick);
+  lobbyLeaveBtn.addEventListener('click', () => goToMenu('', ''));
+  copyLinkBtn.addEventListener('click', copyInvite);
+  shareLinkEl.addEventListener('focus', onShareLinkFocus);
+}
+
+function bindPauseAndEndButtons() {
+  pauseBtn.addEventListener('click', onPauseButtonClick);
   resumeBtn.addEventListener('click', togglePause);
-  if (quitBtn) quitBtn.addEventListener('click', () => {
-    if (isGuest()) {
-      if (game.state === 'playing' && pauseEl.querySelector('.pause-card.local-pause')) goToMenu(net.pvp ? 'You left the duel.' : 'You left the raid.', '');
-      return;
-    }
-    if (game.state === 'paused') showQuitConfirm(true);
-  });
+  if (quitBtn) quitBtn.addEventListener('click', onQuitButtonClick);
   if (quitYesBtn) quitYesBtn.addEventListener('click', confirmQuitRun);
   if (quitNoBtn) quitNoBtn.addEventListener('click', () => showQuitConfirm(false));
-  if (classCardsEl) classCardsEl.addEventListener('click', (e) => {
-    const card = e.target && e.target.closest ? e.target.closest('.class-card') : null;
-    if (!card || card.disabled || !canChangeClass(game.state, hasRunInProgress())) return;
-    setSavedClass(card.getAttribute('data-class'));
-  });
-  againBtn.addEventListener('click', () => { if (game.state === 'ended' && !isGuest()) onAgain(); });
-  if (endMenuBtn) endMenuBtn.addEventListener('click', () => { if (game.state === 'ended') goToMenu('', ''); });
+  if (classCardsEl) classCardsEl.addEventListener('click', onClassCardsClick);
+  againBtn.addEventListener('click', onAgainButtonClick);
+  if (endMenuBtn) endMenuBtn.addEventListener('click', onEndMenuButtonClick);
   leaveEndBtn.addEventListener('click', () => goToMenu('', ''));
-  upgradeOptions.addEventListener('click', (e) => {
-    const btn = e.target && e.target.closest ? e.target.closest('.upgrade-card') : null;
-    if (!btn || btn.disabled) return;
-    pickUpgrade(parseInt(btn.getAttribute('data-i'), 10) || 0);
-  });
-  if (practiceChipsEl) practiceChipsEl.addEventListener('click', (e) => {
-    const btn = e.target && e.target.closest ? e.target.closest('.practice-chip') : null;
-    if (!btn || game.state !== 'menu') return;
-    const idx = parseInt(btn.getAttribute('data-practice'), 10);
-    if (!isNaN(idx)) startGame(idx);
-  });
+  upgradeOptions.addEventListener('click', onUpgradeOptionsClick);
+}
 
+function blurButtonSoon(btn) {
   // keep keyboard hotkeys working after a button is clicked
-  document.addEventListener('click', (e) => {
-    const btn = e.target && e.target.closest ? e.target.closest('button') : null;
-    if (btn) setTimeout(() => { try { btn.blur(); } catch (err) { /* ignore */ } }, 0);
-  });
+  setTimeout(() => { try { btn.blur(); } catch (err) { /* ignore */ } }, 0);
+}
 
-  window.addEventListener('pagehide', () => {
-    // Tell the host this guest is leaving, then run the full teardown so no
-    // timers, listeners or peer handles stay alive while the page unloads.
-    if (net.mode === 'guest' && net.conn && net.conn.open) sendGuest({ t: 'bye' });
-    if (copyLinkTimer) { clearTimeout(copyLinkTimer); copyLinkTimer = 0; }
-    destroyPeer();
-  });
+function onDocumentClick(e) {
+  const btn = e.target && e.target.closest ? e.target.closest('button') : null;
+  if (btn) blurButtonSoon(btn);
+}
 
-  // touch controls
-  const joyZone = document.getElementById('joyZone'), joyKnob = document.getElementById('joyKnob');
-  const axeBtn = document.getElementById('axeBtn'), dashBtn = document.getElementById('dashBtn');
-  let joyId = null, baseX = 0, baseY = 0, joyR = 48;
-  function joyMove(e) {
-    if (e.pointerId !== joyId) return;
-    let dx = e.clientX - baseX, dy = e.clientY - baseY;
-    const l = Math.hypot(dx, dy) || 1;
-    if (l > joyR) { dx = dx / l * joyR; dy = dy / l * joyR; }
-    input.touchMoveX = dx / joyR; input.touchMoveY = dy / joyR;
-    joyKnob.style.transform = `translate(${dx}px, ${dy}px)`;
-  }
-  function joyStart(e) {
-    if (joyId !== null) return;
-    joyId = e.pointerId;
-    const r = joyZone.getBoundingClientRect();
-    baseX = r.left + r.width / 2; baseY = r.top + r.height / 2;
-    joyR = Math.max(24, Math.min(r.width, r.height) * .32);
-    try { joyZone.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
-    joyMove(e);
-    e.preventDefault();
-  }
-  function joyEnd(e) {
-    if (e.pointerId !== joyId) return;
-    joyId = null; input.touchMoveX = 0; input.touchMoveY = 0;
-    joyKnob.style.transform = 'translate(0px, 0px)';
-  }
+function bindDocumentClickBlur() {
+  document.addEventListener('click', onDocumentClick);
+}
+
+function onPageHide() {
+  // Tell the host this guest is leaving, then run the full teardown so no
+  // timers, listeners or peer handles stay alive while the page unloads.
+  if (net.mode === 'guest' && net.conn && net.conn.open) sendGuest({ t: 'bye' });
+  if (copyLinkTimer) { clearTimeout(copyLinkTimer); copyLinkTimer = 0; }
+  destroyPeer();
+}
+
+function bindPageHide() {
+  window.addEventListener('pagehide', onPageHide);
+}
+
+const joyState = { id: null, baseX: 0, baseY: 0, r: 48, zone: null, knob: null };
+
+function joyMove(e) {
+  if (e.pointerId !== joyState.id) return;
+  let dx = e.clientX - joyState.baseX, dy = e.clientY - joyState.baseY;
+  const l = Math.hypot(dx, dy) || 1;
+  if (l > joyState.r) { dx = dx / l * joyState.r; dy = dy / l * joyState.r; }
+  input.touchMoveX = dx / joyState.r; input.touchMoveY = dy / joyState.r;
+  joyState.knob.style.transform = `translate(${dx}px, ${dy}px)`;
+}
+
+function joyStart(e) {
+  if (joyState.id !== null) return;
+  joyState.id = e.pointerId;
+  const r = joyState.zone.getBoundingClientRect();
+  joyState.baseX = r.left + r.width / 2; joyState.baseY = r.top + r.height / 2;
+  joyState.r = Math.max(24, Math.min(r.width, r.height) * .32);
+  try { joyState.zone.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+  joyMove(e);
+  e.preventDefault();
+}
+
+function joyEnd(e) {
+  if (e.pointerId !== joyState.id) return;
+  joyState.id = null; input.touchMoveX = 0; input.touchMoveY = 0;
+  joyState.knob.style.transform = 'translate(0px, 0px)';
+}
+
+function bindTouchJoystick() {
+  const joyZone = document.getElementById('joyZone');
+  if (!joyZone) return;
+  joyState.zone = joyZone; joyState.knob = document.getElementById('joyKnob');
   joyZone.addEventListener('pointerdown', joyStart);
   joyZone.addEventListener('pointermove', joyMove);
   joyZone.addEventListener('pointerup', joyEnd);
   joyZone.addEventListener('pointercancel', joyEnd);
   joyZone.addEventListener('lostpointercapture', joyEnd);
+}
 
-  axeBtn.addEventListener('pointerdown', (e) => {
-    e.preventDefault();
-    input.touchAttack = true; axeBtn.classList.add('down');
-    input.touchAtkAt = performance.now();
-    try { axeBtn.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
-  });
-  const axeEnd = () => { input.touchAttack = false; axeBtn.classList.remove('down'); };
-  axeBtn.addEventListener('pointerup', () => {
-    if (input.touchAttack && performance.now() - (input.touchAtkAt || 0) < CHARGE_HOLD_DELAY * 1000) queueLocalTap();
-    axeEnd();
-  });
+function onAxePointerDown(e) {
+  e.preventDefault();
+  input.touchAttack = true; document.getElementById('axeBtn').classList.add('down');
+  input.touchAtkAt = performance.now();
+  try { document.getElementById('axeBtn').setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+}
+
+function axeEnd() {
+  input.touchAttack = false;
+  document.getElementById('axeBtn').classList.remove('down');
+}
+
+function onAxePointerUp() {
+  if (input.touchAttack && performance.now() - (input.touchAtkAt || 0) < CHARGE_HOLD_DELAY * 1000) queueLocalTap();
+  axeEnd();
+}
+
+function onDashPointerDown(e) { e.preventDefault(); tryDash(); }
+
+function onBlockPointerDown(e) {
+  e.preventDefault();
+  input.touchBlock = true; document.getElementById('blockBtn').classList.add('down');
+  try { document.getElementById('blockBtn').setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+}
+
+function blockEnd() {
+  input.touchBlock = false;
+  const blockBtn = document.getElementById('blockBtn');
+  if (blockBtn) blockBtn.classList.remove('down');
+}
+
+function bindTouchAttackButtons() {
+  const axeBtn = document.getElementById('axeBtn'), dashBtn = document.getElementById('dashBtn');
+  axeBtn.addEventListener('pointerdown', onAxePointerDown);
+  axeBtn.addEventListener('pointerup', onAxePointerUp);
   axeBtn.addEventListener('pointercancel', axeEnd);
   axeBtn.addEventListener('lostpointercapture', axeEnd);
-  dashBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); tryDash(); });
+  dashBtn.addEventListener('pointerdown', onDashPointerDown);
   const blockBtn = document.getElementById('blockBtn');
-  if (blockBtn) {
-    blockBtn.addEventListener('pointerdown', (e) => {
-      e.preventDefault();
-      input.touchBlock = true; blockBtn.classList.add('down');
-      try { blockBtn.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
-    });
-    const blockEnd = () => { input.touchBlock = false; blockBtn.classList.remove('down'); };
-    blockBtn.addEventListener('pointerup', blockEnd);
-    blockBtn.addEventListener('pointercancel', blockEnd);
-    blockBtn.addEventListener('lostpointercapture', blockEnd);
-  }
+  if (!blockBtn) return;
+  blockBtn.addEventListener('pointerdown', onBlockPointerDown);
+  blockBtn.addEventListener('pointerup', blockEnd);
+  blockBtn.addEventListener('pointercancel', blockEnd);
+  blockBtn.addEventListener('lostpointercapture', blockEnd);
+}
+
+function bindEvents() {
+  bindKeyboardAndMouse();
+  bindPrimaryMenuButtons();
+  bindDuelResultButtons();
+  bindEndRunButtons();
+  bindLobbyScreenButtons();
+  bindPauseAndEndButtons();
+  bindNameInputs();
+  bindDocumentClickBlur();
+  bindPageHide();
+  bindTouchJoystick();
+  bindTouchAttackButtons();
 }
 
 /* ============================================================
