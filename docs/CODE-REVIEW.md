@@ -963,5 +963,51 @@ keep this pass scoped; the existing helpers are single-purpose and tested.
 
 ### Deployment and live verification
 
-Live rollout, hash checks and live desktop/phone results are recorded in the
-follow-up docs commit once the deploy has propagated.
+- Local commits: `bf2a4f8`, `fe31189` and `995db68` (docs); local HEAD tree
+  `797542ee695ab14d8560bb06a76fc83eff05d597`.
+- GitHub Pages deploy: remote `main` commit
+  `3944ff694da41497b06460b8c379a79c5ac76a37` (tree identical to local HEAD,
+  parent `5cefe71fc84ea672e7b08f3f9c45492525e7e9e8`), built at
+  2026-12-28T14:37:55Z. The remote tree has 188 files and 24 directories with
+  all base blobs present (no missing assets). Cache-busted live SHA-256 matched
+  local files for `js/game.js`, `js/core.js`, `style.css`, `index.html`,
+  `tests/leaderboard.test.cjs`, `tests/ui.test.cjs`, `docs/CODE-REVIEW.md` and
+  `README.md`; spot checks of `js/audio.js`, `js/settings.js`,
+  `js/devpanel.js`, `js/vendor/peerjs.min.js`, `assets/classes/sigrun.png`
+  and `presence/worker.js` were 200 with matching hashes.
+- **Live desktop** `https://campbellohlsen.github.io/ironblood-game/`
+  1280×720, 160 runs / 7 names: `LB_ROWS_OVERSCAN === 16`,
+  `LB_ROWS_KEEP === 4`, new note text; initial window 21 rows (visible rank 1),
+  mid-scroll window 50 rows at `scrollTop 1200` (visible rank 34, sticky header
+  `top = 0`), bottom window 29 rows at `scrollTop 4997` with rank 160
+  (`8,212`) visible, `aria-posinset` 160, `aria-setsize` 160,
+  `paddingBottom: 0px`, order intact, no `TOP 50` text, alignment diff 0 for
+  all 8 columns, actions visible, no document or scroll-port overflow.
+  `recordRun` with score 5 added run 161: stored 161, rank 161 marked and
+  visible at the bottom, victory note `YOUR RUN IS MARKED BELOW`. Zero console
+  errors, zero page errors, zero failed requests.
+- **Live phone** 844×390 touch, 160 runs: top visible rank 1 with 19 DOM rows;
+  real touch swipes moved to `scrollTop 153` with visible rank 5 and sticky
+  header `top = 0`; bottom at `scrollTop 4852` (max) showed rank 160 (`8,212`)
+  visible, `paddingBottom: 0px`, alignment 0 on all 8 columns, actions visible,
+  no document or scroll-port overflow. Zero errors and zero failed requests.
+- **Live 3000 runs desktop:** stored 3000, total height 102,650.59 px (party
+  rows every 19 entries), first paint 23.8 ms synchronous, 21 DOM rows covering
+  the visible ranks, 0 long tasks; 50 wheel steps gave median 16.7 ms, p95
+  16.8 ms, max 50.1 ms, 23/500 frames over 25 ms, 0 long tasks, DOM 50 rows at
+  `scrollTop 15000` (ranks 417–466); bottom at max `scrollTop 102196` showed
+  rank 3000 visible with sticky header `top = 0` and `paddingBottom: 0px`.
+  Zero errors and zero failed requests.
+- **Live large viewports:** 2560×1440 with 30 runs painted all 30 rows
+  (ranks 1–30, `paddingBottom: 0px`); 31 runs painted all 31; 3000 runs
+  painted 54 DOM rows covering visible ranks 1–38 (`paddingBottom: 102941px`).
+  Zero page errors. This confirms the audit fix on the deployed site.
+- **Live screenshots:** `shots/87-live-leaderboard-desktop.png` (top),
+  `shots/88-live-leaderboard-sticky-desktop.png` (mid scroll),
+  `shots/89-live-leaderboard-desktop-bottom.png` (rank 160),
+  `shots/90-live-leaderboard-phone.png` (top),
+  `shots/91-live-leaderboard-phone-sticky.png` (touch scrolled),
+  `shots/92-live-leaderboard-phone-bottom.png` (rank 160),
+  `shots/93-live-leaderboard-3000-bottom.png` (rank 3000). All were viewed.
+- This Part F update was published in a docs-only follow-up commit after the
+  code deploy; its live SHA-256 was rechecked against the local file.
