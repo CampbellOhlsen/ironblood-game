@@ -8,6 +8,26 @@ All notable changes to IRONBLOOD are listed here. The format follows
 
 ### Added
 
+- 2026-12-28: audit round 4: cached live arena gradients and deeper live checks.
+  **Arena hot path:** `js/arenaart.js` now reuses one radial gradient per
+  shape, colour and size in a per-context `WeakMap`/`Map` (`cachedGrad` /
+  `radialGrad`) instead of creating 9 / 18 / 17 / 25 radial gradients every
+  frame in arenas 1–4. Moving glows use context `translate`; animated
+  brightness uses `globalAlpha` with fixed stops. Build-time paintings and
+  the one-time `drawWeatherGrade` bake are unchanged. The golden live
+  draw-call count/hash in `tests/boss-arena-splits.test.cjs` was updated on
+  purpose from `3531` / `b82df4d4` to `3591` / `a1afc5eb` with the reason in
+  the test; the build golden (`[2836, 8539, 2956, 2654]`, `b5748a4d`) is
+  unchanged, later live frames allocate zero gradients, and a new test covers
+  the per-context cache (suite grows to **203 tests**; core coverage stays
+  100 % lines, 99.81 % branches, 100 % functions). **Live verification:** a
+  real-input 20+ minute solo session (deaths and TRY AGAIN, mid-run reload,
+  pause/quit reset, no leak), a real-input Halvar Easy clear of all ten bosses
+  (score 344,182, rank #1, 10/10 on the shared board), 4×/6× CPU throttle
+  frame-time checks, Slow 3G asset load and real-input play, flaky co-op
+  join/drop checks, and ~3-minute title/paused idle measurements with no timer
+  or memory growth. No new functional defect was found; Worker/D1 production
+  publish was left untouched.
 - 2026-12-28: audit round 3 fixes. **Save reliability:** a failed save write
   (storage full, blocked or throwing) now sets a failure flag and shows
   `SAVE UNAVAILABLE — STORAGE IS FULL OR BLOCKED. PROGRESS IS NOT SAVED ON

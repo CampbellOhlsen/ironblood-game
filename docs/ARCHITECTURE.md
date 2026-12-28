@@ -432,6 +432,18 @@ or cone length and width, capped at 256 entries). On a canvas without
 `Path2D` the same shapes fall back to the direct `markerTexture` / `rimTick`
 loops. The cached layers keep the same shapes, colours and animation.
 
+`js/arenaart.js` caches every live radial gradient per canvas context in a
+`WeakMap` (`cachedGrad`) keyed by shape, colour and radius (`radialGrad`).
+Moving glows translate the context to their centre; animated brightness uses
+`globalAlpha` with fixed stops. Static backdrops and the one-time
+`drawWeatherGrade` bake stay uncached, so only the first live frame per
+context creates gradients and later frames create none.
+
+Static grade notes in `tests/boss-arena-splits.test.cjs` keep the build
+golden (`[2836, 8539, 2956, 2654]`, hash `b5748a4d`) and intentionally record
+the round-4 live golden update (`3591`, hash `a1afc5eb`, previously `3531` /
+`b82df4d4`) with assertions that later live frames allocate zero gradients.
+
 ## 8. Testing boundary
 
 ```

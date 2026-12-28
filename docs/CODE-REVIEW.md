@@ -1621,3 +1621,200 @@ same-session comparison.
   untouched to preserve its golden test; Worker/D1 production publish and
   boss under-50% work remain out of scope as requested. No new functional
   defect remains from this round's checks.
+
+  ## Part J. 2026-12-28 audit round 4: real-input long session, all-ten clear, cached arena gradients and weak-hardware checks
+
+  ### Findings and fixes
+
+  - **Arena hot-path gradients were allocated every frame.** `js/arenaart.js`
+    now reuses one radial gradient per shape, colour and size in a per-context
+    `WeakMap`/`Map` (`gradCaches`, `cachedGrad`, `radialGrad`). Moving glows
+    translate the context to their centre; animated brightness uses
+    `globalAlpha` with fixed stops. Build-time paintings and the one-time
+    `drawWeatherGrade` bake keep their direct gradients. A live frame before the
+    change created **9 / 18 / 17 / 25** radial gradients in arenas 1–4; after the
+    change a later live frame allocates **0**, and the first frame builds the
+    cached set.
+  - **Golden test updated on purpose.** In `tests/boss-arena-splits.test.cjs`
+    the build golden stays `[2836, 8539, 2956, 2654]` / `b5748a4d`. The live
+    golden changes from `3531` / `b82df4d4` to **`3591` / `a1afc5eb`** because
+    cached-gradient frames issue a few extra `save`/`translate`/`globalAlpha`
+    operations and far fewer `createRadialGradient` calls. The reason is written
+    next to the assertion. A new test checks that each canvas context builds its
+    own cached gradients and that later frames allocate none; the static grades
+    keep their 5 one-time gradients (doom has a linear horizon plus a vignette).
+  - **No new functional defect, leak or timer growth was found.** A fresh
+    context listener control (below) and the ~3.7-minute idle run found no
+    monotonic growth. Worker/D1 production publish, new features and
+    boss under-50% work were left untouched.
+  - **Tests.** Full suite: **203 tests, 203 pass, 0 fail** (core 77, leaderboard 4,
+    leaderboard state 2, ready flash 3, perf 6, presence 18, UI 50, refactor 8,
+    settings 8, art splits 4, boss/arena splits 4, game splits 7, small-module
+    splits 3, sprite/fx splits 4, round-3 integration 4, complexity 1).
+    `npm run test:coverage`: `js/core.js` **100 % lines, 99.81 % branches, 100 %
+    functions**.
+
+  ### Real 20-minute real-input session (live site)
+
+  Real keyboard and mouse events only (`KeyW/A/S/D`, `KeyJ`, `Space`, right-mouse
+  block, real menu clicks and Enter/digit picks), with state read-only. The
+  session log has **38.71 minutes** of active real-input play in 30 chunks from
+  20:18:30Z to 21:21:15Z, after an earlier ~11.9-minute real-input block from
+  20:15:55Z (~50.6 minutes active real play over 65 minutes wall time). The
+  first passive no-input run died at 31.9 s (`VALHALLA WAITS`, stage wave);
+  9 further deaths were logged during the Astrid/Halvar attempts (`VALHALLA
+  WAITS` at Vargr, Syldr, Mordred, Eirvíg and other rounds) and each was
+  retried with a real TRY AGAIN click. Mid-run reload showed CONTINUE THE SAGA
+  with the saved round and boons; pause → QUIT RUN → YES reset
+  `highestBoss`/`runActive`/boons while keeping SKADI / Astrið / Easy, and a
+  reload kept that identity and PLAY SOLO. No page errors were seen.
+
+  - **Start metrics (20:15:55Z, playing):** CDP listeners 211, DOM nodes 1188,
+    documents 2, JS heap 5,233 KB, 1 canvas. Audited timers: 1 timeout 15,000 ms,
+    0 intervals.
+  - **Middle samples:** 20:52Z listeners 323, heap 12,590 KB; 20:59Z 351 /
+    18,257 KB; 21:16Z 367 / 25,855 KB; nodes grew with opened UI/leaderboard
+    rows while heap stayed bounded.
+  - **End metrics (21:22:01Z, victory leaderboard):** listeners 362, heap 19,475
+    KB, nodes 1,920, documents 3, frames 3; layoutCount 0 / recalcStyleCount 0
+    on the settled overlay; 1 canvas.
+  - **Listener control (fresh context, live build):** loaded 188 listeners;
+    start 202, pause 202, quit 202; cycle 2 205 / 205 / 204; cycle 3 207 / 207 /
+    210; leaderboard open 201, closed 202. The small lazy boot/UI change and
+    GC/detached cleanup explain the fluctuation; there is no growth per run.
+    Earlier `presence.js` "Unexpected token ':'" entries were the test route
+    `**/presence*` also matching `js/presence.js`; with the real file loaded
+    there were no window or page errors.
+
+  ### Manual ten-boss real-input clear (Halvar, Easy, 1280×720, live site)
+
+  One fresh run after a real class/difficulty click; run time 1,037 s, score
+  **344,182**, 10 kills, 9 boons carried, final `highestBoss: 10`,
+  `runActive: false`, title **SAGA COMPLETE**, 10/10 and **rank #1 (YOUR RUN)**
+  on the shared board (`SHARED ONLINE · 20 RUNS`, 28 Dec 2026). Each boss
+  spawn had its name and health bar; circle/line/cone/shot telegraphs were
+  dodged, dashed or blocked with the real right mouse button, and each kill
+  reached HP 0 and moved to the boon/victory screen (the final snapshot caught
+  Níðhöggr in `dying`). One line per boss:
+
+  1. **Skarn the Bonecrusher** (round 1, 577 HP): spawned at 19.5 s; slam/charge
+     patterns blocked and dodged; died to sword and parry (player 106/125);
+     reward choices reach/sweep/ruin → **parry**; save `highestBoss: 1`
+     `[parry]`; final board rank #1.
+  2. **Syldr the Ash-Priestess** (round 2, 691 HP): spawned with ash embers;
+     fan/meteor/nova telegraphs; died after ~73 s (player 64/125); choices
+     sweep/ruin/bane → **ruin**; save `highestBoss: 2` `[parry, ruin]`; final
+     rank #1.
+  3. **Vargr the Winter-Fang** (round 3, 836 HP): frost pounce/howl/spikes/
+     breath patterns; died with player 87/125; choices ruin/sweep/whetstone →
+     **whetstone**; save `highestBoss: 3` `[parry, ruin, whetstone]`; final
+     rank #1.
+  4. **Fáfnir the Gravewyrm** (round 4, 1,037 HP): deep-red breath/sweep/
+     eruption/flamewave; died with player 15/125; choices reach/ruin/sweep →
+     **reach**; save `highestBoss: 4` with reach added; final rank #1.
+  5. **Mordred the Drowned King** (round 5, 1,253 HP): tide/chain telegraphed
+     cleave, anchor, tidewave and graves; died with player 28/125; choices
+     sweep/parry/thirst → **thirst**; save `highestBoss: 5` with thirst added;
+     final rank #1.
+  6. **Rán the Tide-Weaver** (round 6, 1,471 HP): trident/tidal/volley/
+     tentacle patterns; died with player 125/125; choices sweep/parry/whetstone
+     → **parry**; save `highestBoss: 6` with parry added; final rank #1.
+  7. **Eirvíg the Crimson Valkyrie** (round 7, 1,725 HP): dive/spears/sweep/
+     gust patterns; died with player 88/125; choices sweep/parry/reach →
+     **parry**; save `highestBoss: 7` with parry added; final rank #1.
+  8. **The Ironblood** (round 8, 2,156 HP): cleave/rings/rain/charge/barrage
+     patterns; died with player 68/125; choices parry/reach/sweep → **parry**;
+     save `highestBoss: 8` with parry added; final rank #1.
+  9. **Hrímgrim the Storm-Smith** (round 9, 2,458 HP): smite/gale/sparks/
+     stormline patterns; died with player 49/125; choices ruin/sweep/whetstone
+     → **whetstone**; save `highestBoss: 9` with whetstone added; final rank #1.
+  10. **Níðhöggr the Barrow-God** (round 10, 3,032 HP): rootburst/gnaw/
+      darkbolts/sinkring; died with player 100/125, snapshot `dying`; SAGA
+      COMPLETE, 9 boons carried, `highestBoss: 10`, `runActive: false`, score
+      344,182, 10 kills; shared board rank **#1**, 10/10, YOUR RUN.
+
+  Screenshots viewed: `shots/_r4-victory-leaderboard-desktop.png` and
+  `shots/_r4-victory-leaderboard-phone.png` show the rank #1 row, score 344,182,
+  HALVAR, EASY, 10/10, and the board fits 844×390 phone landscape.
+
+  ### Performance: arena draw frame time and 4×/6× CPU throttle (old vs cached build)
+
+  Controlled 1280×720 `IB.ArenaArt` backdrop + weather + ground-FX draw loop,
+  30 frames per arena after 3 warm-up frames, on the old live build and the new
+  cache-busted live build; CPU throttle through CDP
+  `Emulation.setCPUThrottlingRate`. Gameplay rAF samples are 4.5 s in a live
+  run.
+
+  | Check | Before (round-3 live) | After (round-4 live) |
+  |---|---:|---:|
+  | Radial gradients per live frame, arenas 1/2/3/4 | 9 / 18 / 17 / 25 | **0 / 0 / 0 / 0** (later frames) |
+  | Arena draw avg ms, 1× (arenas 1/2/3/4) | .187 / .207 / .197 / .203 | **.157 / .187 / .180 / .187** |
+  | Arena draw avg ms, 4× | 1.067 / 1.567 / 1.017 / .927 | .593 / .957 / 1.303 / 1.937 |
+  | Arena draw avg ms, 6× | 1.203 / 1.280 / 1.290 / 1.237 | 1.353 / 1.343 / 1.237 / 1.210 |
+  | Gameplay rAF avg ms, 1× / 4× / 6× | 16.63 / 24.43 / 36.19 | 16.61 / 24.81 / 36.53 |
+  | Live golden draw calls / hash | 3531 / b82df4d4 | **3591 / a1afc5eb** |
+  | Build golden draw calls / hash | 2836,8539,2956,2654 / b5748a4d | unchanged |
+
+  The 1× controlled arena draw time fell about 8–16 % per arena and gradient
+  allocations are zero. Under 4×/6× the VM's single-run timings are noisy
+  (individual arenas moved both ways), so this round does **not** claim an FPS
+  speedup under throttling; gameplay rAF stayed within the same range and no
+  regression was seen. Raw numbers: `shots/_audit4-perf-before.json` and
+  `shots/_audit4-perf-after.json`.
+
+  ### Real network throttling
+
+  - **Slow 3G asset load (400 ms RTT, 400 kbps down/up, cache disabled):** live
+    game ready in **27.4 s**; 54 resources, 569 KB transferred; slowest
+    `js/game.js` 26.6 s, then class/boss sprites. A real click on PLAY SOLO,
+    right-move + J + Space started playing in **5.0 s** (state `playing`, HP 117,
+    x 683, `runActive: true`), with no page errors or failed requests. The
+    presence badge was still `checking players...` while its slow request was
+    pending. Screenshot: `shots/_r4-slow3g-play.png` (viewed).
+  - **Flaky co-op (live PeerJS room YTXHAE):** host opened the lobby, guest
+    joined, both played (2 players, guest moved and attacked, host saw the same
+    positions). With the guest on 1,500 ms / 20 KB/s for 3.5 s and then offline
+    for 3.5 s, the WebRTC data channel stayed open and both HUDs kept the same
+    health (90/99 → 54/66) with no page errors. A second room (WAPLJM) blocked
+    the PeerJS broker on the guest for 4 s while joining: the guest showed
+    `Reaching room WAPLJM...`, then after restoring the network showed the clear
+    message `Could not reach that room. Check the code and try again.`; a real
+    re-join over the restored network reached `Vikings gathered: 2 / 4` on both
+    screens, host count 2, no errors. CDP network emulation does not cut an
+    already-open WebRTC data channel, so the broker block is the real signalling
+    failure test. Raw data: `shots/_audit4-coop-flaky.json`.
+
+  ### Longer idle (~3.7 minutes, real presence service, 1280×720)
+
+  Title screen and a paused fight (started with a real click, paused with real
+  Escape) were left idle from 21:42:25Z to 21:46:09Z with no input and the live
+  presence heartbeat running. Both pages showed `3 playing now`; page errors
+  were none.
+
+  - **Title screen:** listeners **208 → 208 → 208**, heap **3,070 → 2,957 →
+    3,196 KB**, nodes 1,151 → 1,151, docs 2; active timeouts kept exactly one
+    `[15000]`, 0 intervals; timeout creations 22 → 34 → 50 (presence heartbeat
+    and its request abort timers clearing normally); state `menu`.
+  - **Paused fight:** listeners **222 → 221 → 221**, heap **7,411 → 5,843 →
+    5,668 KB**, nodes 1,280 → 1,242, docs 6 → 3; active timeouts kept exactly
+    one `[15000]`, 0 intervals; `game.time` froze at **2.65** and HP at 125
+    across all three samples. Raw data: `shots/_audit4-idle-long.json`.
+
+  ### Deploy and live verification
+
+  - **Code deploy:** commit `a39182f02226b75afe64deeafa34a31d8d03f30a`
+    (`js/arenaart.js` + `tests/boss-arena-splits.test.cjs`) was published to
+    GitHub Pages `main`; the build for that commit reported `built` at
+    21:28:14Z. Cache-busted live SHA-256 matched local for `js/arenaart.js`
+    (`06a25e7d6d6e…`).
+  - **Documentation follow-up:** README, CONTRIBUTING, CHANGELOG, API,
+    architecture and this review are published in a separate docs commit so the
+    verified code build is not mixed with doc-only changes.
+  - **What is left for round 5:** physical low-end phones and real mobile radio
+    packet loss/TURN relays were not available (desktop Chromium with CDP CPU
+    and network emulation, viewport/touch layout and a blocked PeerJS broker
+    were used); arena art was checked by the golden operation test, screenshots
+    and live play, not by a pixel-by-pixel diff of every animated arena frame;
+    the Worker/D1 production publish and any work on bosses below 50% are left
+    alone as requested. No new functional defect remains from this round's
+    checks.

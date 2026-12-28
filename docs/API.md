@@ -324,7 +324,13 @@ white mix, so both boss families keep their hue in projectiles and bursts.
 arena by `Art.build()` to bake the overlay). Called from `IB.Art` with arena
 index > 0. Arena 4 is THE STORM-HOWE: `buildStorm`, `stormLive`,
 `stormStoneFx`, `weatherStorm`, `weatherStormGrade` and `stormCorner` draw
-its bog floor, ward stones and storm weather.
+its bog floor, ward stones and storm weather. Live passes (`frozenLive`,
+`drownedLive`, `doomLive`, `stormLive`, `drawWeather`, `drawGroundFx`) reuse
+one radial gradient per shape, colour and size from a per-context
+`WeakMap`/`Map` (`cachedGrad`/`radialGrad`). Moving glows `translate` the
+context to their centre, and animated brightness uses `globalAlpha` with
+fixed stops. Build-time paintings and the one-time `drawWeatherGrade` bake
+keep their direct gradients; later live frames allocate no gradients.
 
 ## 8. `IB.BossArt` (`js/bossart.js`)
 

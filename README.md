@@ -106,7 +106,7 @@ render.yaml           Render Blueprint (static site named "ironblood")
 The test suite uses Node's built-in runner (Node 20+) and needs no install:
 
 ```sh
-npm test                # 202 tests: unit, edge, integration, leaderboard, ready flash, presence, UI wiring/security, refactor, settings, split helpers, round-3 regressions, complexity and perf budgets
+npm test                # 203 tests: unit, edge, integration, leaderboard, ready flash, presence, UI wiring/security, refactor, settings, split helpers, round-3/4 regressions, complexity and perf budgets
 npm run test:coverage   # line/branch coverage for js/core.js
 ```
 
@@ -163,9 +163,9 @@ Part A heuristic (1 + `if`/`for`/`while`/`case`/`catch` + `&&`/`||`/`?`).
 
 The suite also covers the extra hard wave rules, unseen-boon weighting and saved history, floor-plane aim/hit/block helpers, the new 0.18 s charge hold delay, `inFloorLine`/`inFloorCone` floor-plane enemy markers, the stamina bar and pause-name rules, the ten-boss rotation/scaling/cycle and leaderboard counts, the two new lords and stages, the run-in-progress class lock and main-menu end-run confirm, and the PvP room, host-authoritative combat, HUD, rematch and disconnect wiring.
 
-Current result: 202 tests pass (core 77, leaderboard 4, leaderboard state 2,
+Current result: 203 tests pass (core 77, leaderboard 4, leaderboard state 2,
 ready flash 3, perf 6, presence 18, UI 50, refactor 8, settings 8, art splits 4,
-boss/arena splits 3, game splits 7, small-module splits 3, sprite/fx splits 4,
+boss/arena splits 4, game splits 7, small-module splits 3, sprite/fx splits 4,
 round-3 integration 4, complexity 1); `js/core.js` is at 100 % lines, 99.81 %
 branches and 100 % functions. The Worker and D1 schema are deployed on Freebuff Sites (preview)
 with `/presence` and `/leaderboard` live; every named function in the shipped
@@ -183,7 +183,7 @@ host + guest co-op smoke test, a two-context PvP duel through the public
 PeerJS broker (create room, join by code and invite link, fight to a win,
 rematch, pause sync, and both disconnect directions), and a live player-count
 check with two and three open pages going up and back down, zero and dropped
-connection fallback text, and the count badge at desktop and phone widths. `tools/browser-perf.js` adds an
+connection fallback text, and the count badge at desktop and phone widths. Audit round 4 repeated the live browser checks with a real-input 20+ minute solo session, a real-input ten-boss clear under the Halvar class (rank #1 on the live board), 4× and 6× CPU throttling, Slow 3G asset loading, flaky co-op join/drop recovery, a ~3-minute title/paused idle run, and a cache-busted check of the arena gradient cache. See `docs/CODE-REVIEW.md` Part J. `tools/browser-perf.js` adds an
 `IRONBLOOD_PERF(ms)` frame-time probe to the page for the update/draw loop:
 
 ```js

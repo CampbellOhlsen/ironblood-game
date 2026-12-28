@@ -52,9 +52,9 @@ Both call Node's built-in test runner and need no network.
   escaped leaderboard rows, no inline handlers, no external scripts, no
   `eval` / `new Function` / `document.write`, no webhook URLs). Keep them in
   sync when you move a helper or rename a constant.
-- The suite currently has 202 tests (core 77, leaderboard 4, leaderboard state
+- The suite currently has 203 tests (core 77, leaderboard 4, leaderboard state
   2, ready flash 3, perf 6, presence 18, UI 50, refactor 8, settings 8, art
-  splits 4, boss/arena splits 3, game splits 7, small-module splits 3,
+  splits 4, boss/arena splits 4, game splits 7, small-module splits 3,
   sprite/fx splits 4, round-3 integration 4, complexity 1); `js/core.js`
   coverage is 100 % lines, 99.81 % branches and 100 % functions. `tests/presence.test.cjs` exercises
   the Worker's presence and leaderboard routes (including the per-IP and
@@ -91,7 +91,13 @@ Follow [docs/STYLE.md](docs/STYLE.md). Key points:
 - 2-space indent, single quotes, semicolons, `.editorconfig` handles editors.
 - Pure rules go in `js/core.js` with JSDoc and no browser globals.
 - Keep every named function under 10 decisions; extract helpers. `tests/complexity.test.cjs` enforces this.
-- Do not allocate objects in per-frame loops when a scratch value will do.
+- Do not allocate objects in per-frame loops when a scratch value will do. In
+  `js/arenaart.js` live passes, reuse the per-context cached radial gradients
+  (`radialGrad`/`cachedGrad`), use context `translate` for moving glows and
+  `globalAlpha` for animated brightness; build-time art and the one-time
+  `drawWeatherGrade` bake keep their direct gradients. Update the golden live
+  draw-call count/hash in `tests/boss-arena-splits.test.cjs` only on purpose,
+  with the reason written next to it.
 - Never write untrusted text with `innerHTML`; use `textContent`,
   `escapeHtml` or `cleanPlayerName`.
 - Do not reformat untouched code; keep diffs focused.
