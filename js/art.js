@@ -4532,9 +4532,12 @@
     if (!p.noSprite && IB.BossFx && IB.BossFx.drawProjectile && IB.BossFx.drawProjectile(c, p)) return;
     // Same airborne lift and ground shadow as the sprite path: combat still
     // uses the floor point (p.x, p.y); only the drawing is lifted.
-    const flight = IB.Core && IB.Core.projectileFlight ? IB.Core.projectileFlight(p.age, p.seed) : { lift: 42, shadow: .8 };
+    const spec = IB.Core && IB.Core.projectileShadowSpec
+      ? IB.Core.projectileShadowSpec(p.r, p.age, p.seed)
+      : { lift: 42, scale: .8, radius: Math.max(10, ((p.r || 12) + 4) * .8), alpha: .56 };
+    const flight = { lift: spec.lift, shadow: spec.scale };
     if (IB.BossFx && IB.BossFx.drawProjectileShadow) {
-      IB.BossFx.drawProjectileShadow(c, p.x, p.y, Math.max(10, (p.r || 12) + 4) * flight.shadow, Math.max(.36, Math.min(.56, .56 - (flight.lift - 38) * .004)));
+      IB.BossFx.drawProjectileShadow(c, p.x, p.y, spec.radius, spec.alpha);
     }
     const sy = p.y - flight.lift;
     if (p.trail) {

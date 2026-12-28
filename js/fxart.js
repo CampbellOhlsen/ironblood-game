@@ -237,19 +237,61 @@
   }
 
   /* ---- soft floor shadow. Drawn on the squashed floor plane so it reads as
-     ground under an airborne shot or a sky-rain drop. ---- */
+     ground under an airborne shot or a sky-rain drop. One pre-rendered stamp
+     is made once and reused at any radius/alpha, so no gradient is allocated
+     per shot per frame. ---- */
+  let shadowStamp = null;
+  function projectileShadowStamp() {
+    if (shadowStamp) return shadowStamp;
+    if (typeof document === 'undefined' || !document.createElement) return null;
+    const cv = document.createElement('canvas');
+    cv.width = 64; cv.height = 64;
+    const g = cv.getContext && cv.getContext('2d');
+    if (!g) return null;
+    const grad = g.createRadialGradient(32, 32, 32 * .18, 32, 32, 32);
+    grad.addColorStop(0, 'rgba(0,0,0,1)');
+    grad.addColorStop(.55, 'rgba(0,0,0,.55)');
+    grad.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = grad;
+    g.beginPath(); g.arc(32, 32, 32, 0, TAU); g.fill();
+    shadowStamp = cv;
+    return shadowStamp;
+  }
   function drawProjectileShadow(c, x, y, radius, alpha) {
     if (!(radius > 0) || !(alpha > 0)) return;
+    const stamp = projectileShadowStamp();
     c.save();
     c.translate(x, y);
     c.scale(1, GYS);
-    const g = c.createRadialGradient(0, 0, radius * .18, 0, 0, radius);
-    g.addColorStop(0, `rgba(0,0,0,${alpha.toFixed(3)})`);
-    g.addColorStop(.55, `rgba(0,0,0,${(alpha * .55).toFixed(3)})`);
-    g.addColorStop(1, 'rgba(0,0,0,0)');
-    c.fillStyle = g;
-    c.beginPath(); c.arc(0, 0, radius, 0, TAU); c.fill();
+    if (stamp && c.drawImage) {
+      const a0 = c.globalAlpha == null ? 1 : c.globalAlpha;
+      c.globalAlpha = a0 * clamp(alpha, 0, 1);
+      c.drawImage(stamp, -radius, -radius, radius * 2, radius * 2);
+    } else {
+      // Fallback for a canvas context without drawImage (test stubs only).
+      const g = c.createRadialGradient(0, 0, radius * .18, 0, 0, radius);
+      g.addColorStop(0, `rgba(0,0,0,${alpha.toFixed(3)})`);
+      g.addColorStop(.55, `rgba(0,0,0,${(alpha * .55).toFixed(3)})`);
+      g.addColorStop(1, 'rgba(0,0,0,0)');
+      c.fillStyle = g;
+      c.beginPath(); c.arc(0, 0, radius, 0, TAU); c.fill();
+    }
     c.restore();
+  }
+
+  // Cache the additive glow gradient per canvas context, colour and radius.
+  const glowGrads = new WeakMap();
+  function projectileGlow(c, col, vr) {
+    let cache = glowGrads.get(c);
+    if (!cache) { cache = new Map(); glowGrads.set(c, cache); }
+    const key = col + '|' + vr;
+    let g = cache.get(key);
+    if (!g) {
+      g = c.createRadialGradient(0, 0, 1, 0, 0, vr * 2.5);
+      g.addColorStop(0, rgba(col, .4)); g.addColorStop(1, rgba(col, 0));
+      cache.set(key, g);
+    }
+    return g;
   }
 
   /* ---- projectiles: fireballs, water orbs, lances, storm-sparks and dark bolts.
@@ -269,9 +311,12 @@
     // Real sprites read better with a glow at least as wide as the sprite;
     // this visual radius never touches the hit radius p.r used by combat.
     const vr = sh.proj ? Math.max(p.r || 12, 15) : (p.r || 12);
-    const flight = IB.Core && IB.Core.projectileFlight ? IB.Core.projectileFlight(p.age, p.seed) : { lift: 42, shadow: .8 };
+    const spec = IB.Core && IB.Core.projectileShadowSpec
+      ? IB.Core.projectileShadowSpec(p.r, p.age, p.seed)
+      : { lift: 42, scale: .8, radius: Math.max(10, ((p.r || 12) + 4) * .8), alpha: .56 };
+    const flight = { lift: spec.lift, shadow: spec.scale };
     // Ground shadow at the shot's floor point: moves with it, shrinks when higher.
-    drawProjectileShadow(c, p.x, p.y, Math.max(10, (p.r || 12) + 4) * flight.shadow, clamp(.56 - (flight.lift - 38) * .004, .36, .56));
+    drawProjectileShadow(c, p.x, p.y, spec.radius, spec.alpha);
     if (p.trail) {
       const n = p.trail.length;
       for (let i = 0; i < n; i++) {
@@ -285,9 +330,7 @@
     c.save();
     c.translate(p.x, p.y - flight.lift);
     c.globalCompositeOperation = 'lighter';
-    const gg = c.createRadialGradient(0, 0, 1, 0, 0, vr * 2.5);
-    gg.addColorStop(0, rgba(col, .4)); gg.addColorStop(1, rgba(col, 0));
-    c.fillStyle = gg;
+    c.fillStyle = projectileGlow(c, col, vr);
     c.beginPath(); c.arc(0, 0, vr * 2.5, 0, TAU); c.fill();
     c.globalCompositeOperation = 'source-over';
     c.rotate(ang);

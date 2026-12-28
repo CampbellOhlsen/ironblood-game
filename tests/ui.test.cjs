@@ -122,9 +122,10 @@ test('charged attacks wait for the hold delay and the model shows charging and r
   assert.match(game, /if \(p\.chargeExpiredHold\) \{/);
   // Projectiles fly above the floor on the screen travel angle (no floor squash on the sprite), with a ground shadow.
   assert.match(fx, /const ang = \(vx \|\| vy\) \? Math\.atan2\(vy, vx\) : Math\.atan2\(Math\.sin\(p\.ang \|\| 0\) \* GYS, Math\.cos\(p\.ang \|\| 0\)\);/);
-  assert.match(fx, /const flight = IB\.Core && IB\.Core\.projectileFlight \? IB\.Core\.projectileFlight\(p\.age, p\.seed\)/);
-  assert.match(fx, /drawProjectileShadow\(c, p\.x, p\.y, Math\.max\(10, \(p\.r \|\| 12\) \+ 4\) \* flight\.shadow/);
-  assert.match(fx, /c\.scale\(1, GYS\);\n    const g = c\.createRadialGradient\(0, 0, radius \* \.18, 0, 0, radius\);/);
+  assert.match(fx, /const spec = IB\.Core && IB\.Core\.projectileShadowSpec/);
+  assert.match(fx, /drawProjectileShadow\(c, p\.x, p\.y, spec\.radius, spec\.alpha\);/);
+  assert.match(fx, /let shadowStamp = null;/);
+  assert.match(fx, /c\.drawImage\(stamp, -radius, -radius, radius \* 2, radius \* 2\);/);
   assert.match(fx, /lightning:   \{ src: 'assets\/fx\/lightning\.png'/);
   assert.match(fx, /darkbolt:    \{ src: 'assets\/fx\/darkbolt\.png'/);
 });
@@ -938,10 +939,14 @@ test('enemy orbs use the real Pixel Art Spells strips with the same colours, hit
 test('airborne projectile rendering lifts sprites along the height axis with a shrinking ground shadow', () => {
   const fx = read('js/fxart.js'), art = read('js/art.js'), core = read('js/core.js');
   assert.match(core, /function projectileFlight\(age, seed\)/);
+  assert.match(core, /function projectileShadowSpec\(radius, age, seed\)/);
   assert.match(fx, /function drawProjectileShadow\(c, x, y, radius, alpha\)/);
+  assert.match(fx, /function projectileShadowStamp\(\)/);
+  assert.match(fx, /const glowGrads = new WeakMap\(\);/);
   const draw = fx.slice(fx.indexOf('function drawProjectile(c, p) {'), fx.indexOf('function drawRing(c, r, t) {'));
-  assert.match(draw, /const flight = IB\.Core && IB\.Core\.projectileFlight \? IB\.Core\.projectileFlight\(p\.age, p\.seed\)/);
-  assert.match(draw, /drawProjectileShadow\(c, p\.x, p\.y, Math\.max\(10, \(p\.r \|\| 12\) \+ 4\) \* flight\.shadow/);
+  assert.match(draw, /const spec = IB\.Core && IB\.Core\.projectileShadowSpec/);
+  assert.match(draw, /drawProjectileShadow\(c, p\.x, p\.y, spec\.radius, spec\.alpha\);/);
+  assert.match(draw, /c\.fillStyle = projectileGlow\(c, col, vr\);/);
   assert.match(draw, /c\.translate\(p\.x, p\.y - flight\.lift\);/);
   assert.match(draw, /const ang = \(vx \|\| vy\) \? Math\.atan2\(vy, vx\)/);
   // The old floor-plane squash is gone from the flying sprite (only the shadow uses GYS).
@@ -950,8 +955,8 @@ test('airborne projectile rendering lifts sprites along the height axis with a s
   assert.equal(/p\.x\s*[+\-]?=|p\.y\s*[+\-]?=|p\.r\s*=/.test(draw), false);
   // The vector fallback uses the same lift and shadow.
   const fallback = art.slice(art.indexOf('function drawProjectile(c, p) {'), art.indexOf('function drawParticle(c, p) {'));
-  assert.match(fallback, /projectileFlight\(p\.age, p\.seed\)/);
-  assert.match(fallback, /drawProjectileShadow/);
+  assert.match(fallback, /projectileShadowSpec\(p\.r, p\.age, p\.seed\)/);
+  assert.match(fallback, /drawProjectileShadow\(c, p\.x, p\.y, spec\.radius, spec\.alpha\);/);
   assert.match(fallback, /const sy = p\.y - flight\.lift;/);
   // Snapshot fields carry age and seed, so co-op guests derive the same height.
   const game = read('js/game.js');
@@ -1313,6 +1318,29 @@ test('Sigrún axe candidates are three distinct, ready-to-swap sheets and the li
     hashes.add(h);
   }
   assert.equal(hashes.size, 4);
+  // The hit-flash frame (38) must not keep the original white sword silhouette.
+  const liveImg = decodeRgbaPng('assets/sprites/sigrun.png');
+  const frame38 = (img) => {
+    const out = [];
+    for (let y = 0; y < 65; y++) for (let x = 0; x < 90; x++) {
+      const i = ((38 * 65 + y) * 90 + x) * 4;
+      out.push([img.data[i], img.data[i + 1], img.data[i + 2], img.data[i + 3]]);
+    }
+    return out;
+  };
+  const live38 = frame38(liveImg);
+  for (const name of names) {
+    const px = frame38(decodeRgbaPng('assets/sprites/candidates/' + name));
+    let maskDiff = 0, opaque = 0, white = 0;
+    for (let i = 0; i < px.length; i++) {
+      const a = px[i][3] > 0, la = live38[i][3] > 0;
+      if (a !== la) maskDiff++;
+      if (a) { opaque++; if (px[i][0] === 255 && px[i][1] === 255 && px[i][2] === 255) white++; }
+    }
+    assert.ok(maskDiff >= 20, name + ' hit-flash frame 38 replaces the sword silhouette (diff ' + maskDiff + ')');
+    assert.equal(white, opaque, name + ' hit-flash frame 38 stays a full white silhouette');
+  }
+  assert.match(read('tools/make_sigrun_axes.py'), /if i == HIT_FLASH_FRAME:[\s\S]*?out\.paste\(white_silhouette\(nxt\), \(0, i \* CH\)\)/);
   const sprites = read('js/sprites.js'), credits = read('CREDITS.md'), game = read('js/game.js'), html = read('index.html');
   assert.match(sprites, /"sigrun":\{"sheet":"assets\/sprites\/sigrun\.png","cw":90,"ch":65,"ax":39\.0,"ay":63,"s":3\.385,/);
   assert.equal(/candidates\//.test(sprites + game + html), false, 'candidates are preview-only and not wired into the live game');
@@ -1324,6 +1352,54 @@ test('Sigrún axe candidates are three distinct, ready-to-swap sheets and the li
   assert.match(tool, /Image\.open\(SRC\)/);
   assert.match(tool, /OUT_DIR = os\.path\.join\(ROOT, "assets", "sprites", "candidates"\)/);
   assert.equal(/save\(SRC|save\(os\.path\.join\(ROOT, "assets", "sprites", "sigrun/.test(tool), false, 'tool never overwrites the live sheet');
+});
+
+test('charge tint and rim caches enforce the 400-entry bound and release old canvases', () => {
+  const sprites = read('js/sprites.js');
+  assert.equal(/tintCache\[key\] = null;/.test(sprites), false, 'tint cache does not pre-insert a placeholder');
+  assert.equal(/rimCache\[key\] = null;/.test(sprites), false, 'rim cache does not pre-insert a placeholder');
+  const made = [];
+  const fakeCtx = {
+    imageSmoothingEnabled: false, globalAlpha: 1, globalCompositeOperation: 'source-over',
+    drawImage() {}, save() {}, restore() {}, beginPath() {}, ellipse() {}, arc() {}, fill() {},
+    translate() {}, scale() {}, transform() {}, rotate() {},
+    createRadialGradient() { return { addColorStop() {} }; },
+    getImageData(x, y, w, h) { return { data: new Uint8ClampedArray(w * h * 4) }; },
+    putImageData() {}
+  };
+  class FakeImage {
+    constructor() { this.naturalWidth = 90; this.naturalHeight = 65; this.onload = null; }
+    set src(v) { this._src = v; if (this.onload) this.onload(); }
+    get src() { return this._src; }
+  }
+  const sandbox = {
+    window: { IB: { Draw: { chargeStateFor() { return null; } } } },
+    Image: FakeImage,
+    document: { createElement(tag) {
+      if (tag !== 'canvas') return {};
+      const cv = { tagName: 'CANVAS', width: 0, height: 0, getContext() { return fakeCtx; } };
+      made.push(cv);
+      return cv;
+    } },
+    console
+  };
+  vm.runInNewContext(sprites + '\nglobalThis.__Sprites = window.IB.Sprites;', sandbox);
+  const S = sandbox.__Sprites;
+  assert.equal(S.ready('sigrun'), true);
+  const target = {
+    save() {}, restore() {}, scale() {}, transform() {}, drawImage() {},
+    createRadialGradient() { return { addColorStop() {} }; },
+    beginPath() {}, ellipse() {}, fill() {}
+  };
+  const player = { classId: 'sigrun', slot: 0, faceX: 1, attack: null, dead: false, moving: false, hurtInvuln: 0, walkT: 0, flashT: 0 };
+  for (let i = 0; i < 410; i++) {
+    const col = '#' + (0x100000 + i).toString(16).padStart(6, '0');
+    S.drawPlayer(target, player, 0, { k: 0.5, ready: false, warn: false, pal: { col: col, hot: '#ffffff' }, pulse: 0 });
+  }
+  assert.ok(made.length > 800, 'created tint and rim canvases (' + made.length + ')');
+  const released = made.filter(cv => cv.width === 0 && cv.height === 0).length;
+  assert.ok(released >= 20, 'old cache canvases were released (' + released + ')');
+  assert.ok(made.length - released <= 800, 'bounded live canvases (' + (made.length - released) + ')');
 });
 
 /** Minimal RGBA PNG decoder (8-bit, non-interlaced) for pixel-anchor tests. */

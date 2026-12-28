@@ -36,7 +36,8 @@ browser as `IB.Core` and in Node with `require('./js/core.js')`.
 | `safeColor(value, fallback = '#c65a3a')` | string | Returns `value` only when it is a plain `#rgb`, `#rgba`, `#rrggbb` or `#rrggbbaa` hex colour; otherwise returns a validated fallback. Used at every roster/party/ledger inline-style sink. |
 | `cleanPlayerName(raw, maxLen = NAME_MAX)` | string | Drops control chars and `< >`, collapses spaces, trims, caps length. A cap that is negative, `NaN` or zero returns `''`. |
 | `normalizeRoomCode(raw)` | string | Upper-case A–Z and 0–9 only, first 6 characters. |
-| `projectileFlight(age, seed)` | `{ lift, shadow }` | Visual-only projectile height and shadow scale from age and seed (`lift` 38–62 px, `shadow` 0.58–1). Combat hit tests still use the floor point `(x, y)`. |
+| `projectileFlight(age, seed)` | `{ lift, shadow }` | Visual-only projectile height and shadow scale from age and seed (`lift` 38–62 px, `shadow` 0.58–0.94). Combat hit tests still use the floor point `(x, y)`. |
+| `projectileShadowSpec(radius, age, seed)` | `{ lift, scale, radius, alpha }` | Shared floor-shadow geometry for the sprite and vector fallback renderers: `radius = max(10, (radius + 4) · shadow)` and `alpha = clamp(0.56 − (lift − 38) · 0.004, 0.36, 0.56)`; invalid radius falls back to 12. |
 
 ### Cycle scaling
 
@@ -273,13 +274,16 @@ DevWizard's *Pixelart Spells*) plus `skarn_bone` (4 frames, 10×10) and
 turns sky-rain strips head-first down (`fireball`, `spell_firebomb`, `spear`,
 `lightning`, `darkbolt`); `TELL.rock.fall` and `TELL.judge.fall` map the rock
 and judge tells to those strips while the circle marker and hit test are
-unchanged. `drawProjectile` draws a soft squashed shadow at the shot's floor point
-(`radius = max(10, (r + 4) · flight.shadow)`, alpha fading slightly with
-height), then lifts the sprite by `flight.lift` along screen-up; facing follows
-the screen travel angle. Sky-rain `FALL_ART` shots keep their down-travel
-rotation and get a falling shadow that grows as they drop. `drawProjectile`
-uses `vr = sh.proj ? max(r, 15) : r` only for the visual radius of real shot
-sprites; projectile hit radius stays `r`. Each draw returns a truthy value
+unchanged. `drawProjectile` takes the shared shadow geometry from
+`Core.projectileShadowSpec(r, age, seed)` and paints it with
+`drawProjectileShadow(c, x, y, radius, alpha)`, which reuses one pre-rendered
+64×64 shadow stamp (`projectileShadowStamp()`) instead of allocating a
+gradient per shot. The additive glow gradient is cached per canvas context,
+colour and radius (`projectileGlow()`). The sprite is lifted by `spec.lift`
+along screen-up; facing follows the screen travel angle. Sky-rain `FALL_ART`
+shots keep their down-travel rotation and get a falling shadow that grows as
+they drop. `drawProjectile` uses `vr = sh.proj ? max(r, 15) : r` only for the
+visual radius of real shot sprites; projectile hit radius stays `r`. Each draw returns a truthy value
 when it drew, so the caller can fall back to vector art. `buildTint()` uses the named `STRONG_TINT`
 table (`'#b45cff'`: 0.42 Syldr, `'#d62828'`: 0.18 Fáfnir) for the high-tone
 white mix, so both boss families keep their hue in projectiles and bursts.

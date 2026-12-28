@@ -212,14 +212,18 @@ All notable changes to IRONBLOOD are listed here. The format follows
   stage intro popup. Boss popup/intro banner and boss health bar/trial line
   stay. Co-op still syncs `sg.wv` for foe stats; no wire field changed.
 - 2026-12-28: full quality pass (Part C in `docs/CODE-REVIEW.md`): bounded
-  charge tint/rim caches and precomputed boss attack variants in
-  `js/sprites.js`; no per-frame enemy animation object or health-bar gradient
-  allocation in `js/enemyart.js`; pooled audio buffers cleared after decode
-  and audio nodes disconnected on `ended`; dead HUD cache fields, dead
-  `xOff`/`yOff` boss sway and unused `fxart.glow()` removed; `browser-perf.js`
-  guards invalid/empty samples; `build_sprites.py` writes its manifest under
-  `OUT`; `tests/` expanded to 134 tests (core 100 % lines, 94.76 % branches,
-  100 % functions).
+  charge tint/rim caches (evicting correctly at 400 entries, with a
+  behavioural test) and precomputed boss attack variants in `js/sprites.js`;
+  shared `Core.projectileShadowSpec` geometry, a pre-rendered projectile
+  shadow stamp and cached projectile glow gradient in `js/fxart.js`; no
+  per-frame enemy animation object or health-bar gradient allocation in
+  `js/enemyart.js`; pooled audio buffers cleared after decode and audio nodes
+  disconnected on `ended`; dead HUD cache fields, dead `xOff`/`yOff` boss sway
+  and unused `fxart.glow()` removed; `browser-perf.js` guards invalid/empty
+  samples; `build_sprites.py` writes its manifest under `OUT`; Sigrún
+  candidate hit-flash frame 38 rebuilt as an axe silhouette (the other 49
+  frames unchanged); `tests/` expanded to 136 tests (core 100 % lines,
+  94.80 % branches, 100 % functions).
 - 2026-12-28: boss sigil/PAL additions: `IB.BOSS_PAL.hrimgrim` (storm gold)
   and `IB.BOSS_PAL.nidhogg` (barrow moss), new marker fills `galeward` and
   `barrow`, new rim ticks `bolt` and `root`, new FX strips

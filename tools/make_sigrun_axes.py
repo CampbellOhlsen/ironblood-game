@@ -226,12 +226,33 @@ def draw_axe(frame: Image.Image, hand, u, kind: str) -> Image.Image:
     return out
 
 
+def white_silhouette(frame: Image.Image) -> Image.Image:
+    """Turn a candidate frame into the full white hit-flash silhouette."""
+    out = frame.copy()
+    px = out.load()
+    for y in range(CH):
+        for x in range(CW):
+            _, _, _, a = px[x, y]
+            if a:
+                px[x, y] = (255, 255, 255, a)
+    return out
+
+
 def build_sheet(kind: str, src: Image.Image) -> Image.Image:
     out = Image.new("RGBA", (CW, CH * FRAMES), (0, 0, 0, 0))
     for i in range(FRAMES):
         f = src.crop((0, i * CH, CW, (i + 1) * CH))
         if i == HIT_FLASH_FRAME:
-            out.paste(f, (0, i * CH))
+            # The hit-flash frame is the white silhouette of the next frame's
+            # pose (frame 39). Build that pose with the axe first, then wash it
+            # white so no sword outline survives in the flash.
+            nxt = src.crop((0, (i + 1) * CH, CW, (i + 2) * CH))
+            pts = white_points(nxt)
+            if len(pts) >= 12:
+                seg = blade_segment(pts)
+                hand = (max(1.0, min(CW - 1.0, seg[0][0])), max(1.0, min(CH - 1.0, seg[0][1])))
+                nxt = draw_axe(clear_sword(nxt, seg), hand, seg[2], kind)
+            out.paste(white_silhouette(nxt), (0, i * CH))
             continue
         if i in SLASH_FRAMES:
             f = clean_slash(f)

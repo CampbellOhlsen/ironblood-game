@@ -727,6 +727,26 @@
   }
 
   /**
+   * Shared radius and alpha for a projectile's floor shadow, derived from the
+   * same flight helper the renderer uses. Both the real sprite path and the
+   * vector fallback call this so their shadow geometry cannot drift apart.
+   * @param {number} radius projectile hit radius
+   * @param {number} age seconds since the shot spawned
+   * @param {number} [seed] per-shot random seed
+   * @returns {{lift: number, scale: number, radius: number, alpha: number}}
+   */
+  function projectileShadowSpec(radius, age, seed) {
+    const r = Number.isFinite(radius) && radius > 0 ? radius : 12;
+    const flight = projectileFlight(age, seed);
+    return {
+      lift: flight.lift,
+      scale: flight.shadow,
+      radius: Math.max(10, (r + 4) * flight.shadow),
+      alpha: clamp(.56 - (flight.lift - 38) * .004, .36, .56)
+    };
+  }
+
+  /**
    * Point inside a line marker drawn on the floor plane (scaled by GYS and
    * rotated by floor azimuth angle). The marker rectangle starts at (x, y)
    * and runs length floor units along angle, width floor units across it.
@@ -1098,7 +1118,7 @@
     weightedPick, rollPool, rollUpgradesFor, boonSet, cleanBoonList,
     inCircle, inLine, inCone, inRing, inFloorLine, inFloorCone,
     aimScreenDir, screenToFloorAngle, floorToScreenAngle, floorMeleeHits, floorBlockFaces, chargeHoldStep, chargeReadyStep,
-    projectileFlight,
+    projectileFlight, projectileShadowSpec,
     sortRuns, parseSave, parseVolume
   };
 });

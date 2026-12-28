@@ -161,7 +161,6 @@
     if (!d) return null;
     var key = id + ':' + (frameImg ? 'c' : 'r') + f + ':' + (color || 'w');
     if (key in tintCache) return tintCache[key];
-    tintCache[key] = null;
     var cv = document.createElement('canvas');
     cv.width = d.cw; cv.height = d.ch;
     var g = cv.getContext('2d');
@@ -197,7 +196,6 @@
     var r = Math.max(1, Math.min(5, Math.round(radius || 1)));
     var key = id + ':' + (frameImg ? 'c' : 'r') + f + ':' + (color || 'w') + ':' + r;
     if (key in rimCache) return rimCache[key];
-    rimCache[key] = null;
     var base = chargeTintFrame(id, frameImg, f, color);
     if (!base) return null;
     var cv = document.createElement('canvas');

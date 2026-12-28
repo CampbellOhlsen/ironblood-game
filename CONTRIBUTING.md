@@ -40,8 +40,8 @@ Both call Node's built-in test runner and need no network.
   escaped leaderboard rows, no inline handlers, no external scripts, no
   `eval` / `new Function` / `document.write`, no webhook URLs). Keep them in
   sync when you move a helper or rename a constant.
-- The suite currently has 63 tests; `js/core.js` coverage is 100 % lines,
-  94.01 % branches and 100 % functions. `npm run test:coverage` must stay above
+- The suite currently has 136 tests; `js/core.js` coverage is 100 % lines,
+  94.80 % branches and 100 % functions. `npm run test:coverage` must stay above
   the 80 % line and branch target.
 
 ## Check in a real browser

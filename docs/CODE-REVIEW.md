@@ -704,7 +704,7 @@ doc, and fixed the findings below. No new runtime dependency was added.
 | C07 | Security/tooling | `tools/post_discord.sh` sends `payload_json` with `allowed_mentions: {"parse":[]}` (Discord multipart requires nested JSON in `payload_json`; the earlier plain form-string got HTTP 400) and attaches `files[0]`; `tools/browser-perf.js` guards invalid/empty samples; `tools/build_sprites.py` writes `sprites_manifest.json` under `OUT`; `js/vendor/peerjs.LICENSE.txt` added and credited. |
 | C08 | Accessibility | Viewport no longer blocks pinch zoom; pause/touch buttons have explicit `type="button"`; hidden HUD pause button leaves tab order; SOUND/BLOOD toggles keep stable names with `aria-pressed`. |
 | C09 | Dead code/quality | Removed dead `hudCache` fields (`bossPhase`, `stagePct`, `wave`), dead `xOff`/`yOff` in `drawBoss`, unused `fxart.glow()`; refreshed stale `syncHudCentre` docstring; fixed missing checks in party/board helpers. |
-| C10 | Tests | 134 tests (core 72, perf 6, presence 9, UI 47); core coverage 100 % lines / 94.76 % branches / 100 % functions. Added core edge tests, flight/safeColor perf budget, presence error/timeout/in-flight/late-reply tests, Sigrún candidate hashes + live hash test, Skarn RGBA PNG feet-anchor decoder test, wire-sanitising and hardening static checks. |
+| C10 | Tests | 136 tests (core 73, perf 6, presence 9, UI 48); core coverage 100 % lines / 94.80 % branches / 100 % functions. Added core edge tests, projectile shadow spec tests, flight/safeColor perf budget, presence error/timeout/in-flight/late-reply tests, Sigrún candidate hashes + live hash + hit-flash frame 38 pixel test, Skarn RGBA PNG feet-anchor decoder test, charge cache eviction VM test, wire-sanitising and hardening static checks. |
 | C11 | Docs | README gameplay/architecture/testing examples, CHANGELOG entries and security/breaking notes, API helpers and fixed malformed `isMuted()` row, ARCHITECTURE true script load order and projectile/boss/candidate notes, CONTRIBUTING/STYLE owner-name and test rules, this Part C. |
 
 No new helper exceeds the 10-decision target: `finiteOr`, `safeColor`,
@@ -740,9 +740,47 @@ clears charging; pause shows the pause screen and hides touch UI. Screenshot
 `shots/local-phone.png`. Zero console errors or page errors in both contexts
 (apart from the filtered local Cloudflare beacon request).
 
-### Live verification (GitHub Pages, commit 3053765)
+### Audit follow-up (single audit pass)
 
-Deployed `3053765` to `main`; GitHub Pages reported `built` for that commit.
+A single independent audit read the changed code, checked the live site at
+desktop width, reran the 134-test suite and compared the candidate sheets
+frame by frame. Its worthwhile findings were fixed in a follow-up commit:
+
+- **Charge cache bound:** callers used to pre-insert `null` placeholders in
+  `tintCache`/`rimCache` before `cacheStore`, so the new key already existed
+  and eviction never ran on a new 401st key. The placeholders are removed and
+  a behavioural Node test loads `js/sprites.js` in a VM, draws 410 distinct
+  charge colours and checks old canvases are released and live canvases stay
+  at or below 800 (400 tint + 400 rim).
+- **Sigrún hit-flash frame 38:** the old candidate left frame 38 (the white
+  hit flash) unchanged, so it still showed the sword silhouette. The tool now
+  builds frame 38 from frame 39's pose with the candidate axe applied, then
+  washes it to a full white silhouette. Only frame 38 changed in each sheet;
+  the other 49 frames are byte-identical. A PNG pixel test checks frame 38's
+  mask differs from the live sword sheet by at least 20 pixels and stays all
+  white.
+- **Projectile shadow allocation and duplication:** the shadow radius/alpha
+  formula now lives once in `Core.projectileShadowSpec(radius, age, seed)` and
+  both render paths call it. `IB.BossFx.drawProjectileShadow` paints one
+  pre-rendered 64×64 soft shadow stamp with `drawImage` (no per-shot radial
+  gradient), and the main projectile glow gradient is cached per canvas
+  context/colour/radius. The README's broad "no per-frame allocations" claim
+  was replaced with the accurate "buffers, gradients and scratch objects"
+  wording.
+- **Stale docs:** `CONTRIBUTING.md` now states 136 tests and 94.80 % core
+  branch coverage, matching the suite (README updated too).
+- **Deliberately not done:** the large legacy dispatch/gameplay functions
+  listed in B11 were not rewritten under this pass; splitting them is a
+  separate, higher-risk refactor with no current correctness failure. The
+  game also stays in one `js/game.js` shell; splitting HUD/transport modules
+  is the recommended next structural pass.
+
+### Live verification (GitHub Pages)
+
+Game code deployed in `3053765`; docs/screenshot notes and the Discord
+`payload_json` fix followed in `c0edcd5`, `076bede` and `a54139d`, and the
+audit fixes above in the final main commit. GitHub Pages reported `built` for
+each deployed commit; live hashes were checked again after the final deploy.
 SHA-256 of the live `index.html`, `style.css`, `js/core.js`, `js/game.js`,
 `js/art.js`, `js/fxart.js`, `js/enemyart.js`, `js/audio.js`, `js/sprites.js`,
 `assets/sprites/skarn.png`, `assets/sprites/sigrun.png` (unchanged

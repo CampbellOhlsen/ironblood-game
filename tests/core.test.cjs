@@ -552,6 +552,29 @@ test('projectileFlight lifts shots deterministically and shrinks the shadow with
   assert.ok(Number.isFinite(C.projectileFlight(Infinity, undefined).shadow));
 });
 
+test('projectileShadowSpec shares the flight lift and shrinks the floor shadow with height', () => {
+  const low = C.projectileShadowSpec(30, 0.05, 1);
+  const high = C.projectileShadowSpec(30, 0.7, 1);
+  assert.equal(low.lift, C.projectileFlight(0.05, 1).lift);
+  assert.equal(high.lift, C.projectileFlight(0.7, 1).lift);
+  assert.ok(high.lift > low.lift);
+  assert.ok(high.radius < low.radius, 'shadow radius shrinks as the shot rises');
+  assert.ok(high.alpha < low.alpha, 'shadow alpha fades as the shot rises');
+  for (const [r, age, seed] of [[9, 0, 0], [14, 0.5, 2], [30, 2, 5], [undefined, undefined, null], ['bad', 'bad', 'bad'], [-4, Infinity, NaN]]) {
+    const s = C.projectileShadowSpec(r, age, seed);
+    assert.ok(Number.isFinite(s.lift) && Number.isFinite(s.scale) && Number.isFinite(s.radius) && Number.isFinite(s.alpha));
+    assert.ok(s.radius >= 10);
+    assert.ok(s.alpha >= 0.36 && s.alpha <= 0.56);
+    assert.ok(s.scale >= 0.58 && s.scale <= 0.94);
+  }
+  assert.equal(C.projectileShadowSpec(undefined, 0, 0).radius, Math.max(10, (12 + 4) * C.projectileFlight(0, 0).shadow));
+  for (let a = 0; a <= 2; a += 0.1) {
+    const s = C.projectileShadowSpec(20, a, 0.8);
+    const f = C.projectileFlight(a, 0.8);
+    assert.ok(Math.abs(s.radius - Math.max(10, 24 * f.shadow)) < 1e-12);
+  }
+});
+
 /* ---------------- floor-plane enemy attack helpers ---------------- */
 
 test('inFloorLine matches the squashed floor line marker, not a flat screen rectangle', () => {

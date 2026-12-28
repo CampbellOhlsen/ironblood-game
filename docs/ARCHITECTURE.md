@@ -349,9 +349,9 @@ free of browser globals so Node can test them with no dependencies.
 Everything that needs a DOM, canvas, audio context or RTCPeerConnection is
 verified in the browser.
 
-Current suite: 134 tests pass; `js/core.js` coverage is 100 % lines, 94.76 %
-branches and 100 % functions (`tests/core.test.cjs` 72, `tests/ui.test.cjs`
-47, `tests/presence.test.cjs` 9, `tests/perf.test.cjs` 6).
+Current suite: 136 tests pass; `js/core.js` coverage is 100 % lines, 94.80 %
+branches and 100 % functions (`tests/core.test.cjs` 73, `tests/ui.test.cjs`
+48, `tests/presence.test.cjs` 9, `tests/perf.test.cjs` 6).
 `tests/presence.test.cjs` checks the count text, fallback words,
 heartbeat/leave/error handling, HTTP/JSON/network/timeout failures, in-flight
 refresh collapsing, late replies after stop, hidden-menu cadence, no repeat
