@@ -70,7 +70,9 @@ dependencies at runtime. Follow this guide for every change in `js/`.
   `splice` inside a loop and not by `filter` allocates.
 - Cache DOM writes behind `hudCache` keys; a frame with unchanged values must
   not touch the DOM.
-- Reuse preallocated pools where they exist (`BLOOD_POOL`).
+- Reuse preallocated pools where they exist (`BLOOD_POOL`). Cache pre-tinted
+  sprite frames instead of rebuilding them per frame (for example
+  `chargeTintFrame` in `js/sprites.js` and `fafnirFlameFrame`).
 - Guest snapshots reuse fixed buffers and objects (`snapPlayerBufs`,
   `snapEnemyBufs`, entity buffers, same-key boss, enemies by id + kind, a
   reused `dashDir`); do not add per-snapshot object churn.

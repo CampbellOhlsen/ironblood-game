@@ -1,0 +1,30 @@
+Pixel Art Spells — licence record
+=================================
+
+Pack:    Pixel Art Spells
+Author:  DevWizard
+Source:  https://opengameart.org/content/pixel-art-spells
+Licence: CC0 1.0 Universal (public domain dedication)
+         https://creativecommons.org/publicdomain/zero/1.0/
+         Full legal text: CC0-1.0.txt in this folder.
+
+Files used from the pack:
+  Wind Bolt.png          6 frames of 16x16   -> wind.png (unchanged, existing strip)
+  Magic Orb.png          6 frames of 16x16   -> spell_orb.png
+  Fireball.png           6 frames of 16x16   -> spell_fireball.png
+  Ice Lance.png          4 frames of 16x16   -> spell_icelance.png
+  Firebomb.png           6 frames of 16x16   -> spell_firebomb.png
+  Darkness Orb.png       6 frames of 16x16   -> spell_darkorb.png
+  Water Orb.png          6 frames of 16x16   -> spell_waterorb.png
+  Arcane Bolt.png        6 frames of 16x16   -> spell_arcanebolt.png
+  Rock Sling.png         1 stone frame      -> spell_rocksling.png
+  Light Bolt.png         6 frames of 16x16   -> spell_lightbolt.png
+  Plant Missle.png       6 frames of 16x16   -> spell_plantmissile.png (source filename spelling as shipped in the pack)
+
+Changes: flight frames were cropped from the pack files and packed side by
+side by tools/build_fx.py; no pixel was redrawn or traced. In the game the
+strips are tinted with each ranged stage foe's existing attack colour and
+keep the existing projectile hit area. spell_firebomb is also drawn as the
+falling rock-rain preview, turned head-first toward the ground.
+
+No generative AI was used for this asset.

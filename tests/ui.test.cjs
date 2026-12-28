@@ -54,18 +54,50 @@ test('charged attacks wait for the hold delay and the model shows charging and r
   assert.equal(/CHARGE_TAP/.test(game), false);
   assert.equal((game.match(/const hold = Core\.chargeHoldStep\(p\.chargeHoldT \|\| 0, dt, CHARGE_HOLD_DELAY\);/g) || []).length, 2, 'host update and local guest prediction use the same hold step');
   assert.match(game, /CHARGE_HOLD_DELAY \* 1000/);
-  // The old ring painter is gone; the model itself is drawn in its charge state.
+  // The old ring painter, crouch pose and glow pose are gone. The normal
+  // stance stays; a silhouette tint on the same frame shows the charge.
   assert.match(art, /function chargeStateFor\(p, t\)/);
-  assert.match(art, /function chargePose\(c, p, t, ch\)/);
-  assert.match(art, /function drawPlayerCharge\(c, p, t, ch\)/);
-  assert.equal(/drawPlayerCharge\(c, p, t\);/.test(art), false, 'old outer ring call removed');
+  assert.equal(/chargePose|drawPlayerCharge/.test(art), false, 'old charge pose and outer glow are removed');
+  assert.equal(/function chargePose|function drawPlayerCharge/.test(read('js/sprites.js')), false);
   assert.match(art, /const chg = chargeStateFor\(p, t\);/);
-  assert.match(art, /if \(chg\) chargePose\(c, p, t, chg\);/);
-  assert.match(art, /if \(chg\) drawPlayerCharge\(c, p, t, chg\);/);
+  assert.match(art, /IB\.Sprites\.drawPlayer\(c, p, t, chg\)/);
   assert.match(art, /if \(!p \|\| !p\.charging \|\| p\.dead\) return null;/);
   // Every weapon type (one per class) has a charge colour entry in its own colours.
   for (const k of ['sword', 'axe', 'spear', 'unarmed']) assert.match(art, new RegExp(k + ':\\s*\\{ col:'));
   assert.match(art, /const ready = k >= \.999;/);
+  assert.match(art, /const remaining = ready \? Math\.max\(0, win - readyT\) : 0;/);
+  assert.match(art, /const warn = ready && remaining <= warnAt;/);
+  assert.match(art, /const flash = warn && \(Math\.floor\(\(t \|\| 0\) \* 10\) % 2 === 0\);/);
+  assert.match(art, /warn: warn, flash: flash \};/);
+  // The charge draws as an additive colour tint over the same unmodified sprite.
+  const sprites = read('js/sprites.js');
+  assert.match(sprites, /function drawPlayer\(c, p, t, chg\)/);
+  assert.match(sprites, /var f = frameAt\(a, idx\);/);
+  assert.match(sprites, /blit\(c, id, a, idx, tint\);/);
+  assert.match(sprites, /if \(chg\) drawChargeTint\(c, id, tint, f, chg\);/);
+  assert.match(sprites, /colA = chg\.flash \? \.52 : \.10;/);
+  assert.match(sprites, /hotA = chg\.flash \? \.38 : 0;/);
+  assert.match(sprites, /function chargeTintFrame\(id, frameImg, f, color\)/);
+  assert.match(sprites, /g\.getImageData\(0, 0, d\.cw, d\.ch\)/);
+  assert.match(sprites, /px\[i\] = Math\.round\(px\[i\] \* cr\);/);
+  assert.match(sprites, /g\.putImageData\(im, 0, 0\);/);
+  assert.equal(/source-in/.test(sprites), false, 'no flat silhouette that wipes out the sprite detail');
+  assert.match(sprites, /c\.globalCompositeOperation = 'lighter';/);
+  const dp = sprites.match(/function drawPlayer\(c, p, t, chg\) \{[\s\S]*?\n  \}/)[0];
+  const tintAt = dp.indexOf('if (chg) drawChargeTint');
+  assert.ok(tintAt > 0, 'drawPlayer applies the tint after the normal sprite blit');
+  const bodyBeforeTint = dp.slice(dp.indexOf('var d = DATA[id]'), tintAt);
+  assert.equal(/\bchg\b/.test(bodyBeforeTint), false, 'no chg-dependent pose logic runs before the tint call');
+  const tintFn = sprites.match(/function drawChargeTint\(c, id, frameImg, f, chg\) \{[\s\S]*?\n  \}/);
+  assert.ok(tintFn, 'drawChargeTint found');
+  assert.equal(/\.scale\(|\.rotate\(|\.translate\(/.test(tintFn[0]), false, 'the charge tint never changes pose, scale or position');
+  // 4 s ready window with a 2 s warning, host and guest share the helper.
+  assert.match(game, /const CHARGE_READY_WINDOW = Core\.CHARGE_READY_WINDOW;/);
+  assert.match(game, /const CHARGE_WARN_TIME = Core\.CHARGE_WARN_TIME;/);
+  assert.equal((game.match(/Core\.chargeReadyStep\(/g) || []).length, 2, 'host update and guest prediction use the ready window');
+  assert.match(game, /p\.chargeExpiredHold = true; p\.tapQueued = 0;/);
+  assert.match(game, /CHARGE FADED/);
+  assert.match(game, /if \(p\.chargeExpiredHold\) \{/);
   // Projectiles draw on the squashed floor plane using the floor azimuth.
   assert.match(fx, /const ang = p\.ang != null \? p\.ang : Math\.atan2\(\(p\.vy \|\| 0\) \/ GYS, p\.vx \|\| 0\);/);
   assert.match(fx, /c\.scale\(1, GYS\);/);
@@ -561,10 +593,10 @@ test('arena grade and grunge overlay is baked once and drawn as one image', () =
 
 test('PvP 1v1 duel uses the co-op room flow with two fighters and a separate rematch screen', () => {
   const html = read('index.html'), game = read('js/game.js');
-  assert.match(html, /<button class="btn btn-secondary" id="pvpBtn" type="button">PVP 1V1<\/button>/);
+  assert.match(html, /<button class="btn btn-secondary" id="pvpBtn" type="button"><svg class="btn-ico"[^>]*>[\s\S]*?<\/svg><span class="btn-label">PVP 1V1<\/span><\/button>/);
   assert.match(html, /<section class="screen hidden" id="duelEnd" aria-label="Duel result">/);
-  assert.match(html, /id="duelRematchBtn" type="button">REMATCH</);
-  assert.match(html, /id="duelMenuBtn" type="button">RETURN TO MAIN MENU</);
+  assert.match(html, /id="duelRematchBtn" type="button"><svg class="btn-ico"[^>]*>[\s\S]*?<\/svg><span class="btn-label">REMATCH<\/span><\/button>/);
+  assert.match(html, /id="duelMenuBtn" type="button"><svg class="btn-ico"[^>]*>[\s\S]*?<\/svg><span class="btn-label">RETURN TO MAIN MENU<\/span><\/button>/);
   assert.match(game, /const pvpBtn = document\.getElementById\('pvpBtn'\);/);
   assert.match(game, /if \(pvpBtn\) pvpBtn\.addEventListener\('click', pvpOpen\);/);
   assert.match(game, /function maxPlayers\(\) \{ return net\.pvp \? 2 : MAX_PLAYERS; \}/);
@@ -575,7 +607,7 @@ test('PvP 1v1 duel uses the co-op room flow with two fighters and a separate rem
   assert.match(pvpOpen[1], /showLobby\(game\.lobbyRoster, true\);/);
   assert.ok(!/resetSagaProgress|applyFreshSaga/.test(pvpOpen[1]), 'hosting a duel keeps the solo saga');
   // Lobby: two slots, duel title/hint, start needs two fighters and an open host peer.
-  assert.match(game, /lobbyStartBtn\.textContent = net\.pvp \? 'START THE DUEL' : 'BEGIN THE RAID';/);
+  assert.match(game, /setBtnText\(lobbyStartBtn, lobbyStartLabel, net\.pvp \? 'START THE DUEL' : 'BEGIN THE RAID'\);/);
   assert.match(game, /lobbyStartBtn\.disabled = !\(isHost && net\.status === 'ready' && \(!net\.pvp \|\| list\.length >= 2\)\);/);
   assert.match(game, /lobbyTitle\.textContent = net\.pvp \? 'PVP DUEL 1V1' : 'CO-OP RAID';/);
   assert.match(game, /for \(let i = 0; i < maxPlayers\(\); i\+\+\)/);
@@ -694,7 +726,7 @@ test('PvP HUD shows both names and health bars, with rematch and safe menu exit 
   assert.match(keys[1], /if \(e\.code === 'Enter' \|\| e\.code === 'NumpadEnter'\) \{\n\s*if \(tag === 'button'\) return;\n\s*e\.preventDefault\(\);\n\s*duelRematch\(\);/);
   // Pause rules: duel pause text keeps the solo saga; guest local pause offers LEAVE THE DUEL.
   assert.match(game, /'You will return to the main menu and leave the duel\. Your solo saga is unchanged\.'/);
-  assert.match(game, /if \(quitBtn\) quitBtn\.textContent = net\.pvp \? 'LEAVE THE DUEL' : 'LEAVE THE RAID';/);
+  assert.match(game, /if \(quitBtn\) setBtnText\(quitBtn, quitBtnLabel, net\.pvp \? 'LEAVE THE DUEL' : 'LEAVE THE RAID'\);/);
   assert.match(game, /goToMenu\(net\.pvp \? 'You left the duel\.' : 'You left the raid\.', ''\);/);
   // hideAllOverlays includes the duel overlay so menu/rematch transitions clear it.
   const hide = game.match(/function hideAllOverlays\(\)\s*\{([\s\S]*?)\n\}/);
@@ -807,4 +839,264 @@ test('new bosses behave: rotation, stage sets, scaling, 10-boss cycle finish and
   const sorted = Core.sortRuns([cleanRun(Object.assign({}, base, { id: 'a', score: 100, bosses: 9 })), cleanRun(Object.assign({}, base, { id: 'b', score: 300, bosses: 10 }))]);
   assert.deepEqual(sorted.map(r => r.id), ['b', 'a']);
   assert.equal(sorted[0].bosses, 10);
+});
+
+/* ---- seven-change pass: sprite charge tint, real enemy shots, sky rain,
+   dash keeps the attack, menu icons, Skarn's real bones and Saga Complete ---- */
+
+function pngInfo(rel) {
+  const buf = fs.readFileSync(path.join(root, rel));
+  assert.equal(buf.slice(0, 8).toString('hex'), '89504e470d0a1a0a', rel + ' is a PNG');
+  return { w: buf.readUInt32BE(16), h: buf.readUInt32BE(20), bytes: buf.length };
+}
+function buttonHtml(html, id) {
+  const m = html.match(new RegExp('<button[^>]*id="' + id + '"[^>]*>[\\s\\S]*?<\\/button>'));
+  assert.ok(m, 'button #' + id + ' found');
+  return m[0];
+}
+
+test('enemy orbs use the real Pixel Art Spells strips with the same colours, hit area and network sync', () => {
+  const game = read('js/game.js'), fx = read('js/fxart.js'), credits = read('CREDITS.md'), sources = read('assets/fx/licenses/SOURCES.md');
+  const setsSrc = game.slice(game.indexOf('const ENEMY_SETS = ['), game.indexOf('\n];', game.indexOf('const ENEMY_SETS = [')) + 3);
+  const ctx = { Core: require('../js/core.js') };
+  vm.runInNewContext(setsSrc + '\nglobalThis.__sets = ENEMY_SETS;', ctx);
+  const sets = ctx.__sets;
+  assert.equal(sets.length, 10);
+  const shots = [];
+  sets.forEach((s, i) => {
+    assert.match(s.ranged.shot, /^spell_[a-z]+$/, s.name + ' ranged shot sheet');
+    shots.push(s.ranged.shot);
+    const png = pngInfo('assets/fx/' + s.ranged.shot + '.png');
+    assert.equal(png.h, 16, s.ranged.shot + ' frame height');
+    assert.equal(png.w % 16, 0, s.ranged.shot + ' strip is whole 16x16 frames');
+    assert.ok(png.w / 16 >= 1 && png.w / 16 <= 10, s.ranged.shot + ' frame count is sane');
+    assert.ok(png.bytes > 120, s.ranged.shot + ' has real pixel data');
+    // The SHEETS entry names the same file and whole frame count.
+    const entry = fx.match(new RegExp(s.ranged.shot + '\\s*:\\s*\\{[^}]+\\}'));
+    assert.ok(entry, s.ranged.shot + ' sheet entry');
+    assert.match(entry[0], new RegExp("src: 'assets/fx/" + s.ranged.shot + "\\.png'"));
+    assert.match(entry[0], new RegExp('frames: ' + (png.w / 16) + ','));
+    assert.ok(/proj:/.test(entry[0]), s.ranged.shot + ' has a projectile scale');
+  });
+  assert.equal(new Set(shots).size, 10, 'each ranged set has its own projectile sprite');
+  // Colours, hit area, speed and kind are unchanged: the shot still uses the
+  // existing ember kind, radius 9 and the enemy's own colour / dark colours.
+  assert.match(game, /shotFx: typeDef\.shot \|\| 'spell_orb',/);
+  const fire = game.match(/function enemyFireShot\(e\) \{([\s\S]*?)\n\}/);
+  assert.ok(fire, 'enemyFireShot found');
+  assert.match(fire[1], /kind: 'ember', fx: e\.shotFx \|\| 'spell_orb'/);
+  assert.match(fire[1], /r: 9, damage: e\.dmg/);
+  assert.match(fire[1], /color: e\.color \|\| '#ffd38a', dark: e\.dark \|\| '#5a4028'/);
+  assert.equal(/noSprite/.test(fire[1]), false, 'no plain-circle fallback flag');
+  assert.equal(/noSprite\s*:/.test(game), false, 'no plain-circle projectiles left');
+  // Projectiles still travel on the squashed floor plane and spin per sheet.
+  assert.match(fx, /spin: 2\.0/);
+  // Network snapshots keep the new sprite id.
+  assert.match(game, /x: r1\(p\.x\), y: r1\(p\.y\), vx: r1\(p\.vx\), vy: r1\(p\.vy\), r: p\.r, c: p\.color, d: p\.dark, f: p\.fx \|\| null,/);
+  assert.match(game, /kind: 'ember', fx: p\.f \|\| 'fireball'/);
+  // Credits and licence files name the pack and every new strip.
+  assert.match(credits, /DevWizard/);
+  assert.match(credits, /Pixel Art Spells/);
+  assert.match(credits, /opengameart\.org\/content\/pixel-art-spells/);
+  assert.match(sources, /DevWizard/);
+  assert.match(sources, /Pixel Art Spells/);
+  assert.ok(fs.existsSync(path.join(root, 'assets/fx/licenses/CC0-1.0.txt')), 'CC0 licence text exists');
+});
+
+test('sky rain projectiles face down along travel for every falling attack and keep the marker', () => {
+  const fx = read('js/fxart.js'), game = read('js/game.js'), art = read('js/art.js');
+  const fallSrc = fx.slice(fx.indexOf('const FALL_ART = {'), fx.indexOf('\n  };', fx.indexOf('const FALL_ART = {')) + 4);
+  const ctx = {};
+  vm.runInNewContext(fallSrc.replace('const FALL_ART =', 'globalThis.FALL_ART =') + '\nconst TELL = ' + fx.slice(fx.indexOf('const TELL = {'), fx.indexOf('\n  };', fx.indexOf('const TELL = {')) + 4).replace('const TELL =', 'globalThis.TELL ='), ctx);
+  const F = ctx.FALL_ART, T = ctx.TELL;
+  // Screen +y is down. Native fireball, water comet (spear) and Firebomb fly
+  // right, so +90 deg; lightning is native down; the dark bolt flies up-right,
+  // so +135 deg turns it head-first downward.
+  assert.equal(F.fireball.rot, Math.PI * .5);
+  assert.equal(F.spell_firebomb.rot, Math.PI * .5);
+  assert.equal(F.spear.rot, Math.PI * .5);
+  assert.equal(F.lightning.rot, 0);
+  assert.equal(F.darkbolt.rot, Math.PI * .75);
+  // Every sky-fall attack uses a falling sprite: rocks, fireballs, the judge
+  // fire, rain of spears, lightning (Hrimgrim) and dark bolts (Nidhogg).
+  for (const k of ['fireball', 'rock', 'judge', 'spear', 'lightning', 'darkbolt']) {
+    assert.ok(F[T[k].fall], k + ' has a falling sprite');
+    assert.ok(F[T[k].fall].last >= F[T[k].fall].first, k + ' flight frame range is valid');
+  }
+  assert.equal(T.rock.fall, 'spell_firebomb', 'Skarn and Ironblood rock rain uses the real firebomb sprite');
+  assert.equal(T.rock.burst, 'rocks', 'the impact burst stays rocks');
+  const over = fx.slice(fx.indexOf('function drawTelegraphOver(c, tg) {'), fx.indexOf('function drawTelegraphFloor', fx.indexOf('function drawTelegraphOver(c, tg) {')));
+  assert.match(over, /if \(info\.fall && loaded\[info\.fall\]\)/);
+  assert.match(over, /const fa = FALL_ART\[info\.fall\] \|\| \{\};/);
+  assert.match(over, /const first = fa\.first \|\| 0;/);
+  assert.match(over, /const last = fa\.last != null \? fa\.last : sh\.frames - 1;/);
+  assert.match(over, /rot: fa\.rot \|\| 0, alpha: \.96/);
+  assert.match(over, /Head-first toward the ground/);
+  // The floor marker still draws the untouched circle at (tg.x, tg.y, tg.r).
+  assert.match(art, /function drawTelegraph\(c, tg\) \{[\s\S]*?circleTextureLayers\(st, tg\.r\)/);
+  assert.match(art, /if \(IB\.BossFx && IB\.BossFx\.drawTelegraphOver\) IB\.BossFx\.drawTelegraphOver\(c, tg\);/);
+  // Both new bosses with sky rain use circle tells for the fall (smite / darkbolts).
+  assert.match(game, /fx: 'lightning'/);
+  assert.match(game, /fx: 'darkbolt'/);
+});
+
+test('dash keeps an attack that is already running and never starts a new attack mid-dash', () => {
+  const game = read('js/game.js');
+  const dashSrc = game.slice(game.indexOf('function tryDashFor(p, mv) {'), game.indexOf('function tryDash() {'));
+  assert.equal(/p\.attack\s*=\s*null/.test(dashSrc), false, 'dash never clears an in-progress attack');
+  assert.match(dashSrc, /p\.queued = false; p\.charging = false; p\.chargeT = 0; p\.chargeHoldT = 0; p\.chargeReadyT = 0; p\.chargeExpiredHold = false; p\.tapQueued = 0;/);
+  assert.match(game, /function startAttackFor\(p, charge\) \{\n\s*if \(!p \|\| p\.dead \|\| game\.state !== 'playing' \|\| p\.dashT > 0\) return;/);
+  assert.match(game, /if \(!p\.attack && p\.dashT <= 0 && !blockHeld\) \{/);
+  // Behaviour: run the real tryDashFor with an attack already in progress,
+  // for all four weapon types (sword, spear, axe, unarmed).
+  const ctx = {
+    STILL: { x: 0, y: 0 },
+    Core: { aimScreenDir: () => ({ x: 1, y: 0 }) },
+    game: { state: 'playing' },
+    setPlayerFacing() {},
+    spawnDust() {}, smokePuff() {}, afterimages: [], Math
+  };
+  vm.runInNewContext(dashSrc + '\nglobalThis.__dash = tryDashFor;', ctx);
+  for (const wid of ['sword', 'spear', 'axe', 'unarmed']) {
+    const swing = { type: 1, t: .08, dur: .44, hitAt: .17, angle: 0, hitDone: false };
+    const p = {
+      dead: false, x: 100, y: 100, aimAngle: 0, weapon: { id: wid }, stats: { dashCd: 1 },
+      dashCd: 0, dashT: 0, attack: swing, queued: true, charging: true, chargeT: .4, chargeHoldT: .5,
+      chargeReadyT: 1.2, chargeExpiredHold: false, tapQueued: 1, netIsRemote: true
+    };
+    assert.equal(ctx.__dash(p, { x: 1, y: 0 }), true, wid + ' dash starts');
+    assert.equal(p.attack, swing, wid + ': the running attack is kept unchanged');
+    assert.equal(p.dashT, .2, wid + ': dash runs');
+    assert.equal(p.charging, false, wid + ': dash still cancels a charge build, as before');
+    assert.equal(p.chargeT, 0); assert.equal(p.tapQueued, 0);
+    assert.equal(ctx.__dash(p, { x: 1, y: 0 }), false, wid + ': no second dash mid-dash');
+  }
+  // While dashT > 0 the attack update is still allowed to finish, and the
+  // attack input gate is closed until the dash ends (no queued new swing).
+  const upd = game.slice(game.indexOf('// attack state\n  if (p.attack) {'), game.indexOf('// hold-to-charge:', game.indexOf('// attack state\n  if (p.attack) {')));
+  assert.match(upd, /if \(p\.attack && a\.t >= a\.dur\) \{/);
+  assert.equal(/dashT/.test(upd.slice(0, upd.indexOf('// hold-to-charge:'))), false, 'the running attack advances even while dashing');
+});
+
+test('every title and pause button has a clear inline icon and dynamic labels keep it', () => {
+  const html = read('index.html'), game = read('js/game.js'), css = read('style.css');
+  const titleAndPause = ['startBtn', 'hostBtn', 'pvpBtn', 'leaderboardBtn', 'joinBtn', 'resumeBtn', 'quitBtn', 'quitYesBtn', 'quitNoBtn'];
+  for (const id of titleAndPause) {
+    const b = buttonHtml(html, id);
+    assert.match(b, /<svg class="btn-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false">[\s\S]*?<\/svg>/, '#' + id + ' has an icon');
+    assert.match(b, /<span class="btn-label"[^>]*>[^<]+<\/span>/, '#' + id + ' keeps its text in .btn-label');
+  }
+  // The extra end-screen / ledger buttons share the same icon style.
+  for (const id of ['againBtn', 'endMenuBtn', 'leaveEndBtn', 'lbBackBtn', 'lbSummaryBtn', 'duelRematchBtn', 'duelMenuBtn', 'lobbyStartBtn', 'lobbyLeaveBtn', 'joinPickConfirm', 'joinPickCancel', 'copyLinkBtn']) {
+    assert.match(buttonHtml(html, id), /<svg class="btn-ico"/, '#' + id + ' has an icon');
+  }
+  assert.match(buttonHtml(html, 'pauseBtn'), /<svg class="hud-ico" viewBox="0 0 24 24"/, '#pauseBtn has a pause icon');
+  for (const lid of ['startBtnLabel', 'againBtnLabel', 'quitBtnLabel', 'lbBackLabel', 'leaveEndLabel', 'copyLinkLabel', 'lobbyStartLabel', 'joinPickConfirmLabel']) {
+    assert.match(html, new RegExp('id="' + lid + '"'), lid + ' exists');
+  }
+  // Start, again and quit buttons change text at runtime: setBtnText writes
+  // only the label span, so the icon stays on every state.
+  assert.match(game, /function setBtnText\(btn, labelEl, text\) \{\n  if \(labelEl\) labelEl\.textContent = text;\n  else if \(btn\) btn\.textContent = text;\n\}/);
+  assert.equal(/\b(startBtn|againBtn|quitBtn|lbBackBtn|leaveEndBtn|lobbyStartBtn|copyLinkBtn|joinPickConfirm)\.textContent\s*=/.test(game), false, 'dynamic buttons never overwrite their icon markup');
+  assert.match(game, /setBtnText\(startBtn, startBtnLabel, /);
+  assert.match(game, /setBtnText\(againBtn, againBtnLabel, /);
+  assert.match(game, /setBtnText\(quitBtn, quitBtnLabel, /);
+  assert.match(game, /setBtnText\(leaveEndBtn, leaveEndLabel, /);
+  assert.match(game, /setBtnText\(lobbyStartBtn, lobbyStartLabel, /);
+  assert.match(game, /setBtnText\(copyLinkBtn, copyLinkLabel, /);
+  assert.match(game, /setBtnText\(joinPickConfirm, joinPickConfirmLabel, /);
+  // CSS keeps icons inline, sized with the text and upright inside the skewed buttons.
+  assert.match(css, /\.btn \{\n  position: relative;\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  gap: \.34em;/);
+  assert.match(css, /\.btn-ico \{[^}]*width: 1\.16em;[^}]*height: 1\.16em;[^}]*stroke: currentColor;[^}]*transform: skewX\(3deg\);/);
+  assert.match(css, /\.btn-mini \{\n  display: inline-flex;/);
+  assert.match(css, /\.hud-pause \.hud-ico \{ width: 1\.05em; height: 1\.05em; display: block; \}/);
+});
+
+test('every co-op snapshot carries the full charge tint state', () => {
+  const game = read('js/game.js');
+  const snap = game.match(/function snapPlayer\(p, full\)\s*\{([\s\S]*?)\n\}/);
+  assert.ok(snap, 'snapPlayer found');
+  assert.match(snap[1], /cg: p\.charging \? 1 : 0, cgt: r2\(p\.chargeT \|\| 0\), chd: r2\(p\.chargeHoldT \|\| 0\),/);
+  assert.match(snap[1], /crt: r2\(p\.chargeReadyT \|\| 0\), cex: p\.chargeExpiredHold \? 1 : 0,/);
+  assert.match(game, /p\.charging = !!o\.cg; p\.chargeT = o\.cgt \|\| 0; p\.chargeHoldT = o\.chd \|\| 0; p\.chargeReadyT = o\.crt \|\| 0; p\.chargeExpiredHold = !!o\.cex;/);
+  // The guest's local prediction uses the same ready timer and expired-hold rule.
+  const guest = game.slice(game.indexOf('function guestLocalUpdate'), game.indexOf('const lp = getLocalPlayer();', game.indexOf('function guestLocalUpdate')));
+  assert.match(guest, /Core\.chargeReadyStep\(p\.chargeReadyT \|\| 0, dt, CHARGE_READY_WINDOW, CHARGE_WARN_TIME\)/);
+  assert.match(guest, /p\.charging = false; p\.chargeT = 0; p\.chargeHoldT = 0; p\.chargeReadyT = 0; p\.chargeExpiredHold = true;/);
+});
+
+test('Skarn the Bonecrusher spawns real CC0 bone and skeleton sprites with a vector fallback', () => {
+  const art = read('js/art.js'), fx = read('js/fxart.js'), credits = read('CREDITS.md'), sources = read('assets/fx/licenses/SOURCES.md');
+  const bone = pngInfo('assets/fx/skarn_bone.png');
+  const skel = pngInfo('assets/fx/skarn_skeleton.png');
+  assert.equal(bone.w, 40); assert.equal(bone.h, 10); // 4 single-bone frames, 10x10 each
+  assert.equal(skel.w, 450); assert.equal(skel.h, 50); // 9 frames, 50x50 each
+  assert.match(fx, /skarn_bone:\s*\{ src: 'assets\/fx\/skarn_bone\.png',\s*frames: 4, fps: 1,\s*loop: false, fw: 10, fh: 10, fit: 1\.0 \}/);
+  assert.match(fx, /skarn_skeleton:\s*\{ src: 'assets\/fx\/skarn_skeleton\.png',\s*frames: 9, fps: 12, loop: false, fw: 50, fh: 50, fit: 2\.6 \}/);
+  const spawn = art.match(/function spawnSkarn\(c, it, p, fade, R\) \{([\s\S]*?)\n  \}/);
+  assert.ok(spawn, 'spawnSkarn found');
+  assert.match(spawn[1], /fx\.ready\('skarn_bone'\)/);
+  assert.match(spawn[1], /fx\.ready\('skarn_skeleton'\)/);
+  assert.match(spawn[1], /fx\.draw\(c, 'skarn_skeleton'/);
+  assert.match(spawn[1], /fx\.draw\(c, 'skarn_bone'/);
+  assert.match(spawn[1], /frame: i % 4/);
+  assert.match(spawn[1], /#eadcae/, 'old vector bone fallback stays for image-less runs');
+  assert.equal(/telegraphs|rocks\.push|damage/.test(spawn[1]), false, 'Skarn spawn stays visual only; attacks and hit areas are untouched');
+  // Credits and the licence record name the real asset source.
+  assert.match(credits, /r0ar/);
+  assert.match(credits, /Skeleton Sprite/);
+  assert.match(credits, /opengameart\.org\/content\/skeleton-sprite/);
+  assert.match(sources, /skarn_bone\.png/);
+  assert.match(sources, /skarn_skeleton\.png/);
+  assert.match(sources, /r0ar/);
+  assert.ok(fs.existsSync(path.join(root, 'assets/fx/licenses/r0ar-skeleton-sprite-CC0.txt')), 'r0ar licence record exists');
+});
+
+test('Saga Complete and the victory ledger fit, scroll inside the card, and offer a Quit button', () => {
+  const html = read('index.html'), css = read('style.css'), game = read('js/game.js');
+  // The end screen card has one inner scroll area and a visible Quit button.
+  const end = html.slice(html.indexOf('<section class="screen hidden" id="end"'), html.indexOf('</section>', html.indexOf('<section class="screen hidden" id="end"')));
+  assert.match(end, /<div class="end-card">\s*<div class="end-scroll">/);
+  // The action buttons are pinned in .end-actions below the scrolling body.
+  assert.match(end, /<\/div>\s*<div class="end-actions">\s*<button class="btn btn-primary" id="againBtn"/);
+  assert.ok(end.indexOf('class="end-actions"') > end.indexOf('id="endBoardRows"'));
+  assert.ok(end.indexOf('id="againBtn"') > end.indexOf('class="end-actions"'));
+  assert.ok(end.indexOf('id="endMenuBtn"') > end.indexOf('id="againBtn"'));
+  assert.ok(end.indexOf('id="endHint"') > end.indexOf('id="endMenuBtn"'));
+  assert.ok(end.indexOf('id="leaveEndBtn"') > end.indexOf('id="endHint"'));
+  assert.match(end, /id="leaveEndBtn"[^>]*>\s*<svg class="btn-ico"/);
+  assert.match(end, /id="leaveEndBtn"[^>]*>[\s\S]*?<span class="btn-label" id="leaveEndLabel">LEAVE PARTY<\/span>/);
+  assert.match(end, /id="endMenuBtn"[^>]*>\s*<svg class="btn-ico"/);
+  assert.equal(/id="endMenuBtn"[^>]*\bhidden\b/.test(end), false, 'Quit is visible on every end screen');
+  // The ledger card keeps its buttons pinned outside the scrolling body.
+  const lb = html.slice(html.indexOf('id="leaderboard"'), html.indexOf('</section>', html.indexOf('id="leaderboard"')));
+  assert.ok(lb.indexOf('<div class="board-scroll">') > 0);
+  assert.ok(lb.indexOf('id="lbRows"') > lb.indexOf('<div class="board-scroll">'));
+  assert.ok(lb.indexOf('class="lb-actions"') > lb.indexOf('id="lbRows"'));
+  assert.ok(lb.indexOf('</div>\n        <div class="lb-actions">') > 0, 'actions sit outside the scroll area');
+  // CSS: cards clip, inner areas scroll, buttons are always reachable.
+  assert.match(css, /#end \.end-card \{\n  max-height: 94%;\n  padding: 0;\n  display: flex;\n  flex-direction: column;\n  overflow: hidden;\n\}/);
+  assert.match(css, /\.end-scroll \{\n  position: relative;\n  z-index: 1;\n  flex: 1 1 auto;\n  min-height: 0;\n  width: 100%;\n  overflow-y: auto;/);
+  assert.match(css, /\.board-scroll \{[^}]*flex: 1 1 auto;[^}]*min-height: 0;[^}]*overflow-y: auto;[^}]*touch-action: pan-y;/);
+  assert.match(css, /\.lb-actions \{[^}]*flex: 0 0 auto;/);
+  assert.match(css, /\.end-actions \{[^}]*flex: 0 0 auto;[^}]*display: flex;[^}]*flex-wrap: wrap;/);
+  assert.match(css, /\.end-actions \.btn \{ margin-left: 0;/);
+  assert.match(css, /\.end-actions \.btn-ghost \{[^}]*min-height: 38px;[^}]*border: 1px solid/);
+  assert.match(game, /setBtnText\(leaveEndBtn, leaveEndLabel, net\.mode === 'host' \? 'CLOSE THE LONGHOUSE' : 'LEAVE THE RAID'\);/);
+  assert.equal(/\.lb-rows \{[^}]*max-height/.test(css), false, 'rows no longer have their own clipped scroller');
+  assert.equal(/\.lb-rows \{[^}]*overflow-y: auto/.test(css), false);
+  assert.match(css, /\.end-scroll::-webkit-scrollbar, \.board-scroll::-webkit-scrollbar|\n\.end-scroll::-webkit-scrollbar \{/);
+  // JS: Quit is no longer hidden on victory, both cards reset scroll on open,
+  // and the victory ledger button says QUIT TO MAIN MENU.
+  assert.match(game, /if \(endMenuBtn\) endMenuBtn\.classList\.toggle\('hidden', !!guest\);/);
+  assert.equal(/endMenuBtn\.classList\.toggle\('hidden',[^;]*victory/.test(game), false);
+  assert.match(game, /if \(lbBackBtn\) setBtnText\(lbBackBtn, lbBackLabel, victory \? 'QUIT TO MAIN MENU' : 'BACK TO MAIN MENU'\);/);
+  assert.match(game, /const endScroll = document\.querySelector\('#end \.end-scroll'\);\n\s*if \(endScroll\) endScroll\.scrollTop = 0;/);
+  assert.match(game, /const lbScroll = document\.querySelector\('#leaderboard \.board-scroll'\);\n\s*if \(lbScroll\) lbScroll\.scrollTop = 0;/);
+  assert.match(game, /if \(lbBackBtn\) lbBackBtn\.addEventListener\('click', closeLeaderboard\);/);
+  assert.match(game, /function closeLeaderboard\(\) \{\n  goToMenu\('', ''\);\n\}/);
+  assert.match(game, /if \(endMenuBtn\) endMenuBtn\.addEventListener\('click', \(\) => \{ if \(game\.state === 'ended'\) goToMenu\('', ''\); \}\);/);
+  // Solo victory opens the ledger; SAGA SUMMARY leads to the scrollable end card with Quit.
+  assert.match(game, /openLeaderboard\(run\.id, 'victory'\)/);
+  assert.match(game, /if \(lbSummaryBtn\) lbSummaryBtn\.classList\.toggle\('hidden', !victory\);/);
 });

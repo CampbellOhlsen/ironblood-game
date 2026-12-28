@@ -58,6 +58,14 @@ Rules:
   value and paint.
 - `IB.Core` has no browser dependencies and is the only file loaded by Node
   tests.
+- `IB.Sprites` builds and caches charge tint frames (`chargeTintFrame`) from
+  `IB.Draw.chargeStateFor` and layers them over the normal player pose (no
+  silhouette or pose swap). `IB.BossFx` owns the real enemy shot strips
+  (`spell_*`), Skarn's bone/skeleton strips and `FALL_ART` (head-first sky-rain
+  rotation). `art.js`'s `spawnSkarn` draws those real sprites with a vector
+  fallback. In `game.js`, `setBtnText` keeps button icons; `.end-scroll` +
+  `.end-actions` and `.board-scroll` + `.lb-actions` keep end/ledger cards
+  scrollable with pinned buttons.
 
 ## 3. Game loop
 
@@ -304,7 +312,7 @@ free of browser globals so Node can test them with no dependencies.
 Everything that needs a DOM, canvas, audio context or RTCPeerConnection is
 verified in the browser.
 
-Current suite: 101 tests pass; `js/core.js` coverage is 100 % lines, 94.08 %
+Current suite: 109 tests pass; `js/core.js` coverage is 100 % lines, 94.04 %
 branches and 100 % functions. `tests/ui.test.cjs` checks the pause class lock,
 volume panel rule, snapshot buffers, timer cleanup, guarded sends, escaped
 leaderboard rows, single `IB.BOSS_PAL` export, single-pass Fafnir flame,

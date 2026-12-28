@@ -22,6 +22,10 @@
   const NAME_MAX = 14;
   /** Seconds an attack input must be held before charging begins (a tap stays a light hit). */
   const CHARGE_HOLD_DELAY = 0.18;
+  /** Seconds a full charge stays ready before it expires if no attack is released. */
+  const CHARGE_READY_WINDOW = 4;
+  /** Last seconds of the ready window in which the sprite flashes as a warning. */
+  const CHARGE_WARN_TIME = 2;
   /** Maximum boons kept in one save. */
   const SAVE_UPGRADES_MAX = 500;
   /** Default volume percent for music and sound effects. */
@@ -654,6 +658,25 @@
   }
 
   /**
+   * Advance the full-charge ready window. A full charge lasts `window`
+   * seconds; the last `warn` seconds are the flashing warning and reaching
+   * the end of the window expires the charge instead of firing it.
+   * @param {number} readyT seconds the charge has been full so far
+   * @param {number} dt frame step in seconds
+   * @param {number} [window] seconds a full charge stays ready (default 4)
+   * @param {number} [warn] seconds of flashing warning at the end (default 2)
+   * @returns {{readyT: number, remaining: number, warning: boolean, expired: boolean}}
+   */
+  function chargeReadyStep(readyT, dt, window, warn) {
+    const w = window == null ? CHARGE_READY_WINDOW : Math.max(0, Number(window) || 0);
+    const wr = warn == null ? CHARGE_WARN_TIME : Math.max(0, Number(warn) || 0);
+    const t = Math.max(0, Number(readyT) || 0) + Math.max(0, Number(dt) || 0);
+    if (t >= w) return { readyT: w, remaining: 0, warning: false, expired: true };
+    const remaining = w - t;
+    return { readyT: t, remaining: remaining, warning: remaining <= wr, expired: false };
+  }
+
+  /**
    * Point inside a line marker drawn on the floor plane (scaled by GYS and
    * rotated by floor azimuth angle). The marker rectangle starts at (x, y)
    * and runs length floor units along angle, width floor units across it.
@@ -852,7 +875,7 @@
    * previous round) keeps canvas memory low without cold-strip hitches.
    * @param {Object<string, string>} styleColors marker style id -> colour
    * @param {{syldr?: {mid?: string, hot?: string}, fafnir?: {color?: string}}} [pal] boss palette
-   * @param {{key: string, aura?: string, arena?: number, stageColor?: string}} info round info
+   * @param {{key: string, aura?: string, arena?: number, stageColor?: string, stageShot?: string, stageShotColor?: string}} info round info
    * @returns {Array<[string, string]>} unique [sheetId, colour] pairs
    */
   function fxFightPlan(styleColors, pal, info) {
@@ -873,15 +896,17 @@
     const foe = sc.foe;
     // Ground-marker strips for this boss and for stage foes / arena hazards.
     const EXTRA = {
-      skarn: ['rocks'], syldr: ['fireball'], vargr: ['earth_spike'],
+      skarn: ['rocks', 'spell_firebomb'], syldr: ['fireball'], vargr: ['earth_spike'],
       fafnir: ['earth_spike'], mordred: ['earth_spike'],
-      ran: ['geyser', 'tornado'], eirvig: ['spear'], ironblood: ['rocks', 'fireball'],
+      ran: ['geyser', 'tornado'], eirvig: ['spear'], ironblood: ['rocks', 'fireball', 'spell_firebomb'],
       hrimgrim: ['lightning', 'fireball'], nidhogg: ['darkbolt', 'earth_spike']
     };
     add('portal', color); add('explosion', color); add('wind', color);
     add('portal', foe); add('explosion', foe); add('wind', foe);
     const extra = EXTRA[key] || [];
     for (let i = 0; i < extra.length; i++) add(extra[i], color);
+    // The ranged stage foe's real projectile strip in its own attack colour.
+    if (inf.stageShot) add(inf.stageShot, inf.stageShotColor);
     const syl = pal && pal.syldr ? pal.syldr : {};
     const faf = pal && pal.fafnir ? pal.fafnir : {};
     if (inf.aura) add('explosion', inf.aura);
@@ -942,14 +967,14 @@
     // Sheets each boss's ground markers can show, beyond the base three.
     const EXTRA = {
       foe: ['earth_spike', 'geyser', 'lightning'],
-      skarn: ['rocks'],
+      skarn: ['rocks', 'spell_firebomb'],
       syldr: ['fireball'],
       vargr: ['earth_spike'],
       fafnir: ['earth_spike'],
       mordred: ['earth_spike', 'geyser'],
       ran: ['geyser', 'tornado'],
       eirvig: ['spear'],
-      ironblood: ['rocks', 'fireball'],
+      ironblood: ['rocks', 'fireball', 'spell_firebomb'],
       hrimgrim: ['lightning', 'fireball'],
       nidhogg: ['darkbolt', 'earth_spike']
     };
@@ -991,11 +1016,19 @@
       ['wind', '#ffe07a'], ['wind', '#c8ea7a'], ['earth_spike', '#9fce58'], ['fireball', '#f2c94c']
     ];
     for (let i = 0; i < BURST_SMALL.length; i++) add(BURST_SMALL[i][0], BURST_SMALL[i][1]);
+    // Real projectile strips for the ten ranged stage-foe sets.
+    const STAGE_SHOTS = [
+      ['spell_orb', '#ffd38a'], ['spell_fireball', '#ffb24a'], ['spell_icelance', '#d8f2ff'],
+      ['spell_firebomb', '#e8ff8a'], ['spell_darkorb', '#8fe8d8'], ['spell_waterorb', '#a8e4ff'],
+      ['spell_arcanebolt', '#ff8a7a'], ['spell_rocksling', '#ffc06a'], ['spell_lightbolt', '#f2c94c'],
+      ['spell_plantmissile', '#c8ea7a']
+    ];
+    for (let i = 0; i < STAGE_SHOTS.length; i++) add(STAGE_SHOTS[i][0], STAGE_SHOTS[i][1]);
     return out;
   }
 
   return {
-    GYS, NAME_MAX, CHARGE_HOLD_DELAY, BOON_SCALE, BOON_POOLS, BOON_UNSEEN_MULT, VOLUME_DEFAULT, STAGE_WAVES,
+    GYS, NAME_MAX, CHARGE_HOLD_DELAY, CHARGE_READY_WINDOW, CHARGE_WARN_TIME, BOON_SCALE, BOON_POOLS, BOON_UNSEEN_MULT, VOLUME_DEFAULT, STAGE_WAVES,
     clamp, lerp, angDiff, formatScore, formatTime, escapeHtml, cleanPlayerName, normalizeRoomCode,
     resolvePlayerName, cleanParty, partyFromRun, freshSaga, canChangeClass, volumePanelKey,
     partyKey, leaderboardRunNote, inputSignature, needsFullSnapshot,
@@ -1004,7 +1037,7 @@
     boonPowerOf, boonScaleFor, boonScalePct, hasBoonScale,
     weightedPick, rollPool, rollUpgradesFor, boonSet, cleanBoonList,
     inCircle, inLine, inCone, inRing, inFloorLine, inFloorCone,
-    aimScreenDir, screenToFloorAngle, floorToScreenAngle, floorMeleeHits, floorBlockFaces, chargeHoldStep,
+    aimScreenDir, screenToFloorAngle, floorToScreenAngle, floorMeleeHits, floorBlockFaces, chargeHoldStep, chargeReadyStep,
     sortRuns, parseSave, parseVolume
   };
 });

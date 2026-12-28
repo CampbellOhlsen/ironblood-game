@@ -496,6 +496,36 @@ test('chargeHoldStep keeps quick taps as light attacks and starts charging after
   assert.deepEqual(C.chargeHoldStep(NaN, 0.05, 0.18), { holdT: 0.05, started: false });
   assert.deepEqual(C.chargeHoldStep(0.05, -1, 0.18), { holdT: 0.05, started: false });
   assert.deepEqual(C.chargeHoldStep(0.1, NaN, 0.18), { holdT: 0.1, started: false });
+  assert.equal(C.CHARGE_READY_WINDOW, 4, 'a full charge stays ready for 4 seconds');
+  assert.equal(C.CHARGE_WARN_TIME, 2, 'the last 2 seconds of that window flash a warning');
+});
+
+test('chargeReadyStep keeps a full charge for 4 s, warns in the last 2 s and expires after 4 s', () => {
+  assert.equal(typeof C.chargeReadyStep, 'function');
+  // First frame at full: 4 s remain, no warning yet.
+  let s = C.chargeReadyStep(0, 0.5);
+  assert.deepEqual(s, { readyT: 0.5, remaining: 3.5, warning: false, expired: false });
+  // Still outside the warning window at 1.9 s.
+  s = C.chargeReadyStep(1.4, 0.5);
+  assert.equal(s.warning, false);
+  assert.equal(s.expired, false);
+  // The warning starts exactly when 2 s remain (readyT 2.0) and stays on.
+  s = C.chargeReadyStep(1.5, 0.5);
+  assert.deepEqual(s, { readyT: 2, remaining: 2, warning: true, expired: false });
+  s = C.chargeReadyStep(3.75, 0.2);
+  assert.equal(s.warning, true);
+  assert.equal(s.expired, false);
+  // Passing 4 s expires the charge instead of firing it.
+  s = C.chargeReadyStep(3.9, 0.2);
+  assert.deepEqual(s, { readyT: 4, remaining: 0, warning: false, expired: true });
+  assert.equal(C.chargeReadyStep(4, 0.016).expired, true);
+  // Custom windows and odd inputs stay safe.
+  assert.deepEqual(C.chargeReadyStep(0, 1, 3, 1), { readyT: 1, remaining: 2, warning: false, expired: false });
+  assert.deepEqual(C.chargeReadyStep(0, 2, 3, 1), { readyT: 2, remaining: 1, warning: true, expired: false });
+  assert.equal(C.chargeReadyStep(0, 0, 0, 2).expired, true, 'zero window expires at once');
+  assert.equal(C.chargeReadyStep(-2, -1).readyT, 0, 'negative inputs add no time');
+  assert.equal(C.chargeReadyStep(NaN, 0.5).readyT, 0.5);
+  assert.equal(C.chargeReadyStep(0, NaN).expired, false);
 });
 
 /* ---------------- floor-plane enemy attack helpers ---------------- */
@@ -964,8 +994,12 @@ test('fxPrewarmPlan lists unique tint keys for every boss marker and projectile'
   for (const style of Object.keys(styles)) {
     for (const id of ['portal', 'explosion', 'wind']) assert.ok(seen.has(id + '|' + styles[style]), style + ' ' + id);
   }
-  for (const [id, style] of [['rocks', 'skarn'], ['fireball', 'syldr'], ['earth_spike', 'vargr'], ['earth_spike', 'fafnir'], ['earth_spike', 'mordred'], ['geyser', 'mordred'], ['geyser', 'ran'], ['tornado', 'ran'], ['spear', 'eirvig'], ['rocks', 'ironblood'], ['fireball', 'ironblood'], ['lightning', 'hrimgrim'], ['fireball', 'hrimgrim'], ['darkbolt', 'nidhogg'], ['earth_spike', 'nidhogg'], ['earth_spike', 'foe'], ['geyser', 'foe']]) {
+  for (const [id, style] of [['rocks', 'skarn'], ['spell_firebomb', 'skarn'], ['fireball', 'syldr'], ['earth_spike', 'vargr'], ['earth_spike', 'fafnir'], ['earth_spike', 'mordred'], ['geyser', 'mordred'], ['geyser', 'ran'], ['tornado', 'ran'], ['spear', 'eirvig'], ['rocks', 'ironblood'], ['fireball', 'ironblood'], ['spell_firebomb', 'ironblood'], ['lightning', 'hrimgrim'], ['fireball', 'hrimgrim'], ['darkbolt', 'nidhogg'], ['earth_spike', 'nidhogg'], ['earth_spike', 'foe'], ['geyser', 'foe']]) {
     assert.ok(seen.has(id + '|' + styles[style]), id + ' for ' + style);
+  }
+  // Real Pixel Art Spells projectile strips for all ten ranged stage-foe sets.
+  for (const [id, color] of [['spell_orb', '#ffd38a'], ['spell_fireball', '#ffb24a'], ['spell_icelance', '#d8f2ff'], ['spell_firebomb', '#e8ff8a'], ['spell_darkorb', '#8fe8d8'], ['spell_waterorb', '#a8e4ff'], ['spell_arcanebolt', '#ff8a7a'], ['spell_rocksling', '#ffc06a'], ['spell_lightbolt', '#f2c94c'], ['spell_plantmissile', '#c8ea7a']]) {
+    assert.ok(seen.has(id + '|' + color), id + ' ' + color);
   }
   for (const [id, color] of [['fireball', '#d62828'], ['fireball', '#ff5a2e'], ['water', '#5fe0c8'], ['water', '#4fd0ff'], ['spear', '#ff6a4a'], ['tornado', '#4fd0ff'], ['portal', '#8b3dff'], ['explosion', '#f1ddff'], ['lightning', '#f2c94c'], ['lightning', '#ffe07a'], ['lightning', '#fff6d0'], ['darkbolt', '#9fce58'], ['darkbolt', '#c8ea7a'], ['fireball', '#f2c94c']]) {
     assert.ok(seen.has(id + '|' + color), id + ' ' + color);
@@ -973,7 +1007,7 @@ test('fxPrewarmPlan lists unique tint keys for every boss marker and projectile'
   for (const [id, color] of [['explosion', '#ff8a3d'], ['explosion', '#8b7862'], ['explosion', '#ff5a2e'], ['explosion', '#ffb04d'], ['explosion', '#ff7a33'], ['explosion', '#38d8c0'], ['explosion', '#bfeaff'], ['rocks', '#ff8a3d'], ['rocks', '#ff7a33'], ['earth_spike', '#9fe6ff'], ['earth_spike', '#ff7a33'], ['geyser', '#a8fff0'], ['wind', '#ff5a2e'], ['explosion', '#c8d8e8'], ['explosion', '#c88a7a'], ['explosion', '#b08a7a'], ['explosion', '#ffd76a'], ['explosion', '#ffe07a'], ['explosion', '#f2c94c'], ['explosion', '#b4dc66'], ['explosion', '#9fce58'], ['wind', '#ffe07a'], ['wind', '#c8ea7a'], ['earth_spike', '#9fce58']]) {
     assert.ok(seen.has(id + '|' + color), id + ' ' + color);
   }
-  assert.equal(plan.length, 99);
+  assert.equal(plan.length, 111);
   const sparse = C.fxPrewarmPlan({ skarn: '#eadcae' }, null);
   assert.ok(sparse.some(p => p[0] === 'rocks' && p[1] === '#eadcae'));
   assert.equal(sparse.some(p => p[0] === 'portal' && p[1] === '#b45cff'), false);
@@ -1024,33 +1058,34 @@ test('fxFightPlan warms only the current round tints, including dash bursts, haz
   const styles = { foe: '#ff5a32', skarn: '#eadcae', syldr: '#b45cff', vargr: '#bfe9ff', fafnir: '#d62828', mordred: '#a8c060', ran: '#7fe8ff', eirvig: '#ff5a48', ironblood: '#cfd3da', hrimgrim: '#f2c94c', nidhogg: '#9fce58' };
   const pal = { syldr: { mid: '#8b3dff', hot: '#f1ddff' }, fafnir: { color: '#d62828' }, hrimgrim: { color: '#f2c94c', mid: '#ffe07a', hot: '#fff6d0' }, nidhogg: { color: '#9fce58', mid: '#c8ea7a', hot: '#f4ffd0' } };
   const rounds = [
-    { key: 'skarn', aura: '#ff7a33', arena: 0, stageColor: '#ffb066' },
-    { key: 'syldr', aura: '#a24cff', arena: 0, stageColor: '#ff8a3d' },
-    { key: 'vargr', aura: '#8fd8ff', arena: 1, stageColor: '#bfeaff' },
-    { key: 'fafnir', aura: '#d62828', arena: 1, stageColor: '#ff8a3d' },
-    { key: 'mordred', aura: '#38d8c0', arena: 2, stageColor: '#ff9a7a' },
-    { key: 'ran', aura: '#4fd0ff', arena: 2, stageColor: '#8fd8ff' },
-    { key: 'eirvig', aura: '#ff3b2e', arena: 3, stageColor: '#ff7a6a' },
-    { key: 'ironblood', aura: '#ff3b2e', arena: 3, stageColor: '#ffb066' },
-    { key: 'hrimgrim', aura: '#ffd76a', arena: 4, stageColor: '#ffe07a' },
-    { key: 'nidhogg', aura: '#b4dc66', arena: 4, stageColor: '#b4dc66' }
+    { key: 'skarn', aura: '#ff7a33', arena: 0, stageColor: '#ffb066', stageShot: 'spell_orb', stageShotColor: '#ffd38a' },
+    { key: 'syldr', aura: '#a24cff', arena: 0, stageColor: '#ff8a3d', stageShot: 'spell_fireball', stageShotColor: '#ffb24a' },
+    { key: 'vargr', aura: '#8fd8ff', arena: 1, stageColor: '#bfeaff', stageShot: 'spell_icelance', stageShotColor: '#d8f2ff' },
+    { key: 'fafnir', aura: '#d62828', arena: 1, stageColor: '#ff8a3d', stageShot: 'spell_firebomb', stageShotColor: '#e8ff8a' },
+    { key: 'mordred', aura: '#38d8c0', arena: 2, stageColor: '#ff9a7a', stageShot: 'spell_darkorb', stageShotColor: '#8fe8d8' },
+    { key: 'ran', aura: '#4fd0ff', arena: 2, stageColor: '#8fd8ff', stageShot: 'spell_waterorb', stageShotColor: '#a8e4ff' },
+    { key: 'eirvig', aura: '#ff3b2e', arena: 3, stageColor: '#ff7a6a', stageShot: 'spell_arcanebolt', stageShotColor: '#ff8a7a' },
+    { key: 'ironblood', aura: '#ff3b2e', arena: 3, stageColor: '#ffb066', stageShot: 'spell_rocksling', stageShotColor: '#ffc06a' },
+    { key: 'hrimgrim', aura: '#ffd76a', arena: 4, stageColor: '#ffe07a', stageShot: 'spell_lightbolt', stageShotColor: '#f2c94c' },
+    { key: 'nidhogg', aura: '#b4dc66', arena: 4, stageColor: '#b4dc66', stageShot: 'spell_plantmissile', stageShotColor: '#c8ea7a' }
   ];
   const plans = rounds.map(info => C.fxFightPlan(styles, pal, info));
   const keys = (plan) => new Set(plan.map(p => p[0] + '|' + p[1]));
   for (let i = 0; i < plans.length; i++) {
     const plan = plans[i], seen = keys(plan), info = rounds[i], sc = styles[info.key];
     assert.equal(seen.size, plan.length, 'round ' + i + ' has no duplicates');
-    for (const k of [['portal', sc], ['explosion', sc], ['wind', sc], ['portal', styles.foe], ['explosion', styles.foe], ['explosion', info.aura], ['explosion', info.stageColor]]) {
+    for (const k of [['portal', sc], ['explosion', sc], ['wind', sc], ['portal', styles.foe], ['explosion', styles.foe], ['explosion', info.aura], ['explosion', info.stageColor], [info.stageShot, info.stageShotColor]]) {
       assert.ok(seen.has(k[0] + '|' + k[1]), 'round ' + i + ' needs ' + k[0] + ' ' + k[1]);
     }
-    assert.ok(plan.length <= 20, 'round ' + i + ' plan stays small (' + plan.length + ' keys)');
+    // 20 base keys plus the ranged stage foe's real projectile strip.
+    assert.ok(plan.length <= 21, 'round ' + i + ' plan stays small (' + plan.length + ' keys)');
     for (let j = 0; j < rounds.length; j++) {
       if (rounds[j].key === info.key) continue;
       assert.equal(seen.has('portal|' + styles[rounds[j].key]), false, 'round ' + i + ' excludes boss ' + rounds[j].key + ' portal');
     }
   }
   const k0 = keys(plans[0]);
-  for (const pair of [['explosion', '#ff5a32'], ['explosion', '#ff8a3d'], ['explosion', '#ff6a32'], ['explosion', '#8b7862'], ['rocks', '#eadcae'], ['rocks', '#ff8a3d'], ['explosion', '#ffb066']]) assert.ok(k0.has(pair[0] + '|' + pair[1]), 'skarn ' + pair.join(' '));
+  for (const pair of [['explosion', '#ff5a32'], ['explosion', '#ff8a3d'], ['explosion', '#ff6a32'], ['explosion', '#8b7862'], ['rocks', '#eadcae'], ['rocks', '#ff8a3d'], ['explosion', '#ffb066'], ['spell_firebomb', '#eadcae'], ['spell_orb', '#ffd38a']]) assert.ok(k0.has(pair[0] + '|' + pair[1]), 'skarn ' + pair.join(' '));
   assert.equal(k0.has('portal|#8b3dff') || k0.has('geyser|#5fe0c8') || k0.has('water|#5fe0c8'), false);
   const k1 = keys(plans[1]);
   for (const pair of [['portal', '#8b3dff'], ['fireball', '#b45cff'], ['explosion', '#f1ddff'], ['explosion', '#a24cff'], ['explosion', '#ff8a3d']]) assert.ok(k1.has(pair[0] + '|' + pair[1]), 'syldr ' + pair.join(' '));
@@ -1070,7 +1105,7 @@ test('fxFightPlan warms only the current round tints, including dash bursts, haz
   for (const pair of [['spear', '#ff5a48'], ['spear', '#ff6a4a'], ['earth_spike', '#ff5a32'], ['earth_spike', '#ff7a33'], ['explosion', '#ff6a4a'], ['explosion', '#ffb04d'], ['explosion', '#c88a7a'], ['explosion', '#ff3b2e'], ['wind', '#ff6a4a']]) assert.ok(k6.has(pair[0] + '|' + pair[1]), 'eirvig ' + pair.join(' '));
   assert.equal(k6.has('water|#4fd0ff'), false);
   const k7 = keys(plans[7]);
-  for (const pair of [['rocks', '#cfd3da'], ['rocks', '#ff7a33'], ['fireball', '#cfd3da'], ['fireball', '#ff5a2e'], ['explosion', '#ff5a2e'], ['explosion', '#ffb04d'], ['explosion', '#ff8a3d'], ['explosion', '#b08a7a'], ['explosion', '#ff3b2e'], ['explosion', '#ffb066'], ['earth_spike', '#ff5a32'], ['earth_spike', '#ff7a33'], ['wind', '#ff5a2e']]) assert.ok(k7.has(pair[0] + '|' + pair[1]), 'ironblood ' + pair.join(' '));
+  for (const pair of [['rocks', '#cfd3da'], ['rocks', '#ff7a33'], ['fireball', '#cfd3da'], ['fireball', '#ff5a2e'], ['explosion', '#ff5a2e'], ['explosion', '#ffb04d'], ['explosion', '#ff8a3d'], ['explosion', '#b08a7a'], ['explosion', '#ff3b2e'], ['explosion', '#ffb066'], ['earth_spike', '#ff5a32'], ['earth_spike', '#ff7a33'], ['wind', '#ff5a2e'], ['spell_firebomb', '#cfd3da'], ['spell_rocksling', '#ffc06a']]) assert.ok(k7.has(pair[0] + '|' + pair[1]), 'ironblood ' + pair.join(' '));
   const k8 = keys(plans[8]);
   for (const pair of [['portal', '#f2c94c'], ['explosion', '#f2c94c'], ['wind', '#f2c94c'], ['lightning', '#f2c94c'], ['fireball', '#f2c94c'], ['lightning', '#ffe07a'], ['lightning', '#fff6d0'], ['wind', '#ffe07a'], ['explosion', '#ffd76a'], ['explosion', '#ffe07a'], ['lightning', '#ff5a32']]) assert.ok(k8.has(pair[0] + '|' + pair[1]), 'hrimgrim ' + pair.join(' '));
   assert.equal(k8.has('portal|#9fce58') || k8.has('portal|#cfd3da') || k8.has('darkbolt|#9fce58'), false, 'hrimgrim round excludes other bosses');

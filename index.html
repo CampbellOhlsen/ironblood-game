@@ -46,7 +46,7 @@
         <div class="best-row">BEST <span id="bestNum">0</span></div>
         <div class="hud-cycle" id="hudCycle">CYCLE 1</div>
         <div class="hud-diff" id="hudDiff" data-diff="normal">NORMAL</div>
-        <button class="hud-pause" id="pauseBtn" aria-label="Pause game" title="Pause (P or Esc)">II</button>
+        <button class="hud-pause" id="pauseBtn" aria-label="Pause game" title="Pause (P or Esc)"><svg class="hud-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="6" y="5" width="4" height="14" rx="1" fill="currentColor"/><rect x="14" y="5" width="4" height="14" rx="1" fill="currentColor"/></svg></button>
         <div class="combo" id="combo"><b id="comboCount">0</b> HITS <span id="comboMult">x1</span></div>
       </div>
     </div>
@@ -91,16 +91,16 @@
         </div>
 
         <div class="menu-actions">
-          <button class="btn btn-primary" id="startBtn" type="button">PLAY SOLO</button>
-          <button class="btn btn-secondary" id="hostBtn" type="button">HOST CO-OP</button>
-          <button class="btn btn-secondary" id="pvpBtn" type="button">PVP 1V1</button>
-          <button class="btn btn-secondary" id="leaderboardBtn" type="button">LEADERBOARD</button>
+          <button class="btn btn-primary" id="startBtn" type="button"><svg class="btn-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20 4l-9.5 9.5M20 4h-5M20 4v5M7.5 11.5l5 5M8.8 15.2L4.5 19.5"/><circle cx="4.2" cy="19.8" r="1.1" fill="currentColor" stroke="none"/></svg><span class="btn-label" id="startBtnLabel">PLAY SOLO</span></button>
+          <button class="btn btn-secondary" id="hostBtn" type="button"><svg class="btn-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="8" cy="8" r="3"/><path d="M2.5 19c.4-3.6 2.4-5.5 5.5-5.5s5.1 1.9 5.5 5.5"/><circle cx="17" cy="9" r="2.4"/><path d="M15.8 13.7c2.9-.3 4.9 1.4 5.4 4.5"/></svg><span class="btn-label">HOST CO-OP</span></button>
+          <button class="btn btn-secondary" id="pvpBtn" type="button"><svg class="btn-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 4l10.5 10.5M12.5 16.5l4-4M15.5 15.5l4 4M4 4h3.2M4 4v3.2M20 4L9.5 14.5M11.5 16.5l-4-4M8.5 15.5l-4 4M20 4h-3.2M20 4v3.2"/></svg><span class="btn-label">PVP 1V1</span></button>
+          <button class="btn btn-secondary" id="leaderboardBtn" type="button"><svg class="btn-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M8 4h8v5a4 4 0 0 1-8 0V4zM8 6H5v1.6A2.4 2.4 0 0 0 7.4 10M16 6h3v1.6A2.4 2.4 0 0 1 16.6 10M12 13v4M8 20h8M9.5 17h5"/></svg><span class="btn-label">LEADERBOARD</span></button>
         </div>
 
         <div class="join-row">
           <span class="join-label">HAVE A CODE?</span>
           <input id="joinCode" type="text" maxlength="6" placeholder="ABC123" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Room code">
-          <button class="btn-mini" id="joinBtn" type="button">JOIN ROOM</button>
+          <button class="btn-mini" id="joinBtn" type="button"><svg class="btn-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M13 4H5v16h8M10 12h10M16 8l4 4-4 4"/></svg><span class="btn-label">JOIN ROOM</span></button>
         </div>
         <div class="menu-status" id="menuStatus" role="status"></div>
 
@@ -135,8 +135,8 @@
         <p class="end-text" id="joinPickText">Pick your class before you join the room.</p>
         <div class="class-cards compact" id="joinClassCards" role="radiogroup" aria-label="Class for the room"></div>
         <div class="join-pick-actions">
-          <button class="btn btn-primary btn-compact" id="joinPickConfirm" type="button" disabled>PICK A CLASS</button>
-          <button class="btn btn-secondary btn-compact" id="joinPickCancel" type="button">CANCEL</button>
+          <button class="btn btn-primary btn-compact" id="joinPickConfirm" type="button" disabled><svg class="btn-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span class="btn-label" id="joinPickConfirmLabel">PICK A CLASS</span></button>
+          <button class="btn btn-secondary btn-compact" id="joinPickCancel" type="button"><svg class="btn-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"/></svg><span class="btn-label">CANCEL</span></button>
         </div>
       </div>
     </section>
@@ -152,7 +152,7 @@
 
         <div class="share-row">
           <input id="shareLink" type="text" readonly aria-label="Invite link">
-          <button class="btn-mini" id="copyLinkBtn" type="button">COPY LINK</button>
+          <button class="btn-mini" id="copyLinkBtn" type="button"><svg class="btn-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="9" y="9" width="11" height="11" rx="1.5"/><path d="M5 15V5h10"/></svg><span class="btn-label" id="copyLinkLabel">COPY LINK</span></button>
         </div>
         <div class="lobby-hint" id="lobbyHint">Send this link to your friends. Up to 4 Vikings can raid together.<br><span>Each extra Viking adds 65% to boss health.</span></div>
         <div class="lobby-difficulty" id="lobbyDifficulty" data-diff="normal">DIFFICULTY · NORMAL</div>
@@ -170,8 +170,8 @@
         <div class="lobby-status" id="lobbyStatus" role="status">Opening the longhouse...</div>
 
         <div class="lobby-actions">
-          <button class="btn btn-primary" id="lobbyStartBtn" type="button">BEGIN THE RAID</button>
-          <button class="btn btn-secondary btn-compact" id="lobbyLeaveBtn" type="button">LEAVE</button>
+          <button class="btn btn-primary" id="lobbyStartBtn" type="button"><svg class="btn-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20 4l-9.5 9.5M20 4h-5M20 4v5M7.5 11.5l5 5M8.8 15.2L4.5 19.5"/><circle cx="4.2" cy="19.8" r="1.1" fill="currentColor" stroke="none"/></svg><span class="btn-label" id="lobbyStartLabel">BEGIN THE RAID</span></button>
+          <button class="btn btn-secondary btn-compact" id="lobbyLeaveBtn" type="button"><svg class="btn-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M10 4H5v16h5M14 8l4 4-4 4M8 12h10"/></svg><span class="btn-label">LEAVE</span></button>
         </div>
       </div>
     </section>
@@ -184,8 +184,8 @@
         <p class="end-text" id="duelEndText"></p>
         <div class="duel-vs" id="duelEndNames"></div>
         <div class="duel-actions">
-          <button class="btn btn-primary" id="duelRematchBtn" type="button">REMATCH</button>
-          <button class="btn btn-secondary btn-compact" id="duelMenuBtn" type="button">RETURN TO MAIN MENU</button>
+          <button class="btn btn-primary" id="duelRematchBtn" type="button"><svg class="btn-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20 12a8 8 0 1 1-2.4-5.7M20 4v5h-5"/></svg><span class="btn-label">REMATCH</span></button>
+          <button class="btn btn-secondary btn-compact" id="duelMenuBtn" type="button"><svg class="btn-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M10 4H5v16h5M14 8l4 4-4 4M8 12h10"/></svg><span class="btn-label">RETURN TO MAIN MENU</span></button>
         </div>
         <div class="press-hint" id="duelEndHint">PRESS ENTER FOR A REMATCH · ESC FOR THE MENU</div>
       </div>
@@ -194,6 +194,7 @@
     <!-- End screen -->
     <section class="screen hidden" id="end" aria-label="Saga result">
       <div class="end-card">
+        <div class="end-scroll">
         <div class="end-kicker" id="endKicker">THE FJORD FALLS SILENT</div>
         <h2 class="end-title" id="endTitle">SAGA COMPLETE</h2>
         <p class="end-text" id="endText"></p>
@@ -213,16 +214,20 @@
           <div class="board-head"><span>DAMAGE LEADERBOARD</span><b id="endBoardTotal">TOTAL 0</b></div>
           <div class="board-rows" id="endBoardRows"></div>
         </div>
-        <button class="btn btn-primary" id="againBtn" type="button">FIGHT AGAIN</button>
-        <button class="btn btn-secondary btn-compact end-menu-btn hidden" id="endMenuBtn" type="button">QUIT TO MAIN MENU</button>
-        <div class="press-hint" id="endHint">PRESS ENTER TO RAID AGAIN</div>
-        <button class="btn-ghost hidden" id="leaveEndBtn" type="button">LEAVE PARTY</button>
+        </div>
+        <div class="end-actions">
+          <button class="btn btn-primary" id="againBtn" type="button"><svg class="btn-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20 12a8 8 0 1 1-2.4-5.7M20 4v5h-5"/></svg><span class="btn-label" id="againBtnLabel">FIGHT AGAIN</span></button>
+          <button class="btn btn-secondary btn-compact end-menu-btn" id="endMenuBtn" type="button"><svg class="btn-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M10 4H5v16h5M14 8l4 4-4 4M8 12h10"/></svg><span class="btn-label">QUIT TO MAIN MENU</span></button>
+          <div class="press-hint" id="endHint">PRESS ENTER TO RAID AGAIN</div>
+          <button class="btn-ghost hidden" id="leaveEndBtn" type="button"><svg class="btn-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M10 4H5v16h5M14 8l4 4-4 4M8 12h10"/></svg><span class="btn-label" id="leaveEndLabel">LEAVE PARTY</span></button>
+        </div>
       </div>
     </section>
 
     <!-- Leaderboard of past runs (saved on this device) -->
     <section class="screen hidden" id="leaderboard" aria-label="Leaderboard of past runs">
       <div class="end-card board-card">
+        <div class="board-scroll">
         <div class="end-kicker">THE SKALDS' LEDGER</div>
         <h2 class="end-title small">LEADERBOARD</h2>
         <div class="lb-note"><b>RUNS ON THIS DEVICE</b><span>Saved in this browser only. The board is not shared between devices.</span></div>
@@ -240,9 +245,10 @@
           </div>
           <div class="lb-rows" id="lbRows" tabindex="0" role="list" aria-label="Past runs"></div>
         </div>
+        </div>
         <div class="lb-actions">
-          <button class="btn btn-primary lb-btn" id="lbBackBtn" type="button">BACK TO MAIN MENU</button>
-          <button class="btn btn-secondary lb-btn hidden" id="lbSummaryBtn" type="button">SAGA SUMMARY</button>
+          <button class="btn btn-primary lb-btn" id="lbBackBtn" type="button"><svg class="btn-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M10 4H5v16h5M14 8l4 4-4 4M8 12h10"/></svg><span class="btn-label" id="lbBackLabel">BACK TO MAIN MENU</span></button>
+          <button class="btn btn-secondary lb-btn hidden" id="lbSummaryBtn" type="button"><svg class="btn-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 4h12v16H6zM9 8h6M9 12h6M9 16h4"/></svg><span class="btn-label">SAGA SUMMARY</span></button>
         </div>
       </div>
     </section>
@@ -273,15 +279,15 @@
           <div><kbd>SHIFT</kbd><span>or</span><kbd>SPACE</kbd><span>DASH THROUGH DANGER</span></div>
         </div>
         <div class="pause-actions">
-          <button class="btn btn-primary" id="resumeBtn" type="button">RETURN TO BATTLE</button>
-          <button class="btn btn-secondary" id="quitBtn" type="button">QUIT RUN</button>
+          <button class="btn btn-primary" id="resumeBtn" type="button"><svg class="btn-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7 4.5l12 7.5-12 7.5V4.5z" fill="currentColor" stroke="none"/></svg><span class="btn-label">RETURN TO BATTLE</span></button>
+          <button class="btn btn-secondary" id="quitBtn" type="button"><svg class="btn-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M10 4H5v16h5M14 8l4 4-4 4M8 12h10"/></svg><span class="btn-label" id="quitBtnLabel">QUIT RUN</span></button>
         </div>
         <div class="quit-confirm hidden" id="quitConfirm" role="alertdialog" aria-label="Quit run confirmation">
           <div class="quit-title">ABANDON THE SAGA?</div>
           <div class="quit-text">You will return to the main menu and this run ends. Progress resets: cycle 1, boons cleared. Your name, class and difficulty stay.</div>
           <div class="quit-actions">
-            <button class="btn btn-primary btn-compact" id="quitYesBtn" type="button">YES, QUIT TO MENU</button>
-            <button class="btn btn-secondary btn-compact" id="quitNoBtn" type="button">KEEP FIGHTING</button>
+            <button class="btn btn-primary btn-compact" id="quitYesBtn" type="button"><svg class="btn-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M10 4H5v16h5M14 8l4 4-4 4M8 12h10"/></svg><span class="btn-label">YES, QUIT TO MENU</span></button>
+            <button class="btn btn-secondary btn-compact" id="quitNoBtn" type="button"><svg class="btn-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3l7 2.5v6c0 4.2-2.8 7.3-7 9.5-4.2-2.2-7-5.3-7-9.5v-6L12 3z"/></svg><span class="btn-label">KEEP FIGHTING</span></button>
           </div>
         </div>
         <div class="press-hint">PRESS P OR ENTER TO RESUME · ESC CLOSES THIS MENU</div>

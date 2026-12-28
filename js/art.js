@@ -2655,10 +2655,12 @@
     c.restore();
   }
 
-  /* ---- model charge state: charging and ready are shown on the fighter and
-     weapon itself, in the class weapon's colours. No ring is drawn around the
-     fighter: the stance, body glow, energy weapon and motes live on the model
-     and vanish the instant charging ends (attack or cancel). ---- */
+  /* ---- model charge state: the sprite keeps its normal stance and its
+     normal idle/run animation while charging. Charge shows only as a tint on
+     the sprite itself, in the class weapon's colours, growing stronger as the
+     charge builds. A ready charge pulses; in the last 2 seconds before it
+     fades the sprite tint flashes as a warning. The charge bar and all ground
+     tells stay unchanged. ---- */
   const CHARGE_WEAPON = {
     sword:   { col: '#cfe4f7', hot: '#ffffff', edge: '#8fc6ef', glow: '#6aa8e0' },
     axe:     { col: '#ff7a33', hot: '#fff0c8', edge: '#ffb066', glow: '#ff5f1e' },
@@ -2672,183 +2674,15 @@
     const k = clamp((p.chargeT || 0) / Math.max(.01, cfg.full), 0, 1);
     const ready = k >= .999;
     const pal = CHARGE_WEAPON[wid] || CHARGE_WEAPON.sword;
-    const pulse = ready && !reducedMotion() ? .5 + .5 * Math.sin((t || 0) * 10) : 0;
-    return { wid: wid, k: k, ready: ready, pal: pal, pulse: pulse };
-  }
-  // Brace for a charge (crouched, shaking build-up) and rise tall when ready.
-  function chargePose(c, p, t, ch) {
-    const face = p.faceX || 1;
-    if (ch.ready) {
-      const shake = reducedMotion() ? 0 : Math.sin(t * 34) * .7;
-      c.translate(shake, -4);
-      c.scale(1.085, 1.065);
-      c.rotate(face * -.02);
-    } else {
-      const tremble = reducedMotion() ? 0 : Math.sin(t * 62 + (p.netId || 0)) * (0.4 + 0.8 * ch.k);
-      c.translate(tremble, 2.2 * ch.k + .6);
-      c.scale(1 + .03 * ch.k, 1 - .055 * ch.k);
-      c.rotate(face * .028 * ch.k);
-    }
-  }
-  function drawPlayerCharge(c, p, t, ch) {
-    const face = p.faceX || 1, k = ch.k, ready = ch.ready, pal = ch.pal, pulse = ch.pulse;
-    const cx = face * 6, cy = -66;
-    const wx = face * (31 + 6 * k), wy = -68 - (ready ? 4 : 0);
-    c.save();
-    c.lineCap = 'round'; c.lineJoin = 'round';
-    // Ready state: a white-hot crown of rising energy above the helm and a
-    // bright halo on the shoulders. This is part of the model (not a ground
-    // ring), so full charge reads at a glance from the mid-charge build-up.
-    if (ready) {
-      c.save();
-      c.globalCompositeOperation = 'lighter';
-      const ag = c.createRadialGradient(cx, -64, 6, cx, -64, 46 + 6 * pulse);
-      ag.addColorStop(0, rgba(pal.hot, .34 + .14 * pulse)); ag.addColorStop(.55, rgba(pal.col, .22)); ag.addColorStop(1, rgba(pal.glow, 0));
-      c.fillStyle = ag; c.beginPath(); c.ellipse(cx, -64, 34 + 4 * pulse, 46 + 4 * pulse, 0, 0, TAU); c.fill();
-      const headY = -94 - 3 * pulse;
-      for (let i = -2; i <= 2; i++) {
-        const rx = cx + i * 9, h = (i === 0 ? 34 : 23) + 7 * pulse;
-        const g = c.createLinearGradient(rx, headY + 5, rx, headY - h);
-        g.addColorStop(0, rgba(pal.col, .55)); g.addColorStop(.6, rgba(pal.hot, .75)); g.addColorStop(1, rgba(pal.hot, 0));
-        c.strokeStyle = g; c.lineWidth = 3.4 - Math.abs(i) * .45;
-        c.beginPath(); c.moveTo(rx, headY + 5);
-        c.quadraticCurveTo(rx + i * 3 + Math.sin(t * 9 + i) * 3, headY - h * .5, rx + i * 5, headY - h); c.stroke();
-      }
-      star4(c, cx, headY - 13, 10 + 4 * pulse, .24, pal.hot, .98);
-      star4(c, cx - 22, headY + 2, 5 + 2 * pulse, .3, pal.col, .9);
-      star4(c, cx + 22, headY + 2, 5 + 2 * pulse, .3, pal.col, .9);
-      c.restore();
-    }
-    // Body build-up glow, drawn over the torso. It grows with the charge and
-    // turns white-hot and pulsing when the heavy hit is ready.
-    c.save();
-    c.globalCompositeOperation = 'lighter';
-    const gr = 20 + 24 * k + (ready ? 15 + 3 * pulse : 0);
-    const bg = c.createRadialGradient(cx, cy, 2, cx, cy, gr);
-    bg.addColorStop(0, rgba(ready ? pal.hot : pal.col, ready ? .58 + .14 * pulse : .18 + .3 * k));
-    bg.addColorStop(.55, rgba(ready ? pal.col : pal.glow, ready ? .34 + .1 * pulse : .1 + .16 * k));
-    bg.addColorStop(1, rgba(pal.glow, 0));
-    c.fillStyle = bg; c.beginPath(); c.arc(cx, cy, gr, 0, TAU); c.fill();
-    // Weapon hand glow, strongest on the held weapon.
-    const hg = c.createRadialGradient(wx, wy, 1, wx, wy, 26 + 20 * k + (ready ? 12 : 0));
-    hg.addColorStop(0, rgba(pal.hot, ready ? .85 : .3 + .4 * k));
-    hg.addColorStop(.45, rgba(pal.col, ready ? .5 : .14 + .24 * k));
-    hg.addColorStop(1, rgba(pal.glow, 0));
-    c.fillStyle = hg; c.beginPath(); c.arc(wx, wy, 26 + 20 * k + (ready ? 12 : 0), 0, TAU); c.fill();
-    c.restore();
-
-    // The weapon itself carries a class-coloured energy form that grows while
-    // charging and ignites into a white-hot shape when ready.
-    c.save();
-    c.translate(wx, wy);
-    c.scale(face, 1);
-    if (ch.wid === 'sword') {
-      c.save(); c.rotate(-.52 + .1 * Math.sin(t * 7));
-      const L = 44 + 26 * k + (ready ? 12 : 0), hw = 4.5 + 2.6 * k + (ready ? 2.2 + pulse : 0);
-      c.globalCompositeOperation = 'lighter';
-      c.fillStyle = rgba(pal.glow, ready ? .55 + .2 * pulse : .25 + .3 * k);
-      c.beginPath(); c.moveTo(-6, -hw * 1.8); c.lineTo(L + 4, -hw * 1.4); c.lineTo(L + 4, hw * 1.4); c.lineTo(-6, hw * 1.8); c.closePath(); c.fill();
-      c.globalCompositeOperation = 'source-over';
-      c.fillStyle = rgba(ready ? pal.hot : pal.col, ready ? 1 : .5 + .45 * k);
-      c.strokeStyle = 'rgba(6,10,14,.75)'; c.lineWidth = 2;
-      c.beginPath(); c.moveTo(0, -hw); c.lineTo(L - 10, -hw * .72); c.lineTo(L, 0); c.lineTo(L - 10, hw * .72); c.lineTo(0, hw); c.closePath(); c.fill(); c.stroke();
-      c.strokeStyle = rgba(pal.hot, ready ? 1 : .55 + .4 * k); c.lineWidth = 2 + 1.6 * k;
-      c.beginPath(); c.moveTo(8, 0); c.lineTo(L - 8, 0); c.stroke();
-      if (ready) star4(c, L + 4, 0, 11 + 4 * pulse, .26, pal.hot, .95);
-      c.restore();
-    } else if (ch.wid === 'axe') {
-      c.save(); c.rotate(-.18);
-      const R = 34 + 18 * k + (ready ? 8 : 0), a0 = -1.18, a1 = 1.18, wdt = 10 + 7 * k + (ready ? 5 + 2 * pulse : 0);
-      c.globalCompositeOperation = 'lighter';
-      c.strokeStyle = rgba(pal.glow, ready ? .6 + .2 * pulse : .28 + .3 * k); c.lineWidth = wdt * 1.8;
-      c.beginPath(); c.arc(8, 0, R, a0, a1); c.stroke();
-      c.globalCompositeOperation = 'source-over';
-      c.strokeStyle = 'rgba(8,6,4,.8)'; c.lineWidth = wdt + 4;
-      c.beginPath(); c.arc(8, 0, R, a0, a1); c.stroke();
-      c.strokeStyle = rgba(pal.col, ready ? 1 : .55 + .4 * k); c.lineWidth = wdt;
-      c.beginPath(); c.arc(8, 0, R, a0, a1); c.stroke();
-      c.strokeStyle = rgba(pal.hot, ready ? 1 : .5 + .4 * k); c.lineWidth = Math.max(2, wdt * .34);
-      c.beginPath(); c.arc(8, 0, R + (ready ? 2 : 0), a0 * .92, a1 * .92); c.stroke();
-      if (ready) {
-        // ember teeth running along the axe edge
-        c.fillStyle = rgba(pal.hot, .9);
-        for (let i = 0; i < 5; i++) {
-          const a = a0 + (i + .5) / 5 * (a1 - a0), rr = R + wdt * .55;
-          star4(c, 8 + Math.cos(a) * rr, Math.sin(a) * rr, 7 + 2 * Math.sin(t * 16 + i), .32, pal.hot, .9);
-        }
-      }
-      c.restore();
-    } else if (ch.wid === 'spear') {
-      c.save(); c.rotate(-.12);
-      const L = 54 + 36 * k + (ready ? 16 : 0), hw = 3 + 1.6 * k + (ready ? 1.2 : 0);
-      c.globalCompositeOperation = 'lighter';
-      c.strokeStyle = rgba(pal.glow, ready ? .62 + .2 * pulse : .28 + .3 * k); c.lineWidth = hw * 4.2;
-      line(c, -8, 0, L, 0);
-      c.globalCompositeOperation = 'source-over';
-      c.strokeStyle = 'rgba(8,8,8,.82)'; c.lineWidth = hw * 2.4 + 4; line(c, -8, 0, L - 12, 0);
-      c.strokeStyle = rgba(ready ? pal.hot : pal.col, ready ? 1 : .55 + .42 * k); c.lineWidth = hw * 2.4; line(c, 0, 0, L - 12, 0);
-      c.fillStyle = rgba(ready ? pal.hot : pal.edge, ready ? 1 : .6 + .4 * k); c.strokeStyle = 'rgba(10,8,4,.8)'; c.lineWidth = 2;
-      const tip = L + 12;
-      c.beginPath(); c.moveTo(tip, 0); c.lineTo(L - 10, -8 - 3 * k - (ready ? 3 : 0)); c.lineTo(L - 4, 0); c.lineTo(L - 10, 8 + 3 * k + (ready ? 3 : 0)); c.closePath(); c.fill(); c.stroke();
-      if (ready) { star4(c, tip + 2, 0, 13 + 4 * pulse, .22, pal.hot, 1); star4(c, L - 4, -10, 6, .3, pal.hot, .85); star4(c, L - 4, 10, 6, .3, pal.hot, .85); }
-      c.restore();
-    } else {
-      // Unarmed: burning knuckles and short red-white punch blades on both fists.
-      const kn = 9 + 6 * k + (ready ? 5 + 2 * pulse : 0);
-      c.save();
-      c.globalCompositeOperation = 'lighter';
-      c.fillStyle = rgba(pal.glow, ready ? .65 + .2 * pulse : .3 + .3 * k);
-      c.beginPath(); c.arc(0, 0, kn * 1.9, 0, TAU); c.fill();
-      c.restore();
-      c.fillStyle = rgba(ready ? pal.hot : pal.col, ready ? 1 : .6 + .38 * k); c.strokeStyle = 'rgba(12,4,4,.8)'; c.lineWidth = 2;
-      c.beginPath(); c.arc(0, 0, kn, 0, TAU); c.fill(); c.stroke();
-      // three short energy spikes off the knuckles, longer when ready
-      const sl = 9 + 10 * k + (ready ? 8 : 0);
-      for (const s of [-1, 0, 1]) {
-        c.save(); c.rotate(s * .42);
-        c.fillStyle = rgba(ready ? pal.hot : pal.edge, ready ? .98 : .55 + .35 * k);
-        c.beginPath(); c.moveTo(kn - 2, -3.2); c.lineTo(kn + sl, 0); c.lineTo(kn - 2, 3.2); c.closePath(); c.fill();
-        c.restore();
-      }
-      if (ready) star4(c, kn + sl + 4, 0, 11 + 3 * pulse, .28, pal.hot, .95);
-    }
-    c.restore();
-
-    // Building motes: while charging they draw in toward the weapon; at full
-    // charge they burst back out as bright ready sparks.
-    const motes = 8;
-    c.save();
-    c.globalCompositeOperation = 'lighter';
-    for (let i = 0; i < motes; i++) {
-      const a = i / motes * TAU + (p.netId || 0) * 1.7 + (ready ? t * 2.2 : -t * 1.4);
-      const rr = ready ? 34 + 16 * ((i * .37 + t * .6) % 1) : 46 - 24 * k + 10 * Math.sin(t * 5 + i);
-      const mx = wx + Math.cos(a) * rr * .72, my = wy + Math.sin(a) * rr * .55;
-      c.fillStyle = rgba(i % 3 ? pal.col : pal.hot, ready ? .95 : .3 + .5 * k);
-      c.beginPath(); c.arc(mx, my, ready ? 2.6 + (i % 2) : 1.6 + 1.6 * k, 0, TAU); c.fill();
-    }
-    c.restore();
-    // Small body sparks over the torso: short build-up streaks while charging,
-    // a white-hot rising crown at ready.
-    c.save();
-    c.globalCompositeOperation = 'lighter';
-    if (ready) {
-      c.strokeStyle = rgba(pal.hot, .72 + .2 * pulse); c.lineWidth = 2.4;
-      for (let i = 0; i < 5; i++) {
-        const a = -Math.PI * .5 + (i - 2) * .38;
-        const r0 = 22, r1 = 34 + 5 * pulse + (i % 2) * 4;
-        line(c, cx + Math.cos(a) * r0, cy + Math.sin(a) * r0, cx + Math.cos(a) * r1, cy + Math.sin(a) * r1);
-      }
-      star4(c, cx + face * 16, cy - 28, 8 + 3 * pulse, .26, pal.hot, .9);
-    } else if (k > .04) {
-      c.strokeStyle = rgba(pal.col, .32 + .4 * k); c.lineWidth = 1.8;
-      for (let i = 0; i < 4; i++) {
-        const a = -Math.PI * .5 + (i - 1.5) * .5, ph = ((t * 2.2 + i * .27) % 1);
-        const r0 = 34 - ph * 14, r1 = r0 - 8;
-        line(c, cx + Math.cos(a) * r0, cy + Math.sin(a) * r0, cx + Math.cos(a) * r1, cy + Math.sin(a) * r1);
-      }
-    }
-    c.restore();
-    c.restore();
+    const win = (IB.Core && IB.Core.CHARGE_READY_WINDOW) || 4;
+    const warnAt = (IB.Core && IB.Core.CHARGE_WARN_TIME) || 2;
+    const readyT = ready ? clamp(Number(p.chargeReadyT) || 0, 0, win) : 0;
+    const remaining = ready ? Math.max(0, win - readyT) : 0;
+    const warn = ready && remaining <= warnAt;
+    // 2.5 flashes a second (5 Hz on/off) through the 2 s warning window.
+    const flash = warn && (Math.floor((t || 0) * 10) % 2 === 0);
+    const pulse = ready && !reducedMotion() ? .5 + .5 * Math.sin((t || 0) * 8) : 0;
+    return { wid: wid, k: k, ready: ready, pal: pal, pulse: pulse, readyT: readyT, remaining: remaining, warn: warn, flash: flash };
   }
 
   /* Block guard: a round shield raised in front, plus a pale steel arc on the
@@ -2961,8 +2795,7 @@
     if (p.hurtInvuln > 0 && !p.dead && Math.floor(t * 22) % 2 === 0) c.globalAlpha *= .45;
     if (p.dashT > 0) c.globalAlpha *= .82;
     const chg = chargeStateFor(p, t);
-    if (chg) chargePose(c, p, t, chg);
-    if (!(IB.Sprites && IB.Sprites.drawPlayer(c, p, t))) {
+    if (!(IB.Sprites && IB.Sprites.drawPlayer(c, p, t, chg))) {
     const moving = p.moving && !p.attack;
     const step = moving ? Math.abs(Math.sin(p.walkT * 10)) * 3 : 0;
     const bob = p.attack ? Math.sin(clamp(p.attack.t / p.attack.dur, 0, 1) * Math.PI) * 2 : Math.sin(p.walkT * 10) * (p.moving ? 1.8 : .55);
@@ -2992,8 +2825,21 @@
       if (!pose.behind) drawHeldWeapon(c, pose, p);
       drawGripHand(c, pose.hx, pose.hy);
     }
+    // Vector fallback (no sprite sheet): show the same charge tint as a soft
+    // additive colour wash over the normal-stance body, with no pose change.
+    if (chg && !p.dead) {
+      const pal = chg.pal || {};
+      const col = pal.col || '#ffffff', hot = pal.hot || '#ffffff';
+      let a;
+      if (chg.warn) a = chg.flash ? .52 : .12;
+      else if (chg.ready) a = .38 + .16 * (chg.pulse || 0);
+      else a = .10 + .36 * (chg.k || 0);
+      c.save(); c.globalCompositeOperation = 'lighter';
+      ell(c, 0, -68, 38, 56, rgba(col, a * .55));
+      ell(c, 0, -68, 19, 30, rgba(hot, a * .4));
+      c.restore();
     }
-    if (chg) drawPlayerCharge(c, p, t, chg);
+    }
     c.restore();
     if (p.blocking && !p.dead && !p.attack) drawPlayerShield(c, p, t);
     if (opts && opts.showLabel && !p.dead && p.name) {
@@ -4067,16 +3913,43 @@
   function spFlyY(p, h) { return -Math.sin(clamp(p, 0, 1) * Math.PI) * h; }
 
   function spawnSkarn(c, it, p, fade, R) {
-    // Grave dirt mound, flying clods and bones thrust up from the grave.
+    // Grave dirt mound, flying clods, real bones and a skeleton omen clawing
+    // up beside Skarn. The bone and skeleton sprites come from r0ar's CC0
+    // Skeleton Sprite pack; the old vector bones remain only as a fallback.
     c.save(); c.scale(1, GYS);
     softBlob(c, 0, 6, R * 1.7, R * 1.05, '#3a2a1c', .85 * fade);
     softBlob(c, 0, 4, R * 1.1, R * .62, '#5a422b', .7 * fade);
     c.restore();
+    const fx = IB.BossFx;
+    const realBones = !!(fx && fx.ready && fx.ready('skarn_bone'));
+    const realSkel = !!(fx && fx.ready && fx.ready('skarn_skeleton'));
+    if (realSkel) {
+      // A real skeleton rises from the dirt on the left and throws a bone.
+      // The clip keeps its feet hidden until it clears the grave mound.
+      const rise = easeOut(clamp(p * 1.3, 0, 1));
+      const frame = Math.min(8, Math.floor(clamp(p * 1.15, 0, .999) * 9));
+      c.save();
+      c.beginPath(); c.rect(-340, -420, 680, 424); c.clip();
+      c.globalAlpha = fade * clamp(p * 2.6, 0, 1);
+      fx.draw(c, 'skarn_skeleton', -R * 1.02, -60 * rise, { frame: frame, scale: .8, alpha: 1 });
+      c.restore();
+    }
+    // Native long axis of the four single-bone frames (diagonal, flat,
+    // diagonal, upright), so every bone can stand up from the dirt.
+    const boneFix = [Math.PI * .25, Math.PI * .5, -Math.PI * .25, 0];
     for (let i = 0; i < 7; i++) {
       const a = i / 7 * TAU + .4, d = R * (1.05 + sph(i, 1) * .35) * easeOut(p);
       const bx = Math.cos(a) * d, by = Math.sin(a) * d * GYS + 4;
       const rise = easeOut(clamp(p * 1.4 - i * .05, 0, 1));
       const len = 26 + sph(i, 2) * 20, ang = -Math.PI * .5 + Math.cos(a) * .55;
+      if (realBones) {
+        const sc = (len + 16) / 64;
+        const rot = boneFix[i % 4] + Math.cos(a) * .55 + (sph(i, 7) - .5) * .5;
+        c.save(); c.globalAlpha = fade;
+        fx.draw(c, 'skarn_bone', bx, by - len * .5 * rise - 6, { frame: i % 4, rot: rot, scale: sc, alpha: 1 });
+        c.restore();
+        continue;
+      }
       c.save(); c.translate(bx, by); c.rotate(ang); c.globalAlpha = fade;
       c.translate(0, len * (1 - rise));
       c.strokeStyle = '#3c2f21'; c.lineWidth = 11; c.lineCap = 'round'; c.beginPath(); c.moveTo(0, 0); c.lineTo(0, -len); c.stroke();
@@ -4825,7 +4698,7 @@
      ============================================================ */
   IB.Draw = {
     W, H, TAU, GYS, ARENA, OUT, clamp, lerp, easeOut, easeInOut, mulberry32, reducedMotion, markerStyle,
-    rgba, ell, line, tone, lgrad, rgrad, steel, rivet, stitch
+    rgba, ell, line, tone, lgrad, rgrad, steel, rivet, stitch, chargeStateFor
   };
   IB.Art = {
     TORCHES,

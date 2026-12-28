@@ -8,6 +8,37 @@ All notable changes to IRONBLOOD are listed here. The format follows
 
 ### Added
 
+- 2026-12-28: charge shown as a colour/brightness tint on the normal-stance
+  player sprite in the weapon's colours (no crouch, glow pose or halo). A full
+  charge is ready for 4 s (`Core.CHARGE_READY_WINDOW`) and the last 2 s
+  (`Core.CHARGE_WARN_TIME`) flash a warning. On expiry the sprite returns to
+  normal, CHARGE FADED shows, and the held input is ignored until release; a
+  new light tap then gives a normal light hit. `Core.chargeReadyStep` is the
+  pure timer, `IB.Draw.chargeStateFor` the state helper and
+  `chargeTintFrame` the cached per-pixel tint. Co-op snapshots carry `crt` and
+  `cex`.
+- 2026-12-28: real CC0 enemy shot sprites from DevWizard's *Pixelart Spells*
+  (`spell_orb`, `spell_fireball`, `spell_icelance`, `spell_firebomb`,
+  `spell_darkorb`, `spell_waterorb`, `spell_arcanebolt`, `spell_rocksling`,
+  `spell_lightbolt`, `spell_plantmissile`), mapped per ranged foe set with the
+  same colour language, radius (9), speed, damage and hit area. Built by
+  `tools/build_fx.py`; credited in `CREDITS.md` and licence records.
+- 2026-12-28: sky rain projectiles face head-first down along their travel in
+  every boss rain attack (`FALL_ART`: fireball, firebomb, water comet/spear,
+  lightning, dark bolt), while each ground marker and hit circle is unchanged.
+- 2026-12-28: dashing keeps an attack already in progress (it finishes during
+  the dash) and no new attack or charge can start while the dash is active.
+- 2026-12-28: every title, pause, end and ledger button carries an inline SVG
+  icon; dynamic labels (`setBtnText`) keep it. Skarn's spawn now draws real
+  CC0 skeleton and bone sprites from r0ar's *Skeleton Sprite* with the old
+  vector shapes kept as a fallback.
+- 2026-12-28: Saga Complete and the victory ledger fit the screen and scroll
+  inside their card on desktop and phone with action buttons pinned and
+  visible. Both offer QUIT TO MAIN MENU (the ledger's back button and a new
+  visible Quit button on Saga Complete); online end screens also show LEAVE
+  THE RAID / CLOSE THE LONGHOUSE with an icon. The old `#end` overflow and
+  clipped ledger rows are replaced by `.end-scroll` + `.end-actions` and
+  `.board-scroll` + `.lb-actions`.
 - 2026-12-28: ten-boss saga and the fifth arena, **The Storm-Howe**. Two new
   bosses follow The Ironblood in arena 4: **Hrímgrim the Storm-Smith** (boss 9,
   storm-gold markers with ward bolts, lightning smite, gale cone, spark fan,

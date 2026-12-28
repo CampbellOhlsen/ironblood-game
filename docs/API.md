@@ -16,6 +16,8 @@ browser as `IB.Core` and in Node with `require('./js/core.js')`.
 | `GYS` | `0.62` | Ground-marker ellipse squash (y = x · GYS) |
 | `NAME_MAX` | `14` | Default player-name length cap |
 | `CHARGE_HOLD_DELAY` | `0.18` | Seconds the attack input must be held before charging starts |
+| `CHARGE_READY_WINDOW` | `4` | Seconds a full charge stays ready before it fades |
+| `CHARGE_WARN_TIME` | `2` | Last seconds of the ready window that flash as a warning |
 | `BOON_SCALE` | `{ hp: 0.40, dmg: 0.28, speed: 0.07 }` | Boss gain per point of party boon power |
 | `VOLUME_DEFAULT` | `100` | Default volume percent for music and sound effects |
 | `BOON_POOLS` | `{ bjorn, astrid, halvar, sigrun }` | `{ own: [[id, weight], ...], common: [id, ...] }` |
@@ -44,7 +46,7 @@ browser as `IB.Core` and in Node with `require('./js/core.js')`.
 | `coopVictoryCopy(total)` | object | Host co-op victory copy: `{ text, next, again }`. `total` is the boss count (default 10, non-positive or non-finite falls back to 10) and appears in "All N cursed lords lie broken in the mud". States that the next raid starts fresh at Cycle 1 with no boons carried. |
 | `partyKey(list)` | string | Co-op party HUD cache key; changes with member, name, class, HP, max HP, down state and local marker. |
 | `leaderboardRunNote(rows, highlightId, maxRuns)` | string | Victory banner note: run marked, missed the top 50, or could not be saved on this device. |
-| `fxPrewarmPlan(styleColors, pal)` | array | Complete diagnostic plan: 99 unique `[sheetId, color]` pairs across every boss/foe marker, projectile, burst, aura and hazard. |
+| `fxPrewarmPlan(styleColors, pal)` | array | Complete diagnostic plan: unique `[sheetId, color]` pairs across every boss/foe marker, projectile, burst, aura, stage shot and hazard (includes the ten real `spell_*` shot strips). |
 | `fxFightPlan(styleColors, pal, info)` | array | Per-round plan (8–17 unique pairs) for `info = { key, aura, arena, stageColor }`: active boss markers and attacks, stage-foe bursts and the current arena's hazard tints. Invalid or sparse inputs return an empty or reduced list safely. |
 
 ### Boon scaling
@@ -77,13 +79,20 @@ ids add 0; boons without a `power` field use `0.15`).
 | `STAGE_WAVES` | 2: every stage has a normal wave and a HARD WAVE before its boss. |
 | `stageWaveSpec(cycle, partySize, wave)` | Wave spec for a stage. Wave 0 is unchanged (the normal stage spawn). Wave 1 adds one foe up to 6, up to 2 ranged with 3+ players or cycle 4+, and applies `hpMul 1.24`, `dmgMul 1.12`, `speedMul 1.08`, `windupMul 0.88`, `recoverMul 0.92`, `gapMul 0.85`. |
 
-### Charge hold
+### Charge hold and ready window
 
 `chargeHoldStep(holdT, dt, delay = CHARGE_HOLD_DELAY)` returns `{ holdT, started }`:
 while the attack input is held before charging, `holdT` accumulates and `started`
 becomes `true` once it reaches `delay`. A release before `started` is a light
 tap attack with no charge. Once charging starts, the class's normal charge time,
 stamina drain and full-charge rules apply unchanged.
+
+`chargeReadyStep(readyT, dt, window = CHARGE_READY_WINDOW, warn = CHARGE_WARN_TIME)`
+returns `{ readyT, remaining, warning, expired }`: it advances the time a full
+charge has been held, caps `readyT` at `window` (4 s), reports `warning: true`
+when `remaining <= warn` (last 2 s) and `expired: true` at the end. On expiry
+the caller clears the charge and sets the expired-hold flag so the held input
+is ignored until release; a new tap then starts a normal light attack.
 
 ### Ground hit shapes and floor-plane combat
 
@@ -161,7 +170,11 @@ Audio graph: `track gain -> duck gain (musicDuck) -> music bus (musicGain) -> ma
 
 `IB.Draw` holds low-level helpers: `W, H, TAU, GYS, ARENA, OUT, clamp, lerp,
 easeOut, easeInOut, mulberry32, reducedMotion, markerStyle, rgba, ell, line,
-tone, lgrad, rgrad, steel, rivet, stitch`.
+tone, lgrad, rgrad, steel, rivet, stitch, chargeStateFor`.
+`chargeStateFor(p, t)` returns `null` unless the player is charging; otherwise
+`{ wid, k, ready, pal, pulse, readyT, remaining, warn, flash }`. `warn` is true
+in the last 2 s of the 4 s ready window and `flash` toggles at 5 Hz (half-second
+parity; `Math.floor(t * 10) % 2`). It does not change the player's pose.
 
 `IB.BOSS_PAL` (defined once in `js/art.js` and read by `js/game.js`) holds the boss colour families:
 Syldr violet (`#b45cff`, mid `#8b3dff`, deep `#5a1fb8`, dark `#37136b`,
@@ -184,9 +197,8 @@ so every co-op screen shows the same colour. Shapes and timings are unchanged.
 | `drawTelegraph(c, tg)` / `drawMarkerRim(c, tg)` | Ground danger marker fill and its crisp outline pass. |
 | `drawRing(c, r, t)` / `drawMarkerRingRim(c, r)` | Expanding ring markers. |
 | `drawGhost(c, ghost)` | Dash afterimage. |
-| `drawPlayer(c, p, t, opts)` | Player body and weapon; `opts.showLabel` draws the co-op name tag. |
+| `drawPlayer(c, p, t, opts)` | Player body and weapon in the normal stance; `opts.showLabel` draws the co-op name tag. When the player is charging, the sprite receives the `chargeStateFor(p, t)` tint through `IB.Sprites.drawPlayer` (the vector fallback adds a soft colour wash), so there is no pose change or ring. |
 | `drawPlayerAttack(c, p, t)` | Attack arc/thrust/chop effect. |
-| `drawPlayerCharge(c, p, t, ch)` | Model charge state for the held weapon: crouched build-up glow while charging, then a tall white-hot pose with a crown of rising energy and bright weapon when ready. No ring is drawn around the player; it is skipped when the player is not charging. |
 | `drawBoss(c, b, t)` / `drawBreath(c, b, t)` | Boss body and breath attack. |
 | `drawBossSpawnFx(...)` | Boss spawn-in effect. |
 | `drawProjectile(c, p)` | Vector fallback when `IB.BossFx` has no strip. |
@@ -200,7 +212,14 @@ Sprite-sheet animator for players and bosses. `data`, `ready(id)`,
 `drawBoss(c, b, t)`. Fáfnir's cast frames pass through `fafnirFlameFrame(a, idx)`,
 which recolours the orange breath flame pixels to his deep red in one pixel
 pass, caches the tinted frame per sheet frame, and caches `null` when a frame
-has no flame or cannot be read.
+has no flame or cannot be read. `chargeTintFrame(id, frameImg, f, color)` is
+the private per-pixel multiplier: it copies frame `f` of sheet `id` (or the
+clean attack frame `frameImg`) and multiplies every opaque pixel by the weapon
+colour, keeping the frame's shading and alpha. Results (or `null`) are cached
+in the module-level `tintCache` keyed by `id`, clean/raw frame and colour;
+`drawChargeTint` composites the colour and white-hot copies with `'lighter'`
+and alpha weights from `chargeStateFor` (warn flash `.52/.10`, ready pulse,
+building charge, never a silhouette).
 
 ## 5. `IB.EnemyArt` (`js/enemyart.js`)
 
@@ -227,7 +246,14 @@ before eviction). `prewarmStatus()` returns
 `{ total, done, active, ready, cached, offPlan }`; `offPlan` counts tint keys
 built on demand that were not in the active plan. Game boot warms round 0,
 the upgrade screen warms the next round, and co-op guests sync the plan from
-each snapshot. Each draw returns a truthy value
+each snapshot. `sheets` includes the ten CC0 enemy shot strips (`spell_*` from
+DevWizard's *Pixelart Spells*) plus `skarn_bone` (4 frames, 10×10) and
+`skarn_skeleton` (9 frames, 50×50) from r0ar's *Skeleton Sprite*. `FALL_ART`
+turns sky-rain strips head-first down (`fireball`, `spell_firebomb`, `spear`,
+`lightning`, `darkbolt`); `TELL.rock.fall` and `TELL.judge.fall` map the rock
+and judge tells to those strips while the circle marker and hit test are
+unchanged. `drawProjectile` uses `vr = sh.proj ? max(r, 15) : r` only for the
+visual radius of real shot sprites; projectile hit radius stays `r`. Each draw returns a truthy value
 when it drew, so the caller can fall back to vector art. `buildTint()` uses the named `STRONG_TINT`
 table (`'#b45cff'`: 0.42 Syldr, `'#d62828'`: 0.18 Fáfnir) for the high-tone
 white mix, so both boss families keep their hue in projectiles and bursts.
@@ -274,6 +300,19 @@ and browser checks rely on:
 | `hostSendSnapshot()`, `guestSendInput(force)`, `applySnapshot(s)` | Online send/receive entry points; `hostSendSnapshot` runs at most every `SNAP_MS` (50 ms), `guestSendInput` at most every `INPUT_MS` (50 ms) plus urgent taps/dashes. |
 | `pvpOpen()`, `startPvpMatch()`, `duelRematch()`, `showDuelEnd(info, guest)` | PvP room creation, host round start, rematch request/start and the duel result overlay (`#duelEnd`). `showDuelEnd` never records runs or touches the save saga. |
 
+End/UI helpers: `setBtnText(btn, labelEl, text)` writes only a button's
+`.btn-label` span so its inline `.btn-ico` icon survives dynamic labels
+(`startBtnLabel`, `againBtnLabel`, `quitBtnLabel`, `lbBackLabel`,
+`leaveEndLabel`). `#end .end-card` holds `.end-scroll` (scrolling body) plus a
+pinned `.end-actions` footer (`againBtn`, `endMenuBtn`, `endHint`,
+`leaveEndBtn`); `#leaderboard .board-card` holds `.board-scroll` plus pinned
+`.lb-actions` (`lbBackBtn`, `lbSummaryBtn`). Both scroll areas reset to the top
+when opened. `showEndScreen(info, guest)` keeps `endMenuBtn` visible for every
+non-guest, hides it for guests and shows `leaveEndBtn` (`LEAVE THE RAID` or
+`CLOSE THE LONGHOUSE`). `IB.Art` / `IB.Draw` also export `chargeStateFor`;
+`art.js`'s `spawnSkarn` uses `skarn_skeleton` and `skarn_bone` with the old
+vector shapes as fallback.
+
 Internal helpers added in the 2026-12-27 pass (not exported, used by the
 globals above; stable for browser checks): `safeSend(conn, msg)` and
 `sendGuest(msg)` (the only places that call `conn.send`), `closeConnSoon(conn, ms)`
@@ -306,6 +345,12 @@ Host → guest snapshot built by `buildSnapshot()`:
 | `bn` | banner `{ ty, k, ti, sb, a, d }` or `null` |
 | `fb, ro, en` | leaderboard rows (upgrade phase), lobby roster, end-run info |
 | `fx` | queued guest→host→guest one-shot effects |
+
+`snapPlayer` carries the charge state for every screen: `cg` (charging), `cgt`
+(charge time), `chd` (hold delay timer), `crt` (ready-window timer, 0–4 s) and
+`cex` (expired-hold flag). `applySnapshotPlayers()` copies them onto the remote
+player so the same tint, warning flash, expiry and normal-stance return show in
+co-op and PvP.
 
 Guest → host messages: `join` (name, class, boon history `bs`/`bp`), input packets
 (movement, aim, attack/charge/block, dash), `pick`, `name`, `class`, `bye`

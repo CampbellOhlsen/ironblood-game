@@ -44,52 +44,52 @@ const ENEMY_SETS = [
   {
     name: 'ASHEN DRAUGR', accent: '#ffb066', hpMul: 1.00, dmgMul: 1.00, speedMul: 1.00,
     melee: { name: 'DRAUGR THRALL', art: 'skel', color: '#ffb066' },
-    ranged: { name: 'ASH WRAITH', art: 'ghost', color: '#ffd38a', dark: '#5a4028', shotY: 64 }
+    ranged: { name: 'ASH WRAITH', art: 'ghost', color: '#ffd38a', dark: '#5a4028', shotY: 64, shot: 'spell_orb' }
   },
   {
     name: 'CINDER BROOD', accent: '#ff8a3d', hpMul: 1.00, dmgMul: 1.03, speedMul: 1.02,
     melee: { name: 'CINDER WORM', art: 'fireworm', color: '#ff8a3d' },
-    ranged: { name: 'EMBER SPORE', art: 'mushroom', color: '#ffb24a', dark: '#7a2c12', shotY: 42 }
+    ranged: { name: 'EMBER SPORE', art: 'mushroom', color: '#ffb24a', dark: '#7a2c12', shotY: 42, shot: 'spell_fireball' }
   },
   {
     name: 'WINTER PACK', accent: '#9fe6ff', hpMul: 0.95, dmgMul: 1.00, speedMul: 1.10,
     melee: { name: 'RIME WOLF', art: 'wolfwhite', color: '#bfeaff' },
-    ranged: { name: 'FROST HOWLER', art: 'wolfgray', color: '#d8f2ff', dark: '#3f6a8a', shotY: 36 }
+    ranged: { name: 'FROST HOWLER', art: 'wolfgray', color: '#d8f2ff', dark: '#3f6a8a', shotY: 36, shot: 'spell_icelance' }
   },
   {
     name: 'WYRMFIRE BROOD', accent: '#c8f06a', hpMul: 1.08, dmgMul: 1.06, speedMul: 0.98,
     melee: { name: 'MAGMA MAW', art: 'mimic', color: '#ff8a3d' },
-    ranged: { name: 'WYRMFIRE KOBOLD', art: 'goblin', color: '#e8ff8a', dark: '#4f6a1a', shotY: 46 }
+    ranged: { name: 'WYRMFIRE KOBOLD', art: 'goblin', color: '#e8ff8a', dark: '#4f6a1a', shotY: 46, shot: 'spell_firebomb' }
   },
   {
     name: 'DROWNED COURT', accent: '#7fe8d8', hpMul: 1.06, dmgMul: 1.00, speedMul: 1.00,
     melee: { name: 'DROWNED CLAW', art: 'crab', color: '#ff9a7a' },
-    ranged: { name: 'DEEP GAZER', art: 'eye', color: '#8fe8d8', dark: '#1f5a5a', shotY: 64 }
+    ranged: { name: 'DEEP GAZER', art: 'eye', color: '#8fe8d8', dark: '#1f5a5a', shotY: 64, shot: 'spell_darkorb' }
   },
   {
     name: 'TIDE AND MIST', accent: '#8fd8ff', hpMul: 1.06, dmgMul: 1.04, speedMul: 1.04,
     melee: { name: 'BRINE SLIME', art: 'slime', color: '#8fd8ff' },
-    ranged: { name: 'MIST WRAITH', art: 'wraith', color: '#a8e4ff', dark: '#2a5f8a', shotY: 56 }
+    ranged: { name: 'MIST WRAITH', art: 'wraith', color: '#a8e4ff', dark: '#2a5f8a', shotY: 56, shot: 'spell_waterorb' }
   },
   {
     name: 'CRIMSON CHORUS', accent: '#ff6a5a', hpMul: 1.04, dmgMul: 1.08, speedMul: 1.08,
     melee: { name: 'CRIMSON BAT', art: 'bat', color: '#ff7a6a' },
-    ranged: { name: 'BLOOD ACOLYTE', art: 'acolyte', color: '#ff8a7a', dark: '#6a1e1e', shotY: 54 }
+    ranged: { name: 'BLOOD ACOLYTE', art: 'acolyte', color: '#ff8a7a', dark: '#6a1e1e', shotY: 54, shot: 'spell_arcanebolt' }
   },
   {
     name: 'IRON AND FORGE', accent: '#ffb066', hpMul: 1.16, dmgMul: 1.10, speedMul: 0.97,
     melee: { name: 'FORGE GOLEM', art: 'golem', color: '#ffb066' },
-    ranged: { name: 'SLAG SPITTER', art: 'slag', color: '#ffc06a', dark: '#6a2c10', shotY: 42 }
+    ranged: { name: 'SLAG SPITTER', art: 'slag', color: '#ffc06a', dark: '#6a2c10', shotY: 42, shot: 'spell_rocksling' }
   },
   {
     name: 'THE GALEBOUND', accent: '#ffe07a', hpMul: 1.20, dmgMul: 1.12, speedMul: 1.06,
     melee: { name: 'STORM SKULL', art: 'skull', color: '#ffe07a' },
-    ranged: { name: 'GALE SEER', art: 'seer', color: '#f2c94c', dark: '#5a4210', shotY: 52 }
+    ranged: { name: 'GALE SEER', art: 'seer', color: '#f2c94c', dark: '#5a4210', shotY: 52, shot: 'spell_lightbolt' }
   },
   {
     name: 'BARROW SWARM', accent: '#b4dc66', hpMul: 1.26, dmgMul: 1.16, speedMul: 1.04,
     melee: { name: 'GRAVE RAT', art: 'rat', color: '#b4dc66' },
-    ranged: { name: 'HOWE ARCHER', art: 'archer', color: '#c8ea7a', dark: '#2f4012', shotY: 52 }
+    ranged: { name: 'HOWE ARCHER', art: 'archer', color: '#c8ea7a', dark: '#2f4012', shotY: 52, shot: 'spell_plantmissile' }
   }
 ];
 const STAGE_SPOTS = [[320, 336], [640, 312], [960, 342], [468, 300], [812, 304], [560, 400]];
@@ -451,8 +451,10 @@ function attackStats(p, type) {
    keep the weapon's heavy shape (spear thrust stays a thrust, axe chop stays
    an overhead chop). Each weapon's charge time suits its weight: unarmed is
    fastest, the axe is slowest. Charging slowly drains stamina; when stamina
-   runs out the charge cancels into a normal light attack. Keeping the button
-   held at full charge holds the heavy hit ready and never auto attacks. */
+   runs out the charge cancels into a normal light attack. A full charge stays
+   ready for 4 seconds and never auto attacks; the last 2 seconds flash on the
+   sprite, and if the window passes the charge fades until the button is
+   released and pressed again. */
 const CHARGE_CFG = {
   unarmed: { full: .42 },
   spear: { full: .58 },
@@ -460,6 +462,8 @@ const CHARGE_CFG = {
   axe: { full: .96 }
 };
 const CHARGE_HOLD_DELAY = Core.CHARGE_HOLD_DELAY; // hold this long before a charge begins; shorter is a light tap
+const CHARGE_READY_WINDOW = Core.CHARGE_READY_WINDOW; // seconds a full charge stays ready before fading
+const CHARGE_WARN_TIME = Core.CHARGE_WARN_TIME;       // last seconds of the window: sprite flashes a warning
 const STAM_MAX = 100;
 const STAM_DRAIN = 26;  // stamina per second while charging
 const STAM_REGEN = 24;  // stamina per second when not charging
@@ -474,7 +478,7 @@ const BLOCK_ARC = Math.PI * .55;   // guarded front is about 200 degrees around 
 const BLOCK_STAM_COST = 12;        // stamina per normal blocked hit
 const BLOCK_STAM_HEAVY = 18;       // stamina per heavy (charged) blocked hit
 const BLOCK_HEAVY_DMG = 22;        // raw damage at or above this counts as a heavy hit
-if (window.IB) { window.IB.CHARGE_CFG = CHARGE_CFG; window.IB.STAM_MAX = STAM_MAX; window.IB.CHARGE_HOLD_DELAY = CHARGE_HOLD_DELAY; }
+if (window.IB) { window.IB.CHARGE_CFG = CHARGE_CFG; window.IB.STAM_MAX = STAM_MAX; window.IB.CHARGE_HOLD_DELAY = CHARGE_HOLD_DELAY; window.IB.CHARGE_READY_WINDOW = CHARGE_READY_WINDOW; window.IB.CHARGE_WARN_TIME = CHARGE_WARN_TIME; }
 function chargeFullFor(p) {
   const id = p && p.weapon && CHARGE_CFG[p.weapon.id] ? p.weapon.id : 'sword';
   return CHARGE_CFG[id].full;
@@ -650,6 +654,19 @@ const quitBtn = document.getElementById('quitBtn');
 const quitConfirmEl = document.getElementById('quitConfirm');
 const quitYesBtn = document.getElementById('quitYesBtn');
 const quitNoBtn = document.getElementById('quitNoBtn');
+const startBtnLabel = document.getElementById('startBtnLabel');
+const againBtnLabel = document.getElementById('againBtnLabel');
+const quitBtnLabel = document.getElementById('quitBtnLabel');
+const lbBackLabel = document.getElementById('lbBackLabel');
+const leaveEndLabel = document.getElementById('leaveEndLabel');
+const copyLinkLabel = document.getElementById('copyLinkLabel');
+const lobbyStartLabel = document.getElementById('lobbyStartLabel');
+const joinPickConfirmLabel = document.getElementById('joinPickConfirmLabel');
+/** Update only the text of a button that also holds an icon. */
+function setBtnText(btn, labelEl, text) {
+  if (labelEl) labelEl.textContent = text;
+  else if (btn) btn.textContent = text;
+}
 
 const isTouch = (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) || (navigator.maxTouchPoints || 0) > 0;
 if (isTouch) document.body.classList.add('touch');
@@ -743,7 +760,7 @@ function resetPlayerRunState(p) {
   p.stam = STAM_MAX; p.stamDelay = 0;
   p.upgradePick = null; p.upgradeChoices = null;
   p.counterT = 0; p.attack = null; p.queued = false; p.tapQueued = 0;
-  p.charging = false; p.chargeT = 0; p.chargeHoldT = 0;
+  p.charging = false; p.chargeT = 0; p.chargeHoldT = 0; p.chargeReadyT = 0; p.chargeExpiredHold = false;
   p.blocking = false; p.blockT = 0; p.blockHitT = 0; p.blockBroken = false;
   p.dashT = 0; p.dashCd = 0; p.hurtInvuln = 0; p.flashT = 0; p.dead = false; p.deathT = 0;
   p.comboIndex = 0; p.lastAttackEnd = -10; p.lastAttackAt = -10; p.ghostT = 0;
@@ -1050,7 +1067,7 @@ function createPlayer(netId, slot, isLocal, classId) {
     aimAngle: -Math.PI / 2, aimX: 0, aimY: -1, faceX: 1, faceAng: 0,
     walkT: 0, moving: false, slideX: 0, slideY: 0,
     attack: null, comboIndex: 0, lastAttackEnd: -10, queued: false,
-    stam: STAM_MAX, stamDelay: 0, charging: false, chargeT: 0, chargeHoldT: 0, tapQueued: 0,
+    stam: STAM_MAX, stamDelay: 0, charging: false, chargeT: 0, chargeHoldT: 0, chargeReadyT: 0, chargeExpiredHold: false, tapQueued: 0,
     blocking: false, blockT: 0, blockHitT: 0, blockBroken: false,
     dashT: 0, dashCd: 0, dashDir: { x: 0, y: -1 }, ghostT: 0,
     hurtInvuln: 0, dead: false, deathT: 0, flashT: 0,
@@ -1101,6 +1118,7 @@ function createEnemyVisual(kind, x, y, seed, setIndex, wave) {
   return {
     id: nextEnemyId++, kind: ranged ? 'ranged' : 'melee', name: typeDef.name, art: typeDef.art,
     setIndex: idx, color: typeDef.color || set.accent || '#ff8a3d', dark: typeDef.dark || '#5a3a24', shotY: typeDef.shotY || 46,
+    shotFx: typeDef.shot || 'spell_orb',
     x, y, r: stats.r, hp: stats.hp, maxHp: stats.hp, faceX: 1, state: 'idle', stateT: 0, windup: stats.windup, recover: stats.recover,
     spawnT: 0, staggerT: 0,
     walkT: 0, moving: false, flashT: 0, seed: s, meleeR: stats.meleeR, speed: stats.speed, dmg: stats.dmg,
@@ -1165,7 +1183,7 @@ function enemyFireShot(e) {
   const ox = e.x, oy = e.y;
   const ang = floorAim(ox, oy, tgt.x, tgt.y), off = floorOffset(ang, 18);
   projectiles.push({
-    kind: 'ember', fx: 'bone', noSprite: true, x: ox + off.x, y: oy + off.y, ang,
+    kind: 'ember', fx: e.shotFx || 'spell_orb', x: ox + off.x, y: oy + off.y, ang,
     vx: Math.cos(ang) * e.projSpeed, vy: Math.sin(ang) * e.projSpeed * GYS, r: 9, damage: e.dmg,
     color: e.color || '#ffd38a', dark: e.dark || '#5a4028', life: 4.2, age: 0, trail: [], seed: rand(0, 6), src: STAGE_FOE_SRC
   });
@@ -1554,7 +1572,7 @@ function resetInput() {
     if (!p) continue;
     // Only the local fighter loses its charge on blur: in co-op, a host who
     // alt-tabs must not cancel a guest's charge (the guest's input still drives it).
-    if (!p.netIsRemote) { p.tapQueued = 0; p.charging = false; p.chargeT = 0; p.chargeHoldT = 0; p.blocking = false; p.blockT = 0; }
+    if (!p.netIsRemote) { p.tapQueued = 0; p.charging = false; p.chargeT = 0; p.chargeHoldT = 0; p.chargeReadyT = 0; p.chargeExpiredHold = false; p.blocking = false; p.blockT = 0; }
   }
   const knob = document.getElementById('joyKnob');
   if (knob) knob.style.transform = 'translate(0px, 0px)';
@@ -1926,7 +1944,9 @@ function tryDashFor(p, mv) {
   const l = Math.hypot(dx, dy) || 1;
   p.dashDir = { x: dx / l, y: dy / l };
   p.dashT = .2; p.dashCd = 1.05 * (p.stats ? p.stats.dashCd : 1); p.ghostT = 0;
-  p.attack = null; p.queued = false; p.charging = false; p.chargeT = 0; p.chargeHoldT = 0; p.tapQueued = 0;
+  // A dash never cancels a swing already in progress: the attack plays out to
+  // the end. startAttackFor blocks any new attack while dashT > 0.
+  p.queued = false; p.charging = false; p.chargeT = 0; p.chargeHoldT = 0; p.chargeReadyT = 0; p.chargeExpiredHold = false; p.tapQueued = 0;
   setPlayerFacing(p, Math.atan2(p.dashDir.y, p.dashDir.x));
   if (!p.netIsRemote) {
     spawnDust(p.x, p.y, 5);
@@ -2344,7 +2364,7 @@ function hurtPlayer(p, amount, sx, sy, force, src) {
     blockClang(p, sx, sy, big);
     if (p.hp <= 0) {
       p.dead = true; p.deathT = 0; p.attack = null; p.queued = false; p.dashT = 0;
-      p.charging = false; p.chargeT = 0; p.chargeHoldT = 0; p.tapQueued = 0; p.blocking = false; p.blockT = 0; p.blockBroken = true;
+      p.charging = false; p.chargeT = 0; p.chargeHoldT = 0; p.chargeReadyT = 0; p.chargeExpiredHold = false; p.tapQueued = 0; p.blocking = false; p.blockT = 0; p.blockBroken = true;
       game.shake = Math.max(game.shake, 22);
       addFloating(p.x, p.y - 142, `${p.name} FALLS`, '#ff8f6a', 34);
       shardBurst(p.x, p.y - 50, p.color || '#8c2a1c', 14, 430);
@@ -2369,7 +2389,7 @@ function hurtPlayer(p, amount, sx, sy, force, src) {
   if (p.isLocal) Sound.sfx('hurt');
   if (p.hp <= 0) {
     p.dead = true; p.deathT = 0; p.attack = null; p.queued = false; p.dashT = 0;
-    p.charging = false; p.chargeT = 0; p.chargeHoldT = 0; p.tapQueued = 0; p.blocking = false; p.blockT = 0;
+    p.charging = false; p.chargeT = 0; p.chargeHoldT = 0; p.chargeReadyT = 0; p.chargeExpiredHold = false; p.tapQueued = 0; p.blocking = false; p.blockT = 0;
     game.shake = Math.max(game.shake, 22);
     addFloating(p.x, p.y - 142, `${p.name} FALLS`, '#ff8f6a', 34);
     shardBurst(p.x, p.y - 50, p.color || '#8c2a1c', 14, 430);
@@ -2618,7 +2638,7 @@ function resetPlayerAtSpawn(p) {
   p.lastAttackEnd = -10; p.hurtInvuln = 1.0; p.dead = false; p.deathT = 0; p.faceX = 1; p.faceAng = 0;
   p.aimAngle = -Math.PI / 2; p.aimX = 0; p.aimY = -1; p.moving = false; p.flashT = 0;
   p.slideX = 0; p.slideY = 0;
-  p.charging = false; p.chargeT = 0; p.chargeHoldT = 0; p.stam = STAM_MAX; p.stamDelay = 0; p.tapQueued = 0;
+  p.charging = false; p.chargeT = 0; p.chargeHoldT = 0; p.chargeReadyT = 0; p.chargeExpiredHold = false; p.stam = STAM_MAX; p.stamDelay = 0; p.tapQueued = 0;
   p.blocking = false; p.blockT = 0; p.blockHitT = 0; p.blockBroken = false;
   p.netMove.x = 0; p.netMove.y = 0; p.netAtk = false; p.netPrevAtk = false; p.netBlk = false; p.netDash = false; p.netAim = -Math.PI / 2;
 }
@@ -4347,7 +4367,7 @@ function updatePlayer(p, dt) {
   else p.blocking = false;
   p.blockT = p.blocking ? (p.blockT || 0) + dt : 0;
   if (p.blockHitT > 0) p.blockHitT = Math.max(0, p.blockHitT - dt);
-  if (blockHeld) { p.charging = false; p.chargeT = 0; p.chargeHoldT = 0; p.tapQueued = 0; }
+  if (blockHeld) { p.charging = false; p.chargeT = 0; p.chargeHoldT = 0; p.chargeReadyT = 0; p.chargeExpiredHold = false; p.tapQueued = 0; }
   // attack state
   if (p.attack) {
     const a = p.attack;
@@ -4377,42 +4397,60 @@ function updatePlayer(p, dt) {
     if (held && p.tapQueued > 0) {
       // a sampled tap arrived on the same frame the button is held: let the tap hit first
       p.tapQueued--;
-      p.charging = false; p.chargeT = 0; p.chargeHoldT = 0;
+      p.charging = false; p.chargeT = 0; p.chargeHoldT = 0; p.chargeReadyT = 0; p.chargeExpiredHold = false;
       startAttackFor(p);
     } else if (held) {
       if (!p.charging) {
-        const hold = Core.chargeHoldStep(p.chargeHoldT || 0, dt, CHARGE_HOLD_DELAY);
-        p.chargeHoldT = hold.holdT;
-        if (hold.started) { p.charging = true; p.chargeT = 0; }
+        if (p.chargeExpiredHold) {
+          // A full charge expired while the button stayed held: wait for a
+          // fresh press before charging again (a new tap is a light hit).
+          p.chargeHoldT = 0; p.chargeReadyT = 0;
+        } else {
+          const hold = Core.chargeHoldStep(p.chargeHoldT || 0, dt, CHARGE_HOLD_DELAY);
+          p.chargeHoldT = hold.holdT;
+          if (hold.started) { p.charging = true; p.chargeT = 0; p.chargeReadyT = 0; }
+        }
       }
       if (p.charging) {
         const full = chargeFullFor(p);
         if (p.chargeT < full) {
           p.chargeT = Math.min(full, p.chargeT + dt);
+          p.chargeReadyT = 0;
           p.stam = Math.max(0, p.stam - STAM_DRAIN * dt);
           p.stamDelay = STAM_DELAY;
           if (p.stam <= 0) {
             // Out of stamina: the charge cancels into a normal light attack.
-            p.charging = false; p.chargeT = 0; p.chargeHoldT = 0; p.tapQueued = 0;
+            p.charging = false; p.chargeT = 0; p.chargeHoldT = 0; p.chargeReadyT = 0; p.tapQueued = 0;
             startAttackFor(p);
             addFloating(p.x, p.y - 136, 'OUT OF BREATH', '#ffb09a', 22, 800, .7);
             sparkBurst(p.x, p.y - 70, '#ff8f7a', 6, 200);
           }
+        } else {
+          // Full charge: 4 s to release the heavy hit. The last 2 s flash on
+          // the sprite; if the window runs out the charge fades and the
+          // player must release and press again for a new attack.
+          const ready = Core.chargeReadyStep(p.chargeReadyT || 0, dt, CHARGE_READY_WINDOW, CHARGE_WARN_TIME);
+          p.chargeReadyT = ready.readyT;
+          if (ready.expired) {
+            p.charging = false; p.chargeT = 0; p.chargeHoldT = 0; p.chargeReadyT = 0;
+            p.chargeExpiredHold = true; p.tapQueued = 0;
+            addFloating(p.x, p.y - 136, 'CHARGE FADED', '#e6d6b4', 22, 800, .7);
+            sparkBurst(p.x, p.y - 70, '#b9a98e', 6, 180);
+          }
         }
-        // at full charge the hit stays ready while held: no drain and no auto attack
       }
     } else if (p.charging) {
       // released: medium for a part charge (charging only began after the hold
       // delay, so even a short charge is a real charged hit), heavy at full
       const chargeT = p.chargeT;
       const full = chargeFullFor(p);
-      p.charging = false; p.chargeT = 0; p.chargeHoldT = 0; p.stamDelay = STAM_DELAY; p.tapQueued = 0;
+      p.charging = false; p.chargeT = 0; p.chargeHoldT = 0; p.chargeReadyT = 0; p.chargeExpiredHold = false; p.stamDelay = STAM_DELAY; p.tapQueued = 0;
       const ratio = clamp(chargeT / full, 0, 1);
       if (ratio >= 1) startAttackFor(p, { tier: 2, k: 1 });
       else startAttackFor(p, { tier: 1, k: ratio });
     } else {
       // A quick tap (or a release before the hold delay elapsed) is a light hit.
-      p.chargeHoldT = 0;
+      p.chargeHoldT = 0; p.chargeReadyT = 0; p.chargeExpiredHold = false;
       if (p.tapQueued > 0) { p.tapQueued--; startAttackFor(p); }
     }
   }
@@ -4878,7 +4916,7 @@ function refreshBestLabels() {
     menuBoonsEl.textContent = n ? `${n} STACKED BOON${n === 1 ? '' : 'S'} ACTIVE` : 'NO BOONS CARRIED YET';
   }
   if (startBtn) {
-    startBtn.textContent = save.highestBoss >= BOSS_COUNT ? `BEGIN CYCLE ${save.cycle + 1}` : (save.highestBoss > 0 ? 'CONTINUE THE SAGA' : 'PLAY SOLO');
+    setBtnText(startBtn, startBtnLabel, save.highestBoss >= BOSS_COUNT ? `BEGIN CYCLE ${save.cycle + 1}` : (save.highestBoss > 0 ? 'CONTINUE THE SAGA' : 'PLAY SOLO'));
   }
   if (practiceRowEl) {
     const beaten = Math.min(save.highestBoss, BOSS_COUNT);
@@ -4903,7 +4941,7 @@ function renderLobby(roster, isHost) {
   lobbyCard.classList.toggle('guest', !isHost);
   lobbyCard.classList.toggle('pvp', !!net.pvp);
   lobbyStartBtn.classList.toggle('hidden', !isHost);
-  lobbyStartBtn.textContent = net.pvp ? 'START THE DUEL' : 'BEGIN THE RAID';
+  setBtnText(lobbyStartBtn, lobbyStartLabel, net.pvp ? 'START THE DUEL' : 'BEGIN THE RAID');
   lobbyStartBtn.disabled = !(isHost && net.status === 'ready' && (!net.pvp || list.length >= 2));
   if (lobbyDifficultyEl) {
     if (net.pvp) {
@@ -5279,7 +5317,11 @@ function openLeaderboard(highlightId, mode) {
     }
   }
   if (lbSummaryBtn) lbSummaryBtn.classList.toggle('hidden', !victory);
+  // The victory ledger's main button is a clear quit option back to the menu.
+  if (lbBackBtn) setBtnText(lbBackBtn, lbBackLabel, victory ? 'QUIT TO MAIN MENU' : 'BACK TO MAIN MENU');
   if (lbRowsEl) lbRowsEl.scrollTop = 0;
+  const lbScroll = document.querySelector('#leaderboard .board-scroll');
+  if (lbScroll) lbScroll.scrollTop = 0;
 }
 function closeLeaderboard() {
   goToMenu('', '');
@@ -5315,14 +5357,17 @@ function showEndScreen(info, guest) {
   const prac = !!info.practice;
   const coopWin = !!info.victory && net.mode === 'host';
   againBtn.disabled = !!guest;
-  againBtn.textContent = guest ? 'WAITING FOR HOST' : (prac ? 'RETURN TO TITLE' : (info.victory ? (coopWin ? Core.coopVictoryCopy(BOSSES.length).again : 'NEW CYCLE') : 'TRY AGAIN'));
-  // Defeat: a clear way back to the main menu next to TRY AGAIN. Guests use LEAVE THE RAID.
-  if (endMenuBtn) endMenuBtn.classList.toggle('hidden', !!guest || !!info.victory);
+  setBtnText(againBtn, againBtnLabel, guest ? 'WAITING FOR HOST' : (prac ? 'RETURN TO TITLE' : (info.victory ? (coopWin ? Core.coopVictoryCopy(BOSSES.length).again : 'NEW CYCLE') : 'TRY AGAIN')));
+  // A clear way back to the main menu sits next to the main action on every
+  // end screen, including Saga Complete. Guests use LEAVE THE RAID instead.
+  if (endMenuBtn) endMenuBtn.classList.toggle('hidden', !!guest);
+  const endScroll = document.querySelector('#end .end-scroll');
+  if (endScroll) endScroll.scrollTop = 0;
   endHint.textContent = guest
     ? 'THE HOST STARTS THE NEXT RAID'
     : (prac ? 'PRESS ENTER TO RETURN' : (info.victory ? (coopWin ? 'PRESS ENTER TO BEGIN THE NEXT RAID' : 'PRESS ENTER TO BEGIN THE NEXT CYCLE') : 'PRESS ENTER TO FIGHT AGAIN'));
   leaveEndBtn.classList.toggle('hidden', !isOnline());
-  leaveEndBtn.textContent = net.mode === 'host' ? 'CLOSE THE LONGHOUSE' : 'LEAVE THE RAID';
+  setBtnText(leaveEndBtn, leaveEndLabel, net.mode === 'host' ? 'CLOSE THE LONGHOUSE' : 'LEAVE THE RAID');
   refreshBestLabels();
 }
 
@@ -5505,9 +5550,9 @@ async function copyInvite() {
     } catch (err) { ok = false; }
   }
   if (!ok) { try { shareLinkEl.focus(); shareLinkEl.select(); } catch (err) { /* ignore */ } }
-  copyLinkBtn.textContent = ok ? 'COPIED!' : 'SELECT & COPY';
+  setBtnText(copyLinkBtn, copyLinkLabel, ok ? 'COPIED!' : 'SELECT & COPY');
   if (copyLinkTimer) clearTimeout(copyLinkTimer);
-  copyLinkTimer = setTimeout(() => { copyLinkTimer = 0; copyLinkBtn.textContent = 'COPY LINK'; }, 1700);
+  copyLinkTimer = setTimeout(() => { copyLinkTimer = 0; setBtnText(copyLinkBtn, copyLinkLabel, 'COPY LINK'); }, 1700);
 }
 
 /* ---- hosting ---- */
@@ -5876,7 +5921,8 @@ function snapPlayer(p, full) {
     hp: r1(p.hp), mhp: p.maxHp, aa: r2(p.aimAngle), ax: r2(p.aimX), ay: r2(p.aimY), fx: p.faceX, fa: r2(p.faceAng == null ? 0 : p.faceAng),
     wt: r2(p.walkT), mv: p.moving ? 1 : 0,
     atk: p.attack ? { ty: p.attack.type, t: r2(p.attack.t), dur: r2(p.attack.dur), hitAt: r2(p.attack.hitAt), angle: r2(p.attack.angle), h: p.attack.hitDone ? 1 : 0, cg: p.attack.charge || 0, ck: r2(p.attack.chargeK || 0) } : null,
-    cg: p.charging ? 1 : 0, cgt: r2(p.chargeT || 0), chd: r2(p.chargeHoldT || 0), stm: r1(p.stam == null ? STAM_MAX : p.stam),
+    cg: p.charging ? 1 : 0, cgt: r2(p.chargeT || 0), chd: r2(p.chargeHoldT || 0),
+    crt: r2(p.chargeReadyT || 0), cex: p.chargeExpiredHold ? 1 : 0, stm: r1(p.stam == null ? STAM_MAX : p.stam),
     bl: p.blocking ? 1 : 0, bh: r2(p.blockHitT || 0), bb: p.blockBroken ? 1 : 0,
     ci: p.comboIndex, la: r2(p.lastAttackEnd), dt: r2(p.dashT), dc: r2(p.dashCd),
     dd: [r2(p.dashDir.x), r2(p.dashDir.y)], hi: r2(p.hurtInvuln), de: p.dead ? 1 : 0, det: r2(p.deathT), fl: r2(p.flashT)
@@ -6030,7 +6076,7 @@ function openJoinPick(rawCode) {
   pendingJoinClass = null;
   fillClassCards(joinClassCardsEl, null);
   if (joinPickText) joinPickText.textContent = `ROOM ${code} · CHOOSE YOUR CLASS BEFORE YOU JOIN`;
-  if (joinPickConfirm) { joinPickConfirm.disabled = true; joinPickConfirm.textContent = 'CHOOSE A CLASS'; }
+  if (joinPickConfirm) { joinPickConfirm.disabled = true; setBtnText(joinPickConfirm, joinPickConfirmLabel, 'CHOOSE A CLASS'); }
   menuEl.classList.add('hidden');
   if (joinPickEl) joinPickEl.classList.remove('hidden');
   game.state = 'joining';
@@ -6041,7 +6087,7 @@ function chooseJoinClass(id) {
   if (!cls || game.state !== 'joining') return;
   pendingJoinClass = cls.id;
   syncClassCardsIn(joinClassCardsEl, cls.id);
-  if (joinPickConfirm) { joinPickConfirm.disabled = false; joinPickConfirm.textContent = `JOIN AS ${cls.name}`; }
+  if (joinPickConfirm) { joinPickConfirm.disabled = false; setBtnText(joinPickConfirm, joinPickConfirmLabel, `JOIN AS ${cls.name}`); }
 }
 function cancelJoinPick() {
   if (game.state !== 'joining') return;
@@ -6212,7 +6258,7 @@ function showGuestPause(show) {
   else if (card.classList.contains('guest')) {
     card.classList.remove('guest', 'local-pause');
     pauseEl.classList.add('hidden');
-    if (quitBtn) quitBtn.textContent = 'QUIT RUN';
+    if (quitBtn) setBtnText(quitBtn, quitBtnLabel, 'QUIT RUN');
   }
 }
 
@@ -6266,7 +6312,7 @@ function applySnapshotPlayers(s, myId) {
     else p.dashDir = { x: dd[0] || 0, y: dd[1] || 0 };
     p.hurtInvuln = o.hi; p.dead = !!o.de; p.deathT = o.det; p.flashT = o.fl;
     p.queued = false; p.tapQueued = 0;
-    p.charging = !!o.cg; p.chargeT = o.cgt || 0; p.chargeHoldT = o.chd || 0;
+    p.charging = !!o.cg; p.chargeT = o.cgt || 0; p.chargeHoldT = o.chd || 0; p.chargeReadyT = o.crt || 0; p.chargeExpiredHold = !!o.cex;
     p.blocking = !!o.bl; p.blockBroken = !!o.bb; p.blockHitT = o.bh || 0;
     if (typeof o.stm === 'number') p.stam = o.stm;
     if (o.pk !== undefined) {
@@ -6590,11 +6636,14 @@ function guestLocalUpdate(dt) {
     if (p.isLocal && game.state === 'playing' && !p.dead && p.dashT <= 0 && !p.attack && !blockHeldLocal()) {
       const held = attackHeldLocal();
       if (held && !p.charging) {
-        const hold = Core.chargeHoldStep(p.chargeHoldT || 0, dt, CHARGE_HOLD_DELAY);
-        p.chargeHoldT = hold.holdT;
-        if (hold.started) { p.charging = true; p.chargeT = 0; }
+        if (p.chargeExpiredHold) p.chargeHoldT = 0;
+        else {
+          const hold = Core.chargeHoldStep(p.chargeHoldT || 0, dt, CHARGE_HOLD_DELAY);
+          p.chargeHoldT = hold.holdT;
+          if (hold.started) { p.charging = true; p.chargeT = 0; p.chargeReadyT = 0; }
+        }
       } else if (!held) {
-        p.chargeHoldT = 0;
+        p.chargeHoldT = 0; p.chargeReadyT = 0; p.chargeExpiredHold = false;
         // Release returns the guest's model to normal at once; the host snapshot settles the hit.
         if (p.charging) { p.charging = false; p.chargeT = 0; }
       }
@@ -6604,7 +6653,14 @@ function guestLocalUpdate(dt) {
       const full = chargeFullFor(p);
       if (p.chargeT < full) {
         p.chargeT = Math.min(full, p.chargeT + dt);
+        p.chargeReadyT = 0;
         p.stam = Math.max(0, (p.stam == null ? STAM_MAX : p.stam) - STAM_DRAIN * dt);
+      } else {
+        const ready = Core.chargeReadyStep(p.chargeReadyT || 0, dt, CHARGE_READY_WINDOW, CHARGE_WARN_TIME);
+        p.chargeReadyT = ready.readyT;
+        if (ready.expired) {
+          p.charging = false; p.chargeT = 0; p.chargeHoldT = 0; p.chargeReadyT = 0; p.chargeExpiredHold = true;
+        }
       }
     }
     if (p.hurtInvuln > 0) p.hurtInvuln = Math.max(0, p.hurtInvuln - dt);
@@ -6633,7 +6689,7 @@ function guestLocalUpdate(dt) {
     const canGuard = bh && !lp.blockBroken && lp.stam > 0 && lp.dashT <= 0 && !lp.attack;
     if (canGuard) {
       if (!lp.blocking) { lp.blocking = true; lp.blockT = 0; }
-      if (lp.charging) { lp.charging = false; lp.chargeT = 0; lp.chargeHoldT = 0; }
+      if (lp.charging) { lp.charging = false; lp.chargeT = 0; lp.chargeHoldT = 0; lp.chargeReadyT = 0; }
     } else lp.blocking = false;
   }
   updateParticles(dt);
@@ -6712,7 +6768,7 @@ function togglePause() {
     if (card.classList.contains('local-pause')) {
       card.classList.remove('guest', 'local-pause');
       pauseEl.classList.add('hidden');
-      if (quitBtn) quitBtn.textContent = 'QUIT RUN';
+      if (quitBtn) setBtnText(quitBtn, quitBtnLabel, 'QUIT RUN');
       resetInput();
       setTouchVisible(true);
     } else {
@@ -6720,7 +6776,7 @@ function togglePause() {
       card.classList.add('guest', 'local-pause');
       pauseEl.classList.remove('hidden');
       showQuitConfirm(false);
-      if (quitBtn) quitBtn.textContent = net.pvp ? 'LEAVE THE DUEL' : 'LEAVE THE RAID';
+      if (quitBtn) setBtnText(quitBtn, quitBtnLabel, net.pvp ? 'LEAVE THE DUEL' : 'LEAVE THE RAID');
       syncNameInputs();
       setTouchVisible(false);
     }
@@ -6733,7 +6789,7 @@ function togglePause() {
     if (card) card.classList.remove('guest', 'local-pause');
     pauseEl.classList.remove('hidden');
     showQuitConfirm(false);
-    if (quitBtn) quitBtn.textContent = 'QUIT RUN';
+    if (quitBtn) setBtnText(quitBtn, quitBtnLabel, 'QUIT RUN');
     syncNameInputs();
     setTouchVisible(false);
     if (net.mode === 'host') hostSendSnapshot();
@@ -7220,9 +7276,11 @@ function fxFightPlan(index) {
   const i = Math.max(0, Math.min(BOSSES.length - 1, index | 0));
   const b = BOSSES[i];
   const set = ENEMY_SETS[i] || {};
+  const rng = set.ranged || {};
   return Core.fxFightPlan(fxStyleColors(), IB.BOSS_PAL, {
     key: b.key, aura: b.aura, arena: b.arena || 0,
-    stageColor: (set.melee && set.melee.color) || '#ffb066'
+    stageColor: (set.melee && set.melee.color) || '#ffb066',
+    stageShot: rng.shot || 'spell_orb', stageShotColor: rng.color || '#ffd38a'
   });
 }
 let fxPlanRound = -1;

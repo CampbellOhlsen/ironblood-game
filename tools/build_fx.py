@@ -10,8 +10,11 @@ one folder (the "src" argument), so it looks like this:
     <src>/Earth_Impact_-_Magic_Effect/1/Earth-Impact_01.png ...  (Cethiel, Earth Impact)
     <src>/Free_Pixel_Effects_Pack/16_sunburn_spritesheet.png ...  (CodeManu, Free Pixel Effects Pack)
     <src>/pixelart_spells_1/Pixelart Spells/PNG Files/Wind Bolt.png  (DevWizard, Pixel Art Spells)
+    <src>/pixelart_spells_1/Pixelart Spells/PNG Files/Magic Orb.png ... (DevWizard, stage-foe shots)
     <src>/magic_pack_9/Magic Pack 9 files/sprites/Lightning/... (ansimuz, Gothicvania Magic Pack 9)
     <src>/magic_pack_9/Magic Pack 9 files/sprites/DarkBolt/...  (ansimuz, Gothicvania Magic Pack 9)
+    <src>/skeleton_0/skeleton/bone/bone0000..0003.png  (r0ar, Skeleton Sprite)
+    <src>/skeleton_0/skeleton/throw/right/throw_right0000..0008.png  (r0ar, Skeleton Sprite)
 
 Usage:
     python3 tools/build_fx.py /path/to/unpacked/packs
@@ -57,6 +60,15 @@ def frames_numbered(dirpath, prefix, count):
     out = []
     for i in range(1, count + 1):
         path = os.path.join(dirpath, "%s%d.png" % (prefix, i))
+        out.append(Image.open(path).convert("RGBA"))
+    return out
+
+
+def frames_zero_padded(dirpath, prefix, count):
+    """Load equi-sized numbered PNGs (prefix0000.png ...) in order."""
+    out = []
+    for i in range(count):
+        path = os.path.join(dirpath, "%s%04d.png" % (prefix, i))
         out.append(Image.open(path).convert("RGBA"))
     return out
 
@@ -112,10 +124,36 @@ def main():
         builds.append(("tornado", lambda: frames_from_grid(os.path.join(fpe, "13_vortex_spritesheet.png"), 8, 8)))
         builds.append(("portal", lambda: frames_from_grid(os.path.join(fpe, "8_protectioncircle_spritesheet.png"), 8, 8)))
 
-    # DevWizard - Pixel Art Spells: Wind Bolt strip, 6 frames of 16x16.
-    wb = os.path.join(src, "pixelart_spells_1", "Pixelart Spells", "PNG Files", "Wind Bolt.png")
-    if os.path.exists(wb):
-        builds.append(("wind", lambda: frames_from_strip(wb, 6)))
+    # DevWizard - Pixel Art Spells (CC0, 16x16 cells): wind blades plus the
+    # stage-foe projectiles and the downward rockfall preview.
+    spells = os.path.join(src, "pixelart_spells_1", "Pixelart Spells", "PNG Files")
+    spell_strips = [
+        ("wind", "Wind Bolt.png", 6),
+        ("spell_orb", "Magic Orb.png", 6),
+        ("spell_fireball", "Fireball.png", 6),
+        ("spell_icelance", "Ice Lance.png", 4),
+        ("spell_firebomb", "Firebomb.png", 6),
+        ("spell_darkorb", "Darkness Orb.png", 6),
+        ("spell_waterorb", "Water Orb.png", 6),
+        ("spell_arcanebolt", "Arcane Bolt.png", 6),
+        ("spell_rocksling", "Rock Sling.png", 1),
+        ("spell_lightbolt", "Light Bolt.png", 6),
+        ("spell_plantmissile", "Plant Missle.png", 6),  # pack file spells it "Missle"
+    ]
+    for out_name, file_name, count in spell_strips:
+        sp = os.path.join(spells, file_name)
+        if os.path.exists(sp):
+            builds.append((out_name, lambda p=sp, n=count: frames_from_strip(p, n)))
+
+    # r0ar - Skeleton Sprite (CC0): four single-bone frames and the nine-frame
+    # right-hand bone throw used in Skarn's grave spawn.
+    skel = os.path.join(src, "skeleton_0", "skeleton")
+    bone_dir = os.path.join(skel, "bone")
+    if os.path.isdir(bone_dir):
+        builds.append(("skarn_bone", lambda: frames_zero_padded(bone_dir, "bone", 4)))
+    throw_dir = os.path.join(skel, "throw", "right")
+    if os.path.isdir(throw_dir):
+        builds.append(("skarn_skeleton", lambda: frames_zero_padded(throw_dir, "throw_right", 9)))
 
     # ansimuz - Gothicvania Magic Pack 9 (CC0): Lightning (11 frames, 64x128)
     # and Dark Bolt (12 frames, 64x88), packed from the numbered source frames.

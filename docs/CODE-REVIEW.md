@@ -1,6 +1,9 @@
 # IRONBLOOD — Code Review and Quality Plan
 
-Review date: 2026-12-27
+Review date: 2026-12-27 (follow-up changes 2026-12-28 are listed in
+[CHANGELOG.md](../CHANGELOG.md): charge tint and ready window, real enemy shot
+sprites, head-first sky rain, dash attack rule, button icons, Skarn spawn
+sprites, and scrollable Saga Complete/ledger cards with Quit).
 Baseline: commit `655848d` (tree identical to `7f66d8b`)
 Scope: every project file (HTML, CSS, JavaScript, Python build tools, docs).
 

@@ -124,9 +124,85 @@
     c.restore();
   }
 
-  function drawPlayer(c, p, t) {
+  // ---- charge tint: tint the sprite itself, with no pose or stance change.
+  // Each cached tint copy is the exact same frame with its own pixels
+  // multiplied by the weapon colour, so every highlight and shadow of the
+  // sprite stays readable. The copy is added over the normal sprite with
+  // 'lighter', so brightness and colour grow with the charge instead of
+  // replacing the sprite with a flat silhouette. In the last 2 s of the
+  // ready window the tint flashes hard between white-hot and a dim charge
+  // colour as a warning.
+  var tintCache = {};
+  function chargeTintFrame(id, frameImg, f, color) {
+    var d = DATA[id];
+    if (!d) return null;
+    var key = id + ':' + (frameImg ? 'c' : 'r') + f + ':' + (color || 'w');
+    if (key in tintCache) return tintCache[key];
+    tintCache[key] = null;
+    var cv = document.createElement('canvas');
+    cv.width = d.cw; cv.height = d.ch;
+    var g = cv.getContext('2d');
+    if (!g) return null;
+    g.imageSmoothingEnabled = false;
+    if (frameImg) g.drawImage(frameImg, 0, 0);
+    else g.drawImage(images[id], 0, f * d.ch, d.cw, d.ch, 0, 0, d.cw, d.ch);
+    if (color && color.toLowerCase() !== '#ffffff' && /^#[0-9a-f]{6}$/i.test(color)) {
+      // Multiply each opaque pixel by the weapon colour, keeping alpha and
+      // all of the frame's own light and dark shading.
+      try {
+        var im = g.getImageData(0, 0, d.cw, d.ch), px = im.data;
+        var cr = parseInt(color.slice(1, 3), 16) / 255;
+        var cg = parseInt(color.slice(3, 5), 16) / 255;
+        var cb = parseInt(color.slice(5, 7), 16) / 255;
+        for (var i = 0; i < px.length; i += 4) {
+          if (px[i + 3]) {
+            px[i] = Math.round(px[i] * cr); px[i + 1] = Math.round(px[i + 1] * cg); px[i + 2] = Math.round(px[i + 2] * cb);
+          }
+        }
+        g.putImageData(im, 0, 0);
+      } catch (err) { /* tainted canvas: keep the plain frame copy */ }
+    }
+    tintCache[key] = cv;
+    return cv;
+  }
+  function drawChargeTint(c, id, frameImg, f, chg) {
+    var d = DATA[id];
+    if (!d || !chg) return;
+    var pal = chg.pal || {};
+    var col = pal.col || '#ffffff', hot = pal.hot || '#ffffff';
+    var k = clamp(chg.k || 0, 0, 1);
+    var colA, hotA;
+    if (chg.warn) {
+      colA = chg.flash ? .52 : .10;
+      hotA = chg.flash ? .38 : 0;
+    } else if (chg.ready) {
+      colA = .48 + .14 * (chg.pulse || 0);
+      hotA = .24 + .14 * (chg.pulse || 0);
+    } else {
+      colA = .08 + .44 * k;
+      hotA = .02 + .16 * k * k;
+    }
+    var baseAlpha = c.globalAlpha;
+    var colCv = chargeTintFrame(id, frameImg, f, col);
+    var hotCv = chargeTintFrame(id, frameImg, f, hot);
+    c.save();
+    c.imageSmoothingEnabled = false;
+    c.globalCompositeOperation = 'lighter';
+    if (colCv && colA > 0) {
+      c.globalAlpha = baseAlpha * colA;
+      c.drawImage(colCv, -d.ax * d.s, -d.ay * d.s, d.cw * d.s, d.ch * d.s);
+    }
+    if (hotCv && hotA > 0) {
+      c.globalAlpha = baseAlpha * hotA;
+      c.drawImage(hotCv, -d.ax * d.s, -d.ay * d.s, d.cw * d.s, d.ch * d.s);
+    }
+    c.restore();
+  }
+
+  function drawPlayer(c, p, t, chg) {
     var id = playerId(p);
     if (!ok(id)) return false;
+    if (!chg && IB.Draw && IB.Draw.chargeStateFor) chg = IB.Draw.chargeStateFor(p, t);
     var d = DATA[id], a, idx;
     if (p.dead) {
       a = d.anims.death || d.anims.idle;
@@ -163,7 +239,11 @@
     c.scale(p.faceX || 1, 1);
     c.transform(wid, 0, lean, hgt, 0, 0);
     var tint = p.attack ? cleanedAttackFrame(id, a, idx) : null;
+    var f = frameAt(a, idx);
     blit(c, id, a, idx, tint);
+    // The charge tint goes on the same frame: no crouch, no glow pose, no
+    // scale or stance change. Hurt flash stays on top.
+    if (chg) drawChargeTint(c, id, tint, f, chg);
     if (p.flashT > 0.03) flash(c, id, a, idx, Math.min(1, p.flashT / 0.12) * 0.3);
     c.restore();
     return true;

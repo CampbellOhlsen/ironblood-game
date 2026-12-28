@@ -33,7 +33,22 @@
     wind:        { src: 'assets/fx/wind.png',        frames: 6,  fps: 20, loop: true,  fw: 16,  fh: 16,  fit: 1.0 },
     portal:      { src: 'assets/fx/portal.png',      frames: 64, fps: 34, loop: true,  fw: 100, fh: 100, fit: 1.05 },
     lightning:   { src: 'assets/fx/lightning.png',   frames: 11, fps: 20, loop: false, fw: 64,  fh: 128, fit: 1.55 },
-    darkbolt:    { src: 'assets/fx/darkbolt.png',    frames: 12, fps: 18, loop: false, fw: 64,  fh: 88,  fit: 1.15 }
+    darkbolt:    { src: 'assets/fx/darkbolt.png',    frames: 12, fps: 18, loop: false, fw: 64,  fh: 88,  fit: 1.15 },
+    // DevWizard - Pixel Art Spells: 16x16 stage-foe projectiles and the
+    // downward rock-fall preview. proj is the in-flight visual scale.
+    spell_orb:          { src: 'assets/fx/spell_orb.png',          frames: 6, fps: 18, loop: true,  fw: 16, fh: 16, fit: 1.0, proj: .84 },
+    spell_fireball:     { src: 'assets/fx/spell_fireball.png',     frames: 6, fps: 18, loop: true,  fw: 16, fh: 16, fit: 1.0, proj: .84 },
+    spell_icelance:     { src: 'assets/fx/spell_icelance.png',     frames: 4, fps: 16, loop: true,  fw: 16, fh: 16, fit: 1.0, proj: .84 },
+    spell_firebomb:     { src: 'assets/fx/spell_firebomb.png',     frames: 6, fps: 18, loop: true,  fw: 16, fh: 16, fit: 1.0, proj: .84 },
+    spell_darkorb:      { src: 'assets/fx/spell_darkorb.png',      frames: 6, fps: 14, loop: true,  fw: 16, fh: 16, fit: 1.0, proj: .80 },
+    spell_waterorb:     { src: 'assets/fx/spell_waterorb.png',     frames: 6, fps: 14, loop: true,  fw: 16, fh: 16, fit: 1.0, proj: .84 },
+    spell_arcanebolt:   { src: 'assets/fx/spell_arcanebolt.png',   frames: 6, fps: 18, loop: true,  fw: 16, fh: 16, fit: 1.0, proj: .86 },
+    spell_rocksling:    { src: 'assets/fx/spell_rocksling.png',    frames: 1, fps: 1,  loop: true,  fw: 16, fh: 16, fit: 1.0, proj: .84, spin: 2.0 },
+    spell_lightbolt:    { src: 'assets/fx/spell_lightbolt.png',    frames: 6, fps: 20, loop: true,  fw: 16, fh: 16, fit: 1.0, proj: .86 },
+    spell_plantmissile: { src: 'assets/fx/spell_plantmissile.png', frames: 6, fps: 18, loop: true,  fw: 16, fh: 16, fit: 1.0, proj: .86 },
+    // r0ar - Skeleton Sprite: real bones and a throwing skeleton for Skarn's spawn.
+    skarn_bone:         { src: 'assets/fx/skarn_bone.png',         frames: 4, fps: 1,  loop: false, fw: 10, fh: 10, fit: 1.0 },
+    skarn_skeleton:     { src: 'assets/fx/skarn_skeleton.png',     frames: 9, fps: 12, loop: false, fw: 50, fh: 50, fit: 2.6 }
   };
 
   const images = {}, loaded = {}, tints = {};
@@ -240,26 +255,29 @@
   function drawProjectile(c, p) {
     const id = p.fx || 'fireball';
     if (!SHEETS[id] || !loaded[id]) return false;
+    const sh = SHEETS[id];
     const col = p.color || '#ff8a3a';
     const ang = p.ang != null ? p.ang : Math.atan2((p.vy || 0) / GYS, p.vx || 0);
+    // Real sprites read better with a glow at least as wide as the sprite;
+    // this visual radius never touches the hit radius p.r used by combat.
+    const vr = sh.proj ? Math.max(p.r || 12, 15) : (p.r || 12);
     if (p.trail) {
       for (let i = 0; i < p.trail.length; i++) {
         const tr = p.trail[i], k = (i + 1) / p.trail.length;
         c.fillStyle = rgba(col, k * .26);
-        c.beginPath(); c.ellipse(tr.x, tr.y, (p.r || 12) * k * .8, (p.r || 12) * k * .8 * GYS, 0, 0, TAU); c.fill();
+        c.beginPath(); c.ellipse(tr.x, tr.y, vr * k * .8, vr * k * .8 * GYS, 0, 0, TAU); c.fill();
       }
     }
     c.save();
     c.translate(p.x, p.y);
     c.globalCompositeOperation = 'lighter';
-    const gg = c.createRadialGradient(0, 0, 1, 0, 0, (p.r || 12) * 2.6);
+    const gg = c.createRadialGradient(0, 0, 1, 0, 0, vr * 2.6);
     gg.addColorStop(0, rgba(col, .4)); gg.addColorStop(1, rgba(col, 0));
     c.fillStyle = gg;
-    c.save(); c.scale(1, GYS); c.beginPath(); c.arc(0, 0, (p.r || 12) * 2.6, 0, TAU); c.fill(); c.restore();
+    c.save(); c.scale(1, GYS); c.beginPath(); c.arc(0, 0, vr * 2.6, 0, TAU); c.fill(); c.restore();
     c.globalCompositeOperation = 'source-over';
     c.scale(1, GYS);
     c.rotate(ang);
-    const sh = SHEETS[id];
     let frame;
     if (id === 'darkbolt') {
       // The dark-bolt strip starts with five spinning missile frames, then
@@ -270,12 +288,12 @@
       frame = ((tick % sh.frames) + sh.frames) % sh.frames;
     }
     // Inside the squashed floor frame, fireball/spear/darkbolt art already
-    // points along the local x axis; the water orb spins in place.
-    const rot = id === 'water' ? (p.age || 0) * 2.4 : 0;
+    // points along the local x axis; the water orb and rock spin in place.
+    const rot = id === 'water' || sh.spin ? (p.age || 0) * (sh.spin || 2.4) : 0;
     draw(c, id, 0, 0, {
       frame,
       rot,
-      scale: id === 'fireball' ? 1.16 : (id === 'darkbolt' ? 1.08 : 1.3),
+      scale: sh.proj || (id === 'fireball' ? 1.16 : (id === 'darkbolt' ? 1.08 : 1.3)),
       color: col
     });
     c.restore();
@@ -315,9 +333,24 @@
   }
 
   /* ---- ground tells: pixel rune ring + preview of the coming hit ---- */
+  /* Every sky-fall sprite points head-first at the ground as it drops.
+     Native art directions differ per strip: fireball, the water comet
+     (spear) and the Pixel Art Spells Firebomb all fly right (+x), the
+     lightning bolt is already vertical, and the dark bolt flies up-right.
+     The listed rotation turns each one to screen +y (straight down). Frames
+     stay inside the flying part of the strip so an impact burst never shows
+     in the sky. */
+  const FALL_ART = {
+    fireball:       { rot: Math.PI * .5,  first: 0, last: 13, fps: 24, scale: 1.12 },
+    spell_firebomb: { rot: Math.PI * .5,  first: 0, last: 5,  fps: 18, scale: 1.55 },
+    spear:          { rot: Math.PI * .5,  first: 3, last: 4,  fps: 14, scale: 1.28 },
+    lightning:      { rot: 0,             first: 0, last: 1,  fps: 14, scale: .92 },
+    darkbolt:       { rot: Math.PI * .75, first: 1, last: 3,  fps: 18, scale: 1.28 }
+  };
+
   const TELL = {
     fireball: { fall: 'fireball', burst: 'explosion' },
-    rock: { fall: 'rocks', burst: 'rocks' },
+    rock: { fall: 'spell_firebomb', burst: 'rocks' },
     judge: { fall: 'fireball', burst: 'explosion' },
     spear: { fall: 'spear', burst: 'explosion' },
     explosion: { burst: 'explosion' },
@@ -356,12 +389,21 @@
     const info = TELL[fx] || TELL.explosion;
     if (tg.shape === 'circle') {
       if (info.fall && loaded[info.fall]) {
+        const sh = SHEETS[info.fall];
+        const fa = FALL_ART[info.fall] || {};
         const drop = 1 - p;
         const y = tg.y - 40 - drop * 300;
-        const sc = (info.fall === 'rocks' ? .95 : 1.05) * clamp(tg.r / 58, .78, 2.2) * (1 - .12 * drop);
-        const rot = info.fall === 'fireball' ? .4 + Math.sin(tg.t * 9) * .12 : 0;
+        const baseSc = fa.scale != null ? fa.scale : 1.05;
+        const sc = baseSc * clamp(tg.r / 58, .78, 2.2) * (1 - .12 * drop);
+        const first = fa.first || 0;
+        const last = fa.last != null ? fa.last : sh.frames - 1;
+        const span = Math.max(1, last - first + 1);
+        const tick = Math.floor((tg.t || 0) * (fa.fps || sh.fps || 16));
+        const frame = first + (((tick % span) + span) % span);
+        // Head-first toward the ground (screen +y): the marker and hit area
+        // still use the untouched circle at (tg.x, tg.y, tg.r).
         draw(c, info.fall, tg.x + Math.sin(tg.t * 7) * 5 * drop, y, {
-          age: tg.t * 1.6, scale: sc, color: col, rot, alpha: .96
+          frame, scale: sc, color: col, rot: fa.rot || 0, alpha: .96
         });
       } else if (info.burst && loaded[info.burst]) {
         const sh = SHEETS[info.burst];

@@ -1,0 +1,25 @@
+Skeleton Sprite — licence record
+================================
+
+Pack:    Skeleton Sprite
+Author:  r0ar
+Source:  https://opengameart.org/content/skeleton-sprite
+Licence: CC0 1.0 Universal (public domain dedication)
+         https://creativecommons.org/publicdomain/zero/1.0/
+         Full legal text: CC0-1.0.txt in this folder.
+
+Files used from the pack:
+  bone0000.png ... bone0003.png        (4 single-bone frames, 10x10 each)
+  throw_right0000.png ... throw_right0008.png
+                                      (9 skeleton throwing frames, 50x50 each)
+
+Packed strips in assets/fx/ (built by tools/build_fx.py):
+  skarn_bone.png      4 frames, 10x10 per frame, 40x10 total
+  skarn_skeleton.png  9 frames, 50x50 per frame, 450x50 total
+
+Changes: frames were cropped from the pack files and packed side by side
+without redrawing, recolouring or tracing any pixel. In the game the strips
+are scaled and animated for Skarn the Bonecrusher's spawn effect only;
+Skarn's attacks and hit areas are unchanged.
+
+No generative AI was used for this asset.
