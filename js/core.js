@@ -940,6 +940,145 @@
      GROUND HIT SHAPES — must match the drawn ground markers exactly
      ------------------------------------------------------------ */
 
+  /* ------------------------------------------------------------
+     STAGE SPAWN PLACEMENT
+     ------------------------------------------------------------ */
+
+  const SPAWN_ARENA_DEFAULT = { cx: 640, cy: 462, rx: 560, ry: 224 };
+  const SPAWN_PLAYER_CLEAR = 150;
+  const SPAWN_ENEMY_GAP = 24;
+  const SPAWN_TRY_LIMIT = 48;
+  const SPAWN_WALL_PAD = 4;
+  const SPAWN_FALLBACK_STEP = 16;
+
+  function spawnList(value) { return Array.isArray(value) ? value : []; }
+  function spawnNumber(value, fallback) { return Number.isFinite(value) ? value : fallback; }
+  function spawnRadiusOf(value) { return Number.isFinite(value) && value > 0 ? value : 22; }
+
+  function spawnContext(opts) {
+    const o = opts && typeof opts === 'object' ? opts : {};
+    return {
+      arena: o.arena || SPAWN_ARENA_DEFAULT,
+      players: spawnList(o.players),
+      radii: spawnList(o.radii),
+      obstacles: spawnList(o.obstacles),
+      placed: [],
+      minPlayerDist: spawnNumber(o.minPlayerDist, SPAWN_PLAYER_CLEAR),
+      gap: spawnNumber(o.gap, SPAWN_ENEMY_GAP),
+      tries: Math.max(1, Math.floor(spawnNumber(o.tries, SPAWN_TRY_LIMIT))),
+      random: typeof o.random === 'function' ? o.random : Math.random
+    };
+  }
+
+  function spawnInsideArena(x, y, r, arena) {
+    const rx = arena.rx - r - SPAWN_WALL_PAD;
+    const ry = arena.ry - r - SPAWN_WALL_PAD;
+    if (!(rx > 0 && ry > 0)) return false;
+    const nx = (x - arena.cx) / rx, ny = (y - arena.cy) / ry;
+    return nx * nx + ny * ny <= 1;
+  }
+
+  function spawnClearOfObstacles(x, y, r, obstacles) {
+    for (let i = 0; i < obstacles.length; i++) {
+      const o = obstacles[i];
+      const reach = r + (o.r || 0);
+      if (Math.hypot(x - o.x, y - o.y) < reach) return false;
+    }
+    return true;
+  }
+
+  function spawnClearOfPlaced(x, y, r, placed, gap) {
+    for (let i = 0; i < placed.length; i++) {
+      const s = placed[i];
+      const reach = r + s.r + gap;
+      if (Math.hypot(x - s.x, y - s.y) < reach) return false;
+    }
+    return true;
+  }
+
+  function spawnNearestPlayerDist(x, y, players) {
+    let best = Infinity;
+    for (let i = 0; i < players.length; i++) {
+      const p = players[i];
+      if (!p) continue;
+      const d = Math.hypot(p.x - x, p.y - y);
+      if (d < best) best = d;
+    }
+    return best;
+  }
+
+  function spawnSpotOpen(x, y, r, ctx) {
+    if (!spawnInsideArena(x, y, r, ctx.arena)) return false;
+    if (!spawnClearOfObstacles(x, y, r, ctx.obstacles)) return false;
+    if (!spawnClearOfPlaced(x, y, r, ctx.placed, ctx.gap)) return false;
+    return spawnNearestPlayerDist(x, y, ctx.players) >= ctx.minPlayerDist;
+  }
+
+  function spawnRandomPoint(r, arena, random) {
+    const rx = Math.max(1, arena.rx - r - SPAWN_WALL_PAD);
+    const ry = Math.max(1, arena.ry - r - SPAWN_WALL_PAD);
+    const a = clamp(Number(random()) || 0, 0, 1) * Math.PI * 2;
+    const rr = Math.sqrt(clamp(Number(random()) || 0, 0, 1));
+    return { x: arena.cx + Math.cos(a) * rx * rr, y: arena.cy + Math.sin(a) * ry * rr };
+  }
+
+  function spawnFurthestOpen(r, ctx) {
+    const rx = Math.max(0, ctx.arena.rx - r - SPAWN_WALL_PAD);
+    const ry = Math.max(0, ctx.arena.ry - r - SPAWN_WALL_PAD);
+    const nx = Math.max(1, Math.ceil(2 * rx / SPAWN_FALLBACK_STEP));
+    const ny = Math.max(1, Math.ceil(2 * ry / SPAWN_FALLBACK_STEP));
+    const dx = 2 * rx / nx, dy = 2 * ry / ny;
+    let best = null, bestDist = -1;
+    for (let iy = 0; iy <= ny; iy++) {
+      const y = ctx.arena.cy - ry + iy * dy;
+      for (let ix = 0; ix <= nx; ix++) {
+        const x = ctx.arena.cx - rx + ix * dx;
+        if (!spawnSpotOpen(x, y, r, ctx)) continue;
+        const d = spawnNearestPlayerDist(x, y, ctx.players);
+        if (d > bestDist) { bestDist = d; best = { x, y }; }
+      }
+    }
+    return best;
+  }
+
+  function pickSpawnSpot(r, ctx) {
+    for (let i = 0; i < ctx.tries; i++) {
+      const pt = spawnRandomPoint(r, ctx.arena, ctx.random);
+      if (spawnSpotOpen(pt.x, pt.y, r, ctx)) return pt;
+    }
+    const fallback = spawnFurthestOpen(r, ctx);
+    return fallback || spawnRandomPoint(r, ctx.arena, ctx.random);
+  }
+
+  /**
+   * Place stage-foe spawn points inside the arena's open floor. Each point
+   * keeps a clear distance from every live player, stays farther apart than
+   * the enemies' body sizes, and avoids floor obstacles. Tries a bounded
+   * number of random open points per enemy, then falls back to the furthest
+   * open point from the players instead of spawning near a player.
+   * @param {object} opts placement options
+   * @param {{cx:number, cy:number, rx:number, ry:number}} opts.arena floor ellipse
+   * @param {Array<{x:number, y:number}>} opts.players every player's live position
+   * @param {number[]} opts.radii body radius for each enemy in spawn order
+   * @param {Array<{x:number, y:number, r:number}>} [opts.obstacles] floor obstacles
+   * @param {number} [opts.minPlayerDist=150] clear distance from every player
+   * @param {number} [opts.gap=24] clear gap beyond both enemy body radii
+   * @param {number} [opts.tries=48] bounded random attempts per enemy
+   * @param {() => number} [opts.random] random source returning 0..1
+   * @returns {Array<{x:number, y:number}>} spawn points in spawn order
+   */
+  function placeStageSpawns(opts) {
+    const ctx = spawnContext(opts);
+    const out = [];
+    for (let i = 0; i < ctx.radii.length; i++) {
+      const r = spawnRadiusOf(ctx.radii[i]);
+      const pt = pickSpawnSpot(r, ctx);
+      ctx.placed.push({ x: pt.x, y: pt.y, r });
+      out.push({ x: pt.x, y: pt.y });
+    }
+    return out;
+  }
+
   /**
    * Point inside an elliptical ground circle (squashed by GYS).
    * @param {number} px foot x
@@ -1345,7 +1484,7 @@
     fxFightPlan, fxPrewarmPlan,
     boonPowerOf, boonScaleFor, boonScalePct, hasBoonScale,
     weightedPick, rollPool, rollUpgradesFor, boonSet, cleanBoonList,
-    inCircle, inLine, inCone, inRing, inFloorLine, inFloorCone,
+    inCircle, inLine, inCone, inRing, inFloorLine, inFloorCone, placeStageSpawns,
     aimScreenDir, screenToFloorAngle, floorToScreenAngle, floorMeleeHits, floorBlockFaces, chargeHoldStep, chargeReadyStep, chargeReadyFlashAlpha, chargeReadyFlashStart,
     projectileFlight, projectileShadowSpec,
     sortRuns, parseSave, parseSaveState, parseVolume

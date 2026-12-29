@@ -92,7 +92,6 @@ const ENEMY_SETS = [
     ranged: { name: 'HOWE ARCHER', art: 'archer', color: '#c8ea7a', dark: '#2f4012', shotY: 52, shot: 'spell_plantmissile' }
   }
 ];
-const STAGE_SPOTS = [[320, 336], [640, 312], [960, 342], [468, 300], [812, 304], [560, 400]];
 const STAGE_FOE_SRC = { cat: 'enemies', key: 'stage', name: 'STAGE FOES', color: '#c65a3a' };
 
 /* ---- health pickups: occasional, limited, and more when more players raid ---- */
@@ -1444,14 +1443,29 @@ function createEnemy(kind, x, y, index, seed, wave) {
   return e;
 }
 function stageEnemySpot(i) {
-  let x = STAGE_SPOTS[i][0] + rand(-26, 26), y = STAGE_SPOTS[i][1] + rand(-10, 10);
-  for (let tries = 0; tries < 8; tries++) {
-    let tooClose = false;
-    for (const p of players) if (Math.hypot(p.x - x, p.y - y) < 150) { tooClose = true; break; }
-    if (!tooClose) break;
-    x = clamp(x + rand(-60, 60), 180, 1100); y = clamp(y + rand(-30, 30), 290, 390);
-  }
-  return { x, y };
+  return stageSpawnPlan[i];
+}
+let stageSpawnPlan = [];
+/** Body radii in spawn order: ranged foes are slightly smaller than melee foes. */
+function stageSpawnRadii(count, rangedCount) {
+  const radii = [];
+  for (let i = 0; i < count; i++) radii.push(i < rangedCount ? ENEMY_BASE.ranged.r : ENEMY_BASE.melee.r);
+  return radii;
+}
+/** Standing ward stones and grave slabs inside the Storm-Howe floor. */
+function stageSpawnObstacles() {
+  if (game.arena !== 4) return [];
+  const env = IB.ENV || {};
+  const stones = (env.stormstones || []).map((s) => ({ x: s.x, y: s.y, r: 34 }));
+  const slabs = [[468, 566], [806, 592], [612, 620]].map((p) => ({ x: p[0], y: p[1], r: 18 }));
+  return stones.concat(slabs);
+}
+/** Plan the whole wave once at spawn time, away from every player and obstacle. */
+function planStageSpawns(count, rangedCount) {
+  return Core.placeStageSpawns({
+    arena: ARENA, players, radii: stageSpawnRadii(count, rangedCount),
+    obstacles: stageSpawnObstacles(), minPlayerDist: 150, gap: 24, tries: 48, random: Math.random
+  });
 }
 function spawnStageEnemies(index, wave) {
   enemies = [];
@@ -1460,6 +1474,7 @@ function spawnStageEnemies(index, wave) {
   const spec = Core.stageWaveSpec(game.cycle || 1, players.length || 1, wv);
   const count = spec.count;
   const rangedCount = spec.rangedCount;
+  stageSpawnPlan = planStageSpawns(count, rangedCount);
   for (let i = 0; i < count; i++) {
     const spot = stageEnemySpot(i);
     const kind = i < rangedCount ? 'ranged' : 'melee';
