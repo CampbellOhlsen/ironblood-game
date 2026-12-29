@@ -3513,8 +3513,9 @@ Long run: 100 stage spawn/fight cycles in 4 batches; heap after warmup was
 7.27–7.31 MB (+42 KB over the last 50 waves), entity arrays stayed at 0–2,
 no page errors. No stutter or growth fix was needed.
 
-Deployed tree: 214 files, 10,422,413 bytes = 9.94 MiB (assets 7.28 MB, scripts
-1.30 MB, docs 370 KB, tests 890 KB). Largest files are menu music (2.51 MB),
+Deployed tree: 213 served files, about 10.46 MB = 9.98 MiB (assets 7.28 MB,
+scripts 1.30 MB, docs 376 KB, tests 919 KB; dotfiles and `screenshots/` are
+not served). Largest files are menu music (2.51 MB),
 fight music (1.69 MB), `assets/emblem-vikings.png` (0.65 MB), `js/game.js`
 (0.46 MB) and `js/art.js` (0.30 MB); `screenshots/` and `shots/` are skipped
 from the deploy. No change made: music and art are licensed gameplay assets.
