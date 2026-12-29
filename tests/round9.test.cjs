@@ -463,3 +463,30 @@ test('round 9: rematch, restart, menu return and pagehide keep saga rules and ti
   assert.deepEqual(pageCalls, ['bye:bye', 'clear:77', 'destroy']);
   assert.equal(page.copyLinkTimer, 0);
 });
+
+test('round 9: resuming a paused duel restarts the rival silence clock instead of kicking the rival', () => {
+  const removed = [];
+  const conn = { peer: 'rival', closed: 0, close() { this.closed++; } };
+  const env = {
+    net: { mode: 'host', pvp: true, conns: new Map([['rival', { conn, player: { netId: 1 }, lastSeen: 1000 }]]) },
+    game: { state: 'paused' },
+    performance: { now: () => 50000 },
+    pauseEl: { classList: { add() {} } },
+    releasePauseFocus() {}, showQuitConfirm() {}, resetInput() {}, setTouchVisible() {},
+    hostSendSnapshot() { env.__snap = (env.__snap || 0) + 1; },
+    onHostConnClosed(c) { removed.push(c); },
+    __snap: 0
+  };
+  const sandbox = loadFns(['refreshHostPeerSeen', 'resumeHostGame', 'checkSilentPvpRivals', 'closeConnQuietly'], env);
+  assert.equal(sandbox.checkSilentPvpRivals(50001), undefined);
+  assert.equal(removed.length, 0, 'paused host does not run the rival timeout');
+  sandbox.resumeHostGame();
+  assert.equal(sandbox.game.state, 'playing');
+  assert.equal(sandbox.net.conns.get('rival').lastSeen, 50000, 'resume refreshes rival lastSeen');
+  assert.equal(env.__snap, 1, 'resume sends a fresh snapshot');
+  sandbox.checkSilentPvpRivals(50100);
+  assert.equal(removed.length, 0, 'the first check after resume does not kick the paused rival');
+  sandbox.checkSilentPvpRivals(57001);
+  assert.deepEqual(removed, [conn], 'a rival still silent 7 s after resume is dropped');
+  assert.equal(conn.closed, 1);
+});

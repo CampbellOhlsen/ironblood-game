@@ -8679,8 +8679,16 @@ function pauseHostGame() {
   if (net.mode === 'host') hostSendSnapshot();
   try { resumeBtn.focus(); } catch (err) { /* ignore */ }
 }
+function refreshHostPeerSeen() {
+  // A paused duel stops guest input; restart the rival silence clock on resume
+  // so the first check does not kick a rival who was only paused with the host.
+  if (net.mode !== 'host') return;
+  const now = performance.now();
+  for (const e of net.conns.values()) e.lastSeen = now;
+}
 function resumeHostGame() {
   game.state = 'playing';
+  refreshHostPeerSeen();
   pauseEl.classList.add('hidden');
   releasePauseFocus();
   showQuitConfirm(false);
