@@ -11,24 +11,38 @@ const root = path.resolve(__dirname, '..');
 const gameSrc = fs.readFileSync(path.join(root, 'js/game.js'), 'utf8');
 const flush = () => new Promise((resolve) => setImmediate(resolve));
 
+function fakeEl() {
+  const el = { hidden: false, classList: { toggle(cls, on) { el.hidden = !!on; } } };
+  return el;
+}
 function loadBoard(api, overrides) {
   const start = gameSrc.indexOf('let sharedRuns = [];');
   const end = gameSrc.indexOf('\nconst game = {', start);
+  const promptStart = gameSrc.indexOf('function syncSignInPrompts()');
+  const promptEnd = gameSrc.indexOf('\nfunction syncDiscordUi()', promptStart);
   assert.ok(start > 0 && end > start, 'shared board block found');
+  assert.ok(promptStart > 0 && promptEnd > promptStart, 'sign-in prompt sync block found');
+  const promptBtn = fakeEl();
   const ctx = Object.assign({
     IB: { Leaderboard: api },
     SHARED_RUNS_MAX: 500,
     save: { discordId: '123456789012345678', name: 'RUNE' },
     localStorage: { getItem: (k) => (k === 'ironblood.discord.session' ? 'c'.repeat(32) + '.' + 's'.repeat(32) : null) },
-    game: { boardOpen: null, boardHighlight: null },
+    game: { boardOpen: null, boardHighlight: null, endInfo: null },
+    net: { mode: 'host' },
     lbSyncEl: { textContent: '' },
+    lbSignInPrompt: fakeEl(),
+    endSignInPrompt: fakeEl(),
+    PROMPT_SIGNIN_BTNS: [promptBtn],
+    discordConfigured: () => true,
+    syncDiscordButton: (btn, configured, locked) => btn.classList.toggle('hidden', !configured || locked),
     loadRuns: () => [],
     cleanRun: (r) => (r && typeof r === 'object' ? r : null)
   }, overrides || {});
   vm.createContext(ctx);
   vm.runInContext(
-    gameSrc.slice(start, end) +
-      '\nglobalThis.__board = { getRuns: () => sharedRuns, getState: () => sharedBoardState, refreshSharedBoard, addSharedRun, submitSharedRun };',
+    gameSrc.slice(start, end) + '\n' + gameSrc.slice(promptStart, promptEnd) +
+      '\nglobalThis.__board = { getRuns: () => sharedRuns, getState: () => sharedBoardState, refreshSharedBoard, addSharedRun, submitSharedRun, syncSignInPrompts, signInPromptShown, endScreenCanPost, hasDiscordPostingSession };',
     ctx
   );
   return { ctx, B: ctx.__board };
@@ -163,4 +177,74 @@ test('signed-out players and expired sessions are told to sign in with Discord b
   await flush();
   assert.match(notices[0], /SIGN IN WITH DISCORD TO POST A SCORE/);
   assert.equal(posted, 0, 'a refused token is not counted as posted');
+});
+
+test('the Discord sign-in prompt shows for signed-out and expired sessions and hides when signed in or local', async () => {
+  const api = {
+    mergeRuns: (local, remote) => local.concat(remote),
+    fetchRuns: async () => [],
+    submitRun: async () => run('new-run', 500)
+  };
+  const signedOut = loadBoard(api, {
+    save: { discordId: '', name: 'RUNE' },
+    localStorage: { getItem: () => null, setItem() {}, removeItem() {} }
+  });
+  signedOut.ctx.game.boardOpen = 'menu';
+  signedOut.ctx.game.endInfo = { practice: false, pvp: false };
+  signedOut.B.syncSignInPrompts();
+  assert.equal(signedOut.B.signInPromptShown('leaderboard'), true);
+  assert.equal(signedOut.ctx.lbSignInPrompt.hidden, false, 'leaderboard prompt is visible when signed out');
+  assert.equal(signedOut.ctx.endSignInPrompt.hidden, true, 'end prompt waits for a finished run');
+
+  signedOut.B.submitSharedRun(run('guest-run', 100));
+  await flush();
+  signedOut.B.syncSignInPrompts();
+  assert.equal(signedOut.B.signInPromptShown('end'), true);
+  assert.equal(signedOut.ctx.endSignInPrompt.hidden, false, 'end prompt appears when an unsigned run finishes');
+  assert.equal(signedOut.ctx.PROMPT_SIGNIN_BTNS[0].hidden, false, 'prompt button is usable');
+
+  const signedIn = loadBoard(api);
+  signedIn.ctx.game.boardOpen = 'menu';
+  signedIn.ctx.game.endInfo = { practice: false, pvp: false };
+  signedIn.B.syncSignInPrompts();
+  assert.equal(signedIn.B.signInPromptShown('leaderboard'), false);
+  assert.equal(signedIn.ctx.lbSignInPrompt.hidden, true, 'leaderboard prompt hides for a signed-in session');
+  assert.equal(signedIn.ctx.endSignInPrompt.hidden, true, 'end prompt hides for a signed-in session');
+
+  const local = loadBoard(Object.assign({}, api, { isLocalMode: () => true }), {
+    save: { discordId: '', name: 'RUNE' },
+    localStorage: { getItem: () => null }
+  });
+  local.ctx.game.boardOpen = 'menu';
+  local.B.syncSignInPrompts();
+  assert.equal(local.B.signInPromptShown('leaderboard'), false, 'local audit mode never shows the shared sign-in prompt');
+  assert.equal(local.ctx.lbSignInPrompt.hidden, true);
+});
+
+test('a 401 discord_sign_in_required response shows the prompt instead of failing silently', async () => {
+  const api = {
+    mergeRuns: (local, remote) => local.concat(remote),
+    fetchRuns: async () => [],
+    submitRun: async () => { const err = new Error('discord sign-in required'); err.code = 'discord_sign_in_required'; throw err; }
+  };
+  const { ctx, B } = loadBoard(api);
+  ctx.game.boardOpen = 'menu';
+  ctx.game.endInfo = { practice: false, pvp: false };
+  B.syncSignInPrompts();
+  assert.equal(ctx.lbSignInPrompt.hidden, true, 'signed-in prompt starts hidden');
+  B.submitSharedRun(run('expired-run', 100));
+  await flush();
+  B.syncSignInPrompts();
+  assert.equal(B.hasDiscordPostingSession(), false, 'a refused session no longer counts as signed in for posting');
+  assert.equal(B.signInPromptShown('leaderboard'), true);
+  assert.equal(B.signInPromptShown('end'), true);
+  assert.equal(ctx.lbSignInPrompt.hidden, false);
+  assert.equal(ctx.endSignInPrompt.hidden, false);
+  assert.equal(ctx.PROMPT_SIGNIN_BTNS[0].hidden, false);
+  // End-screen eligibility: only a real online run that would post gets the prompt.
+  assert.equal(B.endScreenCanPost(null, 'host'), false);
+  assert.equal(B.endScreenCanPost({ practice: true }, 'host'), false);
+  assert.equal(B.endScreenCanPost({ pvp: true }, 'host'), false);
+  assert.equal(B.endScreenCanPost({ practice: false, pvp: false }, 'guest'), false);
+  assert.equal(B.endScreenCanPost({ practice: false, pvp: false }, 'host'), true);
 });

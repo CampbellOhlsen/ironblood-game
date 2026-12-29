@@ -8,6 +8,24 @@ All notable changes to IRONBLOOD are listed here. The format follows
 
 ### Added
 
+- 2026-12-29: leaderboard safe layout and visible Discord sign-in prompts.
+  The leaderboard now reserves a top safe zone (`6.6s`) above its card and
+  caps the card to the remaining height with internal scrolling, so it never
+  sits under or over the BLOOD and SOUND buttons at desktop 1280×720,
+  desktop 2560×1440 or phone 844×390 with touch; the run-end card shares the
+  same top safe zone. The leaderboard and run-end screens now show a clear
+  `You need to sign in with Discord to post a score.` prompt with the same
+  Discord logo and `Sign in with Discord` button as the name field whenever a
+  signed-out player opens the shared board or finishes a run that would post.
+  The prompt hides for a signed-in session, after a successful submit or in
+  local audit mode, and a 401 `discord_sign_in_required` response shows it
+  rather than failing silently. Server-side 401 `discord_sign_in_required`
+  behaviour is unchanged. Added UI/state tests for layout safe zones and
+  prompt visibility (275 tests pass). Live boss transformation screenshots
+  and a labelled 10-boss contact sheet were captured from the live site with
+  Chromium at 1280×720. Real Discord OAuth round-trip remains unperformed;
+  local browser checks used a stubbed OAuth callback, and the live button was
+  checked only for starting the real Discord authorization popup.
 - 2026-12-29: unsigned leaderboard rows removed for good. The production
   leaderboard had two pre-sign-in rows with no Discord id (`WE WE`, id
   `my85j6ig-czvpyq`, score 1,060,596; `Sung Jin Woo`, id `my85fpz4-fjdwy8`,

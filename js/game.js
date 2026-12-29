@@ -679,6 +679,13 @@ const lbVictoryEl = document.getElementById('lbVictory');
 const lbRowsEl = document.getElementById('lbRows');
 const lbBackBtn = document.getElementById('lbBackBtn');
 const lbSummaryBtn = document.getElementById('lbSummaryBtn');
+const lbSignInPrompt = document.getElementById('lbSignInPrompt');
+const lbDiscordBtn = document.getElementById('lbDiscordBtn');
+const lbDiscordStatus = document.getElementById('lbDiscordStatus');
+const endSignInPrompt = document.getElementById('endSignInPrompt');
+const endDiscordBtn = document.getElementById('endDiscordBtn');
+const endDiscordStatus = document.getElementById('endDiscordStatus');
+const PROMPT_SIGNIN_BTNS = [lbDiscordBtn, endDiscordBtn].filter(Boolean);
 const leaderboardBtn = document.getElementById('leaderboardBtn');
 const upgradeBoardEl = document.getElementById('upgradeBoard');
 const lobbyNameEl = document.getElementById('lobbyName');
@@ -692,7 +699,7 @@ const lobbyDiscordLock = document.getElementById('lobbyDiscordLock');
 const DISCORD_LOCK_ELS = [menuDiscordLock, lobbyDiscordLock].filter(Boolean);
 const menuDiscordStatus = document.getElementById('menuDiscordStatus');
 const lobbyDiscordStatus = document.getElementById('lobbyDiscordStatus');
-const DISCORD_STATUS_ELS = [menuDiscordStatus, lobbyDiscordStatus].filter(Boolean);
+const DISCORD_STATUS_ELS = [menuDiscordStatus, lobbyDiscordStatus, lbDiscordStatus, endDiscordStatus].filter(Boolean);
 const classCardsEl = document.getElementById('classCards');
 const classPickEl = document.getElementById('classPick');
 const classPickLabel = document.getElementById('classPickLabel');
@@ -1003,8 +1010,27 @@ function recordEndRun(info, cycle) {
 let sharedRuns = [];
 let sharedBoardState = 'idle';
 let sharedFetchSeq = 0;
+let endRunSignInPrompt = false;
+let discordSessionRefused = false;
 function isLocalBoardMode() {
   return !!(IB.Leaderboard && typeof IB.Leaderboard.isLocalMode === 'function' && IB.Leaderboard.isLocalMode());
+}
+function hasDiscordPostingSession() {
+  return !discordSessionRefused && !!(save && save.discordId && readDiscordToken());
+}
+function signInPromptShown(where) {
+  if (where === 'leaderboard') return !isLocalBoardMode() && !hasDiscordPostingSession();
+  if (where === 'end') return endRunSignInPrompt && !isLocalBoardMode() && !hasDiscordPostingSession();
+  return false;
+}
+function endScreenCanPost(info, mode) {
+  return !!info && !info.practice && !info.pvp && mode !== 'guest';
+}
+function showEndSignInPrompt(refused) {
+  if (refused) discordSessionRefused = true;
+  endRunSignInPrompt = true;
+  leaderboardSignInNotice();
+  if (typeof syncSignInPrompts === 'function') syncSignInPrompts();
 }
 function cleanSharedRuns(list) {
   if (!Array.isArray(list)) return [];
@@ -1097,17 +1123,20 @@ function writeDiscordToken(token) {
 function leaderboardSignInNotice() {
   if (typeof flashGameNotice === 'function') flashGameNotice('SIGN IN WITH DISCORD TO POST A SCORE TO THE SHARED LEDGER.');
 }
+function finishSharedSubmit(saved, run) {
+  endRunSignInPrompt = false;
+  addSharedRun(saved || run);
+  // Reload the full board so a run posted while offline (or after a failed
+  // boot fetch) brings the other shared runs and the real count back too.
+  refreshSharedBoard();
+  if (typeof syncSignInPrompts === 'function') syncSignInPrompts();
+}
 function submitRemoteRun(run, api) {
   let pending;
   try { pending = api.submitRun(run, { token: readDiscordToken() }); } catch (err) { return; }
   if (!pending || typeof pending.then !== 'function') return;
-  pending.then(function (saved) {
-    addSharedRun(saved || run);
-    // Reload the full board so a run posted while offline (or after a failed
-    // boot fetch) brings the other shared runs and the real count back too.
-    refreshSharedBoard();
-  }).catch(function (err) {
-    if (err && err.code === 'discord_sign_in_required') { leaderboardSignInNotice(); return; }
+  pending.then(function (saved) { finishSharedSubmit(saved, run); }).catch(function (err) {
+    if (err && err.code === 'discord_sign_in_required') { showEndSignInPrompt(true); return; }
     if (typeof flashGameNotice === 'function') flashGameNotice('SHARED LEDGER UNAVAILABLE — THIS RUN IS SAVED ON THIS DEVICE.');
   });
 }
@@ -1115,7 +1144,7 @@ function submitSharedRun(run) {
   const api = IB.Leaderboard;
   if (!api || typeof api.submitRun !== 'function') return;
   if (isLocalBoardMode()) { submitLocalRun(run); return; }
-  if (!save.discordId || !readDiscordToken()) { leaderboardSignInNotice(); return; }
+  if (!save.discordId || !readDiscordToken()) { showEndSignInPrompt(false); return; }
   submitRemoteRun(run, api);
 }
 
@@ -3502,6 +3531,7 @@ function resetStartRunState(prac) {
   game.score = 0; game.kills = 0; game.combo = 0; game.comboTimer = 0; game.maxCombo = 0;
   game.runTime = 0; game.time = 0; game.hitstop = 0; game.shake = 0; game.redFlash = 0; game.blockFlash = 0;
   game.allDownT = 0; game.endInfo = null;
+  endRunSignInPrompt = false;
   game.practice = prac; game.cycle = save.cycle;
   if (net.mode === 'solo') game.difficulty = save.difficulty;
   game.stageActive = false; game.stageClearT = 0; game.stageTotal = 0; game.stageKilled = 0; game.stageWave = 0;
@@ -5934,6 +5964,14 @@ function syncDiscordField(field, locked) {
   field.title = locked ? 'Name from Discord · locked' : '';
   if (locked) field.value = save.name;
 }
+function syncSignInPrompts() {
+  const boardPrompt = signInPromptShown('leaderboard') && !!game.boardOpen;
+  if (lbSignInPrompt) lbSignInPrompt.classList.toggle('hidden', !boardPrompt);
+  const endPrompt = endScreenCanPost(game.endInfo, net.mode) && signInPromptShown('end');
+  if (endSignInPrompt) endSignInPrompt.classList.toggle('hidden', !endPrompt);
+  const configured = discordConfigured();
+  for (const btn of PROMPT_SIGNIN_BTNS) syncDiscordButton(btn, configured, false);
+}
 function syncDiscordUi() {
   const locked = discordLocked();
   const configured = discordConfigured();
@@ -5941,6 +5979,7 @@ function syncDiscordUi() {
   for (const el of DISCORD_LOCK_ELS) el.classList.toggle('hidden', !locked);
   for (const field of NAME_FIELDS) syncDiscordField(field, locked);
   if (menuEl) menuEl.classList.toggle('discord-locked-state', locked);
+  if (typeof syncSignInPrompts === 'function') syncSignInPrompts();
 }
 function validDiscordUser(user) {
   if (!user || typeof user !== 'object') return null;
@@ -5957,6 +5996,8 @@ function applyLinkedNameLocal(nm) {
 function applyDiscordSignIn(user) {
   const info = validDiscordUser(user);
   if (!info) return false;
+  discordSessionRefused = false;
+  endRunSignInPrompt = false;
   save.discordId = info.id;
   save.name = info.nm;
   writeDiscordToken(info.token);
@@ -5971,6 +6012,8 @@ function applyDiscordSignIn(user) {
 }
 function signOutDiscord() {
   if (!save || !save.discordId) return false;
+  discordSessionRefused = false;
+  endRunSignInPrompt = false;
   save.discordId = '';
   writeDiscordToken('');
   if (typeof writeSave === 'function') writeSave();
@@ -6746,6 +6789,7 @@ function openLeaderboard(highlightId, mode) {
   hud.classList.remove('show');
   hud.setAttribute('aria-hidden', 'true');
   touchUI.classList.add('hidden');
+  syncSignInPrompts();
   const rows = renderRunBoard(game.boardHighlight);
   renderVictoryLedger(rows, victory);
   if (lbSummaryBtn) lbSummaryBtn.classList.toggle('hidden', !victory);
@@ -6803,6 +6847,7 @@ function showEndScreen(info, guest) {
   hud.setAttribute('aria-hidden', 'true');
   touchUI.classList.add('hidden');
   fillEndScreenText(info);
+  syncSignInPrompts();
   againBtn.disabled = !!guest;
   setBtnText(againBtn, againBtnLabel, endActionText(info, guest));
   // A clear way back to the main menu sits next to the main action on every
@@ -9463,7 +9508,7 @@ function discordSignInError() {
   setDiscordStatus('Discord sign-in did not finish. Try again.', 'err');
 }
 function onDiscordSignInClick() {
-  if (discordPendingSignIn || discordLocked()) return;
+  if (discordPendingSignIn) return;
   const DA = typeof IB !== 'undefined' ? IB.DiscordAuth : null;
   if (!DA || typeof DA.signIn !== 'function' || typeof DA.isConfigured !== 'function' || !DA.isConfigured()) {
     syncDiscordUi();
@@ -9476,6 +9521,7 @@ function onDiscordSignInClick() {
 function onDiscordSignOutClick() { signOutDiscord(); }
 function bindDiscordButtons() {
   for (const btn of DISCORD_SIGNIN_BTNS) btn.addEventListener('click', onDiscordSignInClick);
+  for (const btn of PROMPT_SIGNIN_BTNS) btn.addEventListener('click', onDiscordSignInClick);
   const menuOut = document.getElementById('menuDiscordSignout');
   const lobbyOut = document.getElementById('lobbyDiscordSignout');
   if (menuOut) menuOut.addEventListener('click', onDiscordSignOutClick);

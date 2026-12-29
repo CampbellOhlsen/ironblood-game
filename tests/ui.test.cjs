@@ -1382,6 +1382,71 @@ test('Saga Complete and the victory ledger fit, scroll inside the card, and offe
   assert.match(game, /if \(lbSummaryBtn\) lbSummaryBtn\.classList\.toggle\('hidden', !victory\);/);
 });
 
+test('leaderboard stays below the sound and blood buttons with no horizontal overflow or clipped card', () => {
+  const css = read('style.css');
+  const lbCss = css.slice(css.indexOf('#leaderboard {'), css.indexOf('.lb-victory {'));
+  const boardCard = css.match(/\.board-card \{([^}]*)\}/);
+  assert.ok(boardCard, '.board-card rule exists');
+  assert.match(boardCard[1], /width: min\(100%, calc\(var\(--s\) \* 80\)\);/);
+  assert.match(boardCard[1], /max-height: 100%;/, 'card is capped to the padded safe area');
+  assert.equal(/width: min\(88%/.test(css), false, 'old wide card no longer reaches the corner buttons');
+  assert.equal(/max-height: 96%/.test(css.slice(css.indexOf('#leaderboard {'), css.indexOf('.lb-victory {'))), false);
+  const topPad = lbCss.match(/padding: calc\(var\(--s\) \* ([0-9.]+)\)/);
+  assert.ok(topPad, '#leaderboard declares its top safe-zone padding');
+  const audio = css.match(/\.audio-toggle \{[^}]*top: calc\(var\(--s\) \* ([0-9.]+)\);[^}]*height: calc\(var\(--s\) \* ([0-9.]+)\)/);
+  assert.ok(audio, '.audio-toggle geometry found');
+  const audioBottom = Number(audio[1]) + Number(audio[2]);
+  const phoneBtn = css.match(/@media \(max-height: 470px\)[\s\S]*?\.audio-toggle \{[^}]*width: calc\(var\(--s\) \* ([0-9.]+)\);[^}]*height: calc\(var\(--s\) \* ([0-9.]+)\)/);
+  assert.ok(phoneBtn, 'phone audio/blood touch-button geometry found');
+  const phoneBottom = Number(audio[1]) + Number(phoneBtn[2]);
+  assert.ok(Number(topPad[1]) > audioBottom, 'desktop leaderboard starts below the buttons (' + topPad[1] + 's > ' + audioBottom + 's)');
+  assert.ok(Number(topPad[1]) > phoneBottom, 'phone leaderboard starts below the larger touch buttons (' + topPad[1] + 's > ' + phoneBottom + 's)');
+  assert.match(css, /@media \(max-height: 470px\) \{\n  #leaderboard \{ padding: calc\(var\(--s\) \* 6\.6\) calc\(var\(--s\) \* 1\.4\) calc\(var\(--s\) \* 1\.0\); \}/);
+  assert.match(css, /@media \(max-height: 470px\)[\s\S]*?\.board-card \{\n    width: 100%;/);
+  assert.match(lbCss, /\.board-scroll \{[^}]*overflow-y: auto;/);
+  assert.match(lbCss, /\.board-scroll \{[^}]*touch-action: pan-y;/);
+  assert.match(css, /#end \{\n  \/\* Keep the run summary and sign-in prompt below the corner toggles too\. \*\/\n  padding: calc\(var\(--s\) \* 6\.6\) calc\(var\(--s\) \* 2\) calc\(var\(--s\) \* 1\.2\);\n\}/, 'end screen shares the safe top zone so its prompt never sits under the toggles');
+});
+
+test('leaderboard and run-end screens show a visible Discord sign-in prompt with the same button and logo', () => {
+  const html = read('index.html'), css = read('style.css'), game = read('js/game.js');
+  const lb = html.slice(html.indexOf('<section class="screen hidden" id="leaderboard"'), html.indexOf('</section>', html.indexOf('<section class="screen hidden" id="leaderboard"')));
+  const end = html.slice(html.indexOf('<section class="screen hidden" id="end"'), html.indexOf('</section>', html.indexOf('<section class="screen hidden" id="end"')));
+  for (const [screen, id] of [[lb, 'lb'], [end, 'end']]) {
+    assert.ok(screen.includes('id="' + id + 'SignInPrompt"'), id + ' prompt block exists');
+    const prompt = screen.slice(screen.indexOf('id="' + id + 'SignInPrompt"') - 60, screen.indexOf('id="' + id + 'SignInPrompt"') + 900);
+    assert.match(prompt, /class="signin-prompt hidden"/, id + ' prompt starts hidden until JS decides');
+    assert.match(prompt, /You need to sign in with Discord to post a score\./);
+    assert.match(prompt, /class="discord-btn signin-prompt-btn"/, id + ' prompt reuses the name-field Discord button class');
+    assert.match(prompt, /<img class="discord-logo" src="assets\/discord-logo\.svg"/, id + ' prompt uses the Discord logo');
+    assert.match(prompt, /<span>Sign in with Discord<\/span>/, id + ' prompt button wording matches the name-field button');
+    assert.match(prompt, new RegExp('id="' + id + 'DiscordStatus"[^>]*role="status" aria-live="polite"'));
+  }
+  assert.match(html, /id="lbSignInPrompt"/);
+  assert.match(html, /id="endSignInPrompt"/);
+  assert.match(css, /\.signin-prompt \{[^}]*display: flex;[^}]*flex-wrap: wrap;/);
+  assert.match(css, /\.signin-prompt-copy \{[^}]*min-width: 0;/);
+  assert.match(css, /@media \(max-height: 470px\)[\s\S]*?\.signin-prompt-btn \{ min-height: 36px;/);
+  assert.match(game, /function signInPromptShown\(where\)/);
+  assert.match(game, /function hasDiscordPostingSession\(\) \{\n  return !discordSessionRefused && !!\(save && save\.discordId && readDiscordToken\(\)\);/);
+  assert.match(game, /if \(where === 'leaderboard'\) return !isLocalBoardMode\(\) && !hasDiscordPostingSession\(\);/);
+  assert.match(game, /if \(where === 'end'\) return endRunSignInPrompt && !isLocalBoardMode\(\) && !hasDiscordPostingSession\(\);/);
+  assert.match(game, /function syncSignInPrompts\(\) \{\n  const boardPrompt = signInPromptShown\('leaderboard'\) && !!game\.boardOpen;/);
+  assert.match(game, /lbSignInPrompt\.classList\.toggle\('hidden', !boardPrompt\)/);
+  assert.match(game, /endSignInPrompt\.classList\.toggle\('hidden', !endPrompt\)/);
+  assert.match(game, /for \(const btn of PROMPT_SIGNIN_BTNS\) syncDiscordButton\(btn, configured, false\);/);
+  assert.match(game, /lbEl\.classList\.remove\('hidden'\);[\s\S]{0,220}syncSignInPrompts\(\);/);
+  assert.match(game, /fillEndScreenText\(info\);\n  syncSignInPrompts\(\);/);
+  assert.match(game, /function showEndSignInPrompt\(refused\) \{\n  if \(refused\) discordSessionRefused = true;\n  endRunSignInPrompt = true;\n  leaderboardSignInNotice\(\);/);
+  assert.match(game, /if \(!save\.discordId \|\| !readDiscordToken\(\)\) \{ showEndSignInPrompt\(false\); return; \}/);
+  assert.match(game, /if \(err && err\.code === 'discord_sign_in_required'\) \{ showEndSignInPrompt\(true\); return; \}/);
+  assert.match(game, /function onDiscordSignInClick\(\) \{\n  if \(discordPendingSignIn\) return;/);
+  assert.equal(/function onDiscordSignInClick\(\) \{\n  if \(discordPendingSignIn \|\| discordLocked\(\)\)/.test(game), false, 'prompt button still works when the locked button is hidden');
+  assert.match(game, /for \(const btn of PROMPT_SIGNIN_BTNS\) btn\.addEventListener\('click', onDiscordSignInClick\);/);
+  assert.match(game, /discordSessionRefused = false;\n  endRunSignInPrompt = false;\n  save\.discordId = info\.id;/);
+  assert.match(game, /discordSessionRefused = false;\n  endRunSignInPrompt = false;\n  save\.discordId = '';/);
+});
+
 test('main menu shows a real live player count with clear digits and safe fallback text', () => {
   const html = read('index.html'), css = read('style.css'), game = read('js/game.js'), presence = read('js/presence.js');
   const menu = html.slice(html.indexOf('<section class="screen" id="menu"'), html.indexOf('</section>', html.indexOf('<section class="screen" id="menu"')));

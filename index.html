@@ -226,6 +226,14 @@
         <h2 class="end-title" id="endTitle">SAGA COMPLETE</h2>
         <p class="end-text" id="endText"></p>
         <p class="end-next hidden" id="endNext"></p>
+        <div class="signin-prompt hidden" id="endSignInPrompt" role="region" aria-label="Discord sign-in required">
+          <div class="signin-prompt-copy">
+            <b>SCORE NOT ON THE SHARED LEDGER YET</b>
+            <span>You need to sign in with Discord to post a score. This run is saved on this device.</span>
+          </div>
+          <button class="discord-btn signin-prompt-btn" id="endDiscordBtn" type="button"><img class="discord-logo" src="assets/discord-logo.svg" alt="" width="22" height="17"><span>Sign in with Discord</span></button>
+          <div class="discord-status signin-prompt-status" id="endDiscordStatus" role="status" aria-live="polite"></div>
+        </div>
         <div class="end-score">
           <div class="end-score-label">FINAL SCORE</div>
           <div class="end-score-num" id="endScore">0</div>
@@ -259,6 +267,14 @@
         <h2 class="end-title small">LEADERBOARD</h2>
         <div class="lb-note"><b>ALL ONLINE VIKINGS</b><span>Runs from every player are shared online. Sign in with Discord to post a score. <em class="lb-sync" id="lbSync" role="status">LOADING SHARED LEDGER...</em></span></div>
         <div class="lb-victory hidden" id="lbVictory" role="status"></div>
+        <div class="signin-prompt hidden" id="lbSignInPrompt" role="region" aria-label="Discord sign-in required">
+          <div class="signin-prompt-copy">
+            <b>DISCORD SIGN-IN REQUIRED</b>
+            <span>You need to sign in with Discord to post a score. Finished runs stay on this device until you sign in.</span>
+          </div>
+          <button class="discord-btn signin-prompt-btn" id="lbDiscordBtn" type="button"><img class="discord-logo" src="assets/discord-logo.svg" alt="" width="22" height="17"><span>Sign in with Discord</span></button>
+          <div class="discord-status signin-prompt-status" id="lbDiscordStatus" role="status" aria-live="polite"></div>
+        </div>
         <div class="lb-board">
           <div class="lb-head" aria-hidden="true">
             <span class="lb-rank">#</span>
