@@ -23,6 +23,7 @@ function loadBoard(api, overrides) {
   assert.ok(start > 0 && end > start, 'shared board block found');
   assert.ok(promptStart > 0 && promptEnd > promptStart, 'sign-in prompt sync block found');
   const promptBtn = fakeEl();
+  const statuses = [];
   const ctx = Object.assign({
     IB: { Leaderboard: api },
     SHARED_RUNS_MAX: 500,
@@ -36,13 +37,15 @@ function loadBoard(api, overrides) {
     PROMPT_SIGNIN_BTNS: [promptBtn],
     discordConfigured: () => true,
     syncDiscordButton: (btn, configured, locked) => btn.classList.toggle('hidden', !configured || locked),
+    statuses,
+    setDiscordStatus: (text, kind) => statuses.push({ text, kind }),
     loadRuns: () => [],
     cleanRun: (r) => (r && typeof r === 'object' ? r : null)
   }, overrides || {});
   vm.createContext(ctx);
   vm.runInContext(
     gameSrc.slice(start, end) + '\n' + gameSrc.slice(promptStart, promptEnd) +
-      '\nglobalThis.__board = { getRuns: () => sharedRuns, getState: () => sharedBoardState, refreshSharedBoard, addSharedRun, submitSharedRun, syncSignInPrompts, signInPromptShown, endScreenCanPost, hasDiscordPostingSession };',
+      '\nglobalThis.__board = { getRuns: () => sharedRuns, getState: () => sharedBoardState, getStatuses: () => statuses, refreshSharedBoard, addSharedRun, submitSharedRun, syncSignInPrompts, signInPromptShown, endScreenCanPost, hasDiscordPostingSession };',
     ctx
   );
   return { ctx, B: ctx.__board };
@@ -241,6 +244,7 @@ test('a 401 discord_sign_in_required response shows the prompt instead of failin
   assert.equal(ctx.lbSignInPrompt.hidden, false);
   assert.equal(ctx.endSignInPrompt.hidden, false);
   assert.equal(ctx.PROMPT_SIGNIN_BTNS[0].hidden, false);
+  assert.ok(B.getStatuses().some(s => /not accepted\. Sign in again/.test(s.text) && s.kind === 'err'), 'a refused 401 replaces any stale signed-in status');
   // End-screen eligibility: only a real online run that would post gets the prompt.
   assert.equal(B.endScreenCanPost(null, 'host'), false);
   assert.equal(B.endScreenCanPost({ practice: true }, 'host'), false);

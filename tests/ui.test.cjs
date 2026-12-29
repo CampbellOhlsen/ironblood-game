@@ -1437,7 +1437,7 @@ test('leaderboard and run-end screens show a visible Discord sign-in prompt with
   assert.match(game, /for \(const btn of PROMPT_SIGNIN_BTNS\) syncDiscordButton\(btn, configured, false\);/);
   assert.match(game, /lbEl\.classList\.remove\('hidden'\);[\s\S]{0,220}syncSignInPrompts\(\);/);
   assert.match(game, /fillEndScreenText\(info\);\n  syncSignInPrompts\(\);/);
-  assert.match(game, /function showEndSignInPrompt\(refused\) \{\n  if \(refused\) discordSessionRefused = true;\n  endRunSignInPrompt = true;\n  leaderboardSignInNotice\(\);/);
+  assert.match(game, /function showEndSignInPrompt\(refused\) \{\n  if \(refused\) \{\n    discordSessionRefused = true;\n    if \(typeof setDiscordStatus === 'function'\) setDiscordStatus\('Discord sign-in was not accepted\. Sign in again to post a score\.', 'err'\);\n  \}\n  endRunSignInPrompt = true;\n  leaderboardSignInNotice\(\);/);
   assert.match(game, /if \(!save\.discordId \|\| !readDiscordToken\(\)\) \{ showEndSignInPrompt\(false\); return; \}/);
   assert.match(game, /if \(err && err\.code === 'discord_sign_in_required'\) \{ showEndSignInPrompt\(true\); return; \}/);
   assert.match(game, /function onDiscordSignInClick\(\) \{\n  if \(discordPendingSignIn\) return;/);

@@ -1027,7 +1027,10 @@ function endScreenCanPost(info, mode) {
   return !!info && !info.practice && !info.pvp && mode !== 'guest';
 }
 function showEndSignInPrompt(refused) {
-  if (refused) discordSessionRefused = true;
+  if (refused) {
+    discordSessionRefused = true;
+    if (typeof setDiscordStatus === 'function') setDiscordStatus('Discord sign-in was not accepted. Sign in again to post a score.', 'err');
+  }
   endRunSignInPrompt = true;
   leaderboardSignInNotice();
   if (typeof syncSignInPrompts === 'function') syncSignInPrompts();
