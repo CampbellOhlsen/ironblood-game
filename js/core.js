@@ -1080,7 +1080,7 @@
       ['runActive', 'boolean'], ['blood', 'boolean']
     ];
     for (const [key, want] of specs) if (saveFieldWrongType(s, key, want)) return true;
-    if (Object.prototype.hasOwnProperty.call(s, 'version') && parseSaveVersion(s.version) < 0) return true;
+    if (Object.prototype.hasOwnProperty.call(s, 'version') && (s.version == null || parseSaveVersion(s.version) < 0)) return true;
     return false;
   }
   function parseSaveBossCount(raw) {

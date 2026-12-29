@@ -5917,6 +5917,9 @@ function hideAllOverlays() {
   upgradeEl.classList.add('hidden');
   if (lbEl) lbEl.classList.add('hidden');
   if (joinPickEl) joinPickEl.classList.add('hidden');
+  const pauseCard = pauseEl.querySelector('.pause-card');
+  if (pauseCard) pauseCard.classList.remove('guest', 'local-pause');
+  if (quitBtn) setBtnText(quitBtn, quitBtnLabel, 'QUIT RUN');
   renderGameNotice();
 }
 function showMenu() {
@@ -6006,11 +6009,28 @@ function applyExternalFutureSave() {
   saveFuture = true; saveFutureProtected = true; saveCleared = false; saveDamaged = false;
   if (game.state === 'menu') showSaveDamageWarning();
 }
+function applyExternalDamagedSave() {
+  // Another tab wrote an unreadable save: reset the menu saga and warn, the
+  // same way a damaged save at boot is handled.
+  const fresh = defaultSave();
+  applyParsedSave(save, fresh);
+  save.bestScore = loadBest();
+  game.best = Math.max(game.best || 0, save.bestScore);
+  nameMustPick = false;
+  delete save.nameRejected;
+  saveDamaged = true; saveFuture = false; saveFutureProtected = false; saveCleared = false;
+  try { localStorage.removeItem(SAVE_KEY); } catch (e) { /* storage blocked */ }
+  showSaveDamageWarning();
+  refreshMenuAfterStorageSync();
+}
+function handleExternalParseFailure() {
+  if (game.state === 'menu') applyExternalDamagedSave();
+}
 function applyExternalSave(raw) {
   if (raw == null) { handleExternalSaveCleared(); return; }
   const res = Core.parseSaveState(raw, saveParseOpts());
   if (res && res.future) { applyExternalFutureSave(); return; }
-  if (!res || !res.value || res.damaged) return;
+  if (!res || !res.value || res.damaged) { handleExternalParseFailure(); return; }
   const s = res.value;
   if (game.state !== 'menu') {
     save.musicVol = s.musicVol; save.sfxVol = s.sfxVol; save.blood = s.blood;
@@ -6958,10 +6978,12 @@ function nextFreeSlot() {
 function registerHostConn(conn) {
   if (net.mode !== 'host') { try { conn.close(); } catch (e) { /* ignore */ } return; }
   const existing = net.conns.get(conn.peer);
-  if (existing && existing.conn !== conn) { try { conn.close(); } catch (e) { /* ignore */ } return; }
+  // A fresh connection from the same peer replaces the stale one so a fast
+  // reconnect is not rejected while the old socket is still closing.
+  if (existing && existing.conn !== conn) replaceStaleConn(conn, existing);
   const now = performance.now();
-  if (!existing) net.conns.set(conn.peer, { conn, player: null, lastSeen: now });
-  else existing.lastSeen = now;
+  if (!net.conns.has(conn.peer)) net.conns.set(conn.peer, { conn, player: null, lastSeen: now });
+  else net.conns.get(conn.peer).lastSeen = now;
 }
 function handleHostConnection(conn) {
   conn.on('open', () => registerHostConn(conn));
@@ -7705,7 +7727,7 @@ function showGuestPause(show) {
   const card = pauseEl.querySelector('.pause-card');
   if (!card) return;
   if (show) { card.classList.remove('local-pause'); card.classList.add('guest'); pauseEl.classList.remove('hidden'); }
-  else if (card.classList.contains('guest')) {
+  else if (card.classList.contains('guest') || card.classList.contains('local-pause')) {
     card.classList.remove('guest', 'local-pause');
     pauseEl.classList.add('hidden');
     if (quitBtn) setBtnText(quitBtn, quitBtnLabel, 'QUIT RUN');
@@ -8551,7 +8573,12 @@ function hostNetTick(now) {
   if (net.conns.size > 0 && now - net.lastSnapAt >= SNAP_MS) hostSendSnapshot();
 }
 function isPvpHostSilent(now) {
-  return !!(net.pvp && (game.state === 'playing' || game.state === 'paused') && now - net.lastHostSeenAt > 7000);
+  // A host who hides the tab pauses the duel and stops sending snapshots;
+  // a paused guest must stay paused, not be told the host left.
+  return !!(net.pvp && game.state === 'playing' && now - net.lastHostSeenAt > 7000);
+}
+function isCoopHostSilent(now) {
+  return !!(!net.pvp && game.state === 'playing' && now - net.lastHostSeenAt > 7000);
 }
 function handlePvpHostLost() {
   net.conn = null;
@@ -8564,11 +8591,15 @@ function handlePvpHostLost() {
   resetInput();
   showDuelEnd(info, true);
 }
+function handleCoopHostLost() {
+  goToMenu('The host connection was lost.', 'err');
+}
 function guestNetTick(now) {
   if (!net.welcome) return;
   if (!net.lastHostSeenAt) net.lastHostSeenAt = now;
-  // Snapshots arrive every 50 ms; a 7 s silence in a live duel means the host is gone.
+  // Snapshots arrive every 50 ms; a 7 s silence in a live fight means the host is gone.
   if (isPvpHostSilent(now)) { handlePvpHostLost(); return; }
+  if (isCoopHostSilent(now)) { handleCoopHostLost(); return; }
   if (game.state === 'playing') guestSendInput(false);
 }
 

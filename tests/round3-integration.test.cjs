@@ -152,7 +152,7 @@ test('multi-tab storage sync adopts the other tab save on the menu and never clo
     refreshBestLabels() { calls.push('best'); }, paintSharedBoard() { calls.push('board'); },
     __code: []
   };
-  for (const name of ['loadBest', 'nameAllowed', 'saveParseOpts', 'parseSaveRaw', 'applyParsedSave', 'refreshMenuAfterStorageSync', 'applyExternalFutureSave', 'applyExternalSave', 'onStorageSync', 'bindStorageSync', 'showSaveDamageWarning']) loadFunction(name, sandbox);
+  for (const name of ['loadBest', 'nameAllowed', 'defaultSave', 'saveParseOpts', 'parseSaveRaw', 'applyParsedSave', 'refreshMenuAfterStorageSync', 'applyExternalFutureSave', 'applyExternalDamagedSave', 'handleExternalParseFailure', 'applyExternalSave', 'onStorageSync', 'bindStorageSync', 'showSaveDamageWarning']) loadFunction(name, sandbox);
   vm.createContext(sandbox);
   vm.runInContext(sandbox.__code.join('\n'), sandbox);
   sandbox.bindStorageSync();
@@ -169,9 +169,7 @@ test('multi-tab storage sync adopts the other tab save on the menu and never clo
   assert.equal(sandbox.save.blood, false);
   for (const call of ['vol:40:70', 'diff', 'name', 'class', 'best']) assert.ok(calls.indexOf(call) !== -1, 'menu refreshed: ' + call);
 
-  // Corrupt other-tab payload is ignored, and best-score / board events refresh their views.
-  storageHandler({ key: 'ironblood.save.v2', newValue: '{broken' });
-  assert.equal(sandbox.save.name, 'SKADI');
+  // Best-score and board events refresh their views.
   storage.store.set('ironblood.best', '1234');
   storageHandler({ key: 'ironblood.best', newValue: '1234' });
   assert.equal(sandbox.game.best, 1234);
@@ -193,6 +191,14 @@ test('multi-tab storage sync adopts the other tab save on the menu and never clo
   assert.equal(sandbox.save.musicVol, 20);
   assert.equal(sandbox.save.sfxVol, 30);
   assert.equal(sandbox.save.blood, true);
+
+  // A corrupt other-tab payload while on the menu resets to a fresh saga with the damaged flag.
+  sandbox.game.state = 'menu';
+  storageHandler({ key: 'ironblood.save.v2', newValue: '{broken' });
+  assert.equal(sandbox.save.name, '');
+  assert.equal(sandbox.save.highestBoss, 0);
+  assert.equal(sandbox.save.cycle, 1);
+  assert.equal(sandbox.saveDamaged, true);
 });
 
 test('stale guest input and snapshot sequence numbers are ignored while legacy messages still work', () => {
