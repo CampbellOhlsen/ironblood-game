@@ -29,7 +29,9 @@
   /** Maximum boons kept in one save. */
   const SAVE_UPGRADES_MAX = 500;
   /** Current save format version written into new saves; older saves migrate on read. */
-  const SAVE_VERSION = 3;
+  const SAVE_VERSION = 4;
+  /** Discord user ids are numeric snowflakes; empty means no linked account. */
+  const DISCORD_ID_RE = /^\d{1,25}$/;
   /** Default volume percent for music and sound effects. */
   const VOLUME_DEFAULT = 100;
 
@@ -1076,7 +1078,7 @@
       ['cycle', 'number'], ['highestBoss', 'number'], ['bestScore', 'number'],
       ['musicVol', 'number'], ['sfxVol', 'number'],
       ['upgrades', 'array'], ['boonsSeen', 'array'], ['boonsPicked', 'array'],
-      ['class', 'string'], ['difficulty', 'string'], ['name', 'string'],
+      ['class', 'string'], ['difficulty', 'string'], ['name', 'string'], ['discordId', 'string'],
       ['runActive', 'boolean'], ['blood', 'boolean']
     ];
     for (const [key, want] of specs) if (saveFieldWrongType(s, key, want)) return true;
@@ -1133,6 +1135,9 @@
     const n = parseInt(raw, 10);
     return Number.isFinite(n) ? clamp(n, 0, 1e9) : 0;
   }
+  function cleanDiscordId(raw) {
+    return typeof raw === 'string' && DISCORD_ID_RE.test(raw) ? raw : '';
+  }
   function buildParsedSave(o, s) {
     const nameInfo = parseSaveName(o, s);
     const upgrades = parseSaveUpgrades(s.upgrades, o.validUpgrades);
@@ -1147,6 +1152,7 @@
       upgrades,
       name: nameInfo.nameRejected ? '' : nameInfo.oldName,
       nameRejected: nameInfo.nameRejected,
+      discordId: nameInfo.nameRejected ? '' : cleanDiscordId(s.discordId),
       class: parseSaveChoice(s.class, o.classIds, 'bjorn'),
       difficulty: parseSaveChoice(s.difficulty, o.diffIds, 'normal'),
       blood: s.blood !== false,
@@ -1332,7 +1338,7 @@
 
   return {
     GYS, NAME_MAX, CHARGE_HOLD_DELAY, CHARGE_READY_WINDOW, CHARGE_WARN_TIME, BOON_SCALE, BOON_POOLS, BOON_UNSEEN_MULT, SAVE_VERSION, VOLUME_DEFAULT, STAGE_WAVES,
-    clamp, lerp, angDiff, formatScore, formatTime, escapeHtml, cleanPlayerName, safeColor, normalizeRoomCode,
+    clamp, lerp, angDiff, formatScore, formatTime, escapeHtml, cleanPlayerName, cleanDiscordId, safeColor, normalizeRoomCode,
     resolvePlayerName, cleanParty, partyFromRun, freshSaga, canChangeClass, volumePanelKey,
     partyKey, leaderboardRunNote, inputSignature, needsFullSnapshot,
     cycleHpMul, cycleDmgMul, cycleSpeedMul, cycleUpText, coopVictoryCopy, stageWaveSpec,

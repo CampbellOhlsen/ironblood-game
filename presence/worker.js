@@ -26,6 +26,20 @@ const NAME_COOLDOWN_MS = 30000;
 const RATE_CLEANUP_MS = 60000;
 const CLASS_IDS = ['bjorn', 'halvar', 'astrid', 'sigrun'];
 const DIFF_IDS = ['easy', 'normal', 'hard'];
+const DISCORD_AUTHORIZE_URL = 'https://discord.com/api/oauth2/authorize';
+const DISCORD_TOKEN_URL = 'https://discord.com/api/oauth2/token';
+const DISCORD_ME_URL = 'https://discord.com/api/users/@me';
+const DISCORD_SCOPE = 'identify';
+const DISCORD_STATE_TTL_MS = 600000;
+const DISCORD_CODE_TTL_MS = 120000;
+const DISCORD_BODY_MAX = 512;
+const DISCORD_STATE_RE = /^[A-Za-z0-9_-]{32,128}$/;
+const DISCORD_CODE_RE = /^[A-Za-z0-9_-]{32,128}$/;
+const DISCORD_NONCE_RE = /^[A-Za-z0-9_-]{8,64}$/;
+const DISCORD_ID_RE = /^\d{1,25}$/;
+const DISCORD_USER_AGENT = 'IRONBLOOD (https://campbellohlsen.github.io/ironblood-game/, 1.0)';
+const DISCORD_MSG_TYPE = 'ironblood-discord-auth';
+const DISCORD_STATE_ERROR = 'Sign-in link is invalid or expired. Close this window and try again.';
 const ALLOWED_ORIGINS = [
   /^https:\/\/[a-z0-9-]+\.github\.io$/,
   /^https:\/\/[a-z0-9-]+(\.[a-z0-9-]+)*\.freebuff\.site$/,
@@ -64,6 +78,12 @@ async function ensureSchema(env) {
   ).run();
   await db.prepare(
     'CREATE TABLE IF NOT EXISTS leaderboard_names (name TEXT PRIMARY KEY, last_at INTEGER NOT NULL)'
+  ).run();
+  await db.prepare(
+    'CREATE TABLE IF NOT EXISTS discord_oauth_states (state TEXT PRIMARY KEY, verifier TEXT NOT NULL, origin TEXT NOT NULL, nonce TEXT NOT NULL, expires_at INTEGER NOT NULL)'
+  ).run();
+  await db.prepare(
+    'CREATE TABLE IF NOT EXISTS discord_login_codes (code TEXT PRIMARY KEY, discord_id TEXT NOT NULL, username TEXT NOT NULL, expires_at INTEGER NOT NULL)'
   ).run();
   schemaReady.add(db);
 }
@@ -386,6 +406,285 @@ async function handleLeaderboard(request, env) {
   return json({ ok: true, run, count: await countRuns(env) });
 }
 
+/* ---- Discord sign-in: OAuth2 authorization code flow with state + PKCE ---- */
+
+function discordClientId(env) {
+  const raw = env && typeof env.DISCORD_CLIENT_ID === 'string' ? env.DISCORD_CLIENT_ID.trim() : '';
+  return DISCORD_ID_RE.test(raw) ? raw : '';
+}
+
+function discordClientSecret(env) {
+  return env && typeof env.DISCORD_CLIENT_SECRET === 'string' ? env.DISCORD_CLIENT_SECRET : '';
+}
+
+function discordConfigured(env) {
+  return !!discordClientId(env) && !!discordClientSecret(env);
+}
+
+function discordRedirectUri(request) {
+  return new URL('/auth/discord/callback', request.url).toString();
+}
+
+function base64UrlBytes(bytes) {
+  let text = '';
+  for (let i = 0; i < bytes.length; i++) text += String.fromCharCode(bytes[i]);
+  return btoa(text).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+}
+
+function randomToken(byteLength) {
+  const bytes = new Uint8Array(byteLength);
+  crypto.getRandomValues(bytes);
+  return base64UrlBytes(bytes);
+}
+
+async function pkceChallenge(verifier) {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier));
+  return base64UrlBytes(new Uint8Array(digest));
+}
+
+function redirectResponse(location) {
+  return new Response(null, {
+    status: 302,
+    headers: { location, 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' }
+  });
+}
+
+function htmlResponse(body, status) {
+  return new Response(body, {
+    status: status || 200,
+    headers: {
+      'content-type': 'text/html; charset=utf-8',
+      'cache-control': 'no-store',
+      'x-content-type-options': 'nosniff',
+      'referrer-policy': 'no-referrer',
+      'content-security-policy': "default-src 'none'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+    }
+  });
+}
+
+function escapeHtmlText(raw) {
+  return String(raw).replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+}
+
+/** Popup page that hands the one-time login code to the opener game window. */
+function popupResultPage(origin, payload) {
+  const message = JSON.stringify(payload).replace(/</g, '\\u003c');
+  const target = JSON.stringify(origin).replace(/</g, '\\u003c');
+  const script = 'try{if(window.opener){window.opener.postMessage(' + message + ',' + target + ');}}catch(e){}window.close();';
+  return htmlResponse(
+    '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
+    '<title>IRONBLOOD sign-in</title><style>body{margin:0;padding:24px;background:#0b0c0c;color:#eadcc0;font:700 16px/1.5 Arial,sans-serif;text-align:center}' +
+    '</style></head><body><p>' + (payload.ok ? 'Signed in with Discord. You can close this window.' : 'Discord sign-in did not finish. You can close this window.') + '</p>' +
+    '<script>' + script + '</script></body></html>'
+  );
+}
+
+function authErrorPage(status, message) {
+  const script = 'setTimeout(function(){try{window.close();}catch(e){}},2500);';
+  return htmlResponse(
+    '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
+    '<title>IRONBLOOD sign-in</title><style>body{margin:0;padding:24px;background:#0b0c0c;color:#eadcc0;font:700 16px/1.5 Arial,sans-serif;text-align:center}' +
+    '</style></head><body><p>' + escapeHtmlText(message) + '</p><script>' + script + '</script></body></html>',
+    status
+  );
+}
+
+function cleanDiscordUsername(raw) {
+  return String(raw == null ? '' : raw)
+    .replace(/[\u0000-\u001f\u007f<>]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 64);
+}
+
+async function purgeExpiredOAuth(env, now) {
+  const db = env.PRESENCE_DB;
+  await db.prepare('DELETE FROM discord_oauth_states WHERE expires_at < ?').bind(now).run();
+  await db.prepare('DELETE FROM discord_login_codes WHERE expires_at < ?').bind(now).run();
+}
+
+async function handleDiscordStart(request, env) {
+  if (request.method !== 'GET') return json({ error: 'method_not_allowed' }, 405);
+  if (!discordConfigured(env)) return json({ error: 'discord_disabled' }, 503);
+  const url = new URL(request.url);
+  const origin = url.searchParams.get('origin') || '';
+  const nonce = url.searchParams.get('nonce') || '';
+  if (!originAllowed(origin) || !DISCORD_NONCE_RE.test(nonce)) return json({ error: 'bad_request' }, 400);
+  const now = Date.now();
+  await purgeExpiredOAuth(env, now);
+  const state = randomToken(32);
+  const verifier = randomToken(48);
+  const challenge = await pkceChallenge(verifier);
+  await env.PRESENCE_DB.prepare(
+    'INSERT INTO discord_oauth_states (state, verifier, origin, nonce, expires_at) VALUES (?, ?, ?, ?, ?)'
+  ).bind(state, verifier, origin, nonce, now + DISCORD_STATE_TTL_MS).run();
+  const params = new URLSearchParams({
+    client_id: discordClientId(env),
+    redirect_uri: discordRedirectUri(request),
+    response_type: 'code',
+    scope: DISCORD_SCOPE,
+    state,
+    code_challenge: challenge,
+    code_challenge_method: 'S256'
+  });
+  return redirectResponse(DISCORD_AUTHORIZE_URL + '?' + params.toString());
+}
+
+async function discordTokenExchange(env, request, code, verifier) {
+  const body = new URLSearchParams({
+    client_id: discordClientId(env),
+    client_secret: discordClientSecret(env),
+    grant_type: 'authorization_code',
+    code,
+    redirect_uri: discordRedirectUri(request),
+    code_verifier: verifier
+  }).toString();
+  const res = await fetch(DISCORD_TOKEN_URL, {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/x-www-form-urlencoded',
+      'accept': 'application/json',
+      'user-agent': DISCORD_USER_AGENT
+    },
+    body
+  });
+  if (!res || !res.ok) return null;
+  const data = await res.json().catch(() => null);
+  return data && typeof data.access_token === 'string' && data.access_token ? data.access_token : null;
+}
+
+async function discordProfile(accessToken) {
+  const res = await fetch(DISCORD_ME_URL, {
+    headers: {
+      'authorization': 'Bearer ' + accessToken,
+      'accept': 'application/json',
+      'user-agent': DISCORD_USER_AGENT
+    }
+  });
+  if (!res || !res.ok) return null;
+  const data = await res.json().catch(() => null);
+  if (!data || typeof data !== 'object') return null;
+  const id = typeof data.id === 'string' ? data.id : '';
+  const username = cleanDiscordUsername(data.username);
+  if (!DISCORD_ID_RE.test(id) || !username) return null;
+  return { id, username };
+}
+
+async function consumeDiscordState(env, state, now) {
+  const db = env.PRESENCE_DB;
+  const row = await db.prepare(
+    'SELECT state, verifier, origin, nonce, expires_at FROM discord_oauth_states WHERE state = ?'
+  ).bind(state).first();
+  if (!row) return null;
+  const deleted = await db.prepare(
+    'DELETE FROM discord_oauth_states WHERE state = ? AND expires_at >= ?'
+  ).bind(state, now).run();
+  if (!(deleted && deleted.meta && deleted.meta.changes > 0)) return null;
+  return row;
+}
+
+function discordReturnTarget(row) {
+  if (!row || typeof row !== 'object') return null;
+  const origin = originAllowed(row.origin) ? row.origin : '';
+  const nonce = DISCORD_NONCE_RE.test(row.nonce) ? row.nonce : '';
+  if (!origin || !nonce) return null;
+  return { origin, nonce };
+}
+
+function discordErrorCode(oauthError) {
+  return oauthError === 'access_denied' ? 'cancelled' : 'failed';
+}
+
+function discordPopupError(origin, nonce, error) {
+  return popupResultPage(origin, { type: DISCORD_MSG_TYPE, ok: false, error, nonce });
+}
+
+async function fetchDiscordUser(env, request, code, verifier) {
+  try {
+    const accessToken = await discordTokenExchange(env, request, code, verifier);
+    if (!accessToken) return null;
+    return await discordProfile(accessToken);
+  } catch (err) { return null; }
+}
+
+async function finishDiscordCallback(request, env, url, target, verifier) {
+  const code = url.searchParams.get('code') || '';
+  if (!/^[A-Za-z0-9._-]{1,512}$/.test(code)) return discordPopupError(target.origin, target.nonce, 'failed');
+  const user = await fetchDiscordUser(env, request, code, verifier);
+  if (!user) return discordPopupError(target.origin, target.nonce, 'failed');
+  const loginCode = randomToken(32);
+  await env.PRESENCE_DB.prepare(
+    'INSERT INTO discord_login_codes (code, discord_id, username, expires_at) VALUES (?, ?, ?, ?)'
+  ).bind(loginCode, user.id, user.username, Date.now() + DISCORD_CODE_TTL_MS).run();
+  return popupResultPage(target.origin, { type: DISCORD_MSG_TYPE, ok: true, code: loginCode, nonce: target.nonce });
+}
+
+async function handleDiscordCallback(request, env) {
+  if (request.method !== 'GET') return json({ error: 'method_not_allowed' }, 405);
+  if (!discordConfigured(env)) return authErrorPage(503, 'Discord sign-in is not switched on yet.');
+  const url = new URL(request.url);
+  const state = url.searchParams.get('state') || '';
+  if (!DISCORD_STATE_RE.test(state)) return authErrorPage(400, DISCORD_STATE_ERROR);
+  const row = await consumeDiscordState(env, state, Date.now());
+  if (!row) return authErrorPage(400, DISCORD_STATE_ERROR);
+  const target = discordReturnTarget(row);
+  if (!target) return authErrorPage(400, DISCORD_STATE_ERROR);
+  const oauthError = url.searchParams.get('error');
+  if (oauthError) return discordPopupError(target.origin, target.nonce, discordErrorCode(oauthError));
+  return await finishDiscordCallback(request, env, url, target, row.verifier);
+}
+
+function parseDiscordSessionBody(raw) {
+  if (typeof raw !== 'string') return { error: 'bad_body', status: 400 };
+  if (raw.length > DISCORD_BODY_MAX || new TextEncoder().encode(raw).length > DISCORD_BODY_MAX) {
+    return { error: 'too_large', status: 413 };
+  }
+  let data = null;
+  try { data = JSON.parse(raw); } catch (err) { return { error: 'bad_json', status: 400 }; }
+  const code = data && typeof data === 'object' && typeof data.code === 'string' ? data.code : '';
+  if (!DISCORD_CODE_RE.test(code)) return { error: 'bad_code', status: 400 };
+  return { code };
+}
+
+async function readDiscordSessionCode(request) {
+  if (declaredTooLarge(request, DISCORD_BODY_MAX)) return { error: 'too_large', status: 413 };
+  const read = await readBodyLimited(request, DISCORD_BODY_MAX);
+  if (read.error) return { error: read.error, status: read.status };
+  return parseDiscordSessionBody(read.raw);
+}
+
+function parseDiscordUserRow(row) {
+  if (!row || typeof row !== 'object') return null;
+  const id = typeof row.discord_id === 'string' ? row.discord_id : '';
+  const username = cleanDiscordUsername(row.username);
+  if (!DISCORD_ID_RE.test(id) || !username) return null;
+  return { id, username };
+}
+
+async function consumeDiscordLoginCode(env, code, now) {
+  const db = env.PRESENCE_DB;
+  const row = await db.prepare(
+    'SELECT code, discord_id, username, expires_at FROM discord_login_codes WHERE code = ?'
+  ).bind(code).first();
+  if (!row) return null;
+  const deleted = await db.prepare(
+    'DELETE FROM discord_login_codes WHERE code = ? AND expires_at >= ?'
+  ).bind(code, now).run();
+  if (!(deleted && deleted.meta && deleted.meta.changes > 0)) return null;
+  return parseDiscordUserRow(row);
+}
+
+async function handleDiscordSession(request, env) {
+  if (request.method !== 'POST') return json({ error: 'method_not_allowed' }, 405);
+  if (!discordConfigured(env)) return json({ error: 'discord_disabled' }, 503);
+  if (!originAllowed(request.headers.get('origin') || '')) return json({ error: 'origin_not_allowed' }, 403);
+  const parsed = await readDiscordSessionCode(request);
+  if (parsed.error) return json({ error: parsed.error }, parsed.status);
+  const user = await consumeDiscordLoginCode(env, parsed.code, Date.now());
+  if (!user) return json({ error: 'invalid_code' }, 400);
+  return json({ ok: true, user });
+}
+
 /* ---- guarded admin cleanup for known test/audit runs ---- */
 
 function constantTimeEqual(a, b) {
@@ -489,7 +788,10 @@ export const __test = {
   declaredTooLarge, countRuns, clientIp, leaderboardLimitError, cleanupRateTables,
   constantTimeEqual, cleanupAuthorized, cleanupIdsList, parseCleanupBody, deleteRunsByIds, handleLeaderboardCleanup,
   LEADERBOARD_MAX, RUN_BODY_MAX, CLEANUP_BODY_MAX, CLEANUP_IDS_MAX, CLEANUP_CHUNK,
-  IP_LIMIT, IP_WINDOW_MS, NAME_COOLDOWN_MS, RATE_CLEANUP_MS
+  IP_LIMIT, IP_WINDOW_MS, NAME_COOLDOWN_MS, RATE_CLEANUP_MS,
+  discordConfigured, discordRedirectUri, pkceChallenge, popupResultPage, parseDiscordSessionBody,
+  cleanDiscordUsername, handleDiscordStart, handleDiscordCallback, handleDiscordSession,
+  DISCORD_SCOPE, DISCORD_STATE_TTL_MS, DISCORD_CODE_TTL_MS, DISCORD_BODY_MAX
 };
 
 export default {
@@ -502,6 +804,9 @@ export default {
       if (url.pathname === '/presence') return await handlePresence(request, env);
       if (url.pathname === '/leaderboard/cleanup') return await handleLeaderboardCleanup(request, env);
       if (url.pathname === '/leaderboard') return await handleLeaderboard(request, env);
+      if (url.pathname === '/auth/discord/start') return await handleDiscordStart(request, env);
+      if (url.pathname === '/auth/discord/callback') return await handleDiscordCallback(request, env);
+      if (url.pathname === '/auth/discord/session') return await handleDiscordSession(request, env);
       if (url.pathname === '/' || url.pathname === '/health') {
         if (request.method !== 'GET') return json({ error: 'method_not_allowed' }, 405);
         return json({ ok: true, service: 'ironblood-presence', ttlMs: TTL_MS });

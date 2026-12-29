@@ -77,7 +77,10 @@
         <div class="name-row menu-name-row">
           <label class="name-label" for="menuName">VIKING NAME</label>
           <input id="menuName" class="name-input" type="text" maxlength="14" placeholder="BJORN" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Your Viking name">
+          <button class="discord-btn hidden" id="menuDiscordBtn" type="button"><img class="discord-logo" src="assets/discord-logo.svg" alt="" width="22" height="17"><span>Sign in with Discord</span></button>
         </div>
+        <div class="discord-locked hidden" id="menuDiscordLock"><span class="discord-lock-text"><img class="discord-logo" src="assets/discord-logo.svg" alt="" width="16" height="12">NAME FROM DISCORD · LOCKED</span><button class="discord-signout" id="menuDiscordSignout" type="button">Sign out</button></div>
+        <div class="discord-status" id="menuDiscordStatus" role="status" aria-live="polite"></div>
         <div class="name-error" id="menuNameError" role="alert" aria-live="assertive"></div>
 
         <div class="class-pick" id="classPick" aria-label="Choose your class">
@@ -182,7 +185,10 @@
         <div class="name-row lobby-name-row">
           <label class="name-label" for="lobbyName">VIKING NAME</label>
           <input id="lobbyName" class="name-input" type="text" maxlength="14" placeholder="BJORN" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Your Viking name in the room">
+          <button class="discord-btn hidden" id="lobbyDiscordBtn" type="button"><img class="discord-logo" src="assets/discord-logo.svg" alt="" width="20" height="15"><span>Sign in with Discord</span></button>
         </div>
+        <div class="discord-locked hidden" id="lobbyDiscordLock"><span class="discord-lock-text"><img class="discord-logo" src="assets/discord-logo.svg" alt="" width="15" height="11">NAME FROM DISCORD · LOCKED</span><button class="discord-signout" id="lobbyDiscordSignout" type="button">Sign out</button></div>
+        <div class="discord-status" id="lobbyDiscordStatus" role="status" aria-live="polite"></div>
         <div class="name-error" id="lobbyNameError" role="alert" aria-live="assertive"></div>
         <div class="class-pick lobby-class-pick" aria-label="Your class">
           <div class="class-pick-label">YOUR CLASS · CLICK TO CHANGE</div>
@@ -367,6 +373,7 @@
   <script src="js/enemyart.js"></script>
   <script src="js/audio.js"></script>
   <script src="js/presence.js"></script>
+  <script src="js/discord.js"></script>
   <script src="js/leaderboard.js"></script>
   <script src="js/devpanel.js"></script>
   <script src="js/game.js"></script>

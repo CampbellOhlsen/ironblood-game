@@ -1,5 +1,12 @@
 # IRONBLOOD — art and audio credits
 
+## Discord sign-in branding
+
+- `assets/discord-logo.svg`: Discord logo (Clyde mark), official Discord brand
+  asset used unmodified in shape and colour (`#5865F2`) on the
+  "Sign in with Discord" button, following Discord's brand guidelines.
+  Discord and the Discord logo are trademarks of Discord Inc.
+
 The characters, small stage foes and boss attack effects in IRONBLOOD use
 free pixel-art sprite packs from these sources. All packs are CC0 or CC BY
 4.0 (commercial use allowed). Arena backdrops, hazards, particles, UI,

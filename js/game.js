@@ -685,6 +685,15 @@ const upgradeBoardEl = document.getElementById('upgradeBoard');
 const lobbyNameEl = document.getElementById('lobbyName');
 const menuNameEl = document.getElementById('menuName');
 const NAME_FIELDS = [menuNameEl, lobbyNameEl].filter(Boolean);
+const menuDiscordBtn = document.getElementById('menuDiscordBtn');
+const lobbyDiscordBtn = document.getElementById('lobbyDiscordBtn');
+const DISCORD_SIGNIN_BTNS = [menuDiscordBtn, lobbyDiscordBtn].filter(Boolean);
+const menuDiscordLock = document.getElementById('menuDiscordLock');
+const lobbyDiscordLock = document.getElementById('lobbyDiscordLock');
+const DISCORD_LOCK_ELS = [menuDiscordLock, lobbyDiscordLock].filter(Boolean);
+const menuDiscordStatus = document.getElementById('menuDiscordStatus');
+const lobbyDiscordStatus = document.getElementById('lobbyDiscordStatus');
+const DISCORD_STATUS_ELS = [menuDiscordStatus, lobbyDiscordStatus].filter(Boolean);
 const classCardsEl = document.getElementById('classCards');
 const classPickEl = document.getElementById('classPick');
 const classPickLabel = document.getElementById('classPickLabel');
@@ -778,7 +787,7 @@ function defaultPlayerName(slot, classId) {
   return CLASSES[(((slot | 0) % CLASSES.length) + CLASSES.length) % CLASSES.length].name;
 }
 function defaultSave() {
-  return { cycle: 1, upgrades: [], highestBoss: 0, runActive: false, bestScore: 0, name: '', class: 'bjorn', difficulty: 'normal', blood: true, musicVol: 100, sfxVol: 100, boonsSeen: [], boonsPicked: [] };
+  return { cycle: 1, upgrades: [], highestBoss: 0, runActive: false, bestScore: 0, name: '', discordId: '', class: 'bjorn', difficulty: 'normal', blood: true, musicVol: 100, sfxVol: 100, boonsSeen: [], boonsPicked: [] };
 }
 function saveParseOpts() {
   return {
@@ -799,6 +808,7 @@ function applyParsedSave(out, s) {
   out.upgrades = s.upgrades;
   out.nameRejected = s.nameRejected;
   out.name = s.name;
+  out.discordId = s.discordId || '';
   out.class = s.class;
   out.difficulty = s.difficulty;
   out.blood = s.blood;
@@ -838,7 +848,7 @@ function loadSave() {
 function writeSave() {
   if (saveFutureProtected) return false;
   try {
-    const version = Core && typeof Core.SAVE_VERSION === 'number' ? Core.SAVE_VERSION : 3;
+    const version = Core && typeof Core.SAVE_VERSION === 'number' ? Core.SAVE_VERSION : 4;
     localStorage.setItem(SAVE_KEY, JSON.stringify(Object.assign({}, save, { version })));
     if (saveWriteFailed) {
       saveWriteFailed = false;
@@ -5707,15 +5717,18 @@ function promptForName() {
     try { menuNameEl.focus(); } catch (err) { /* ignore */ }
   }
 }
+function syncOneNameInput(el, nm, ph, locked) {
+  el.placeholder = ph;
+  if (locked) { el.value = nm; return; }
+  // A refused draft stays in its field so the player can edit it.
+  if (document.activeElement !== el && !el.classList.contains('invalid')) el.value = nm;
+}
 function syncNameInputs() {
   const lp = getLocalPlayer();
   const nm = save.name || '';
   const ph = lp && lp.isLocal ? defaultPlayerName(lp.slot, lp.classId) : defaultPlayerName(0, save.class);
-  for (const el of NAME_FIELDS) {
-    // A refused draft stays in its field so the player can edit it.
-    if (document.activeElement !== el && !el.classList.contains('invalid')) el.value = nm;
-    el.placeholder = ph;
-  }
+  const locked = discordLocked();
+  for (const el of NAME_FIELDS) syncOneNameInput(el, nm, ph, locked);
   if (nameMustPick && menuNameEl) setNameError(menuNameEl, true);
 }
 /** True when a typed name and its cleaned form both pass the name filter. */
@@ -5727,6 +5740,7 @@ function nameDraftAllowed(raw) {
 // version of itself in the save.
 function checkNameInput(el) {
   if (!el) return false;
+  if (discordLocked()) return true;
   const ok = nameDraftAllowed(el.value);
   setNameError(el, !ok);
   return ok;
@@ -5764,6 +5778,7 @@ function applyLocalName(lp, nm) {
   if (game.state === 'playing' || game.state === 'paused') syncHud();
 }
 function setSavedName(raw, el) {
+  if (discordLocked()) { syncNameInputs(); return false; }
   const nm = cleanPlayerName(raw);
   if (!nameDraftAllowed(raw)) {
     // Refuse the name. Keep the typed text and the focus so it can be edited;
@@ -5780,6 +5795,82 @@ function setSavedName(raw, el) {
   const lp = getLocalPlayer();
   if (lp && lp.isLocal) applyLocalName(lp, nm);
   syncNameInputs();
+  return true;
+}
+
+/* ---- Discord sign-in: verified name lock, save link and sign-out ---- */
+function discordLocked() {
+  return !!(save && save.discordId && save.name);
+}
+function discordDisplayName(username) {
+  const text = String(username == null ? '' : username).trim();
+  const nm = cleanPlayerName(text);
+  if (!nm || !nameAllowed(text) || !nameAllowed(nm)) return '';
+  return nm;
+}
+function setDiscordStatus(text, kind) {
+  for (const el of DISCORD_STATUS_ELS) {
+    el.textContent = text || '';
+    el.classList.toggle('show', !!text);
+    el.classList.toggle('ok', kind === 'ok');
+    el.classList.toggle('err', kind === 'err');
+  }
+}
+function discordConfigured() {
+  const DA = typeof IB !== 'undefined' ? IB.DiscordAuth : null;
+  return !!(DA && typeof DA.isConfigured === 'function' && DA.isConfigured());
+}
+function syncDiscordButton(btn, configured, locked) {
+  btn.classList.toggle('hidden', !configured || locked);
+  btn.disabled = locked || !configured;
+}
+function syncDiscordField(field, locked) {
+  field.readOnly = locked;
+  field.classList.toggle('discord-locked-input', locked);
+  field.setAttribute('aria-readonly', locked ? 'true' : 'false');
+  field.title = locked ? 'Name from Discord · locked' : '';
+  if (locked) field.value = save.name;
+}
+function syncDiscordUi() {
+  const locked = discordLocked();
+  const configured = discordConfigured();
+  for (const btn of DISCORD_SIGNIN_BTNS) syncDiscordButton(btn, configured, locked);
+  for (const el of DISCORD_LOCK_ELS) el.classList.toggle('hidden', !locked);
+  for (const field of NAME_FIELDS) syncDiscordField(field, locked);
+  if (menuEl) menuEl.classList.toggle('discord-locked-state', locked);
+}
+function validDiscordUser(user) {
+  if (!user || typeof user !== 'object') return null;
+  const id = Core.cleanDiscordId(user.id);
+  const nm = discordDisplayName(user.username);
+  if (!id || !nm) return null;
+  return { id, nm };
+}
+function applyLinkedNameLocal(nm) {
+  const lp = getLocalPlayer();
+  if (lp && lp.isLocal) applyLocalName(lp, nm);
+}
+function applyDiscordSignIn(user) {
+  const info = validDiscordUser(user);
+  if (!info) return false;
+  save.discordId = info.id;
+  save.name = info.nm;
+  nameMustPick = false;
+  if (menuEl) menuEl.classList.remove('name-err');
+  for (const field of NAME_FIELDS) setNameError(field, false);
+  if (typeof writeSave === 'function') writeSave();
+  applyLinkedNameLocal(info.nm);
+  syncNameInputs();
+  syncDiscordUi();
+  return true;
+}
+function signOutDiscord() {
+  if (!save || !save.discordId) return false;
+  save.discordId = '';
+  if (typeof writeSave === 'function') writeSave();
+  syncNameInputs();
+  syncDiscordUi();
+  setDiscordStatus('Signed out. Pick any free name.', 'ok');
   return true;
 }
 
@@ -6005,6 +6096,7 @@ function refreshMenuAfterStorageSync() {
   if (typeof Sound !== 'undefined' && Sound && typeof Sound.setVolumes === 'function') Sound.setVolumes(save.musicVol, save.sfxVol);
   syncDifficultyPicker();
   syncNameInputs();
+  if (typeof syncDiscordUi === 'function') syncDiscordUi();
   syncSecondaryClassPickers();
   refreshBestLabels();
 }
@@ -9256,13 +9348,51 @@ function onShareLinkFocus() { try { shareLinkEl.select(); } catch (e) { /* ignor
 
 function bindNameInput(el) {
   if (!el) return;
-  el.addEventListener('input', () => checkNameInput(el));
+  el.addEventListener('beforeinput', (e) => { if (discordLocked()) e.preventDefault(); });
+  el.addEventListener('input', () => { if (discordLocked()) { syncNameInputs(); return; } checkNameInput(el); });
   el.addEventListener('change', () => { if (setSavedName(el.value, el)) { try { el.blur(); } catch (err) { /* ignore */ } } });
 }
 
 function bindNameInputs() {
   bindNameInput(menuNameEl);
   bindNameInput(lobbyNameEl);
+}
+
+function discordSignInFailure(result) {
+  const err = result && result.error;
+  if (err === 'disabled') { setDiscordStatus('', ''); syncDiscordUi(); return; }
+  if (err === 'cancelled') { setDiscordStatus('Discord sign-in cancelled.', ''); return; }
+  if (err === 'popup_blocked') { setDiscordStatus('Allow pop-ups to sign in with Discord.', 'err'); return; }
+  setDiscordStatus('Discord sign-in did not finish. Try again.', 'err');
+}
+function discordSignInDone(result) {
+  discordPendingSignIn = false;
+  if (!result || !result.ok) { discordSignInFailure(result); return; }
+  if (applyDiscordSignIn(result.user)) setDiscordStatus('Signed in with Discord.', 'ok');
+  else setDiscordStatus('That Discord username cannot be used in IRONBLOOD. Sign out or try another account.', 'err');
+}
+function discordSignInError() {
+  discordPendingSignIn = false;
+  setDiscordStatus('Discord sign-in did not finish. Try again.', 'err');
+}
+function onDiscordSignInClick() {
+  if (discordPendingSignIn || discordLocked()) return;
+  const DA = typeof IB !== 'undefined' ? IB.DiscordAuth : null;
+  if (!DA || typeof DA.signIn !== 'function' || typeof DA.isConfigured !== 'function' || !DA.isConfigured()) {
+    syncDiscordUi();
+    return;
+  }
+  discordPendingSignIn = true;
+  setDiscordStatus('Opening Discord sign-in...', '');
+  Promise.resolve(DA.signIn(window.location.origin)).then(discordSignInDone, discordSignInError);
+}
+function onDiscordSignOutClick() { signOutDiscord(); }
+function bindDiscordButtons() {
+  for (const btn of DISCORD_SIGNIN_BTNS) btn.addEventListener('click', onDiscordSignInClick);
+  const menuOut = document.getElementById('menuDiscordSignout');
+  const lobbyOut = document.getElementById('lobbyDiscordSignout');
+  if (menuOut) menuOut.addEventListener('click', onDiscordSignOutClick);
+  if (lobbyOut) lobbyOut.addEventListener('click', onDiscordSignOutClick);
 }
 
 function onPauseButtonClick() { if (game.state === 'playing' || game.state === 'paused') togglePause(); }
@@ -9374,6 +9504,7 @@ function bindDocumentClickBlur() {
    saves only run on blur/Enter, so closing a tab right after typing could
    otherwise lose the name. */
 function flushPendingNameSave() {
+  if (typeof discordLocked === 'function' && discordLocked()) return false;
   const field = document.activeElement;
   const naming = field === menuNameEl || field === lobbyNameEl;
   if (!naming || !nameDraftAllowed(field.value)) return false;
@@ -9514,6 +9645,7 @@ function bindEvents() {
   bindLobbyScreenButtons();
   bindPauseAndEndButtons();
   bindNameInputs();
+  bindDiscordButtons();
   bindDocumentClickBlur();
   bindPageHide();
   bindTouchJoystick();
@@ -9526,6 +9658,7 @@ function bindEvents() {
    ============================================================ */
 let lastFrame = performance.now();
 let acc = 0;
+let discordPendingSignIn = false;
 
 function guestFrameSimulation(dt) {
   if (game.state === 'playing' || game.state === 'paused') {
@@ -9657,6 +9790,7 @@ function boot() {
   renderClassCards();
   syncDifficultyPicker();
   syncNameInputs();
+  syncDiscordUi();
   if (nameMustPick) {
     setNameError(menuNameEl, true);
     try { menuNameEl.focus(); } catch (err) { /* ignore */ }

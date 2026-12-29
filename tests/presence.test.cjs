@@ -441,14 +441,14 @@ test('presence worker isolates schema/cleanup per database and hardens request e
   const first = await call('GET', '/presence');
   assert.equal(first.status, 200);
   assert.equal(first.headers.get('x-content-type-options'), 'nosniff');
-  assert.equal(countSql(/^CREATE TABLE/), 4, 'presence, leaderboard and limit tables created once');
+  assert.equal(countSql(/^CREATE TABLE/), 6, 'presence, leaderboard, limit and Discord OAuth tables created once');
   assert.equal(countSql(/^CREATE INDEX/), 2, 'presence and leaderboard indexes created once');
   assert.equal(countSql(/^DELETE FROM presence WHERE last_seen/), 1, 'first count cleans stale rows');
 
   // Second request on the same database reuses the schema and cleanup throttle.
   await call('POST', '/presence', { id: 'session-one' });
   await call('GET', '/presence');
-  assert.equal(countSql(/^CREATE TABLE/), 4);
+  assert.equal(countSql(/^CREATE TABLE/), 6);
   assert.equal(countSql(/^CREATE INDEX/), 2);
   assert.equal(countSql(/^DELETE FROM presence WHERE last_seen/), 1, 'cleanup throttled inside the interval');
   assert.equal(db.rows.size, 1);
@@ -458,7 +458,7 @@ test('presence worker isolates schema/cleanup per database and hardens request e
   const env2 = { PRESENCE_DB: db2, PRESENCE_CLEANUP_MS: 60000 };
   const second = await worker.fetch(new Request('https://presence.test/presence'), env2);
   assert.equal(second.status, 200);
-  assert.equal(db2.log.filter((sql) => /^CREATE TABLE/.test(sql)).length, 4);
+  assert.equal(db2.log.filter((sql) => /^CREATE TABLE/.test(sql)).length, 6);
   assert.equal(db2.log.filter((sql) => /^DELETE FROM presence WHERE last_seen/.test(sql)).length, 1);
 
   // Origin handling at the HTTP boundary.
@@ -721,7 +721,7 @@ test('leaderboard worker stores shared runs from allowed origins and returns eve
   assert.equal((await call('POST', '/leaderboard', { id: 'x' }, 'https://campbellohlsen.github.io')).status, 400);
   assert.equal((await call('POST', '/leaderboard', 'x'.repeat(5000), 'https://campbellohlsen.github.io')).status, 413);
   assert.equal((await call('GET', '/leaderboard', undefined, 'https://evil.example')).status, 200, 'reading the board needs no origin');
-  assert.equal(db.log.filter((sql) => /^CREATE TABLE/.test(sql)).length, 4, 'all tables are ensured once');
+  assert.equal(db.log.filter((sql) => /^CREATE TABLE/.test(sql)).length, 6, 'all tables are ensured once');
   assert.equal(db.log.filter((sql) => /^CREATE INDEX/.test(sql)).length, 2, 'both indexes are ensured once');
 });
 

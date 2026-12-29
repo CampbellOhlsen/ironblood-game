@@ -1211,7 +1211,13 @@ body.touch .touch-ui:not(.hidden) { display: block; }
   .lobby-roster { margin-bottom: calc(var(--s) * .35); }
   .lobby-name-row { margin-bottom: calc(var(--s) * .35); padding: calc(var(--s) * .1) calc(var(--s) * .5); gap: calc(var(--s) * .4); }
   .lobby-name-row .name-label { font-size: calc(var(--s) * .9); }
-  .lobby-name-row .name-input { width: calc(var(--s) * 11.5); padding: calc(var(--s) * .12) calc(var(--s) * .4) calc(var(--s) * .08); font-size: calc(var(--s) * 1.02); }
+  .lobby-name-row .name-input { width: calc(var(--s) * 10.5); padding: calc(var(--s) * .12) calc(var(--s) * .4) calc(var(--s) * .08); font-size: calc(var(--s) * 1.02); }
+  .discord-btn { font-size: calc(var(--s) * .72); padding: calc(var(--s) * .22) calc(var(--s) * .45) calc(var(--s) * .18); gap: calc(var(--s) * .28); }
+  .discord-logo, .discord-btn .discord-logo { height: calc(var(--s) * .95); }
+  .discord-locked { margin-top: calc(var(--s) * .16); font-size: calc(var(--s) * .68); gap: calc(var(--s) * .35); }
+  .discord-locked .discord-logo { height: calc(var(--s) * .8); }
+  .discord-signout { font-size: calc(var(--s) * .64); padding: calc(var(--s) * .16) calc(var(--s) * .4) calc(var(--s) * .12); }
+  .discord-status { font-size: calc(var(--s) * .68); margin-top: calc(var(--s) * .1); }
   #lobby .name-error { margin: 1px auto calc(var(--s) * .25); font-size: 10px; }
   .lobby-status { font-size: calc(var(--s) * .9); margin-bottom: calc(var(--s) * .3); }
   .btn-compact { font-size: calc(var(--s) * 1.25); padding: calc(var(--s) * .7) calc(var(--s) * 1.6) calc(var(--s) * .6); }
@@ -1617,6 +1623,113 @@ body.touch .touch-ui:not(.hidden) { display: block; }
   border-top-color: #ffe6b0;
   box-shadow: 0 0 0 3px rgba(224, 168, 74, .16), 0 0 calc(var(--s) * 1.2) rgba(224, 168, 74, .35), inset 0 0 calc(var(--s) * .9) rgba(0, 0, 0, .82);
 }
+/* Discord-locked name: read-only, clearly marked as coming from Discord. */
+.name-input.discord-locked-input {
+  border-color: #8fe3a8;
+  border-top-color: #d6ffe1;
+  border-bottom-color: #3e7f53;
+  color: #effff2;
+  background:
+    repeating-linear-gradient(92deg, rgba(255, 255, 255, .028) 0 2px, rgba(0, 0, 0, 0) 2px 7px),
+    linear-gradient(180deg, #27372e 0%, #17231c 50%, #0d1410 100%);
+  box-shadow: inset 0 0 calc(var(--s) * .9) rgba(0, 0, 0, .82), 0 0 calc(var(--s) * .8) rgba(88, 101, 242, .18);
+  cursor: not-allowed;
+}
+.name-input.discord-locked-input:focus {
+  border-color: #a8f0bc;
+  border-top-color: #e6fff0;
+  box-shadow: 0 0 0 3px rgba(143, 227, 168, .16), inset 0 0 calc(var(--s) * .9) rgba(0, 0, 0, .82);
+}
+
+/* Discord sign-in button: official logo (unmodified shape and #5865F2 colour)
+   inside the game's dark iron plaque style. */
+.discord-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: calc(var(--s) * .38);
+  padding: calc(var(--s) * .3) calc(var(--s) * .7) calc(var(--s) * .24);
+  font-family: var(--cond);
+  font-weight: 800;
+  font-size: calc(var(--s) * .82);
+  line-height: 1;
+  letter-spacing: .05em;
+  white-space: nowrap;
+  color: #f2f3ff;
+  background:
+    repeating-linear-gradient(94deg, rgba(255, 255, 255, .03) 0 2px, rgba(0, 0, 0, 0) 2px 6px),
+    linear-gradient(180deg, #2a2d42 0%, #1b1d2d 60%, #10111b 100%);
+  border: 1px solid #5865F2;
+  border-radius: 3px;
+  box-shadow: 0 0 0 2px #080909, 0 calc(var(--s) * .2) 0 #080909, inset 0 0 calc(var(--s) * .7) rgba(0, 0, 0, .5);
+  cursor: pointer;
+  text-shadow: 0 1px 0 #000;
+  transition: transform .12s ease, border-color .12s ease, box-shadow .12s ease, background .12s ease;
+}
+.discord-btn:hover, .discord-btn:focus-visible {
+  border-color: #8b93ff;
+  background:
+    repeating-linear-gradient(94deg, rgba(255, 255, 255, .035) 0 2px, rgba(0, 0, 0, 0) 2px 6px),
+    linear-gradient(180deg, #343858 0%, #22253a 60%, #141624 100%);
+  box-shadow: 0 0 0 2px #080909, 0 calc(var(--s) * .2) 0 #080909, 0 0 calc(var(--s) * .9) rgba(88, 101, 242, .4);
+  outline: none;
+  transform: translateY(calc(var(--s) * -.1));
+}
+.discord-btn:disabled { opacity: .55; cursor: not-allowed; transform: none; }
+.discord-logo { flex: 0 0 auto; display: block; height: calc(var(--s) * 1.15); width: auto; }
+.discord-btn .discord-logo { height: calc(var(--s) * 1.15); }
+.discord-locked {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: calc(var(--s) * .55);
+  margin-top: calc(var(--s) * .25);
+  font-family: var(--cond);
+  font-weight: 800;
+  font-size: calc(var(--s) * .76);
+  letter-spacing: .1em;
+  color: #bff0c8;
+  text-shadow: 0 1px 0 #000;
+  animation: nameErrIn .18s ease-out both;
+}
+.discord-lock-text { display: inline-flex; align-items: center; gap: calc(var(--s) * .32); white-space: nowrap; }
+.discord-locked .discord-logo { height: calc(var(--s) * .95); }
+.discord-signout {
+  font-family: var(--cond);
+  font-weight: 800;
+  font-size: calc(var(--s) * .72);
+  line-height: 1;
+  letter-spacing: .08em;
+  padding: calc(var(--s) * .22) calc(var(--s) * .55) calc(var(--s) * .18);
+  color: #ffd8c0;
+  background: linear-gradient(180deg, #3a2620 0%, #201512 100%);
+  border: 1px solid rgba(182, 166, 136, .45);
+  border-radius: 2px;
+  box-shadow: 0 0 0 2px #080909;
+  cursor: pointer;
+  text-transform: uppercase;
+}
+.discord-signout:hover, .discord-signout:focus-visible { border-color: var(--gold); color: #fff3da; outline: none; }
+.discord-status {
+  position: relative;
+  z-index: 3;
+  display: none;
+  max-width: 100%;
+  margin-top: calc(var(--s) * .18);
+  font-family: var(--cond);
+  font-weight: 700;
+  font-size: calc(var(--s) * .76);
+  line-height: 1.3;
+  letter-spacing: .06em;
+  text-align: center;
+  color: rgba(214, 198, 170, .82);
+  text-shadow: 0 1px 0 #000;
+}
+.discord-status.show { display: block; }
+.discord-status.ok { color: #b7e36b; }
+.discord-status.err { color: #ffb09a; }
 
 /* Blocked-name message: shown under the name field only when a name is refused. */
 .name-input.invalid {
@@ -1928,7 +2041,9 @@ body.touch .touch-ui:not(.hidden) { display: block; }
   .quit-confirm { margin-top: calc(var(--s) * .6); padding: calc(var(--s) * .7) calc(var(--s) * 1.1) calc(var(--s) * .8); }
   .quit-title { font-size: calc(var(--s) * 1.6); }
   .quit-text { font-size: calc(var(--s) * .86); margin-bottom: calc(var(--s) * .6); }
-  .menu-name-row { margin-top: calc(var(--s) * .55); }
+  .menu-name-row { margin-top: calc(var(--s) * .55); gap: calc(var(--s) * .45); padding: calc(var(--s) * .2) calc(var(--s) * .55); }
+  .menu-name-row .name-input { width: calc(var(--s) * 11); padding: calc(var(--s) * .2) calc(var(--s) * .45) calc(var(--s) * .14); font-size: calc(var(--s) * 1.16); }
+  .menu-name-row .name-label { font-size: calc(var(--s) * .96); }
   .class-pick { margin-top: calc(var(--s) * .7); gap: calc(var(--s) * .35); }
   .class-pick-label { font-size: calc(var(--s) * .82); }
   .class-cards { gap: calc(var(--s) * .4); }

@@ -30,3 +30,18 @@ CREATE TABLE IF NOT EXISTS leaderboard_names (
   name TEXT PRIMARY KEY,
   last_at INTEGER NOT NULL
 );
+
+-- Short-lived Discord OAuth2 state + PKCE records and one-time login codes.
+CREATE TABLE IF NOT EXISTS discord_oauth_states (
+  state TEXT PRIMARY KEY,
+  verifier TEXT NOT NULL,
+  origin TEXT NOT NULL,
+  nonce TEXT NOT NULL,
+  expires_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS discord_login_codes (
+  code TEXT PRIMARY KEY,
+  discord_id TEXT NOT NULL,
+  username TEXT NOT NULL,
+  expires_at INTEGER NOT NULL
+);

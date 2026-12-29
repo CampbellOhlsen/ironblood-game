@@ -736,17 +736,17 @@ test('old 8-boss saves still load, keep progress, and new bosses cap at 10', () 
 });
 
 test('save versions: old saves migrate, valid versions pass, and future or invalid versions are reported', () => {
-  assert.equal(C.SAVE_VERSION, 3);
+  assert.equal(C.SAVE_VERSION, 4);
   assert.equal(C.parseSaveState(JSON.stringify({ cycle: 2, highestBoss: 3 }), SAVE_OPTS).damaged, false, 'old save without a version is healthy');
-  for (const v of [0, 1, 2, 3, '2', '3']) {
+  for (const v of [0, 1, 2, 3, 4, '2', '3', '4']) {
     const res = C.parseSaveState(JSON.stringify({ version: v, cycle: 2 }), SAVE_OPTS);
     assert.equal(res.damaged, false, 'valid version ' + v);
     assert.equal(res.value.cycle, 2);
     assert.equal(res.future, undefined);
   }
-  const future = C.parseSaveState(JSON.stringify({ version: 4, cycle: 2, name: 'RUNE' }), SAVE_OPTS);
+  const future = C.parseSaveState(JSON.stringify({ version: 5, cycle: 2, name: 'RUNE' }), SAVE_OPTS);
   assert.deepEqual(future, { value: null, damaged: false, future: true });
-  assert.equal(C.parseSave(JSON.stringify({ version: 4 }), SAVE_OPTS), null, 'future save is not parsed as a current save');
+  assert.equal(C.parseSave(JSON.stringify({ version: 5 }), SAVE_OPTS), null, 'future save is not parsed as a current save');
   for (const bad of ['4x', {}, [], true, -2]) {
     const res = C.parseSaveState(JSON.stringify({ version: bad }), SAVE_OPTS);
     assert.equal(res.damaged, true, 'bad version ' + JSON.stringify(bad));
@@ -757,7 +757,7 @@ test('save versions: old saves migrate, valid versions pass, and future or inval
 test('parseSave fills defaults for an empty object and rejects an array save', () => {
   const out = C.parseSave('{}', SAVE_OPTS);
   assert.deepEqual(out, {
-    cycle: 1, highestBoss: 0, runActive: false, upgrades: [], name: '', nameRejected: false,
+    cycle: 1, highestBoss: 0, runActive: false, upgrades: [], name: '', nameRejected: false, discordId: '',
     class: 'bjorn', difficulty: 'normal', blood: true, bestScore: 0,
     musicVol: 100, sfxVol: 100, boonsSeen: [], boonsPicked: []
   });

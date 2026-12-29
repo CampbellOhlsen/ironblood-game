@@ -97,7 +97,7 @@ const SAVE_HELPERS = [
   'backupFutureSave', 'loadSave', 'writeSave', 'saveAlertCopy', 'showSaveDamageWarning', 'noteSaveFailure'
 ];
 
-test('round 9: save v1 and v2 migrate to v3; null version, corrupt mid-migration and quota failures are handled', () => {
+test('round 9: save v1 and v2 migrate to the current version; null version, corrupt mid-migration and quota failures are handled', () => {
   const nullVersion = Core.parseSaveState(JSON.stringify({ version: null, cycle: 2, name: 'RUNE' }), { upgradeIds: ['vigor'], classIds: ['bjorn'], difficultyIds: ['normal'] });
   assert.equal(nullVersion.damaged, true, 'an explicit null version is damage');
   assert.equal(nullVersion.value.cycle, 2, 'usable fields still normalise');
@@ -116,7 +116,7 @@ test('round 9: save v1 and v2 migrate to v3; null version, corrupt mid-migration
   v1.save = loadedV1;
   assert.equal(v1.writeSave(), true);
   const migrated = JSON.parse(v1storage.store.get('ironblood.save.v2'));
-  assert.equal(migrated.version, 3);
+  assert.equal(migrated.version, Core.SAVE_VERSION);
   assert.equal(migrated.name, 'RUNE');
   assert.equal(migrated.class, 'sigrun');
   assert.equal(migrated.blood, false);
@@ -131,7 +131,7 @@ test('round 9: save v1 and v2 migrate to v3; null version, corrupt mid-migration
   delete loadedV2.nameRejected;
   v2.save = loadedV2;
   assert.equal(v2.writeSave(), true);
-  assert.equal(JSON.parse(v2storage.store.get('ironblood.save.v2')).version, 3);
+  assert.equal(JSON.parse(v2storage.store.get('ironblood.save.v2')).version, Core.SAVE_VERSION);
 
   // Corrupt mid-migration: one wrong field type resets the save and clears the key.
   const badStorage = fakeStorage({ 'ironblood.save.v2': JSON.stringify({ version: 2, name: 'RUNE', cycle: 2, upgrades: 'not-an-array' }), 'ironblood.best': '800' });
@@ -160,7 +160,7 @@ test('round 9: save v1 and v2 migrate to v3; null version, corrupt mid-migration
   assert.equal(quota.writeSave(), true);
   assert.equal(quota.saveWriteFailed, false);
   assert.equal(quota.menuStatusEl.textContent, '');
-  assert.equal(JSON.parse(quotaStorage.store.get('ironblood.save.v2')).version, 3);
+  assert.equal(JSON.parse(quotaStorage.store.get('ironblood.save.v2')).version, Core.SAVE_VERSION);
 });
 
 test('round 9: two-tab storage events apply valid saves, reset on damaged saves, and never wipe a live run', () => {
