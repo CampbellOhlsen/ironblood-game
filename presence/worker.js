@@ -249,6 +249,246 @@ function isRunObject(raw) {
   return !!raw && typeof raw === 'object' && !Array.isArray(raw);
 }
 
+/* ---- run plausibility: score cap from the live game balance ----
+   The cap is the most score a run with its fields can really reach: all
+   boss health it can fight (at the highest boon scaling its picks allow)
+   and all stage foes in the waves it cleared, scored at the best rate
+   (boss hits 10 x combo 5, foe hits 6 x combo 5), plus the largest kill
+   bonuses and the victory survivor bonus. One percent covers integer
+   rounding. Runs above the cap, below the smallest kill bonuses, with
+   party damage outside the health the run can remove, or with an
+   impossible timestamp are rejected on POST and hidden on GET. */
+const SCORE_CAP_MARGIN = 1.01;
+const SCORE_CAP_MAX = 1000000000;
+const RUN_FUTURE_SKEW_MS = 300000;
+const MIN_RUN_AT_MS = Date.UTC(2026, 11, 1);
+const STAGE_WAVES = 3;
+const BOSS_COUNT = 10;
+const BOSS_HP_TUNE = 1.32;
+const BOON_HP_SCALE = 0.40;
+const BOON_POWER_MAX = 0.25;
+const BOON_POWER_MIN = 0.08;
+const CYCLE_PICKS = 39;
+const POWER_PICKS_MAX = 539;
+const SAVE_BOONS_MAX = 500;
+const SCORE_BOSS_MUL = 50;
+const SCORE_ENEMY_MUL = 30;
+const KILL_BONUS_MUL = 5;
+const ACCOUNT_RUNS_MAX = 10;
+const LEADERBOARD_SCAN_MAX = 5000;
+const BOSS_HP = [560, 640, 720, 820, 960, 1060, 1200, 1450, 1600, 1850];
+const KILL_BONUS = [1500, 2000, 2500, 3000, 4000, 5000, 6000, 8000, 10000, 14000];
+const ENEMY_SET_HP = [1.00, 1.00, 0.95, 1.08, 1.06, 1.06, 1.04, 1.16, 1.20, 1.26];
+const DIFF_HP_MUL = { easy: 0.78, normal: 1, hard: 1.28 };
+const WAVE_HP_MUL = [1, 1.24, 1.46];
+// Boon, boon-upgrade and synergy power values from js/game.js and js/core.js.
+const BOON_POWER = { whetstone: .25, fury: .20, boots: .08, reach: .10, vigor: .13, wind: .10, thirst: .20, ruin: .20, hide: .15, bane: .14, sweep: .14, parry: .12, pierce: .15, stagger: .16, counter: .14 };
+const BOON_UPGRADE_POWER = { whetstone: .36, fury: .36, boots: .30, reach: .30, vigor: .34, wind: .30, thirst: .36, ruin: .38, hide: .36, bane: .30, sweep: .28, parry: .28, pierce: .30, stagger: .30, counter: .30 };
+const BOON_SYNERGIES = [
+  { req: [['whetstone', 2], ['fury', 2]], power: .30 },
+  { req: [['thirst', 2], ['fury', 2]], power: .25 },
+  { req: [['hide', 2], ['parry', 2]], power: .25 },
+  { req: [['ruin', 2], ['bane', 2]], power: .30 },
+  { req: [['reach', 3], ['sweep', 3]], power: .25 },
+  { req: [['stagger', 2], ['bane', 2]], power: .25 },
+  { req: [['boots', 2], ['wind', 2]], power: .25 },
+  { req: [['counter', 2], ['parry', 2]], power: .25 },
+  { req: [['pierce', 3], ['reach', 3]], power: .25 },
+  { req: [['vigor', 3], ['hide', 3]], power: .35 },
+  { req: [['whetstone', 2], ['fury', 2], ['ruin', 2]], power: .30 },
+  { req: [['vigor', 2], ['hide', 2], ['thirst', 2]], power: .25 }
+];
+
+/** Counts and synergy power for one subset of active synergies. */
+function powerSubset(mask) {
+  const counts = Object.create(null);
+  let syn = 0;
+  for (let i = 0; i < BOON_SYNERGIES.length; i++) {
+    if (!(mask & (1 << i))) continue;
+    const s = BOON_SYNERGIES[i];
+    syn += s.power;
+    for (const [id, n] of s.req) counts[id] = Math.max(counts[id] || 0, n);
+  }
+  return { counts, syn };
+}
+
+/** Copy cost, fixed power and upgrade gains of one synergy subset. */
+function powerSubsetPlan(mask) {
+  const { counts, syn } = powerSubset(mask);
+  let cost = 0;
+  let fixed = syn;
+  let hasWhetstone = false;
+  const gains = [];
+  for (const id in counts) {
+    const n = counts[id];
+    cost += n;
+    fixed += BOON_POWER[id] * n;
+    if (id === 'whetstone') hasWhetstone = true;
+    const gain = BOON_UPGRADE_POWER[id] - BOON_POWER_MAX;
+    if (gain > 0) gains.push(gain);
+  }
+  if (!hasWhetstone) gains.push(BOON_UPGRADE_POWER.whetstone - BOON_POWER_MAX);
+  gains.sort((a, b) => b - a);
+  return { cost, fixed, gains };
+}
+
+/** Raise the power limit table with every budget this subset can fill. */
+function fillPowerLimit(limit, plan) {
+  if (plan.cost > POWER_PICKS_MAX) return;
+  let pref = 0;
+  const cum = [0];
+  for (const g of plan.gains) { pref += g; cum.push(pref); }
+  for (let b = plan.cost; b <= POWER_PICKS_MAX; b++) {
+    const spare = b - plan.cost;
+    const value = plan.fixed + BOON_POWER_MAX * spare + cum[Math.min(spare, plan.gains.length)];
+    limit[b] = Math.max(limit[b], value);
+  }
+}
+
+/** Highest boon power an account can hold with 0..539 picks. */
+function buildPowerLimit() {
+  const limit = new Array(POWER_PICKS_MAX + 1).fill(0);
+  for (let mask = 0; mask < (1 << BOON_SYNERGIES.length); mask++) fillPowerLimit(limit, powerSubsetPlan(mask));
+  return limit;
+}
+const BOON_POWER_LIMIT = buildPowerLimit();
+
+function maxBoonPower(picks) {
+  const b = Math.max(0, Math.min(POWER_PICKS_MAX, Math.round(Number(picks) || 0)));
+  return BOON_POWER_LIMIT[b];
+}
+function diffHpMul(diffId) { return DIFF_HP_MUL[diffId] || DIFF_HP_MUL.normal; }
+
+/** Stage wave layout from Core.stageWaveSpec and Core.stageWaveRespawns. */
+function waveSpec(cycle, partySize, wave) {
+  const base = Math.min(6, 4 + (partySize >= 2) + (partySize >= 4) + (cycle >= 3));
+  const count = wave === 0 ? base : Math.min(6, base + wave);
+  const rangedCap = (partySize >= 3 || cycle >= 4) ? 2 : 1;
+  const ranged = Math.min(count - 1, rangedCap);
+  const respawns = Math.min(6, 4 + (wave >= 1) + (wave >= 2) + (partySize >= 2) + (cycle >= 3));
+  return { count, ranged, melee: count - ranged, respawns, hpMul: WAVE_HP_MUL[Math.max(0, Math.min(2, wave))] };
+}
+
+/** Full and minimum health of one cleared wave (respawn mix can vary). */
+function waveEnemyHp(cycle, partySize, diffId, bossIndex, wave) {
+  const spec = waveSpec(cycle, partySize, wave);
+  const scale = ENEMY_SET_HP[bossIndex] * (1 + 0.075 * bossIndex) * (1 + 0.22 * (cycle - 1)) * (1 + 0.18 * (partySize - 1)) * diffHpMul(diffId) * spec.hpMul;
+  const meleeHp = Math.max(1, Math.round(70 * scale));
+  const rangedHp = Math.max(1, Math.round(50 * scale));
+  const initial = spec.melee * meleeHp + spec.ranged * rangedHp;
+  return { full: initial + spec.respawns * Math.max(meleeHp, rangedHp), minFull: initial + spec.respawns * Math.min(meleeHp, rangedHp) };
+}
+
+function bossBaseMaxHp(bossIndex, cycle, partySize, diffId, picks) {
+  const base = Math.round(BOSS_HP[bossIndex] * BOSS_HP_TUNE * (1 + 0.5 * (cycle - 1)) * (1 + BOON_HP_SCALE * maxBoonPower(picks)) * diffHpMul(diffId));
+  return Math.round(base * (1 + 0.65 * (partySize - 1)));
+}
+function bossBaseMinHp(bossIndex, cycle, partySize, diffId, picks) {
+  const base = Math.round(BOSS_HP[bossIndex] * BOSS_HP_TUNE * (1 + 0.5 * (cycle - 1)) * (1 + BOON_HP_SCALE * BOON_POWER_MIN * picks) * diffHpMul(diffId));
+  return Math.round(base * (1 + 0.65 * (partySize - 1)));
+}
+
+/** Picks held at a point inside a run: saved boons (solo) plus in-run picks. */
+function stagePicks(cycle, partySize, start, stageIndex, picksIntoStage) {
+  const carry = partySize > 1 ? 0 : Math.min(SAVE_BOONS_MAX, CYCLE_PICKS * (cycle - 1) + 4 * start);
+  return carry + 4 * stageIndex + picksIntoStage;
+}
+
+/** Highest score one stage can give: its cleared waves, boss and kill bonus. */
+function stageScore(cycle, partySize, diffId, kills, start, victory, stageIndex) {
+  const bossIndex = start + stageIndex;
+  let total = 0;
+  for (let w = 0; w < STAGE_WAVES; w++) total += SCORE_ENEMY_MUL * waveEnemyHp(cycle, partySize, diffId, bossIndex, w).full;
+  const hp = bossBaseMaxHp(bossIndex, cycle, partySize, diffId, stagePicks(cycle, partySize, start, stageIndex, 3));
+  const failed = !victory && stageIndex === kills;
+  total += SCORE_BOSS_MUL * hp + (failed ? 0 : KILL_BONUS_MUL * KILL_BONUS[bossIndex]);
+  return total;
+}
+
+function victorySurvivor(cycle, partySize, kills, start, victory) {
+  if (!victory) return 0;
+  const carry = partySize > 1 ? 0 : Math.min(SAVE_BOONS_MAX, CYCLE_PICKS * (cycle - 1) + 4 * start);
+  const inRun = partySize > 1 ? CYCLE_PICKS : 4 * kills - 1;
+  return 20 * partySize * (185 + 30 * (carry + inRun));
+}
+
+/** Score ceiling for one run shape: './start' is the first boss of the run. */
+function scenarioCap(cycle, partySize, diffId, kills, start, victory) {
+  const stages = victory ? kills : kills + 1;
+  let total = 0;
+  for (let si = 0; si < stages; si++) total += stageScore(cycle, partySize, diffId, kills, start, victory, si);
+  return total + victorySurvivor(cycle, partySize, kills, start, victory);
+}
+
+function bestSoloCap(cycle, partySize, diffId, kills) {
+  let best = 0;
+  for (let start = 0; start <= BOSS_COUNT - 1 - kills; start++) best = Math.max(best, scenarioCap(cycle, partySize, diffId, kills, start, false));
+  if (kills >= 1) best = Math.max(best, scenarioCap(cycle, partySize, diffId, kills, BOSS_COUNT - kills, true));
+  return best;
+}
+
+/** Highest score a run can reach from its cycle, bosses, party size and difficulty. */
+function runScoreCap(cycle, partySize, kills, diffId) {
+  const n = Math.max(1, Math.min(4, Math.round(Number(partySize) || 1)));
+  const k = Math.max(0, Math.min(BOSS_COUNT, Math.round(Number(kills) || 0)));
+  const c = Math.max(1, Math.min(999, Math.round(Number(cycle) || 1)));
+  const raw = (n > 1 || k === BOSS_COUNT) ? scenarioCap(c, n, diffId, k, 0, k === BOSS_COUNT) : bestSoloCap(c, n, diffId, k);
+  return Math.min(SCORE_CAP_MAX, Math.ceil(raw * SCORE_CAP_MARGIN));
+}
+
+function minKillScore(kills) {
+  let sum = 0;
+  for (let i = 0; i < kills; i++) sum += KILL_BONUS[i];
+  return sum;
+}
+function runTimeFits(at, now) { return at >= MIN_RUN_AT_MS && at <= now + RUN_FUTURE_SKEW_MS; }
+
+/** Health range of one boss stage's three waves (cleared or not). */
+function stageWavesRange(cycle, partySize, diffId, bossIndex) {
+  let min = 0, max = 0;
+  for (let w = 0; w < STAGE_WAVES; w++) {
+    const hp = waveEnemyHp(cycle, partySize, diffId, bossIndex, w);
+    min += hp.minFull;
+    max += hp.full;
+  }
+  return { min, max };
+}
+
+/** Co-op health a run can remove: cleared stages plus its last tries. */
+function coopDamageRange(cycle, partySize, diffId, kills) {
+  let min = 0, max = 0;
+  for (let i = 0; i < kills; i++) {
+    const waves = stageWavesRange(cycle, partySize, diffId, i);
+    min += waves.min + bossBaseMinHp(i, cycle, partySize, diffId, 4 * i + 3);
+    max += waves.max + bossBaseMaxHp(i, cycle, partySize, diffId, 4 * i + 3);
+  }
+  if (kills < BOSS_COUNT) {
+    const waves = stageWavesRange(cycle, partySize, diffId, kills);
+    max += waves.max + bossBaseMaxHp(kills, cycle, partySize, diffId, 4 * kills + 3) - 1;
+  }
+  return { min, max };
+}
+function partyDamageTotal(party) {
+  let total = 0;
+  for (const m of party) total += m.dmg;
+  return total;
+}
+function partyDamagedWrong(run) {
+  if (run.party.length < 2) return false;
+  const range = coopDamageRange(run.cycle, run.party.length, run.diff, run.bosses);
+  const total = partyDamageTotal(run.party);
+  return total < range.min || total > range.max;
+}
+
+/** First reason a sanitised run cannot be real; '' means it fits its fields. */
+function runRejectError(run, now) {
+  if (run.score > runScoreCap(run.cycle, run.party.length, run.bosses, run.diff)) return 'score_too_high';
+  if (run.score < minKillScore(run.bosses)) return 'score_mismatch';
+  if (!runTimeFits(run.at, now)) return 'time_mismatch';
+  if (partyDamagedWrong(run)) return 'party_damage_mismatch';
+  return '';
+}
+
 function clampedInt(raw, min, max, fallback) {
   const n = Math.floor(Number(raw));
   return Number.isFinite(n) ? Math.max(min, Math.min(max, n)) : fallback;
@@ -261,7 +501,7 @@ function clampedScore(raw) {
 
 function runAtTime(raw, clock) {
   const at = Number(raw);
-  return Number.isFinite(at) && at > 0 ? Math.min(clock + 300000, Math.round(at)) : Math.floor(clock);
+  return Number.isFinite(at) && at > 0 ? Math.round(at) : Math.floor(clock);
 }
 
 function sanitizeRun(raw, now) {
@@ -315,10 +555,53 @@ async function purgeUnsignedRuns(env) {
   return Number.isFinite(n) && n > 0 ? n : 0;
 }
 
+/** Board order: highest score, newest time, lowest id. */
+function boardOrder(a, b) {
+  return (b.run.score - a.run.score) || (b.run.at - a.run.at) || (a.run.id < b.run.id ? -1 : 1);
+}
+/** Newest order used to keep an account's newest runs. */
+function newestOrder(a, b) {
+  return (b.run.at - a.run.at) || (b.run.score - a.run.score) || (a.run.id < b.run.id ? -1 : 1);
+}
+function accountBestIds(entries) {
+  const seen = new Set();
+  const ids = new Set();
+  for (const e of entries) {
+    if (seen.has(e.discord)) continue;
+    seen.add(e.discord);
+    ids.add(e.run.id);
+  }
+  return ids;
+}
+function accountNewestIds(entries) {
+  const counts = new Map();
+  const ids = new Set();
+  for (const e of entries.slice().sort(newestOrder)) {
+    const n = counts.get(e.discord) || 0;
+    if (n >= ACCOUNT_RUNS_MAX - 1) continue;
+    counts.set(e.discord, n + 1);
+    ids.add(e.run.id);
+  }
+  return ids;
+}
+/** Keep each account's best run and its newest others; hide the rest. */
+function boardVisibleEntries(entries) {
+  const sorted = entries.slice().sort(boardOrder);
+  const keep = accountNewestIds(sorted);
+  for (const id of accountBestIds(sorted)) keep.add(id);
+  return sorted.filter((e) => keep.has(e.run.id));
+}
+
 async function listRuns(env) {
-  const res = await env.PRESENCE_DB.prepare(LIST_SIGNED_RUNS_SQL).bind(LEADERBOARD_MAX).all();
+  const res = await env.PRESENCE_DB.prepare(LIST_SIGNED_RUNS_SQL).bind(LEADERBOARD_SCAN_MAX).all();
   const rows = res && Array.isArray(res.results) ? res.results : [];
-  return rows.filter(rowHasDiscordLink).map(rowToRun).filter(Boolean);
+  const now = Date.now();
+  const entries = [];
+  for (const row of rows) {
+    const run = rowHasDiscordLink(row) ? rowToRun(row) : null;
+    if (run && !runRejectError(run, now)) entries.push({ run, discord: String(row.discord_id).trim() });
+  }
+  return boardVisibleEntries(entries).slice(0, LEADERBOARD_MAX).map((e) => e.run);
 }
 
 /** Total linked runs for the POST reply, without reading or sanitising rows. */
@@ -445,6 +728,8 @@ async function handleLeaderboardPost(request, env, now, author) {
   const run = parsed.run;
   const existing = await existingRunFor(env, run.id);
   if (runOwnedByOther(existing, author.id)) return json({ error: 'run_owned' }, 403);
+  const rejected = runRejectError(run, now);
+  if (rejected) return json({ error: rejected }, 422);
   const limited = await leaderboardLimitError(request, env, run, now, existing, author.id);
   if (limited) return json({ error: limited.error }, limited.status);
   const saved = await upsertRun(env, run, author.id);
@@ -965,6 +1250,9 @@ async function handlePresence(request, env) {
 export const __test = {
   originAllowed, oauthOriginAllowed, cleanupInterval, readBodyLimited, parsePresenceBody, parseRunBody, sanitizeRun, rowToRun,
   rowHasDiscordLink, purgeUnsignedRuns, PURGE_UNSIGNED_RUNS_SQL, LIST_SIGNED_RUNS_SQL, COUNT_SIGNED_RUNS_SQL,
+  runScoreCap, minKillScore, runRejectError, runTimeFits, coopDamageRange, waveSpec, waveEnemyHp, bossBaseMaxHp,
+  maxBoonPower, BOON_POWER_LIMIT, accountBestIds, accountNewestIds, boardVisibleEntries, listRuns,
+  ACCOUNT_RUNS_MAX, LEADERBOARD_SCAN_MAX, SCORE_CAP_MARGIN, MIN_RUN_AT_MS, KILL_BONUS,
   existingRunFor, sameRunUpdate, runOwnedByOther, consumeNameSlot,
   declaredTooLarge, countRuns, clientIp, leaderboardLimitError, cleanupRateTables,
   constantTimeEqual, cleanupAuthorized, cleanupIdsList, parseCleanupBody, deleteRunsByIds, handleLeaderboardCleanup,

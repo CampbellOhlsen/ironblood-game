@@ -3973,10 +3973,15 @@ input.dev-toggle {
 #menu .menu-home {
   display: flex;
   flex-direction: column;
-  height: 100%;
+  height: calc(100% - var(--s) * 4.2);
   min-height: 0;
-  padding-bottom: calc(var(--s) * 2.9);
+  padding: 0 6px 0 2px;
+  margin: 0 -6px 0 -2px;
   gap: calc(var(--s) * .82);
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: thin;
+  overscroll-behavior: contain;
 }
 #menu.discord-locked-state .menu-home { gap: calc(var(--s) * .24); }
 #menu .menu-panel-head { text-align: left; }
@@ -5009,7 +5014,7 @@ input.dev-toggle {
     overflow-x: hidden;
     scrollbar-width: thin;
   }
-  #menu .menu-home { padding-bottom: 42px; gap: 4px; }
+  #menu .menu-home { height: calc(100% - 46px); gap: 4px; }
   #menu .menu-panel-kicker { font-size: 12px; letter-spacing: 1.5px; }
   #menu .menu-panel-title { font-size: 21px; letter-spacing: 1px; }
   #menu .mode-pick, #menu .mode-pick-cards { gap: 6px; }

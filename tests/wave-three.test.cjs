@@ -151,12 +151,13 @@ test('first pick starts wave 2, second starts wave 3 and the last pick wakes the
   assert.deepEqual(seen, [1, 2], 'no fourth wave');
   assert.deepEqual(bosses, [4], 'last pick wakes the boss');
 
-  // beginStageWave clears any banner, clamps the wave and notifies a co-op host.
-  let spawns = [], snaps = 0, huds = 0;
+  // beginStageWave clears any banner, shows touch controls, clamps the wave and notifies a co-op host.
+  let spawns = [], snaps = 0, huds = 0, touch = [];
   const g2 = { roundIndex: 3, banner: { type: 'x' }, bannerQueue: [{}], stageActive: false, stageClearT: 5 };
   const bw = load(['beginStageWave', 'beginHardWave'], {
     game: g2, net: { mode: 'host' }, hudCache: {},
     spawnStageEnemies(index, wave) { spawns.push([index, wave]); g2.stageWave = wave; },
+    setTouchVisible(on) { touch.push(on); },
     syncHud() { huds++; }, hostSendSnapshot() { snaps++; }
   });
   bw.game.banner = { type: 'old' }; bw.game.bannerQueue = [{}, {}];
@@ -168,6 +169,7 @@ test('first pick starts wave 2, second starts wave 3 and the last pick wakes the
   assert.equal(bw.game.bannerQueue.length, 0);
   assert.equal(snaps, 1);
   assert.equal(huds, 1);
+  assert.deepEqual(touch, [true], 'the new wave shows the touch controls again');
   bw.beginStageWave(99);
   assert.deepEqual(spawns[1], [3, 2], 'out-of-range wave clamps to the final wave');
   bw.beginHardWave();

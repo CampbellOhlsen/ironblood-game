@@ -510,7 +510,39 @@ real retry can update its run at once. Stale rows in
 `leaderboard_ips` and `leaderboard_names` are deleted at most every 60 s per
 database (`WeakMap`); malformed stored limit rows reset to a fresh quota or
 do not block the post. Accepted posts refresh the name timestamp after the run
-upsert. `POST /leaderboard/cleanup` requires `Authorization: Bearer
+upsert.
+
+Run plausibility checks run after ownership (403 `run_owned`) and before the
+spam limits; an impossible run is rejected with HTTP 422 and nothing is
+stored or counted against the IP or name limits. The score cap
+`runScoreCap(cycle, partySize, bosses, diff)` comes from the game's own
+balance tables (`KILL_BONUS`, boss and wave enemy health, difficulty and wave
+multipliers, boon power). It models the most score a run can reach from its
+saved state (solo start at the saved boss, or co-op from boss 1; failed or
+cleared boss stages; 3 waves x 30 x full foe health, 50 x boss health + 5 x
+kill bonus, plus the victory survivor bonus 20 x remaining health), bounds
+health growth with `maxBoonPower` (whetstone picks, carried boons and boon
+upgrades), adds the `SCORE_CAP_MARGIN` 1% rounding margin, rounds up and never
+exceeds the client 1e9 clamp. Error codes returned with HTTP 422:
+`score_too_high` (score above the cap for the run's cycle, bosses, party size
+and difficulty), `score_mismatch` (score below `minKillScore` for its bosses),
+`time_mismatch` (run time before `MIN_RUN_AT_MS` = 2026-12-01 UTC or more than
+5 minutes in the future; `runAtTime` no longer clamps future timestamps so
+this check can see them), and `party_damage_mismatch` (co-op party damage
+total outside `coopDamageRange` for the cleared stages and the failed or
+cleared boss). `GET /leaderboard` applies the same checks to stored rows and
+hides any row that fails them. One Discord account keeps at most
+`ACCOUNT_RUNS_MAX` (10) runs on the board: its best run plus its newest nine
+other runs (`boardVisibleEntries`, `accountBestIds`, `accountNewestIds`). New
+posts are still accepted and stored, and older rows past the limit stay
+hidden until they become the best or one of the newest nine again. GET scans
+at most `LEADERBOARD_SCAN_MAX` (5000) linked rows before applying the limit
+and returns the top 500. The plausibility and per-account helpers are exported
+on `__test` (`runScoreCap`, `maxBoonPower`, `minKillScore`, `runRejectError`,
+`coopDamageRange`, `boardVisibleEntries`, `ACCOUNT_RUNS_MAX`,
+`LEADERBOARD_SCAN_MAX`, `SCORE_CAP_MARGIN`, `MIN_RUN_AT_MS`, ...).
+
+`POST /leaderboard/cleanup` requires `Authorization: Bearer
 <env.LEADERBOARD_ADMIN_TOKEN>` and a JSON `{ "ids": [...] }` body (1–500
 unique ids matching `^[A-Za-z0-9-]{4,48}$`, body up to 8192 UTF-8 bytes),
 deletes only those ids in chunks of 100 and returns `{ ok: true, deleted,
@@ -519,8 +551,7 @@ count }`. Missing token = 503 `cleanup_disabled`, wrong token = 403
 methods = 405 `method_not_allowed`; it is idempotent. The route is live in
 production; cleanup of `presence/cleanup-round8.json` returned `{"ok":true,
 "deleted":30,"count":2}`, and the schema-setup purge then removed the 2
-unsigned rows (`WE WE`, `Sung Jin Woo`). `GET /leaderboard` returns
-`{"runs":[],"limit":500}`.
+unsigned rows (`WE WE`, `Sung Jin Woo`).
 
 In `js/game.js`, a failed shared fetch clears the cached shared runs and shows
 `SHARED LEDGER UNAVAILABLE — SHOWING SAVED RUNS ON THIS DEVICE`, so stale

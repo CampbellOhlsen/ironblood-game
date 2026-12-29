@@ -3739,3 +3739,106 @@ Real Discord OAuth sign-in against the live Discord service, real iPhone
 Safari, a Bluetooth controller (no gamepad handler exists) and real
 browser-to-browser WebRTC transport remain external checks that cannot be
 completed in the sandbox.
+
+## Part AA — Audit round 5 (2026-12-29)
+
+Three jobs: stop easy fake scores on the Worker, keep mobile touch controls
+after the first boon, and move the BLOOD toggle out of the room key field.
+
+### 1. Worker plausibility and per-account limit
+
+- `presence/worker.js` adds a server-side score cap from the real game
+  balance. Health and score tables mirror the game (`BOSS_HP`, `KILL_BONUS`,
+  enemy wave health, difficulty/wave multipliers, boon power, synergies and
+  whetstone upgrades); `BOON_POWER_LIMIT` is built once at module load for all
+  540 saved-boon counts (`12` synergy subsets each), giving `maxBoonPower(n)`
+  and health growth `1 + .4 x power`. `runScoreCap(cycle, partySize, bosses,
+  diff)` takes the larger of the solo scenarios (start at any boss from 0 to
+  `10 - bosses` at the saved cycle, or the matching later-cycle start for a
+  victory) and the co-op scenarios (start at boss 1, victory only after 10
+  bosses), sums 3 waves x 30 x full foe health + 50 x boss health + 5 x kill
+  bonus per stage, adds the survivor bonus 20 x health on victory, adds the 1%
+  rounding margin (`SCORE_CAP_MARGIN`), rounds up and clamps to 1e9. Cycle 1
+  solo normal caps: 843,401 (0 bosses), 1,587,882 (1), 3,463,543 (5),
+  4,271,513 (9), 4,369,584 (10); easy/hard at 9 bosses: 3,378,430 / 5,407,167;
+  co-op 4 players at 10 bosses: 10,964,308; cycle 2 at 10 bosses: 10,446,703;
+  cycle 14: 299,322,550. All 17 soak checkpoints from round 4 stay below their
+  caps (for example c1 k9 2,768,720; c14 k10 171,771,892; c17 k7 139,009,870).
+- Other checks in `runRejectError(run, now)`, in order: `score_too_high`,
+  `score_mismatch` (score below `minKillScore(bosses)` = sum of `KILL_BONUS`,
+  56,000 for 10 bosses), `time_mismatch` (`runAtTime` no longer clamps future
+  timestamps; `at` must lie in `MIN_RUN_AT_MS` = 2026-12-01 UTC through
+  `now + 300000`) and `party_damage_mismatch` (co-op party of 2+; total party
+  damage must lie inside `coopDamageRange(cycle, partySize, diff, bosses)`,
+  computed from the minimum/maximum wave health for cleared stages and the
+  boss health range for the cleared or failed boss). POST returns HTTP 422
+  `{ error }` after the `run_owned` 403 check and before IP/name limits, so a
+  rejected run is never stored and never consumes a quota slot.
+- GET applies the same checks to stored rows (hidden if they fail) and keeps
+  at most `ACCOUNT_RUNS_MAX` = 10 visible runs per Discord account: the best
+  run (`accountBestIds`) plus the newest nine others (`accountNewestIds`),
+  merged by `boardVisibleEntries`. GET scans at most `LEADERBOARD_SCAN_MAX` =
+  5000 linked rows. New posts are still accepted and stored; older rows past
+  the limit stay hidden until they become best or recent again. Board stays
+  signed-in only, ownership and schema are unchanged.
+- Tests: `tests/presence.test.cjs` fixtures updated to valid runs, plus two
+  new tests covering huge score (1e12 clamped then refused), one point over
+  the cap (refused) and the exact cap (accepted), wrong cycle, score below
+  the kill-bonus minimum, low/high co-op party damage and a valid co-op run,
+  future and pre-game timestamps, rejected runs consuming no IP slot, stored
+  invalid rows hidden on GET, and the per-account limit with 12 seeded runs
+  (best + newest nine visible, other account untouched, a new post hiding the
+  oldest non-best run). `tests/round5-audit.test.cjs` checks the cap mirrors
+  the balance tables and the soak samples.
+
+### 2. Touch controls after the first boon
+
+- `beginStageWave` and `beginBossFight` now call `setTouchVisible(true)`
+  before `syncHud()`. `beginUpgradePhase` still hides the controls while the
+  boon screen is open; the next wave or the boss phase 1 shows them again
+  (`isTouch` keeps desktop unchanged). Resume from pause already called
+  `setTouchVisible(true)` in `resumeHostGame`.
+- Playwright at 844x390 touch for all four classes (bjorn, astrid, halvar,
+  sigrun): touch UI visible, `aria-hidden="false"`, all four controls inside
+  the viewport and the top element at their centres, and real taps/holds
+  worked (STRIKE tap started an attack, DASH tap dashed, BLOCK hold guarded,
+  joystick drag moved) after wave 1 start, after boon picks 1 and 2 (waves 2
+  and 3), after boon pick 3 (boss phase 1 after the intro), in boss phase 2
+  (real rage trigger below half health), after pause and resume, and in a
+  practice boss replay (after its boon pick and when the boss arrived). Zero
+  console errors and failed requests. Screenshots:
+  `screenshots/audit5/touch-844x390-<class>-*.png`.
+
+### 3. BLOOD toggle and the room key field
+
+- The pixel menu's `.menu-home` used to fill the panel and pad its bottom so
+  the SOUND/BLOOD band sat over the panel's last row; on 844x390 the BLOOD
+  toggle and its expanded hit area crossed the room key field. `#menu
+  .menu-home` now ends above the toggle band (`height: calc(100% - var(--s)
+  * 4.2)`), keeps its old content width and position with matching negative
+  margin and padding, and scrolls (`overflow-y: auto`, `overflow-x: hidden`,
+  thin scrollbar, `overscroll-behavior: contain`). The phone rule uses
+  `height: calc(100% - 46px)` and drops the old bottom padding.
+- Playwright at 1280x720, 2560x1440 and 844x390 touch across fresh,
+  signed-in with progress, empty room-code error and signed-in error states:
+  no leaf element inside the menu home intersects either toggle at any size
+  (16-69 px clear gap), elementFromPoint on both toggles resolves to the
+  toggles, the room key field at its visible centre and the join button
+  resolve to themselves, and all checks had zero console errors and failed
+  requests. On 844x390 signed-in progress the extra content scrolls inside
+  the menu home (17 px) instead of running under the toggles. Screenshots:
+  `screenshots/audit5/menu-fixed-*.png`.
+
+### Verification
+
+- Full suite: 391 tests pass, 0 fail; complexity guard passes (every named
+  function under 10 decisions; `runRejectError` and `listRuns` included).
+- Worker deployed to production on Freebuff Sites and checked live; the live
+  site commit and cache-busted file hashes were compared with local.
+
+### Still open
+
+Real Discord OAuth sign-in against the live Discord service, a real signed
+score post from a logged-in player, real iPhone Safari, a Bluetooth
+controller (no gamepad handler exists) and real browser-to-browser WebRTC
+transport remain external checks that cannot be completed in the sandbox.

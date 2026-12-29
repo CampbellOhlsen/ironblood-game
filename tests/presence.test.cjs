@@ -704,9 +704,9 @@ test('leaderboard worker stores shared runs from allowed origins and returns eve
   assert.equal(db.rows.size, 0, 'refused origins and unverified posts write nothing');
 
   const run = {
-    id: 'run-aaa-111', name: '<b>RUNE</b>  ', cls: 'astrid', cycle: 2, diff: 'hard',
-    score: 27100, bosses: 10,
-    party: [{ name: 'A<', cls: 'halvar', dmg: 1200 }, { name: 'B', cls: 'nope', dmg: -5 }],
+    id: 'run-aaa-111', name: '<b>RUNE</b>  ', cls: 'astrid', cycle: 1, diff: 'normal',
+    score: 27100, bosses: 1,
+    party: [{ name: 'A<', cls: 'halvar', dmg: 5000 }, { name: 'B', cls: 'nope', dmg: -5 }],
     at: Date.now() - 1000
   };
   const posted = await call('POST', '/leaderboard', run, 'https://campbellohlsen.github.io');
@@ -722,22 +722,29 @@ test('leaderboard worker stores shared runs from allowed origins and returns eve
   assert.equal(posted.data.run.discordId, undefined, 'the verified id is not echoed in public replies');
   assert.equal(db.rows.get('run-aaa-111').discord_id, '123456789012345678', 'the verified id is stored server-side');
 
-  // Odd values are clamped and cleaned rather than trusted.
+  // A timestamp far in the future cannot be a finished run.
   const wild = {
     id: 'run-bbb-222', name: '   ', cls: 'evil', cycle: 99999, diff: 'nope', score: -5, bosses: 99,
     party: Array.from({ length: 6 }, (_, i) => ({ name: 'P' + i, cls: 'sword', dmg: i })), at: Date.now() + 99999999
   };
   const p2 = await call('POST', '/leaderboard', wild, 'http://localhost:3000');
-  assert.equal(p2.status, 200);
-  assert.equal(p2.data.run.name, 'VIKING');
-  assert.equal(p2.data.run.cls, 'bjorn');
-  assert.equal(p2.data.run.cycle, 999);
-  assert.equal(p2.data.run.diff, 'normal');
-  assert.equal(p2.data.run.score, 0);
-  assert.equal(p2.data.run.bosses, 10);
-  assert.equal(p2.data.run.party.length, 4, 'party is capped at four');
-  assert.ok(p2.data.run.at <= Date.now() + 300001, 'future timestamps are capped');
+  assert.equal(p2.status, 422);
+  assert.equal(p2.data.error, 'score_mismatch', 'zero score with ten bosses cannot fit');
+  assert.equal(db.rows.size, 1, 'a rejected run is not stored');
 
+  // Odd values are clamped and cleaned rather than trusted (helper level).
+  const clamped = T.sanitizeRun(wild, Date.now());
+  assert.equal(clamped.name, 'VIKING');
+  assert.equal(clamped.cls, 'bjorn');
+  assert.equal(clamped.cycle, 999);
+  assert.equal(clamped.diff, 'normal');
+  assert.equal(clamped.score, 0);
+  assert.equal(clamped.bosses, 10);
+  assert.equal(clamped.party.length, 4, 'party is capped at four');
+
+  const other = { id: 'run-bbb-222', name: 'RUNE', cls: 'sigrun', cycle: 1, diff: 'normal', score: 2000, bosses: 1, party: [], at: Date.now() };
+  const p3 = await call('POST', '/leaderboard', other, 'http://localhost:3000');
+  assert.equal(p3.status, 200);
   const list = await call('GET', '/leaderboard', undefined, null);
   assert.equal(list.status, 200);
   assert.equal(list.data.runs.length, 2);
@@ -779,11 +786,11 @@ test('leaderboard read side hides and schema setup purges stored runs with no Di
   const db = makeFakeBoardD1();
   const env = { PRESENCE_DB: db, PRESENCE_CLEANUP_MS: 60000, DISCORD_OAUTH2: 'test-oauth2-secret-value' };
   const seed = (id, over) => Object.assign({
-    id, name: 'SEED', cls: 'bjorn', cycle: 1, diff: 'normal', score: 100, bosses: 1, party: '[]', at: Date.now()
+    id, name: 'SEED', cls: 'bjorn', cycle: 1, diff: 'normal', score: 2000, bosses: 1, party: '[]', at: Date.now()
   }, over || {});
   db.rows.set('unsigned-old-1', seed('unsigned-old-1'));
   db.rows.set('unsigned-blank-2', seed('unsigned-blank-2', { discord_id: '   ' }));
-  db.rows.set('signed-keep-3', seed('signed-keep-3', { discord_id: '123456789012345678', score: 500 }));
+  db.rows.set('signed-keep-3', seed('signed-keep-3', { discord_id: '123456789012345678', score: 3000 }));
 
   // Schema setup deletes unsigned rows; the GET query also filters them out.
   const first = await worker.fetch(new Request('https://presence.test/leaderboard'), env);
@@ -811,7 +818,7 @@ test('leaderboard read side hides and schema setup purges stored runs with no Di
     'content-type': 'text/plain;charset=UTF-8', origin: 'https://campbellohlsen.github.io',
     authorization: 'Bearer ' + token
   };
-  const body = JSON.stringify({ id: 'signed-post-5', name: 'RUNE', cls: 'bjorn', cycle: 1, diff: 'normal', score: 700, bosses: 1, party: [], at: Date.now() });
+  const body = JSON.stringify({ id: 'signed-post-5', name: 'RUNE', cls: 'bjorn', cycle: 1, diff: 'normal', score: 4000, bosses: 1, party: [], at: Date.now() });
   const posted = await worker.fetch(new Request('https://presence.test/leaderboard', { method: 'POST', headers, body }), env);
   assert.equal(posted.status, 200);
   const postedData = await posted.json();
@@ -862,7 +869,7 @@ test('leaderboard worker caps posts per IP and enforces a per-name cooldown with
     return { status: res.status, data: await res.json().catch(() => null) };
   };
   const run = (id, name, score) => ({
-    id, name, cls: 'astrid', cycle: 1, diff: 'normal', score: score || 100, bosses: 1, party: [], at: Date.now()
+    id, name, cls: 'astrid', cycle: 1, diff: 'normal', score: score || 2000, bosses: 1, party: [], at: Date.now()
   });
   assert.equal(T.clientIp({ headers: new Headers({ 'cf-connecting-ip': '203.0.113.5' }) }), '203.0.113.5');
   assert.equal(T.clientIp({ headers: new Headers() }), 'unknown');
@@ -873,11 +880,11 @@ test('leaderboard worker caps posts per IP and enforces a per-name cooldown with
   assert.equal(sameName.status, 429);
   assert.equal(sameName.data.error, 'name_cooldown');
   // A retry that updates the same run id and name is exempt from the name cooldown.
-  const update = await call('POST', '/leaderboard', run('limit-name-1', 'RUNE', 900), undefined, '203.0.113.1');
+  const update = await call('POST', '/leaderboard', run('limit-name-1', 'RUNE', 2500), undefined, '203.0.113.1');
   assert.equal(update.status, 200);
-  assert.equal(db.rows.get('limit-name-1').score, 900);
+  assert.equal(db.rows.get('limit-name-1').score, 2500);
   // The same id with a different name is not exempt.
-  const renamed = await call('POST', '/leaderboard', run('limit-name-1', 'rune', 901), undefined, '203.0.113.1');
+  const renamed = await call('POST', '/leaderboard', run('limit-name-1', 'rune', 2601), undefined, '203.0.113.1');
   assert.equal(renamed.status, 429);
   assert.equal(renamed.data.error, 'name_cooldown');
 
@@ -916,7 +923,7 @@ test('leaderboard IP quota is atomic under parallel posts from the same IP', asy
     authorization: 'Bearer ' + token
   });
   const post = async (id, name) => {
-    const body = JSON.stringify({ id, name, cls: 'bjorn', cycle: 1, diff: 'normal', score: 100, bosses: 1, party: [], at: Date.now() });
+    const body = JSON.stringify({ id, name, cls: 'bjorn', cycle: 1, diff: 'normal', score: 2000, bosses: 1, party: [], at: Date.now() });
     const res = await worker.fetch(new Request('https://presence.test/leaderboard', {
       method: 'POST', headers: headers('203.0.113.77'), body
     }), env);
@@ -933,7 +940,7 @@ test('leaderboard IP quota is atomic under parallel posts from the same IP', asy
   // A malformed live quota row is reset atomically instead of blocking or allowing extra posts.
   db.ips.set('203.0.113.78', { window_start: Date.now(), count: 'bad' });
   const fixed = await (async () => {
-    const body = JSON.stringify({ id: 'race-bad', name: 'BADCOUNT', cls: 'bjorn', cycle: 1, diff: 'normal', score: 100, bosses: 1, party: [], at: Date.now() });
+    const body = JSON.stringify({ id: 'race-bad', name: 'BADCOUNT', cls: 'bjorn', cycle: 1, diff: 'normal', score: 2000, bosses: 1, party: [], at: Date.now() });
     const res = await worker.fetch(new Request('https://presence.test/leaderboard', {
       method: 'POST', headers: headers('203.0.113.78'), body
     }), env);
@@ -952,7 +959,7 @@ test('leaderboard admin cleanup deletes only listed runs behind a token and is i
   const baseEnv = { PRESENCE_DB: db, PRESENCE_CLEANUP_MS: 60000, LEADERBOARD_ADMIN_TOKEN: token, DISCORD_OAUTH2: 'test-oauth2-secret-value' };
   const session = await T.signDiscordSession(baseEnv, { id: '123456789012345678', username: 'RAGNAR' }, Date.now());
   const postRun = async (id, name) => {
-    const body = JSON.stringify({ id, name, cls: 'bjorn', cycle: 1, diff: 'normal', score: 100, bosses: 1, party: [], at: Date.now() });
+    const body = JSON.stringify({ id, name, cls: 'bjorn', cycle: 1, diff: 'normal', score: 2000, bosses: 1, party: [], at: Date.now() });
     const res = await worker.fetch(new Request('https://presence.test/leaderboard', {
       method: 'POST', headers: { 'content-type': 'text/plain;charset=UTF-8', origin: 'https://campbellohlsen.github.io', authorization: 'Bearer ' + session }, body
     }), baseEnv);
@@ -1021,7 +1028,7 @@ test('leaderboard origin, size and shape checks run before limits and stale limi
     return { status: res.status, data: await res.json().catch(() => null) };
   };
   const valid = (id, name) => ({
-    id, name, cls: 'bjorn', cycle: 1, diff: 'normal', score: 100, bosses: 1, party: [], at: Date.now()
+    id, name, cls: 'bjorn', cycle: 1, diff: 'normal', score: 2000, bosses: 1, party: [], at: Date.now()
   });
   const rateSql = () => db.log.filter((sql) => /^(SELECT|INSERT|DELETE|UPDATE)\b/.test(sql) && /leaderboard_(ips|names)/.test(sql));
 
@@ -1118,7 +1125,7 @@ test('worker streams request bodies with a hard byte cap and cancels oversized u
   // A valid body split at arbitrary byte boundaries (including inside a UTF-8 char) still parses.
   const raw = JSON.stringify({
     id: 'run-stream-1', name: 'é'.repeat(5), cls: 'bjorn', cycle: 1, diff: 'normal',
-    score: 42, bosses: 2, party: [], at: Date.now()
+    score: 6000, bosses: 2, party: [], at: Date.now()
   });
   const bytes = new TextEncoder().encode(raw);
   let offset = 0;
@@ -1225,22 +1232,22 @@ test('leaderboard run ids belong to their first Discord author and cannot be hij
     }), env);
     return { status: res.status, data: await res.json().catch(() => null) };
   };
-  const run = { id: 'owned-run-1', name: 'RUNE', cls: 'bjorn', cycle: 1, diff: 'normal', score: 100, bosses: 1, party: [], at: now };
+  const run = { id: 'owned-run-1', name: 'RUNE', cls: 'bjorn', cycle: 1, diff: 'normal', score: 2000, bosses: 1, party: [], at: now };
   const first = await call(tokenA, run, '203.0.113.20');
   assert.equal(first.status, 200);
   const stored = db.rows.get('owned-run-1');
   assert.equal(stored.discord_id, '123456789012345678');
-  assert.equal(stored.score, 100);
+  assert.equal(stored.score, 2000);
 
   const hijack = await call(tokenB, Object.assign({}, run, { score: 999999 }), '203.0.113.21');
   assert.equal(hijack.status, 403);
   assert.equal(hijack.data.error, 'run_owned');
-  assert.equal(db.rows.get('owned-run-1').score, 100, 'a different Discord author cannot overwrite the row');
+  assert.equal(db.rows.get('owned-run-1').score, 2000, 'a different Discord author cannot overwrite the row');
   assert.equal(db.rows.get('owned-run-1').discord_id, '123456789012345678');
 
-  const update = await call(tokenA, Object.assign({}, run, { score: 450 }), '203.0.113.20');
+  const update = await call(tokenA, Object.assign({}, run, { score: 2500 }), '203.0.113.20');
   assert.equal(update.status, 200);
-  assert.equal(db.rows.get('owned-run-1').score, 450, 'the owning author can still update the run');
+  assert.equal(db.rows.get('owned-run-1').score, 2500, 'the owning author can still update the run');
 
   // A stored unsigned row is not an unclaimed run that any sign-in may take over.
   db.rows.set('unsigned-owned', Object.assign({}, run, { id: 'unsigned-owned', discord_id: '' }));
@@ -1261,7 +1268,7 @@ test('parallel posts with one name and different IPs reserve the name once', asy
     const res = await worker.fetch(new Request('https://presence.test/leaderboard', {
       method: 'POST',
       headers: { 'content-type': 'text/plain;charset=UTF-8', origin: 'https://campbellohlsen.github.io', authorization: 'Bearer ' + token, 'cf-connecting-ip': ip },
-      body: JSON.stringify({ id, name: 'PARALLEL', cls: 'bjorn', cycle: 1, diff: 'normal', score: 10, bosses: 1, party: [], at: Date.now() })
+      body: JSON.stringify({ id, name: 'PARALLEL', cls: 'bjorn', cycle: 1, diff: 'normal', score: 2000, bosses: 1, party: [], at: Date.now() })
     }), env);
     return { status: res.status, data: await res.json().catch(() => null) };
   };
@@ -1271,6 +1278,142 @@ test('parallel posts with one name and different IPs reserve the name once', asy
   assert.equal(refused.data.error, 'name_cooldown');
   assert.equal(db.rows.size, 1, 'only the request that won the name reservation is stored');
   assert.equal(db.log.filter((sql) => /^INSERT INTO leaderboard_names .* WHERE /.test(sql)).length, 2, 'both posts used the guarded atomic name statement');
+});
+
+test('leaderboard worker caps scores from the game balance and rejects or hides runs that do not fit', async () => {
+  const mod = await loadWorker();
+  const worker = mod.default;
+  const T = mod.__test;
+  const db = makeFakeBoardD1();
+  const env = { PRESENCE_DB: db, PRESENCE_CLEANUP_MS: 60000, DISCORD_OAUTH2: 'test-oauth2-secret-value' };
+  const token = await T.signDiscordSession(env, { id: '123456789012345678', username: 'RAGNAR' }, Date.now());
+  const post = async (body, ip) => {
+    const res = await worker.fetch(new Request('https://presence.test/leaderboard', {
+      method: 'POST',
+      headers: { 'content-type': 'text/plain;charset=UTF-8', origin: 'https://campbellohlsen.github.io', authorization: 'Bearer ' + token, 'cf-connecting-ip': ip },
+      body: JSON.stringify(body)
+    }), env);
+    return { status: res.status, data: await res.json().catch(() => null) };
+  };
+  const now = Date.now();
+  const base = (over) => Object.assign({ id: 'cap-run-1', name: 'RUNE', cls: 'sigrun', cycle: 1, diff: 'normal', score: 2000, bosses: 1, party: [], at: now }, over || {});
+
+  // The cap follows cycle, bosses, difficulty and party size.
+  const capC1B1 = T.runScoreCap(1, 1, 1, 'normal');
+  assert.ok(capC1B1 > 1500000 && capC1B1 < 1700000, 'cycle 1, one boss, normal cap is about 1.59 million: ' + capC1B1);
+  assert.ok(T.runScoreCap(1, 1, 10, 'normal') > T.runScoreCap(1, 1, 1, 'normal'));
+  assert.ok(T.runScoreCap(2, 1, 5, 'normal') > T.runScoreCap(1, 1, 5, 'normal'));
+  assert.ok(T.runScoreCap(1, 1, 5, 'hard') > T.runScoreCap(1, 1, 5, 'easy'));
+  assert.ok(T.runScoreCap(1, 4, 5, 'normal') > T.runScoreCap(1, 2, 5, 'normal'));
+  assert.equal(T.runScoreCap(999, 4, 10, 'hard'), 1000000000, 'the cap never exceeds the client clamp');
+  assert.equal(T.runScoreCap(1, 1, 10, 'normal'), 4369584);
+
+  // A huge score is refused for its cycle and never stored.
+  const huge = await post(base({ id: 'cap-huge-1', score: 1e12 }), '198.51.100.11');
+  assert.equal(huge.status, 422);
+  assert.equal(huge.data.error, 'score_too_high');
+  // One point over the cap is refused; the exact cap is accepted.
+  const justOver = await post(base({ id: 'cap-over-1', score: capC1B1 + 1 }), '198.51.100.12');
+  assert.equal(justOver.status, 422);
+  assert.equal(justOver.data.error, 'score_too_high');
+  assert.equal(db.rows.size, 0, 'rejected scores are never stored');
+  const atCap = await post(base({ id: 'cap-at-1', name: 'CAPAT', score: capC1B1 }), '198.51.100.13');
+  assert.equal(atCap.status, 200);
+  assert.equal(db.rows.get('cap-at-1').score, capC1B1);
+  assert.equal(T.runRejectError(T.sanitizeRun(base({ score: capC1B1 + 1 }), now), now), 'score_too_high');
+  assert.equal(T.runRejectError(T.sanitizeRun(base({ score: capC1B1 }), now), now), '');
+  assert.ok(T.maxBoonPower(39) > 10 && T.maxBoonPower(39) < 11.5, 'boon power bound stays close to the real maximum');
+
+  // A score that only a later cycle can reach does not fit a cycle 1 run.
+  const higherCycleCap = T.runScoreCap(3, 1, 9, 'normal');
+  const wrongCycle = await post(base({ id: 'cap-cycle-1', bosses: 9, score: higherCycleCap }), '198.51.100.14');
+  assert.equal(wrongCycle.status, 422);
+  assert.equal(wrongCycle.data.error, 'score_too_high');
+  // A score below the smallest kill bonuses does not fit its bosses.
+  assert.equal(T.minKillScore(10), 56000);
+  const tooLow = await post(base({ id: 'cap-low-1', bosses: 10, score: 1000 }), '198.51.100.15');
+  assert.equal(tooLow.status, 422);
+  assert.equal(tooLow.data.error, 'score_mismatch');
+
+  // Co-op party damage must fit the health the run can remove.
+  const coop = (over) => base(Object.assign({ id: 'cap-coop-1', score: 30000, party: [{ name: 'A', cls: 'bjorn', dmg: 3000 }, { name: 'B', cls: 'halvar', dmg: 1500 }] }, over || {}));
+  const badLow = await post(coop({ id: 'cap-coop-low', party: [{ name: 'A', cls: 'bjorn', dmg: 3000 }, { name: 'B', cls: 'halvar', dmg: 1200 }] }), '198.51.100.16');
+  assert.equal(badLow.status, 422);
+  assert.equal(badLow.data.error, 'party_damage_mismatch');
+  const badHigh = await post(coop({ id: 'cap-coop-high', party: [{ name: 'A', cls: 'bjorn', dmg: 900000 }, { name: 'B', cls: 'halvar', dmg: 500 }] }), '198.51.100.17');
+  assert.equal(badHigh.status, 422);
+  assert.equal(badHigh.data.error, 'party_damage_mismatch');
+  const goodCoop = await post(coop({ id: 'cap-coop-ok', name: 'COOPOK' }), '198.51.100.18');
+  assert.equal(goodCoop.status, 200);
+  const range = T.coopDamageRange(1, 2, 'normal', 1);
+  assert.ok(range.min > 4000 && range.max < 12000, 'cycle 1 two-player one-boss health range is tight');
+
+  // Timestamps cannot be in the future or before the game existed.
+  const future = await post(base({ id: 'cap-future-1', at: now + 3600000 }), '198.51.100.19');
+  assert.equal(future.status, 422);
+  assert.equal(future.data.error, 'time_mismatch');
+  const ancient = await post(base({ id: 'cap-old-1', at: T.MIN_RUN_AT_MS - 1 }), '198.51.100.20');
+  assert.equal(ancient.status, 422);
+  assert.equal(ancient.data.error, 'time_mismatch');
+  assert.equal(db.ips.has('198.51.100.20'), false, 'a rejected run never consumes an IP slot');
+  assert.equal(db.rows.size, 2, 'only the accepted runs are stored');
+
+  // Stored rows that do not fit their fields are hidden on GET.
+  const storedBase = { name: 'RUNE', cls: 'sigrun', cycle: 1, diff: 'normal', score: 2000, bosses: 1, party: '[]', at: now - 1000, discord_id: '123456789012345678' };
+  db.rows.set('stored-huge', Object.assign({ id: 'stored-huge' }, storedBase, { score: 900000000 }));
+  db.rows.set('stored-wrong-cycle', Object.assign({ id: 'stored-wrong-cycle' }, storedBase, { bosses: 9, score: 90000000 }));
+  db.rows.set('stored-future', Object.assign({ id: 'stored-future' }, storedBase, { at: now + 3600000 }));
+  db.rows.set('stored-good', Object.assign({ id: 'stored-good' }, storedBase, { score: 5000, at: now - 2000 }));
+  const list = await worker.fetch(new Request('https://presence.test/leaderboard'), env);
+  const data = await list.json();
+  assert.deepEqual(data.runs.map((r) => r.id).sort(), ['cap-at-1', 'cap-coop-ok', 'stored-good'], 'invalid stored rows stay hidden and valid rows show');
+});
+
+test('leaderboard worker keeps the newest and best runs per Discord account and hides the rest', async () => {
+  const mod = await loadWorker();
+  const worker = mod.default;
+  const T = mod.__test;
+  const db = makeFakeBoardD1();
+  const env = { PRESENCE_DB: db, PRESENCE_CLEANUP_MS: 60000, DISCORD_OAUTH2: 'test-oauth2-secret-value' };
+  const now = Date.now();
+  assert.equal(T.ACCOUNT_RUNS_MAX, 10);
+  const ownerA = '111111111111111111';
+  const ownerB = '222222222222222222';
+  const seed = (id, owner, score, at) => db.rows.set(id, {
+    id, name: 'RUNE', cls: 'sigrun', cycle: 1, diff: 'normal', score, bosses: 1, party: '[]', at, discord_id: owner
+  });
+  // Account A has 12 runs; its best is the oldest, 11 newer runs follow.
+  seed('acct-best', ownerA, 1500000, now - 120000);
+  for (let i = 0; i < 11; i++) seed('acct-new-' + i, ownerA, 100000 + i * 1000, now - 100000 + i * 1000);
+  seed('other-best', ownerB, 900000, now - 5000);
+  seed('other-new', ownerB, 800000, now - 1000);
+  const first = await worker.fetch(new Request('https://presence.test/leaderboard'), env);
+  const firstData = await first.json();
+  const firstIds = firstData.runs.map((r) => r.id);
+  assert.equal(firstIds.length, 12, 'ten runs for account A and two for account B');
+  assert.ok(firstIds.includes('acct-best'), 'the best run is kept even when it is the oldest');
+  assert.ok(firstIds.includes('acct-new-10') && firstIds.includes('acct-new-2'), 'the newest nine runs are kept');
+  assert.equal(firstIds.includes('acct-new-1'), false, 'older runs past the limit are hidden');
+  assert.equal(firstIds.includes('acct-new-0'), false, 'older runs past the limit are hidden');
+  assert.ok(firstIds.includes('other-best') && firstIds.includes('other-new'), 'another account keeps both runs');
+  assert.equal(firstData.runs.every((r) => r.discordId === undefined), true, 'Discord ids stay hidden');
+
+  // Posting another run is accepted; the board keeps the newest nine and the best.
+  const tokenA = await T.signDiscordSession(env, { id: ownerA, username: 'RUNE' }, now);
+  const posted = await worker.fetch(new Request('https://presence.test/leaderboard', {
+    method: 'POST',
+    headers: { 'content-type': 'text/plain;charset=UTF-8', origin: 'https://campbellohlsen.github.io', authorization: 'Bearer ' + tokenA, 'cf-connecting-ip': '198.51.100.40' },
+    body: JSON.stringify({ id: 'acct-newest-post', name: 'RUNE', cls: 'sigrun', cycle: 1, diff: 'normal', score: 70000, bosses: 1, party: [], at: now })
+  }), env);
+  assert.equal(posted.status, 200);
+  const second = await worker.fetch(new Request('https://presence.test/leaderboard'), env);
+  const secondData = await second.json();
+  const secondIds = secondData.runs.map((r) => r.id);
+  assert.equal(secondIds.length, 12);
+  assert.ok(secondIds.includes('acct-newest-post') && secondIds.includes('acct-best'));
+  assert.equal(secondIds.includes('acct-new-2'), false, 'the oldest non-best run is hidden again');
+  assert.ok(secondIds.includes('acct-new-3'), 'the ninth newest other run stays visible');
+  assert.equal(secondIds.filter((id) => id.indexOf('acct-') === 0).length, 10, 'one account never shows more than ten runs');
 });
 
 test('presence client ignores an old in-flight beat after stop and restart', async () => {

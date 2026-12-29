@@ -1918,6 +1918,7 @@ function beginStageWave(wave) {
   game.banner = null; game.bannerQueue = [];
   spawnStageEnemies(index, wv);
   hudCache.bossName = ''; hudCache.trial = '';
+  setTouchVisible(true);
   syncHud();
   if (net.mode === 'host') hostSendSnapshot();
 }
@@ -4102,6 +4103,7 @@ function beginBossFight(index) {
   game.combo = 0; game.comboTimer = 0; game.allDownT = 0;
   game.pickupT = rand(10, 16);
   hudCache.hp = -1; hudCache.boss = -1; hudCache.name = ''; hudCache.party = ''; hudCache.trial = ''; hudCache.cycle = ''; hudCache.boonHint = ''; hudCache.bossName = '';
+  setTouchVisible(true);
   syncHud();
   if (net.mode === 'host') hostSendSnapshot();
 }
