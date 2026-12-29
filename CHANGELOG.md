@@ -8,6 +8,30 @@ All notable changes to IRONBLOOD are listed here. The format follows
 
 ### Added
 
+- 2026-12-29: round 11: Discord sign-in beside the name field (start menu and
+  co-op lobby) with the official Discord logo and "Sign in with Discord"
+  wording. The button is hidden by default until `CLIENT_ID` is set in
+  `js/discord.js`; free name entry is unchanged while it is empty. After a
+  successful OAuth2 popup sign-in the Discord username fills both name fields,
+  which become read-only with `NAME FROM DISCORD · LOCKED`; the Sign out
+  control clears the link and unlocks free entry. The verified numeric Discord
+  id is saved next to the name as `discordId`; `Core.SAVE_VERSION` is now 4 and
+  older saves migrate with `discordId: ""`. The Worker source adds
+  `GET /auth/discord/start`, `GET /auth/discord/callback` and `POST
+  /auth/discord/session` using the authorization-code flow with one-time state
+  (D1), PKCE `S256`, scope `identify` only, no bot token/user and one-time login
+  codes. Discord application redirect URL:
+  `https://ironblood-presence-qga9kt-preview.freebuff.site/auth/discord/callback`;
+  Worker secrets: `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET`. The Worker and
+  its two new D1 tables remain source-only and were **not** published; the
+  existing cleanup route is also still source-only. **Checks:** 251 tests pass;
+  `js/core.js` coverage 100 % lines, 99.29 % branches, 100 % functions. Live
+  Chromium 1280×720 and 844×390 touch: default hidden button, configured
+  sign-in popup (simulated reply on the preview host, no real Discord app yet),
+  auto-filled locked name that rejects real typing, reload lock persistence,
+  sign-out and free rename, lobby lock, no console errors and no layout
+  overflow. The real Discord OAuth round-trip was not run because no Discord
+  client id/secret exist yet.
 - 2026-12-29: audit round 10: 30-minute two-player co-op soak, visibility/sleep
   and pause input fixes, tab-close name flush, bfcache online reset, boss-death
   races and all-five-arena real-fight performance.

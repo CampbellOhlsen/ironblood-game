@@ -558,9 +558,9 @@ free of browser globals so Node can test them with no dependencies.
 Everything that needs a DOM, canvas, audio context or RTCPeerConnection is
 verified in the browser.
 
-Current suite: 242 tests pass; `js/core.js` coverage is 100 % lines, 99.46 %
+Current suite: 251 tests pass; `js/core.js` coverage is 100 % lines, 99.29 %
 branches and 100 % functions (`tests/core.test.cjs` 78, `tests/ui.test.cjs`
-50, `tests/presence.test.cjs` 20, `tests/perf.test.cjs` 6,
+50, `tests/presence.test.cjs` 20, `tests/discord.test.cjs` 9, `tests/perf.test.cjs` 6,
 `tests/refactor.test.cjs` 8, `tests/settings.test.cjs` 8,
 `tests/leaderboard.test.cjs` 5, `tests/leaderboard-state.test.cjs` 3,
 `tests/readyflash.test.cjs` 3, `tests/art-splits.test.cjs` 6,
@@ -640,7 +640,8 @@ and save edge fixes, live co-op/PvP stress, save migration checks and
 real-fight performance) and Part P for round 10 (30-minute two-player co-op
 soak with host-hidden recovery, visibility/sleep and pause input fixes,
 tab-close name flush, bfcache reset, boss-death races and all-five-arena
-real-fight performance).
+real-fight performance), and Part Q for round 11 (Discord sign-in, save v4 and
+source-only Worker OAuth).
 
 ## 9. Where to make common changes
 
@@ -652,6 +653,7 @@ real-fight performance).
 | Blocked names | `js/namefilter.js` |
 | HUD layout or menu text | `index.html`, `style.css` |
 | Online player count | `js/presence.js`, `presence/worker.js`, `presence/manifest.json` |
+| Discord sign-in | `js/discord.js` (`CLIENT_ID`, popup + one-time code client), `js/game.js` (`discordLocked`, `applyDiscordSignIn`, `signOutDiscord`, `syncDiscordUi`), `presence/worker.js` (`/auth/discord/*`), `presence/schema.sql`, `assets/discord-logo.svg`; tests in `tests/discord.test.cjs` |
 | Shared online leaderboard | `js/leaderboard.js`, shared helpers in `js/game.js`, `presence/worker.js` (`/leaderboard`), `presence/schema.sql`; tests in `tests/leaderboard.test.cjs` and `tests/presence.test.cjs` |
 | Save format | `js/core.js` `parseSave` + `SAVE_OPTS` in `js/game.js` |
 | Projectile visuals | `IB.Core.projectileFlight`, `js/fxart.js` `drawProjectile`/`drawProjectileShadow`, vector fallback in `js/art.js` |

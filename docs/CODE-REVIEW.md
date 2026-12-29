@@ -6,8 +6,8 @@ sprites, head-first sky rain, dash attack rule, button icons, Skarn spawn
 sprites, scrollable Saga Complete/ledger cards with Quit, guest snapshot list
 pooling, six legacy function rewrites, the presence Worker tests, and Part E:
 charge glow rework, Sigrún double-bit axe, block ring and F4 developer panel).
-Part P at the end of this file records the latest state (audit round 10);
-earlier Part A/B/C tables and inventory counts are kept as their original
+Part Q at the end of this file records the latest state (round 11 Discord sign-in);
+Part P records audit round 10 and earlier Part A/B/C tables and inventory counts are kept as their original
 baselines. Later splits added `js/core.js`, `js/settings.js` and
 `js/devpanel.js` after the baseline snapshot.
 Baseline: commit `655848d` (tree identical to `7f66d8b`)
@@ -2865,3 +2865,50 @@ client filter hides the known audit entries.
   instructed.
 - No new functional defect remained in the Chromium live checks of the changed
   paths.
+
+## Part Q. 2026-12-29 round 11: Discord sign-in, save v4 and source-only Worker OAuth
+
+- **Client UI:** a "Sign in with Discord" button sits beside the Viking name
+  field on the title screen and co-op lobby, with the unmodified official
+  Discord logo shape and `#5865F2` colour in `assets/discord-logo.svg`. The
+  button carries `hidden` by default and is shown only when `CLIENT_ID` in
+  `js/discord.js` is a valid numeric id; while empty, free name entry is
+  unchanged. No secret or token is in the client.
+- **OAuth2 in the Worker (source-only):** `/auth/discord/start`,
+  `/auth/discord/callback` and `/auth/discord/session` use the authorization
+  code flow, one-time D1 state (600 s), PKCE `S256`, scope `identify` only,
+  no bot token/bot user/extra scopes, one-time login codes (120 s), an allowed
+  Origin check for the session exchange and a popup HTML reply with an escaped
+  `postMessage` target origin. Access tokens stay in the Worker; secrets are
+  `DISCORD_CLIENT_ID` and `DISCORD_CLIENT_SECRET`; redirect URL is
+  `https://ironblood-presence-qga9kt-preview.freebuff.site/auth/discord/callback`.
+  The live Worker was **not** published; the cleanup route remains source-only
+  too. `presence/README.md` lists the new source bytes/hashes and payload.
+- **Lock and save:** after sign-in the cleaned Discord username fills both name
+  fields, which become `readOnly` with `NAME FROM DISCORD · LOCKED` and a Sign
+  out control. Input/beforeinput/change handlers, `setSavedName`,
+  `checkNameInput`, `flushPendingNameSave` and `syncNameInputs` all keep the
+  locked value; the verified numeric id is saved as `discordId` beside `name`.
+  `Core.SAVE_VERSION = 4`; v3 and older saves migrate with `discordId: ""`,
+  malformed ids drop to `""`, and a rejected name cannot keep a Discord lock.
+  Sign out clears `discordId`, unlocks the fields and keeps the current name
+  as free-entry text. A Discord username that fails the game filter is refused
+  instead of locked in.
+- **Checks:** `npm test` → **251 tests, 251 pass, 0 fail**; `npm run
+  test:coverage` → `js/core.js` **100 % lines, 99.29 % branches, 100 %
+  functions**; `node --check` passed on the changed scripts and Worker; all
+  named functions stay under 10 decisions. Added `tests/discord.test.cjs`
+  (9 tests) and updated core/presence/round-9 test expectations for save v4
+  and six D1 tables. Live Chromium on the local preview at 1280×720 and
+  844×390 touch: default hidden button, configured button and popup start URL,
+  simulated Worker reply through the real client code, filled read-only name
+  that rejects typing, reload persistence, sign-out and free rename, lobby lock
+  and lobby sign-in button, no console errors and no layout overflow. The real
+  Discord round-trip and real phone hardware remain unverified because no
+  Discord application id/secret exists yet.
+- **What is left before switching the button on:** create the Discord
+  application, paste the redirect URL above, set Worker secrets
+  `DISCORD_CLIENT_ID` and `DISCORD_CLIENT_SECRET`, put the numeric client id in
+  `CLIENT_ID` in `js/discord.js`, approve and publish the Worker source
+  (including the cleanup route and two new tables), then test one real sign-in
+  and sign-out on the live site.

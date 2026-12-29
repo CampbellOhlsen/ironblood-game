@@ -21,7 +21,7 @@ browser as `IB.Core` and in Node with `require('./js/core.js')`.
 | `CHARGE_WARN_TIME` | `2` | Last seconds of the ready window that flash as a warning |
 | `BOON_SCALE` | `{ hp: 0.40, dmg: 0.28, speed: 0.07 }` | Boss gain per point of party boon power |
 | `VOLUME_DEFAULT` | `100` | Default volume percent for music and sound effects |
-| `SAVE_VERSION` | `3` | Current save schema version written by `writeSave`; older or missing versions migrate, newer versions are reported as `future` |
+| `SAVE_VERSION` | `4` | Current save schema version written by `writeSave`; older or missing versions migrate, newer versions are reported as `future` |
 | `BOON_POOLS` | `{ bjorn, astrid, halvar, sigrun }` | `{ own: [[id, weight], ...], common: [id, ...] }` |
 
 ### Math and formatting
@@ -141,7 +141,7 @@ All coordinates are arena units. Shapes use the squashed ground ellipse
 | `sortRuns(list)` | new array | Sort by `score` desc, then `at` desc, then `id` asc. Input is not mutated. |
 | `parseVolume(v)` | number | Saved volume percent: whole number 0–100; missing or invalid input gives `VOLUME_DEFAULT` (100). |
 | `parseSaveState(raw, opts)` | `{ value, damaged, future? }` | Parse a stored save JSON string and report whether it was damaged or from a newer version. `null` or a missing key gives `{ value: null, damaged: false }`; an empty object is a valid fresh save. Bad JSON, arrays, a non-object root or wrong field types set `damaged: true` while `value` still holds the normalised save (or `null` for unreadable input). A numeric `version` greater than `SAVE_VERSION` sets `future: true` with `value: null`; missing or older versions migrate normally; an explicit null or unparseable version field is damaged. Numeric strings accepted by `parseSave` still count as valid. `loadSave()` uses `damaged` to reset the save and show the title warning, and backs up a future save under `ironblood.save.future` before resetting. |
-| `parseSave(raw, opts)` | object or `null` | Parse a save JSON string and return only its normalised value (`parseSaveState(raw, opts).value`). `null` for missing, unreadable, array or non-object input. `opts`: `{ upgradeIds, classIds, difficultyIds, bossCount, nameAllowed }` (`bossCount` must be a positive integer; invalid values fall back to 10). Output: `{ cycle, highestBoss, runActive, upgrades, name, nameRejected, class, difficulty, blood, bestScore, musicVol, sfxVol, boonsSeen, boonsPicked }`. Clamps `cycle` 1–999, `highestBoss` 0–`bossCount`, caps `upgrades` at 500, drops unknown ids, sets `nameRejected` and clears `name` if `nameAllowed(name)` is false. Arrays are rejected; wrong field types fall back to defaults and are reported as `damaged` by `parseSaveState`. `runActive` is true only below `bossCount`; an explicit boolean is kept, a missing or non-boolean flag falls back to old-save inference (`highestBoss > 0`, or `cycle > 1` with `highestBoss === 0`; a completed cycle at `highestBoss === bossCount` is inactive). Missing volume fields load as 100; missing boon history loads as `[]`. |
+| `parseSave(raw, opts)` | object or `null` | Parse a save JSON string and return only its normalised value (`parseSaveState(raw, opts).value`). `null` for missing, unreadable, array or non-object input. `opts`: `{ upgradeIds, classIds, difficultyIds, bossCount, nameAllowed }` (`bossCount` must be a positive integer; invalid values fall back to 10). Output: `{ cycle, highestBoss, runActive, upgrades, name, nameRejected, discordId, class, difficulty, blood, bestScore, musicVol, sfxVol, boonsSeen, boonsPicked }`. `discordId` is the verified numeric Discord user id beside `name` (`""` when unlinked, malformed, or when the name was rejected); version-3 and older saves migrate with `discordId: ""`. Clamps `cycle` 1–999, `highestBoss` 0–`bossCount`, caps `upgrades` at 500, drops unknown ids, sets `nameRejected` and clears `name` if `nameAllowed(name)` is false. Arrays are rejected; wrong field types fall back to defaults and are reported as `damaged` by `parseSaveState`. `runActive` is true only below `bossCount`; an explicit boolean is kept, a missing or non-boolean flag falls back to old-save inference (`highestBoss > 0`, or `cycle > 1` with `highestBoss === 0`; a completed cycle at `highestBoss === bossCount` is inactive). Missing volume fields load as 100; missing boon history loads as `[]`. |
 | `resolvePlayerName(raw, fallback, isAllowed)` | `{ name, rejected }` | Lobby name rule. Cleans `raw`; an empty field returns the cleaned `fallback` (or `'VIKING'`). If `isAllowed` is given and refuses the raw or cleaned name, returns the fallback with `rejected: true`. |
 | `cleanParty(list, classIds, maxPlayers = 4)` | array | Copies co-op party members as `{ name, cls, dmg }` with a clean name (`'VIKING'` fallback), a valid class id (first id or `'bjorn'`) and whole damage ≥ 0 (non-finite damage becomes 0). Non-arrays give `[]`. A cap of `0`, a negative number or `NaN` gives `[]`; fractional caps round down; `Infinity` means no cap. |
 | `partyFromRun(playerList, board)` | array | Party list for a finished run from the players and the damage board. Fewer than two players gives `[]` (solo). A missing or malformed `board.players` (non-object) counts as zero damage for everyone; non-object player entries are skipped. Names are cleaned by `cleanParty()` when stored. |
@@ -157,7 +157,7 @@ Round-10 visibility, sleep and save layer: `onVisibilityChange()` records the fi
 
 Round-9 save and network layer: `Core.parseSaveState` treats an explicit null or unparseable version field as damaged while a missing version still migrates. Cross-tab `storage` events use `handleExternalParseFailure`/`applyExternalDamagedSave`: a corrupt save from another tab resets the menu to a fresh saga with `SAVED PROGRESS WAS DAMAGED` and removes the bad key, while a live run keeps its state. In a duel, `isPvpHostSilent()` only fires while the guest is `playing`, so hiding the host tab during the guest's pause does not end the duel; resuming the host calls `refreshHostPeerSeen()` to restart both peers' silence clocks. In a co-op raid, `isCoopHostSilent()`/`handleCoopHostLost()` return a guest to the menu with `The host connection was lost.` after 7 seconds without host snapshots while playing. `showGuestPause(false)` and `hideAllOverlays()` clear stale `guest`/`local-pause` classes and reset the quit label so the next guest pause opens cleanly. `registerHostConn()` replaces a closing stale link from the same peer through `replaceStaleConn()`.
 
-Round-8 save layer: `writeSave()` appends `version: Core.SAVE_VERSION` (3); old saves without a version migrate in place. `loadSave()` calls `Core.parseSaveState`; when `future` is true it backs up the raw value under `ironblood.save.future` (preserving any existing back-up is not overwritten; if the write fails the main key stays and `saveFutureProtected` blocks `writeSave` from overwriting it), removes the main key, resets to defaults, sets `saveFuture` and shows a `SAVE FROM A NEWER VERSION` title alert. Cross-tab `storage` events apply a future save as protected, and a `null` new value for the save key resets the menu via `freshSaveAfterClear`, sets `saveCleared` and shows `SAVED PROGRESS WAS CLEARED`; during an active run the run stays playable and a warning notice tells the player progress was cleared elsewhere. `onWindowBlur` and hidden `visibilitychange` call `resetInput()` and `pauseOnFocusLoss()` (pauses solo/host play, not guests or while the developer panel is open). Audio adds `resumeAudioContext()` on focus/visible and keeps mute state in sync across tabs.
+Round-8 save layer: `writeSave()` appends `version: Core.SAVE_VERSION` (now 4); old saves without a version migrate in place. `loadSave()` calls `Core.parseSaveState`; when `future` is true it backs up the raw value under `ironblood.save.future` (preserving any existing back-up is not overwritten; if the write fails the main key stays and `saveFutureProtected` blocks `writeSave` from overwriting it), removes the main key, resets to defaults, sets `saveFuture` and shows a `SAVE FROM A NEWER VERSION` title alert. Cross-tab `storage` events apply a future save as protected, and a `null` new value for the save key resets the menu via `freshSaveAfterClear`, sets `saveCleared` and shows `SAVED PROGRESS WAS CLEARED`; during an active run the run stays playable and a warning notice tells the player progress was cleared elsewhere. `onWindowBlur` and hidden `visibilitychange` call `resetInput()` and `pauseOnFocusLoss()` (pauses solo/host play, not guests or while the developer panel is open). Audio adds `resumeAudioContext()` on focus/visible and keeps mute state in sync across tabs.
 
 Round-7 save and failure layer: `loadSave()` calls `Core.parseSaveState`; when `damaged` is true it resets to defaults, removes `ironblood.save.v2`, sets `saveDamaged` and shows `#saveWarning` (`role="alert"`) with `SAVED PROGRESS WAS DAMAGED` and the plain-language reset copy. `writeSave()` still sets `saveWriteFailed` on quota/blocked storage; `#gameNotice` (`role="status"`, prefixed `game-notice`) now shows priority save failure > offline > transient flash. During play the quota message is `SAVE UNAVAILABLE — STORAGE IS FULL OR BLOCKED. PROGRESS IS NOT SAVED ON THIS DEVICE.` and clears after the next successful write; on a visible menu the note sits in `#menuStatus` instead. `onBrowserOffline()` / `onBrowserOnline()` drive `browserOffline`, `offlineMessage` and notices: solo and host play keep going with `OFFLINE — NO CONNECTION. PROGRESS SAVES ON THIS DEVICE.`; a guest lobby/raid/duel returns to the menu with `guestOfflineMessage()` (`OFFLINE — THE RAID ENDED. YOU CAN PLAY SOLO UNTIL YOU RECONNECT.`, `OFFLINE — THE DUEL ENDED. YOUR SOLO SAGA IS UNCHANGED.` or the joining variant); reconnecting flashes `BACK ONLINE.` and refreshes presence/board. `submitSharedRun` failures flash `SHARED LEDGER UNAVAILABLE — THIS RUN IS SAVED ON THIS DEVICE.`. PeerJS host setup has an 8-second `onHostOpenTimeout` watchdog (`clearHostOpenTimer`, `hostOpenFailed`, `failHostPeer`), unavailable-id exhaustion fails instead of hanging, guest broker errors use `BROKER_FAIL_NOTE` (`Could not reach the online service. Check your connection and leave to try again.`) and exit to a playable menu. `onHostOpenTimeout`, `guestOfflineMessage`, `activeNotice`, `renderGameNotice` and `flashGameNotice` are internal helpers checked by `tests/round7.test.cjs`.
 
@@ -366,6 +366,31 @@ Generated sprite metadata per foe id: `{ anims: { idle, move, attack, death },
 hover, targetH, shadowR, id, sheet, cw, ch, ax, ay, s, frames, idleH }`.
 Regenerate with `tools/build_enemy_sprites.py`.
 
+## 10a. `IB.DiscordAuth` (`js/discord.js`)
+
+Discord sign-in client (also a CommonJS export). `CLIENT_ID` starts empty so
+no button is shown until the Discord application exists; `WORKER_BASE` is
+`https://ironblood-presence-qga9kt-preview.freebuff.site`. No client secret or
+access token is kept client-side.
+
+| Export | Meaning |
+|---|---|
+| `CLIENT_ID` | Discord application Client ID from config; empty hides the button |
+| `WORKER_BASE` | Presence Worker base URL |
+| `isConfigured(clientId)` | True only for a numeric Discord id (`1–25` digits); default checks `CLIENT_ID` |
+| `startUrl(workerBase, origin, nonce)` | Builds `<worker>/auth/discord/start?origin=...&nonce=...` or `''` for bad input |
+| `parseAuthMessage(event, nonce, workerBase)` | Checks Worker origin, message type `ironblood-discord-auth`, matching nonce and code shape; returns `{ ok: true, code }` or `{ ok: false, error }` (`cancelled` or `failed`) |
+| `redeemCode(workerBase, code, fetchFn)` | `POST /auth/discord/session` as `text/plain` JSON `{ code }`; returns `{ id, username }` or `null` |
+| `createDiscordAuth(opts)` | Injectable popup client (`clientId`, `workerBase`, `fetchFn`, `openPopup`, `addListener`, `removeListener`, `timeoutMs`, `pollMs`); returns `signIn(origin)`, `cancel()`, `isPending()`. Messages with the wrong origin/nonce are ignored; timeout or closed popup returns `{ ok: false, error }` |
+
+Browser object `IB.DiscordAuth` adds `signIn()` using the page origin. The
+game saves the verified user id as `discordId` beside `name` and passes the
+username through the same `cleanPlayerName`/`nameAllowed` rules as typed names.
+Worker routes `/auth/discord/start`, `/auth/discord/callback` and
+`/auth/discord/session` are documented in `presence/README.md`; they use state,
+PKCE `S256`, scope `identify` only and D1 tables `discord_oauth_states` and
+`discord_login_codes`.
+
 ## 11. `IB.Presence` (`js/presence.js`)
 
 The main-menu online player count. `js/presence.js` can also be loaded with
@@ -410,8 +435,9 @@ second guarded statement, never a live row at the limit. The Worker source
 and tests include this fix; its production publish was left untouched in
 round 6 by request. The
 Worker and D1 schema are deployed on Freebuff Sites (preview) with
-`PRESENCE_DB`; all four tables plus the two indexes are ensured on first
-request and match `presence/schema.sql`.
+`PRESENCE_DB`; the current source ensures six tables plus the two indexes on
+first request and matches `presence/schema.sql` (the live service still runs
+its earlier four-table build until publish is approved).
 
 ### Shared leaderboard client (`js/leaderboard.js`)
 
