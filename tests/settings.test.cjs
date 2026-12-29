@@ -172,6 +172,11 @@ test('settings registry has unique keys, valid defaults, ranges and colours for 
       assert.equal(S.validate(d.key, false), false);
       assert.equal(S.validate(d.key, 'false'), false);
       assert.equal(S.validate(d.key, 'true'), true);
+      assert.equal(S.validate(d.key, 'off'), false);
+      assert.equal(S.validate(d.key, 'on'), true);
+      for (const bad of ['nope', '', null, undefined, 2, -1, {}, [], 'yes', 'TRUE ']) {
+        assert.equal(S.validate(d.key, bad), null, d.key + ' rejects ' + JSON.stringify(bad));
+      }
     } else {
       assert.fail(d.key + ' has an unknown control type ' + d.type);
     }
@@ -217,6 +222,8 @@ test('every registry key is wired to a real production consumer and applies thro
   assert.equal(S.get('speed.player'), 1.5);
   assert.equal(S.set('speed.player', 999), 2.5, 'clamps to the top of the range');
   assert.equal(S.set('does.not.exist', 1), null);
+  assert.equal(S.set('boss.transformations', 'nope'), null, 'an unknown toggle string is not coerced to true');
+  assert.equal(S.tune['boss.transformations'], true, 'the rejected toggle leaves the live value unchanged');
   let calls = 0;
   const off = S.onChange(() => { calls++; });
   S.set('camera.zoom', 1.2);

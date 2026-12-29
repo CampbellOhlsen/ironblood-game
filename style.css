@@ -1191,6 +1191,11 @@ body.touch .touch-ui:not(.hidden) { display: block; }
 }
 #modeJoinCode::placeholder { color: rgba(182, 166, 136, .35); }
 #modeJoinCode:focus { border-color: var(--ember); background: rgba(18, 14, 12, .96); box-shadow: 0 0 0 3px rgba(255, 123, 58, .14); }
+#multiplayer .mode-status {
+  max-width: calc(var(--s) * 42);
+  margin: calc(var(--s) * -.2) auto calc(var(--s) * .45);
+  text-align: center;
+}
 
 /* co-op lobby */
 .lobby-card {

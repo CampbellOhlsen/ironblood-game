@@ -371,6 +371,7 @@ test('round 9: rematch, restart, menu return and pagehide keep saga rules and ti
     net: { pvp: true, mode: 'host' },
     game: { state: 'ended', endInfo: { pvp: true } },
     hostStartDuelRematch() { duelCalls.push('hostStart'); },
+    pvpRematchReady() { return true; },
     guestCanSend() { return true; },
     sendGuest(msg) { duelCalls.push('send:' + msg.t); }
   };

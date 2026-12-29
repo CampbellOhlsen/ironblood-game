@@ -44,5 +44,6 @@ CREATE TABLE IF NOT EXISTS discord_login_codes (
   code TEXT PRIMARY KEY,
   discord_id TEXT NOT NULL,
   username TEXT NOT NULL,
-  expires_at INTEGER NOT NULL
+  expires_at INTEGER NOT NULL,
+  origin TEXT NOT NULL DEFAULT ''
 );

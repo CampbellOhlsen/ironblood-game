@@ -202,14 +202,16 @@ test('round 7: offline mid-run keeps solo/host playable; offline guest returns t
   const timers = [];
   let refreshPresenceCalls = 0, refreshBoardCalls = 0;
   const menuCalls = [];
+  const net = { mode: 'solo', pvp: false, modeId: 'pve' };
   const ctx = loadFns(
-    ['activeNotice', 'renderGameNotice', 'flashGameNotice', 'guestOfflineMessage', 'onBrowserOffline', 'onBrowserOnline'],
+    ['activeNotice', 'renderGameNotice', 'flashGameNotice', 'guestOfflineMessage', 'hostContinueNote', 'onBrowserOffline', 'onBrowserOnline'],
     {
       gameNoticeEl: noticeEl, menuEl: { classList: fakeClassList(false) },
       SAVE_FAIL_NOTE: 'SAVE UNAVAILABLE', OFFLINE_NOTE: 'OFFLINE — NO CONNECTION. PROGRESS SAVES ON THIS DEVICE.',
       saveWriteFailed: false, browserOffline: false, offlineMessage: 'OFFLINE — NO CONNECTION. PROGRESS SAVES ON THIS DEVICE.',
       noticeTemp: { text: '', kind: 'err', until: 0 }, noticeTimer: 0,
-      net: { mode: 'solo', pvp: false }, game: { state: 'playing' },
+      net, game: { state: 'playing' },
+      pvpModeId() { return net.modeId || '1v1'; },
       Date: { now: () => 1000 },
       setTimeout(fn, ms) { timers.push({ fn, ms }); return timers.length; },
       clearTimeout() {},
@@ -243,6 +245,14 @@ test('round 7: offline mid-run keeps solo/host playable; offline guest returns t
   assert.equal(menuCalls.length, 0);
   assert.equal(ctx.game.state, 'playing');
   assert.match(ctx.offlineMessage, /RAID CONTINUES ON THIS DEVICE/);
+  // A PvP host keeps the match alive offline with duel/match wording.
+  ctx.net.pvp = true; ctx.net.modeId = '1v1';
+  ctx.onBrowserOffline();
+  assert.match(ctx.offlineMessage, /DUEL CONTINUES ON THIS DEVICE/);
+  ctx.net.modeId = '2v2';
+  ctx.onBrowserOffline();
+  assert.match(ctx.offlineMessage, /MATCH CONTINUES ON THIS DEVICE/);
+  ctx.net.pvp = false;
 
   // Host/guest in lobbies and guest in a raid get a clear message and a playable menu.
   ctx.net.mode = 'host'; ctx.game.state = 'lobby'; menuCalls.length = 0;

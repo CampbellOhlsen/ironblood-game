@@ -141,7 +141,7 @@
     if (raw === true || raw === false) return raw;
     if (TOGGLE_TRUE.indexOf(raw) !== -1) return true;
     if (TOGGLE_FALSE.indexOf(raw) !== -1) return false;
-    return Boolean(raw);
+    return null;
   }
 
   function normalizeColor(raw) {

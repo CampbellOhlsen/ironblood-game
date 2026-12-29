@@ -106,13 +106,13 @@ function makeOAuthD1() {
           if (row && row.expires_at >= args[1]) { states.delete(args[0]); return { meta: { changes: 1 } }; }
           return { meta: { changes: 0 } };
         }
-        if (sql === 'INSERT INTO discord_login_codes (code, discord_id, username, expires_at) VALUES (?, ?, ?, ?)') {
-          codes.set(args[0], { code: args[0], discord_id: args[1], username: args[2], expires_at: args[3] });
+        if (sql === 'INSERT INTO discord_login_codes (code, discord_id, username, expires_at, origin) VALUES (?, ?, ?, ?, ?)') {
+          codes.set(args[0], { code: args[0], discord_id: args[1], username: args[2], expires_at: args[3], origin: args[4] });
           return { meta: { changes: 1 } };
         }
-        if (sql === 'DELETE FROM discord_login_codes WHERE code = ? AND expires_at >= ?') {
+        if (sql === 'DELETE FROM discord_login_codes WHERE code = ? AND expires_at >= ? AND origin = ?') {
           const row = codes.get(args[0]);
-          if (row && row.expires_at >= args[1]) { codes.delete(args[0]); return { meta: { changes: 1 } }; }
+          if (row && row.expires_at >= args[1] && row.origin === args[2]) { codes.delete(args[0]); return { meta: { changes: 1 } }; }
           return { meta: { changes: 0 } };
         }
         throw new Error('unexpected SQL: ' + sql);
@@ -121,7 +121,7 @@ function makeOAuthD1() {
         if (sql === 'SELECT state, verifier, origin, nonce, expires_at FROM discord_oauth_states WHERE state = ?') {
           return states.get(args[0]) || null;
         }
-        if (sql === 'SELECT code, discord_id, username, expires_at FROM discord_login_codes WHERE code = ?') {
+        if (sql === 'SELECT code, discord_id, username, expires_at, origin FROM discord_login_codes WHERE code = ?') {
           return codes.get(args[0]) || null;
         }
         throw new Error('unexpected SQL: ' + sql);
@@ -731,4 +731,66 @@ test('discord game wiring keeps the button hidden by default, binds both fields 
   assert.match(game, /syncDiscordUi\(\);/);
   assert.equal(/\beval\s*\(|\bnew Function\s*\(|document\.write\s*\(/.test(jsDiscord()), false);
   function jsDiscord() { return fs.readFileSync(path.join(root, 'js/discord.js'), 'utf8'); }
+});
+
+test('discord OAuth only accepts game/local origins and binds login codes to the issuing origin', async () => {
+  const mod = await loadWorker();
+  const worker = mod.default;
+  const T = mod.__test;
+  const db = makeOAuthD1();
+  const env = Object.assign({ PRESENCE_DB: db, PRESENCE_CLEANUP_MS: 60000 }, DISCORD_ENV);
+  const nonce = 'n'.repeat(24);
+  const origin = 'https://campbellohlsen.github.io';
+  assert.equal(T.oauthOriginAllowed(origin), true);
+  assert.equal(T.oauthOriginAllowed('http://localhost:3000'), true);
+  assert.equal(T.oauthOriginAllowed('http://127.0.0.1:8080'), true);
+  for (const bad of ['https://evil.github.io', 'https://evil.freebuff.site', 'https://pv-demo.freebuff.site', 'http://localhost.evil.com']) {
+    assert.equal(T.oauthOriginAllowed(bad), false, bad);
+    const start = await worker.fetch(new Request('https://presence.test/auth/discord/start?origin=' + encodeURIComponent(bad) + '&nonce=' + nonce), env);
+    assert.equal(start.status, 400, 'start refuses ' + bad);
+    const session = await worker.fetch(new Request('https://presence.test/auth/discord/session', {
+      method: 'POST', headers: { 'content-type': 'text/plain;charset=UTF-8', origin: bad }, body: JSON.stringify({ code: 'c'.repeat(40) })
+    }), env);
+    assert.equal(session.status, 403, 'session refuses ' + bad);
+  }
+  // A local dev origin can still start a sign-in.
+  const local = await worker.fetch(new Request('https://presence.test/auth/discord/start?origin=' + encodeURIComponent('http://localhost:3000') + '&nonce=' + nonce), env);
+  assert.equal(local.status, 302);
+
+  const start = await worker.fetch(new Request('https://presence.test/auth/discord/start?origin=' + encodeURIComponent(origin) + '&nonce=' + nonce), env);
+  assert.equal(start.status, 302);
+  const state = new URL(start.headers.get('location')).searchParams.get('state');
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    if (String(url) === 'https://discord.com/api/oauth2/token') return new Response(JSON.stringify({ access_token: 'test-access-token' }), { status: 200 });
+    if (String(url) === 'https://discord.com/api/users/@me') return new Response(JSON.stringify({ id: '123456789012345678', username: 'ragnar' }), { status: 200 });
+    throw new Error('unexpected fetch: ' + url);
+  };
+  let loginCode = '';
+  try {
+    const cb = await worker.fetch(new Request('https://presence.test/auth/discord/callback?code=auth-code-123&state=' + encodeURIComponent(state)), env);
+    assert.equal(cb.status, 200);
+    loginCode = Array.from(db.codes.keys())[0];
+    assert.ok(loginCode, 'callback stored a login code');
+    assert.equal(db.codes.get(loginCode).origin, origin, 'the code remembers the issuing origin');
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+  const exchange = async (code, fromOrigin) => worker.fetch(new Request('https://presence.test/auth/discord/session', {
+    method: 'POST', headers: { 'content-type': 'text/plain;charset=UTF-8', origin: fromOrigin }, body: JSON.stringify({ code })
+  }), env);
+  const wrong = await exchange(loginCode, 'http://localhost:3000');
+  assert.equal(wrong.status, 400);
+  assert.equal((await wrong.json()).error, 'invalid_code');
+  assert.equal(db.codes.has(loginCode), true, 'a wrong-origin attempt cannot burn the real code');
+  const good = await exchange(loginCode, origin);
+  assert.equal(good.status, 200);
+  assert.equal(db.codes.has(loginCode), false, 'the rightful origin still redeems the one-time code');
+
+  // A tampered OAuth state with a non-game origin never posts a login code to the opener.
+  const badState = 's'.repeat(40);
+  db.states.set(badState, { state: badState, verifier: 'v'.repeat(48), origin: 'https://evil.github.io', nonce, expires_at: Date.now() + 60000 });
+  const badCb = await worker.fetch(new Request('https://presence.test/auth/discord/callback?state=' + badState + '&code=auth-code-123'), env);
+  assert.equal(badCb.status, 400);
+  assert.equal((await badCb.text()).indexOf('postMessage'), -1);
 });

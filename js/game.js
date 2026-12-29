@@ -626,6 +626,8 @@ const multiplayerBtn = document.getElementById('multiplayerBtn');
 const multiplayerEl = document.getElementById('multiplayer');
 const modeJoinCodeEl = document.getElementById('modeJoinCode');
 const modeJoinBtn = document.getElementById('modeJoinBtn');
+const modeStatusEl = document.getElementById('modeStatus');
+const mode1v1Btn = document.getElementById('mode1v1Btn');
 const multiBackBtn = document.getElementById('multiBackBtn');
 const joinCodeEl = document.getElementById('joinCode');
 const joinBtn = document.getElementById('joinBtn');
@@ -938,7 +940,7 @@ function cleanRunScore(raw) {
   return Number.isFinite(n) ? Math.max(0, Math.min(1e9, Math.round(n))) : 0;
 }
 function cleanRunId(raw) {
-  return String(raw || '').replace(/[^a-z0-9-]/gi, '').slice(0, 32);
+  return String(raw || '').replace(/[^a-z0-9-]/gi, '').slice(0, 48);
 }
 function cleanRunName(raw) {
   return cleanPlayerName(raw) || 'VIKING';
@@ -5824,6 +5826,15 @@ function setMenuStatus(msg, kind) {
   menuStatusEl.textContent = msg || '';
   menuStatusEl.style.color = kind === 'err' ? '#ff8f6a' : (kind === 'ok' ? '#b7e36b' : '');
 }
+function setModeStatus(msg, kind) {
+  if (!modeStatusEl) return;
+  modeStatusEl.textContent = msg || '';
+  modeStatusEl.style.color = kind === 'err' ? '#ff8f6a' : (kind === 'ok' ? '#b7e36b' : '');
+}
+function focusEl(el) {
+  if (!el || typeof el.focus !== 'function') return;
+  try { el.focus(); } catch (err) { /* ignore */ }
+}
 /** Copy for the persistent title-screen save alert (damaged, future or cleared). */
 function saveAlertCopy() {
   if (saveCleared) return { title: 'SAVED PROGRESS WAS CLEARED', text: 'Your saved saga was removed from this browser in another tab. The game has started a fresh saga.' };
@@ -5876,6 +5887,11 @@ function guestOfflineMessage() {
   if (game.state === 'lobby' || game.state === 'connecting') return 'OFFLINE — COULD NOT JOIN THE ROOM. CHECK YOUR CONNECTION AND TRY AGAIN.';
   return net.pvp ? 'OFFLINE — THE DUEL ENDED. YOUR SOLO SAGA IS UNCHANGED.' : 'OFFLINE — THE RAID ENDED. YOU CAN PLAY SOLO UNTIL YOU RECONNECT.';
 }
+function hostContinueNote() {
+  if (!net.pvp) return 'OFFLINE — CONNECTION LOST. THE RAID CONTINUES ON THIS DEVICE.';
+  const mode = pvpModeId() === '1v1' ? 'DUEL' : 'MATCH';
+  return `OFFLINE — CONNECTION LOST. THE ${mode} CONTINUES ON THIS DEVICE.`;
+}
 function onBrowserOffline() {
   browserOffline = true;
   offlineMessage = OFFLINE_NOTE;
@@ -5886,7 +5902,7 @@ function onBrowserOffline() {
     offlineMessage = 'OFFLINE — THE ROOM CLOSED. YOU CAN PLAY SOLO UNTIL YOU RECONNECT.';
     goToMenu('', '');
   } else if (net.mode === 'host' && (game.state === 'playing' || game.state === 'paused')) {
-    offlineMessage = 'OFFLINE — CONNECTION LOST. THE RAID CONTINUES ON THIS DEVICE.';
+    offlineMessage = hostContinueNote();
   }
   renderGameNotice();
 }
@@ -6254,15 +6270,19 @@ function openMultiplayer() {
   multiplayerEl.classList.remove('hidden');
   game.state = 'modes';
   setMenuStatus('', '');
+  setModeStatus('', '');
+  focusEl(mode1v1Btn);
 }
 function closeMultiplayer() {
   if (game.state !== 'modes') return;
   hideAllOverlays();
+  setModeStatus('', '');
   menuEl.classList.remove('hidden');
   game.state = 'menu';
   restoreMenuButtons();
   syncNameInputs();
   syncSecondaryClassPickers();
+  focusEl(multiplayerBtn);
 }
 function onMultiplayerModeClick(e) {
   const card = e.target && e.target.closest ? e.target.closest('.mode-card') : null;
@@ -7033,6 +7053,17 @@ function fillDuelEndText(info, abandoned, win) {
   duelEndNames.textContent = duelEndNamesText(info, abandoned);
   duelEndHint.textContent = abandoned ? 'PRESS ESC FOR THE MAIN MENU' : 'PRESS ENTER FOR A REMATCH · ESC FOR THE MENU';
 }
+function pvpRematchReady() {
+  if (players.length < pvpRequiredPlayers()) return false;
+  if (net.mode === 'host') return hasOpenGuest();
+  return true;
+}
+function applyDuelRematchAvailability(abandoned) {
+  const canRematch = !abandoned && (!net.pvp || pvpRematchReady());
+  duelRematchBtn.classList.toggle('hidden', !canRematch);
+  duelRematchBtn.disabled = !canRematch;
+  if (!canRematch) duelEndHint.textContent = 'PRESS ESC FOR THE MAIN MENU';
+}
 function showDuelEnd(info, guest) {
   if (!info) return;
   game.boardOpen = null; game.boardHighlight = null;
@@ -7049,6 +7080,7 @@ function showDuelEnd(info, guest) {
   fillDuelEndText(info, abandoned, win);
   duelRematchBtn.classList.toggle('hidden', abandoned);
   duelRematchBtn.disabled = abandoned;
+  applyDuelRematchAvailability(abandoned);
   if (!info.silent) Sound.sfx(abandoned ? 'death' : (win ? 'win' : 'death'));
 }
 
@@ -7462,9 +7494,12 @@ function resolveRoomName(dataName, fallback) {
 
 /** Drop a stale connection and its player when the same peer joins again. */
 function replaceStaleConn(conn, entry) {
-  if (entry.player) removePlayerFromRaid(entry.player);
-  try { entry.conn.close(); } catch (err) { /* ignore */ }
+  const oldPlayer = entry.player;
   net.conns.delete(conn.peer);
+  try { entry.conn.close(); } catch (err) { /* ignore */ }
+  if (!oldPlayer) return;
+  if (net.pvp) onPvpGuestLeft(oldPlayer);
+  else removePlayerFromRaid(oldPlayer);
 }
 
 function refuseHostJoin(conn) {
@@ -7604,32 +7639,44 @@ function onHostData(conn, data) {
   if (typeof handler === 'function') handler(conn, entry.player, data);
 }
 
-function onPvpGuestLeftLobby(p) {
+function pvpRoomWord() {
+  return pvpModeId() === '1v1' ? 'duel' : 'match';
+}
+function removePvpPlayer(p) {
   const idx = players.indexOf(p);
   if (idx >= 0) players.splice(idx, 1);
   hudCache.party = '';
+}
+function onPvpGuestLeftLobby(p) {
+  removePvpPlayer(p);
   game.lobbyRoster = rosterOf();
   renderLobby(game.lobbyRoster, true);
   const st = pvpLobbyStatus(players.length, false);
   setLobbyStatus(st[0], '');
 }
 function onPvpGuestLeftMatch(p) {
-  const idx = players.indexOf(p);
-  if (idx >= 0) players.splice(idx, 1);
+  removePvpPlayer(p);
   game.state = 'ended';
   resetInput();
   const info = {
-    pvp: true, abandoned: true, title: 'OPPONENT LEFT', text: `${p.name} left the duel.`,
+    pvp: true, abandoned: true, title: 'OPPONENT LEFT', text: `${p.name} left the ${pvpRoomWord()}.`,
     winnerId: null, winnerName: '', loserId: null, loserName: ''
   };
   game.endInfo = info;
   showDuelEnd(info, false);
+  hostSendSnapshot();
+}
+function onPvpGuestLeftEnded(p) {
+  removePvpPlayer(p);
+  if (game.endInfo && !game.endInfo.abandoned) applyDuelRematchAvailability(false);
+  hostSendSnapshot();
 }
 /** A PvP rival left: back to waiting in the lobby, or a clear 'opponent left' screen in a match. */
 function onPvpGuestLeft(p) {
   if (net.mode !== 'host' || !net.pvp) return;
   if (game.state === 'lobby') { onPvpGuestLeftLobby(p); return; }
-  if (game.state === 'playing' || game.state === 'paused' || game.state === 'ended') onPvpGuestLeftMatch(p);
+  if (game.state === 'playing' || game.state === 'paused') { onPvpGuestLeftMatch(p); return; }
+  if (game.state === 'ended') onPvpGuestLeftEnded(p);
 }
 
 function onHostConnClosed(conn) {
@@ -7902,10 +7949,18 @@ function hostSendSnapshot() {
 /* ---- guest side ---- */
 // Invite links and the Join button open the class picker first: a guest always
 // chooses a class before joining, so they never get the host's class.
-function canOpenJoinPick() {
+function setJoinPickError(fromModes, msg) {
+  if (fromModes) {
+    setModeStatus(msg, 'err');
+    focusEl(modeJoinCodeEl);
+    return;
+  }
+  setMenuStatus(msg, 'err');
+}
+function canOpenJoinPick(fromModes) {
   if (game.state !== 'menu' && game.state !== 'modes') return false;
   if (namePickNeeded()) { promptForName(); return false; }
-  if (typeof Peer === 'undefined') { setMenuStatus('Could not load the multiplayer library. Check your connection and reload.', 'err'); return false; }
+  if (typeof Peer === 'undefined') { setJoinPickError(fromModes, 'Could not load the multiplayer library. Check your connection and reload.'); return false; }
   return true;
 }
 function armJoinClassPicker(code) {
@@ -7924,10 +7979,12 @@ function armJoinClassPicker(code) {
   try { const first = joinClassCardsEl && joinClassCardsEl.querySelector('.class-card'); if (first) first.focus(); } catch (err) { /* ignore */ }
 }
 function openJoinPick(rawCode, fromModes) {
-  if (!canOpenJoinPick()) return;
+  const modes = !!fromModes;
+  if (!canOpenJoinPick(modes)) return;
   const code = normalizeRoomCode(rawCode);
-  if (code.length < 4) { setMenuStatus('Enter the room code from your friend.', 'err'); return; }
-  pendingJoinFromModes = !!fromModes;
+  if (code.length < 4) { setJoinPickError(modes, 'Enter the room code from your friend.'); return; }
+  pendingJoinFromModes = modes;
+  if (modes) setModeStatus('', '');
   armJoinClassPicker(code);
 }
 function chooseJoinClass(id) {
@@ -7943,7 +8000,11 @@ function cancelJoinPick() {
   pendingJoinFromModes = false;
   pendingJoinCode = null; pendingJoinClass = null;
   if (joinPickEl) joinPickEl.classList.add('hidden');
-  if (backToModes && multiplayerEl) { multiplayerEl.classList.remove('hidden'); game.state = 'modes'; return; }
+  if (backToModes && multiplayerEl) {
+    multiplayerEl.classList.remove('hidden'); game.state = 'modes'; setModeStatus('', '');
+    focusEl(mode1v1Btn);
+    return;
+  }
   menuEl.classList.remove('hidden');
   game.state = 'menu';
   restoreMenuButtons();
@@ -8075,14 +8136,15 @@ function onGuestConnClosed(conn) {
   if (net.mode !== 'guest' || net.conn !== conn) return;
   if (net.welcome) {
     if (net.pvp) {
-      if (game.state === 'lobby') { goToMenu('The host closed the duel room.', ''); return; }
+      const word = pvpRoomWord();
+      if (game.state === 'lobby') { goToMenu(`The host closed the ${word} room.`, ''); return; }
       if (game.state === 'playing' || game.state === 'paused') {
         net.conn = null;
         // No rematch is possible after the host left: drop the PeerJS handle
         // and its timers now instead of keeping the connection alive.
         destroyPeer();
         const info = {
-          pvp: true, abandoned: true, title: 'THE HOST LEFT', text: 'The host left the duel.',
+          pvp: true, abandoned: true, title: 'THE HOST LEFT', text: `The host left the ${word}.`,
           winnerId: null, winnerName: '', loserId: null, loserName: ''
         };
         game.state = 'ended'; game.endInfo = info;
@@ -8090,7 +8152,7 @@ function onGuestConnClosed(conn) {
         showDuelEnd(info, true);
         return;
       }
-      goToMenu('The host left the duel.', '');
+      goToMenu(`The host left the ${word}.`, '');
       return;
     }
     goToMenu('The host closed the raid.', ''); return;
@@ -8771,7 +8833,10 @@ function applySnapshotPaused(s, prevState) {
 
 function applyGuestDuelEnded(info, prevState) {
   // Duel result: never resets the guest's solo saga, never writes a board run.
-  if (prevState === 'ended' && duelEndEl && !duelEndEl.classList.contains('hidden')) return;
+  if (prevState === 'ended' && duelEndEl && !duelEndEl.classList.contains('hidden')) {
+    if (game.endInfo && !game.endInfo.abandoned && info && !info.abandoned) applyDuelRematchAvailability(false);
+    return;
+  }
   resetInput();
   showDuelEnd(info, true);
 }
@@ -9188,6 +9253,7 @@ function duelRematch() {
   const info = game.endInfo || {};
   if (info.abandoned) return;
   if (net.mode === 'host') { hostStartDuelRematch(); return; }
+  if (!pvpRematchReady()) return;
   if (net.mode === 'guest' && guestCanSend()) sendGuest({ t: 'rematch' });
 }
 
@@ -9345,7 +9411,14 @@ function clickRoomJoinOnEnter(e, field, btn) {
   if (e.code !== 'Enter' || e.target !== field || !btn || btn.disabled) return false;
   e.preventDefault(); btn.click(); return true;
 }
+function handleTextFieldEscape(e) {
+  if (e.code !== 'Escape') return false;
+  if (game.state === 'modes') { e.preventDefault(); closeMultiplayer(); return true; }
+  if (game.state === 'joining') { e.preventDefault(); cancelJoinPick(); return true; }
+  return false;
+}
 function handleTextFieldKey(e, tag) {
+  if (handleTextFieldEscape(e)) return;
   if (clickRoomJoinOnEnter(e, joinCodeEl, joinBtn)) return;
   if (clickRoomJoinOnEnter(e, modeJoinCodeEl, modeJoinBtn)) return;
   if (e.code === 'Enter' && (e.target === menuNameEl || e.target === lobbyNameEl)) { e.preventDefault(); e.target.blur(); }
@@ -9438,6 +9511,7 @@ function handleNonPlayingPauseKey(e) {
 function handleNonPlayingKey(e) {
   if (e.repeat) return;
   if (isQuitConfirmOpen() && isEnterKey(e)) { e.preventDefault(); showQuitConfirm(false); return; }
+  if (game.state === 'modes' && e.code === 'Escape') { e.preventDefault(); closeMultiplayer(); return; }
   if (game.state === 'upgrade') { handleUpgradeChoiceKey(e); return; }
   if (isEnterKey(e)) { handleNonPlayingEnterKey(e); return; }
   handleNonPlayingPauseKey(e);

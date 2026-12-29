@@ -8,6 +8,7 @@ All notable changes to IRONBLOOD are listed here. The format follows
 
 ### Added
 
+- 2026-12-29: round-14 deep audit. New `tests/bosstransform-draw.test.cjs` (5 tests) draws all ten calm phase-2 overlays front and back on a mock canvas, gates phase/dying/toggle-off, freezes reduced motion, checks zero-alpha tint and the bounded 48-entry tint cache, and budgets warm-frame radial gradients; the presence suite grows to 24 tests (ownership, parallel name reservation, stale beat), multiplayer modes to 14, and Discord auth to 10 (299 total). Calm phase-2 overlays now create unit radial gradients once per canvas context and reuse them with translate/scale/alpha (warm frames drop from 139 radial gradients to 4, Hrímgrim from 57 to 0), hoist static boss geometry, avoid per-frame callback/array allocation, and cap the tint canvas cache at 48 entries by zeroing evicted canvases.
 - 2026-12-29: calm 50% boss transformation redesign. Syldr's "Ashen Veil"
   phase-2 look (soft purple halo, ring of stars and orbiting wisps) is kept
   exactly as it was and used as the quality reference. The other nine bosses
@@ -810,6 +811,7 @@ All notable changes to IRONBLOOD are listed here. The format follows
 
 ### Changed
 
+- 2026-12-29: round-14 UX and validation fixes. Multiplayer join errors now show in visible `#modeStatus` (role `status`) and focus `#modeJoinCode`; opening Multiplayer focuses the first mode card and closing it or pressing Escape returns focus to `#multiplayerBtn`; Escape also closes the mode screen; PvP host-offline/disconnect/abandon text says DUEL for 1v1 and MATCH for 2v2/ffa; settings reject unknown toggle values instead of coercing them; presence heartbeats carry a session generation so a stale reply cannot disturb a stop/start cycle; run ids accept 48 characters in both client and Worker.
 - 2026-12-28: pre-boss wave popups and progress bars removed. `syncHudCentre`
   hides the centre HUD (stage name, wave marker, stage bar, trial line) for
   the whole stage; the pre-boss waves no longer queue a HARD WAVE banner or
@@ -908,6 +910,7 @@ All notable changes to IRONBLOOD are listed here. The format follows
 
 ### Fixed
 
+- 2026-12-29: PvP room edge cases. Replacing a stale connection removes the old map entry and routes by mode, so a reconnect cannot be treated as a raid removal; a guest leaving after a completed round keeps the finished result, and REMATCH is hidden/disabled with a main-menu hint when the room is below its start count; an abandoned active leave sends an abandoned snapshot to remaining guests; guests leaving after a result refresh host rematch availability.
 - 2026-12-28: Skarn the Bonecrusher's death plays where he was killed. The
   death frames in `assets/sprites/skarn.png` were sitting low in the 74×160
   source cells; `tools/build_sprites.py` now shifts them by source pixels
@@ -991,6 +994,7 @@ All notable changes to IRONBLOOD are listed here. The format follows
 
 ### Security
 
+- 2026-12-29: Worker and schema hardening deployed to production. Discord `/auth/discord/start` and `/auth/discord/session` accept only `https://campbellohlsen.github.io` and localhost origins; login codes are bound to their issuing origin via additive `discord_login_codes.origin` migration; run ids are owned by their first Discord author (403 `run_owned`, guarded upsert); name cooldown is reserved atomically with a guarded `INSERT ... ON CONFLICT(name) DO UPDATE ... WHERE` + `meta.changes`; `presence/worker.js` is 40,556 bytes SHA-256 `43cbc61e5561d6d54ff5f99301581d119ae6ffea921ce41898f93ede7c375264` and `presence/schema.sql` is 1,482 bytes SHA-256 `11719bb89f5c32219630a4b728a7019c440fd486eea8340ccc2e124a2cb4e06f`, redeployed and published on 2026-12-29.
 - 2026-12-28: OWASP-style hardening: guest-controlled strings/colours are
   validated at the rendering sink (no raw `style` injection), Discord webhook
   posts send a `payload_json` payload with `allowed_mentions: {"parse":[]}` so
@@ -1010,7 +1014,10 @@ All notable changes to IRONBLOOD are listed here. The format follows
   `IB.Core.needsFullSnapshot`, `stageWaveSpec`, `aimScreenDir`,
   `screenToFloorAngle`, `floorToScreenAngle`, `floorMeleeHits`,
   `floorBlockFaces`, `boonSet` and `cleanBoonList` are additive exports; the
-  PvP helpers in `js/game.js` are internal.
+  PvP helpers in `js/game.js` are internal. Round 14 adds one additive column
+  (`discord_login_codes.origin` with default `''`, guarded `ALTER TABLE` on
+  existing D1) and widens the client run-id slice from 32 to 48 characters to
+  match the Worker; no save, wire or public API field was renamed or removed.
 
 ## [1.0.0] - 2026-12-27
 

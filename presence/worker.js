@@ -50,6 +50,12 @@ const ALLOWED_ORIGINS = [
   /^https:\/\/[a-z0-9-]+(\.[a-z0-9-]+)*\.freebuff\.site$/,
   /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/
 ];
+// Sign-in is narrower than the read/presence API: only the production game
+// origin and explicit local dev origins may start or finish a Discord login.
+const OAUTH_ORIGINS = [
+  /^https:\/\/campbellohlsen\.github\.io$/,
+  /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/
+];
 const CORS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
@@ -93,8 +99,11 @@ async function ensureSchema(env) {
     'CREATE TABLE IF NOT EXISTS discord_oauth_states (state TEXT PRIMARY KEY, verifier TEXT NOT NULL, origin TEXT NOT NULL, nonce TEXT NOT NULL, expires_at INTEGER NOT NULL)'
   ).run();
   await db.prepare(
-    'CREATE TABLE IF NOT EXISTS discord_login_codes (code TEXT PRIMARY KEY, discord_id TEXT NOT NULL, username TEXT NOT NULL, expires_at INTEGER NOT NULL)'
+    'CREATE TABLE IF NOT EXISTS discord_login_codes (code TEXT PRIMARY KEY, discord_id TEXT NOT NULL, username TEXT NOT NULL, expires_at INTEGER NOT NULL, origin TEXT NOT NULL DEFAULT \'\')'
   ).run();
+  try {
+    await db.prepare("ALTER TABLE discord_login_codes ADD COLUMN origin TEXT NOT NULL DEFAULT ''").run();
+  } catch (err) { /* older tables gain the issuing origin once */ }
   schemaReady.add(db);
 }
 
@@ -112,6 +121,11 @@ function json(data, status) {
 function originAllowed(origin) {
   if (typeof origin !== 'string' || !origin) return false;
   for (const re of ALLOWED_ORIGINS) if (re.test(origin)) return true;
+  return false;
+}
+function oauthOriginAllowed(origin) {
+  if (typeof origin !== 'string' || !origin) return false;
+  for (const re of OAUTH_ORIGINS) if (re.test(origin)) return true;
   return false;
 }
 
@@ -353,19 +367,29 @@ async function consumeIpQuota(env, ip, now) {
 }
 
 async function existingRunFor(env, id) {
-  return env.PRESENCE_DB.prepare('SELECT id, name FROM runs WHERE id = ?').bind(id).first();
+  return env.PRESENCE_DB.prepare('SELECT id, name, discord_id FROM runs WHERE id = ?').bind(id).first();
 }
 
-function sameRunUpdate(existing, run) {
-  return !!(existing && existing.id === run.id && existing.name === run.name);
+function runOwnedByOther(existing, discordId) {
+  if (!existing) return false;
+  const owner = typeof existing.discord_id === 'string' ? existing.discord_id.trim() : '';
+  return owner !== (discordId || '');
 }
 
-async function isNameCoolingDown(env, key, now, exempt) {
-  if (exempt) return false;
-  const row = await env.PRESENCE_DB.prepare('SELECT last_at FROM leaderboard_names WHERE name = ?').bind(key).first();
-  if (!row) return false;
-  const last = Number(row.last_at);
-  return Number.isFinite(last) && now - last < NAME_COOLDOWN_MS;
+function sameRunUpdate(existing, run, discordId) {
+  return !!(existing && existing.id === run.id && existing.name === run.name && existing.discord_id === discordId);
+}
+
+// One guarded UPSERT reserves the name atomically: parallel posts from
+// different IPs cannot both read a free name and slip past the cooldown.
+async function consumeNameSlot(env, key, now, exempt) {
+  if (exempt) return true;
+  const res = await env.PRESENCE_DB.prepare(
+    'INSERT INTO leaderboard_names (name, last_at) VALUES (?, ?) ' +
+    'ON CONFLICT(name) DO UPDATE SET last_at = excluded.last_at ' +
+    'WHERE typeof(leaderboard_names.last_at) != \'integer\' OR leaderboard_names.last_at <= ?'
+  ).bind(key, now, now - NAME_COOLDOWN_MS).run();
+  return !!(res && res.meta && res.meta.changes > 0);
 }
 
 async function markNameSubmitted(env, key, now) {
@@ -384,23 +408,25 @@ async function cleanupRateTables(env, now) {
   await db.prepare('DELETE FROM leaderboard_names WHERE last_at < ?').bind(now - NAME_COOLDOWN_MS * 2).run();
 }
 
-/** Consume one IP slot and check the name cooldown; null means allowed. */
-async function leaderboardLimitError(request, env, run, now) {
+/** Consume one IP slot and reserve the name; null means allowed. */
+async function leaderboardLimitError(request, env, run, now, existing, discordId) {
   if (!(await consumeIpQuota(env, clientIp(request), now))) return { error: 'rate_limited', status: 429 };
-  const existing = await existingRunFor(env, run.id);
+  const row = existing === undefined ? await existingRunFor(env, run.id) : existing;
   const key = nameCooldownKey(run.name);
-  if (await isNameCoolingDown(env, key, now, sameRunUpdate(existing, run))) {
+  if (!(await consumeNameSlot(env, key, now, sameRunUpdate(row, run, discordId)))) {
     return { error: 'name_cooldown', status: 429 };
   }
   return null;
 }
 
 async function upsertRun(env, run, discordId) {
-  await env.PRESENCE_DB.prepare(
+  const res = await env.PRESENCE_DB.prepare(
     'INSERT INTO runs (id, name, cls, cycle, diff, score, bosses, party, at, discord_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ' +
     'ON CONFLICT(id) DO UPDATE SET name = excluded.name, cls = excluded.cls, cycle = excluded.cycle, diff = excluded.diff, ' +
-    'score = excluded.score, bosses = excluded.bosses, party = excluded.party, at = excluded.at, discord_id = excluded.discord_id'
+    'score = excluded.score, bosses = excluded.bosses, party = excluded.party, at = excluded.at, discord_id = excluded.discord_id ' +
+    'WHERE runs.discord_id = excluded.discord_id'
   ).bind(run.id, run.name, run.cls, run.cycle, run.diff, run.score, run.bosses, JSON.stringify(run.party), run.at, discordId || '').run();
+  return !!(res && res.meta && res.meta.changes > 0);
 }
 
 function bearerToken(request) {
@@ -416,9 +442,12 @@ async function handleLeaderboardPost(request, env, now, author) {
   const parsed = parseRunBody(read.raw, now);
   if (parsed.error) return json({ error: parsed.error }, parsed.status);
   const run = parsed.run;
-  const limited = await leaderboardLimitError(request, env, run, now);
+  const existing = await existingRunFor(env, run.id);
+  if (runOwnedByOther(existing, author.id)) return json({ error: 'run_owned' }, 403);
+  const limited = await leaderboardLimitError(request, env, run, now, existing, author.id);
   if (limited) return json({ error: limited.error }, limited.status);
-  await upsertRun(env, run, author.id);
+  const saved = await upsertRun(env, run, author.id);
+  if (!saved) return json({ error: 'run_owned' }, 403);
   await markNameSubmitted(env, nameCooldownKey(run.name), now);
   await cleanupRateTables(env, now);
   return json({ ok: true, run, count: await countRuns(env) });
@@ -543,7 +572,7 @@ async function handleDiscordStart(request, env) {
   const url = new URL(request.url);
   const origin = url.searchParams.get('origin') || '';
   const nonce = url.searchParams.get('nonce') || '';
-  if (!originAllowed(origin) || !DISCORD_NONCE_RE.test(nonce)) return json({ error: 'bad_request' }, 400);
+  if (!oauthOriginAllowed(origin) || !DISCORD_NONCE_RE.test(nonce)) return json({ error: 'bad_request' }, 400);
   const now = Date.now();
   await purgeExpiredOAuth(env, now);
   const state = randomToken(32);
@@ -619,7 +648,7 @@ async function consumeDiscordState(env, state, now) {
 
 function discordReturnTarget(row) {
   if (!row || typeof row !== 'object') return null;
-  const origin = originAllowed(row.origin) ? row.origin : '';
+  const origin = oauthOriginAllowed(row.origin) ? row.origin : '';
   const nonce = DISCORD_NONCE_RE.test(row.nonce) ? row.nonce : '';
   if (!origin || !nonce) return null;
   return { origin, nonce };
@@ -648,8 +677,8 @@ async function finishDiscordCallback(request, env, url, target, verifier) {
   if (!user) return discordPopupError(target.origin, target.nonce, 'failed');
   const loginCode = randomToken(32);
   await env.PRESENCE_DB.prepare(
-    'INSERT INTO discord_login_codes (code, discord_id, username, expires_at) VALUES (?, ?, ?, ?)'
-  ).bind(loginCode, user.id, user.username, Date.now() + DISCORD_CODE_TTL_MS).run();
+    'INSERT INTO discord_login_codes (code, discord_id, username, expires_at, origin) VALUES (?, ?, ?, ?, ?)'
+  ).bind(loginCode, user.id, user.username, Date.now() + DISCORD_CODE_TTL_MS, target.origin).run();
   return popupResultPage(target.origin, { type: DISCORD_MSG_TYPE, ok: true, code: loginCode, nonce: target.nonce });
 }
 
@@ -695,15 +724,18 @@ function parseDiscordUserRow(row) {
   return { id, username };
 }
 
-async function consumeDiscordLoginCode(env, code, now) {
+async function consumeDiscordLoginCode(env, code, origin, now) {
   const db = env.PRESENCE_DB;
   const row = await db.prepare(
-    'SELECT code, discord_id, username, expires_at FROM discord_login_codes WHERE code = ?'
+    'SELECT code, discord_id, username, expires_at, origin FROM discord_login_codes WHERE code = ?'
   ).bind(code).first();
   if (!row) return null;
+  // A login code is bound to the origin that started the sign-in. A different
+  // origin cannot redeem it and cannot burn the code for the real opener.
+  if (row.origin !== origin) return null;
   const deleted = await db.prepare(
-    'DELETE FROM discord_login_codes WHERE code = ? AND expires_at >= ?'
-  ).bind(code, now).run();
+    'DELETE FROM discord_login_codes WHERE code = ? AND expires_at >= ? AND origin = ?'
+  ).bind(code, now, origin).run();
   if (!(deleted && deleted.meta && deleted.meta.changes > 0)) return null;
   return parseDiscordUserRow(row);
 }
@@ -711,11 +743,12 @@ async function consumeDiscordLoginCode(env, code, now) {
 async function handleDiscordSession(request, env) {
   if (request.method !== 'POST') return json({ error: 'method_not_allowed' }, 405);
   if (!discordConfigured(env)) return json({ error: 'discord_disabled' }, 503);
-  if (!originAllowed(request.headers.get('origin') || '')) return json({ error: 'origin_not_allowed' }, 403);
+  const origin = request.headers.get('origin') || '';
+  if (!oauthOriginAllowed(origin)) return json({ error: 'origin_not_allowed' }, 403);
   const parsed = await readDiscordSessionCode(request);
   if (parsed.error) return json({ error: parsed.error }, parsed.status);
   const now = Date.now();
-  const user = await consumeDiscordLoginCode(env, parsed.code, now);
+  const user = await consumeDiscordLoginCode(env, parsed.code, origin, now);
   if (!user) return json({ error: 'invalid_code' }, 400);
   const token = await signDiscordSession(env, user, now);
   if (!token) return json({ error: 'discord_disabled' }, 503);
@@ -885,8 +918,9 @@ async function handlePresence(request, env) {
 }
 
 export const __test = {
-  originAllowed, cleanupInterval, readBodyLimited, parsePresenceBody, parseRunBody, sanitizeRun, rowToRun,
+  originAllowed, oauthOriginAllowed, cleanupInterval, readBodyLimited, parsePresenceBody, parseRunBody, sanitizeRun, rowToRun,
   rowHasDiscordLink, purgeUnsignedRuns, PURGE_UNSIGNED_RUNS_SQL, LIST_SIGNED_RUNS_SQL, COUNT_SIGNED_RUNS_SQL,
+  existingRunFor, sameRunUpdate, runOwnedByOther, consumeNameSlot,
   declaredTooLarge, countRuns, clientIp, leaderboardLimitError, cleanupRateTables,
   constantTimeEqual, cleanupAuthorized, cleanupIdsList, parseCleanupBody, deleteRunsByIds, handleLeaderboardCleanup,
   LEADERBOARD_MAX, RUN_BODY_MAX, CLEANUP_BODY_MAX, CLEANUP_IDS_MAX, CLEANUP_CHUNK,

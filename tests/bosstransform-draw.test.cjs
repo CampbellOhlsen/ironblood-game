@@ -1,0 +1,217 @@
+'use strict';
+
+// Mock-canvas drawing tests for the calm 50% boss overlays:
+// no-throw coverage for all ten bosses, phase gating, reduced-motion freezing,
+// cached radial gradients, tint alpha and bounded tint-cache eviction.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+const root = path.resolve(__dirname, '..');
+const source = fs.readFileSync(path.join(root, 'js/bosstransform.js'), 'utf8');
+const BOSSES = ['skarn', 'syldr', 'vargr', 'fafnir', 'mordred', 'ran', 'eirvig', 'ironblood', 'hrimgrim', 'nidhogg'];
+
+function mockContext(log) {
+  const stack = [];
+  const c = {
+    globalAlpha: 1, globalCompositeOperation: 'source-over',
+    fillStyle: '', strokeStyle: '', lineWidth: 1, lineCap: 'butt', lineJoin: 'miter',
+    imageSmoothingEnabled: true,
+    save() {
+      stack.push([this.globalAlpha, this.globalCompositeOperation]);
+      log.calls.push('save');
+    },
+    restore() {
+      const prev = stack.pop();
+      if (prev) { this.globalAlpha = prev[0]; this.globalCompositeOperation = prev[1]; }
+      log.calls.push('restore');
+    },
+    setTransform() { log.calls.push('setTransform'); },
+    translate() { log.calls.push('translate'); },
+    scale() { log.calls.push('scale'); },
+    rotate() { log.calls.push('rotate'); },
+    setLineDash() { log.calls.push('setLineDash'); },
+    createRadialGradient() {
+      log.radial++;
+      return { stops: [], addColorStop(o, col) { this.stops.push([o, col]); } };
+    },
+    createLinearGradient() {
+      log.linear++;
+      return { stops: [], addColorStop(o, col) { this.stops.push([o, col]); } };
+    },
+    beginPath() { log.calls.push('beginPath'); },
+    closePath() { log.calls.push('closePath'); },
+    moveTo() { log.calls.push('moveTo'); },
+    lineTo() { log.calls.push('lineTo'); },
+    quadraticCurveTo() { log.calls.push('quadraticCurveTo'); },
+    bezierCurveTo() { log.calls.push('bezierCurveTo'); },
+    arc() { log.calls.push('arc'); },
+    ellipse() { log.calls.push('ellipse'); },
+    fill() { log.fill++; log.calls.push('fill'); },
+    stroke() { log.stroke++; log.calls.push('stroke'); },
+    fillRect() { log.calls.push('fillRect'); },
+    drawImage() { log.drawImage++; log.calls.push('drawImage'); }
+  };
+  return c;
+}
+
+function newLog() {
+  return { radial: 0, linear: 0, fill: 0, stroke: 0, drawImage: 0, calls: [] };
+}
+
+function loadTransform(reducedMotion) {
+  const created = [];
+  const document = {
+    createElement(tag) {
+      assert.equal(tag, 'canvas');
+      const cv = {
+        tagName: 'CANVAS', width: 0, height: 0,
+        getContext() { return mockContext(newLog()); }
+      };
+      created.push(cv);
+      return cv;
+    }
+  };
+  const window = {
+    IB: {},
+    matchMedia() { return { matches: !!reducedMotion }; }
+  };
+  const ctx = vm.createContext({ window, document, console });
+  vm.runInContext(source, ctx);
+  return { api: window.IB.BossTransform, created };
+}
+
+function boss(key, over) {
+  return Object.assign({ key, phase: 2, state: 'recover', transformOn: true, faceX: 1 }, over || {});
+}
+
+test('all ten boss overlays draw back and front without errors and stay on a tight per-frame gradient budget', () => {
+  const { api } = loadTransform(false);
+  // Second-frame creation after the per-context radial cache is warm. Only
+  // shape-specific direct gradients may remain (Syldr orbs, Ironblood core,
+  // ember columns, head, light shafts, veils, ribbons).
+  const budget = {
+    skarn: { radial: 0, linear: 3 },
+    syldr: { radial: 3, linear: 0 },
+    vargr: { radial: 0, linear: 0 },
+    fafnir: { radial: 0, linear: 1 },
+    mordred: { radial: 0, linear: 5 },
+    ran: { radial: 0, linear: 5 },
+    eirvig: { radial: 0, linear: 0 },
+    ironblood: { radial: 1, linear: 0 },
+    hrimgrim: { radial: 0, linear: 0 },
+    nidhogg: { radial: 0, linear: 0 }
+  };
+  let warmRadial = 0;
+  for (const key of BOSSES) {
+    const log = newLog();
+    const c = mockContext(log);
+    const b = boss(key);
+    api.drawBack(c, b, 2.7);
+    api.drawFront(c, b, 2.7);
+    assert.ok(log.fill + log.stroke > 0, key + ' draws something');
+    warmRadial += log.radial;
+    log.radial = 0; log.linear = 0; log.fill = 0; log.stroke = 0; log.calls.length = 0;
+    api.drawBack(c, b, 2.9);
+    api.drawFront(c, b, 2.9);
+    assert.ok(log.radial <= budget[key].radial, key + ' radial gradients per frame: ' + log.radial + ' <= ' + budget[key].radial);
+    assert.ok(log.linear <= budget[key].linear, key + ' linear gradients per frame: ' + log.linear + ' <= ' + budget[key].linear);
+    assert.ok(log.fill + log.stroke > 0, key + ' still draws on a warm frame');
+  }
+  // Hrímgrim is the cloud-heavy worst case: first frame builds the cached
+  // colour gradients, every later frame creates none.
+  const hlog = newLog();
+  const hc = mockContext(hlog);
+  api.drawBack(hc, boss('hrimgrim'), 2);
+  api.drawFront(hc, boss('hrimgrim'), 2);
+  const hFirst = hlog.radial;
+  hlog.radial = 0; hlog.linear = 0;
+  api.drawBack(hc, boss('hrimgrim'), 3);
+  api.drawFront(hc, boss('hrimgrim'), 3);
+  assert.equal(hlog.radial, 0, 'warm Hrímgrim frames allocate no radial gradients');
+  assert.equal(hlog.linear, 0, 'warm Hrímgrim frames allocate no linear gradients');
+  assert.ok(hFirst > 0 && hFirst < 57, 'the cloud colours are shared instead of one gradient per puff');
+  assert.ok(warmRadial > 0);
+});
+
+test('phase 1, dying bosses and the F4 toggle-off state draw nothing', () => {
+  const { api } = loadTransform(false);
+  const states = [
+    { phase: 1, state: 'idle', transformOn: true },
+    { phase: 2, state: 'dying', transformOn: true },
+    { phase: 2, state: 'recover', transformOn: false }
+  ];
+  for (const key of BOSSES) {
+    for (const state of states) {
+      const log = newLog();
+      const c = mockContext(log);
+      api.drawBack(c, boss(key, state), 4);
+      api.drawFront(c, boss(key, state), 4);
+      assert.equal(log.calls.length, 0, key + ' draws nothing for ' + JSON.stringify(state));
+      assert.equal(log.fill + log.stroke + log.drawImage + log.radial + log.linear, 0, key + ' makes no paint calls');
+    }
+  }
+});
+
+test('reduced motion freezes overlay animation at T=0', () => {
+  const { api } = loadTransform(true);
+  for (const key of BOSSES) {
+    const log = newLog();
+    const c = mockContext(log);
+    const b = boss(key);
+    api.drawBack(c, b, 1.3);
+    api.drawFront(c, b, 1.3);
+    log.radial = 0; log.linear = 0; log.calls.length = 0;
+    api.drawBack(c, b, 8.7);
+    api.drawFront(c, b, 8.7);
+    const atLateTime = log.calls.slice();
+    log.calls.length = 0;
+    api.drawBack(c, b, 0);
+    api.drawFront(c, b, 0);
+    assert.deepEqual(log.calls, atLateTime, key + ' produces identical draw calls at different times');
+  }
+});
+
+test('a zero phase k draws no root strokes, and tintSprite respects parent alpha zero', () => {
+  const { api, created } = loadTransform(false);
+  const log = newLog();
+  const c = mockContext(log);
+  const freeze = boss('nidhogg', { state: 'cast', act: 'rage', castT: 0 });
+  api.drawBack(c, freeze, 2);
+  api.drawFront(c, freeze, 2);
+  assert.equal(log.stroke, 0, 'rootShadow is skipped when k is zero');
+  assert.equal(log.fill, 0, 'no overlay shapes are painted at zero k');
+
+  const tintLog = newLog();
+  const main = mockContext(tintLog);
+  main.globalAlpha = 0;
+  const d = { cw: 4, ch: 4, ax: 1, ay: 1, s: 1 };
+  const b = boss('skarn');
+  api.tintSprite(main, 'skarn', d, {}, 0, 'f0', b, 1);
+  assert.equal(tintLog.drawImage, 0, 'invisible parent alpha draws no tint copy');
+  assert.equal(created.length, 0, 'invisible tint does not allocate a canvas');
+  main.globalAlpha = 0.5;
+  api.tintSprite(main, 'skarn', d, {}, 0, 'f0', b, 1);
+  assert.equal(tintLog.drawImage, 1);
+  assert.equal(created.length, 1);
+  assert.ok(main.globalAlpha === 0.5, 'restore keeps the parent alpha');
+});
+
+test('the tint cache is bounded, releases old canvases and reuses recent frames', () => {
+  const { api, created } = loadTransform(false);
+  const log = newLog();
+  const main = mockContext(log);
+  const d = { cw: 4, ch: 4, ax: 1, ay: 1, s: 1 };
+  for (let i = 0; i < 56; i++) {
+    api.tintSprite(main, 'skarn', d, {}, 0, 'f' + i, boss('skarn'), 1);
+  }
+  assert.equal(created.length, 56);
+  const released = created.filter((cv) => cv.width === 0 && cv.height === 0);
+  assert.equal(released.length, 8, 'oldest entries over the 48-frame cap are released');
+  assert.equal(created[0].width, 0);
+  assert.equal(created[55].width, 4);
+  api.tintSprite(main, 'skarn', d, {}, 0, 'f55', boss('skarn'), 1);
+  assert.equal(created.length, 56, 'a recent frame stays cached and is not remade');
+});

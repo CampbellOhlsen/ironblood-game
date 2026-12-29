@@ -10,20 +10,84 @@
   'use strict';
   const IB = (window.IB = window.IB || {});
   const TAU = Math.PI * 2;
+  const RGB_CACHE = new Map();
+  const GLOW_CACHE = new WeakMap();
+  const MIST_CACHE = new WeakMap();
+  const HALO_CACHE = new WeakMap();
+  let calmQuery = null;
+  let calmQueryReady = false;
 
   function clamp(v, a, b) { return v < a ? a : (v > b ? b : v); }
   function ease(t) { return t * t * (3 - 2 * t); }
   function hexRgb(hex) {
     const h = String(hex || '').trim();
-    if (/^#[0-9a-f]{6}$/i.test(h)) return [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
-    return [255, 255, 255];
+    const hit = RGB_CACHE.get(h);
+    if (hit) return hit;
+    let rgb = [255, 255, 255];
+    if (/^#[0-9a-f]{6}$/i.test(h)) rgb = [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
+    if (RGB_CACHE.size > 256) RGB_CACHE.clear();
+    RGB_CACHE.set(h, rgb);
+    return rgb;
   }
   function rgba(hex, a) {
     const c = hexRgb(hex);
     return 'rgba(' + c[0] + ',' + c[1] + ',' + c[2] + ',' + clamp(a == null ? 1 : a, 0, 1) + ')';
   }
   function calm() {
-    return !!(typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    if (!calmQueryReady) {
+      calmQueryReady = true;
+      calmQuery = typeof window !== 'undefined' && window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
+    }
+    return !!(calmQuery && calmQuery.matches);
+  }
+  function baseAlpha(c) {
+    return typeof c.globalAlpha === 'number' && isFinite(c.globalAlpha) ? c.globalAlpha : 1;
+  }
+  function scaleAlpha(c, factor) {
+    c.globalAlpha = baseAlpha(c) * clamp(factor, 0, 1);
+  }
+  // Radial gradients only depend on their shape profile and colour. They are
+  // built once per canvas context and then drawn with a translate/scale and
+  // globalAlpha, so no gradient objects or stop strings are made per frame.
+  function radialGradient(c, store, key, build) {
+    let byKey = store.get(c);
+    if (!byKey) { byKey = new Map(); store.set(c, byKey); }
+    const hit = byKey.get(key);
+    if (hit) return hit;
+    c.save();
+    try { c.setTransform(1, 0, 0, 1, 0, 0); } catch (err) { /* minimal test canvas */ }
+    const g = build(c);
+    c.restore();
+    if (byKey.size >= 32) byKey.clear();
+    byKey.set(key, g);
+    return g;
+  }
+  function glowGradient(c, col) {
+    return radialGradient(c, GLOW_CACHE, col, function (ctx) {
+      const g = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
+      g.addColorStop(0, rgba(col, 1));
+      g.addColorStop(.48, rgba(col, .36));
+      g.addColorStop(1, rgba(col, 0));
+      return g;
+    });
+  }
+  function mistGradient(c, col) {
+    return radialGradient(c, MIST_CACHE, col, function (ctx) {
+      const g = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
+      g.addColorStop(0, rgba(col, 1));
+      g.addColorStop(.55, rgba(col, .4));
+      g.addColorStop(1, rgba(col, 0));
+      return g;
+    });
+  }
+  function haloGradient(c) {
+    return radialGradient(c, HALO_CACHE, 'halo', function (ctx) {
+      const g = ctx.createRadialGradient(0, 0, .12, 0, 0, 1);
+      g.addColorStop(0, 'rgba(8,5,4,.34)');
+      g.addColorStop(.55, 'rgba(8,4,3,.26)');
+      g.addColorStop(1, 'rgba(8,4,3,0)');
+      return g;
+    });
   }
   function bgNoise(i) {
     const x = Math.sin(i * 127.1 + 311.7) * 43758.5453;
@@ -33,25 +97,20 @@
     if (!(a > 0) || !(r > 0)) return;
     c.save();
     c.globalCompositeOperation = 'lighter';
-    const g = c.createRadialGradient(x, y, 0, x, y, r);
-    g.addColorStop(0, rgba(col, a));
-    g.addColorStop(.48, rgba(col, a * .36));
-    g.addColorStop(1, rgba(col, 0));
-    c.fillStyle = g;
-    c.beginPath(); c.arc(x, y, r, 0, TAU); c.fill();
+    scaleAlpha(c, a);
+    c.translate(x, y); c.scale(r, r);
+    c.fillStyle = glowGradient(c, col);
+    c.beginPath(); c.arc(0, 0, 1, 0, TAU); c.fill();
     c.restore();
   }
   // Soft translucent ellipse used for mist, smoke, cloud puffs and light pools.
   function softMist(c, x, y, rx, ry, col, a) {
     if (!(a > 0) || !(rx > 0) || !(ry > 0)) return;
     c.save();
-    c.translate(x, y); c.scale(1, ry / rx);
-    const g = c.createRadialGradient(0, 0, 0, 0, 0, rx);
-    g.addColorStop(0, rgba(col, a));
-    g.addColorStop(.55, rgba(col, a * .4));
-    g.addColorStop(1, rgba(col, 0));
-    c.fillStyle = g;
-    c.beginPath(); c.arc(0, 0, rx, 0, TAU); c.fill();
+    c.translate(x, y); c.scale(rx, ry);
+    scaleAlpha(c, a);
+    c.fillStyle = mistGradient(c, col);
+    c.beginPath(); c.arc(0, 0, 1, 0, TAU); c.fill();
     c.restore();
   }
   function smoothPath(c, pts) {
@@ -63,6 +122,20 @@
     }
     const l = pts[pts.length - 1];
     c.lineTo(l[0], l[1]);
+  }
+  function pathX(pts, i, sway, side) {
+    return pts[i][0] + (i > 1 ? sway * side : 0);
+  }
+  function smoothPathSway(c, pts, sway, side) {
+    c.beginPath();
+    c.moveTo(pathX(pts, 0, sway, side), pts[0][1]);
+    for (let i = 1; i < pts.length - 1; i++) {
+      const mx = (pathX(pts, i, sway, side) + pathX(pts, i + 1, sway, side)) / 2;
+      const my = (pts[i][1] + pts[i + 1][1]) / 2;
+      c.quadraticCurveTo(pathX(pts, i, sway, side), pts[i][1], mx, my);
+    }
+    const l = pts[pts.length - 1];
+    c.lineTo(pathX(pts, pts.length - 1, sway, side), l[1]);
   }
   function flame(c, x, y, len, w, rot, colOut, colIn, a) {
     if (!(a > 0)) return;
@@ -101,13 +174,15 @@
   }
   function embers(c, T, n, cx, cy, rx, ry, col, hot, a, seed) {
     if (!(a > 0)) return;
+    const base = baseAlpha(c);
     c.save(); c.globalCompositeOperation = 'lighter';
     for (let i = 0; i < n; i++) {
       const ph = ((T * (.16 + bgNoise(i + seed) * .14) + bgNoise(i * 3 + seed)) % 1 + 1) % 1;
       const x = cx + Math.sin(i * 4.7 + T * 1.1 + seed) * rx + (bgNoise(i + 17 + seed) - .5) * rx * .85;
       const y = cy - ph * ry;
       const r = Math.max(.7, (2.2 + bgNoise(i + 5 + seed) * 1.3) * (1 - ph * .55));
-      c.fillStyle = rgba(i % 4 === 0 ? hot : col, (1 - ph) * .72 * a);
+      c.fillStyle = i % 4 === 0 ? hot : col;
+      c.globalAlpha = base * clamp((1 - ph) * .72 * a, 0, 1);
       c.beginPath(); c.arc(x, y, r, 0, TAU); c.fill();
     }
     c.restore();
@@ -230,13 +305,10 @@
   function darkHalo(c, x, y, r, k) {
     if (!(k > 0)) return;
     c.save();
-    const g = c.createRadialGradient(x, y, r * .12, x, y, r);
-    g.addColorStop(0, 'rgba(8,5,4,.34)');
-    g.addColorStop(.55, 'rgba(8,4,3,.26)');
-    g.addColorStop(1, 'rgba(8,4,3,0)');
-    c.globalAlpha *= clamp(k, 0, 1);
-    c.fillStyle = g;
-    c.beginPath(); c.ellipse(x, y, r, r * .92, 0, 0, TAU); c.fill();
+    c.translate(x, y); c.scale(r, r);
+    scaleAlpha(c, k);
+    c.fillStyle = haloGradient(c);
+    c.beginPath(); c.ellipse(0, 0, 1, .92, 0, 0, TAU); c.fill();
     c.restore();
   }
   // Soft glowing storm cloud puff for Hrímgrim.
@@ -254,11 +326,11 @@
     c.restore();
   }
   // Soft dark root shadow for Níðhöggr.
-  function rootShadow(c, pts, k, thick) {
-    c.save(); c.globalAlpha *= clamp(k, 0, 1); c.lineCap = 'round'; c.lineJoin = 'round';
-    smoothPath(c, pts);
+  function rootShadow(c, pts, k, thick, sway, side) {
+    if (!(k > 0) || !pts || pts.length < 2) return;
+    c.save(); scaleAlpha(c, k); c.lineCap = 'round'; c.lineJoin = 'round';
+    smoothPathSway(c, pts, sway || 0, side || 1);
     c.strokeStyle = 'rgba(4,10,4,.50)'; c.lineWidth = thick * 2.1; c.stroke();
-    smoothPath(c, pts);
     c.strokeStyle = 'rgba(22,40,16,.66)'; c.lineWidth = thick; c.stroke();
     c.restore();
   }
@@ -286,8 +358,23 @@
     hrimgrim: { col: '#ffd24f', a: .38, wash: .14 },
     nidhogg: { col: '#69e24f', a: .36, wash: .13 }
   };
-  const tintCache = Object.create(null);
+  const TINT_CACHE_MAX = 48;
+  const tintCache = new Map();
 
+  function releaseTintCanvas(cv) {
+    if (!cv || cv.tagName !== 'CANVAS') return;
+    try { cv.width = 0; cv.height = 0; } catch (err) { /* ignore */ }
+  }
+  function cacheTint(key, cv) {
+    if (tintCache.has(key)) return tintCache.get(key);
+    if (tintCache.size >= TINT_CACHE_MAX) {
+      const oldest = tintCache.keys().next().value;
+      releaseTintCanvas(tintCache.get(oldest));
+      tintCache.delete(oldest);
+    }
+    tintCache.set(key, cv);
+    return cv;
+  }
   function isOn(b) {
     return !!(b && b.phase === 2 && b.state !== 'dying' && b.transformOn !== false);
   }
@@ -299,7 +386,7 @@
     return 1;
   }
   function tintCanvas(cfg, d, src, sy, key) {
-    if (tintCache[key]) return tintCache[key];
+    if (tintCache.has(key)) return tintCache.get(key);
     try {
       const cv = document.createElement('canvas');
       cv.width = d.cw; cv.height = d.ch;
@@ -313,27 +400,52 @@
       g.fillRect(0, 0, d.cw, d.ch);
       g.globalAlpha = 1;
       g.globalCompositeOperation = 'source-over';
-      tintCache[key] = cv;
-      return cv;
+      return cacheTint(key, cv);
     } catch (err) { return null; }
   }
   function tintSprite(c, id, d, src, sy, key, b, t) {
     if (!isOn(b)) return;
     const cfg = TINT[id];
     if (!cfg) return;
-    const cv = tintCanvas(cfg, d, src, sy, id + ':' + key + ':' + d.cw + 'x' + d.ch);
-    if (!cv) return;
     const isCalm = calm();
     const T = isCalm ? 0 : t;
     const k = phaseK(b, isCalm);
     const pulse = .92 + .08 * Math.sin(T * 5);
+    const alpha = baseAlpha(c) * Math.max(0, cfg.a * k * pulse);
+    if (!(alpha > 0)) return;
+    const cv = tintCanvas(cfg, d, src, sy, id + ':' + key + ':' + d.cw + 'x' + d.ch);
+    if (!cv) return;
     c.save();
     c.imageSmoothingEnabled = false;
     c.globalCompositeOperation = 'lighter';
-    c.globalAlpha = Math.min(1, (c.globalAlpha || 1) * Math.max(0, cfg.a * k * pulse));
+    c.globalAlpha = Math.min(1, alpha);
     c.drawImage(cv, -d.ax * d.s, -d.ay * d.s, d.cw * d.s, d.ch * d.s);
     c.restore();
   }
+
+  const VARGR_RIDGES = [
+    { pts: [[-62, -96], [-42, -112], [-18, -119], [8, -118], [34, -112], [58, -98]], col: '#9fe6ff', hot: '#e9fbff', w: 6, a: .9 },
+    { pts: [[-48, -78], [-28, -91], [-6, -96], [18, -94], [40, -84]], col: '#7fd8ff', hot: '#dff8ff', w: 5, a: .75 },
+    { pts: [[-30, -62], [-12, -72], [8, -74], [28, -64]], col: '#7fd8ff', hot: '#dff8ff', w: 4, a: .6 }
+  ];
+  const SYLDR_ORBS = [[-64, -114, 0], [65, -100, 1.4], [50, -57, 2.6]];
+  const FAFNIR_NECK = [[34, -112], [54, -142], [44, -174], [16, -198]];
+  const FAFNIR_TEETH = [[-36, 7, 7], [-28, 8, 6], [-20, 9, 6]];
+  const EIRVIG_TIPS = [[-76, -150, 28, -.8], [-58, -131, 23, -.55], [76, -150, 28, .8], [58, -131, 23, .55]];
+  const HRIMGRIM_CLOUDS = [
+    [-110, -156, 36], [-104, -188, 38], [-80, -214, 42], [-46, -230, 46], [-6, -236, 48],
+    [36, -232, 46], [72, -216, 42], [100, -190, 38], [112, -158, 36],
+    [-68, -174, 38], [66, -170, 38], [0, -202, 48]
+  ];
+  const HRIMGRIM_SWIRLS = [[-84, -196, 22], [78, -192, 22], [-20, -228, 18], [44, -226, 18], [-98, -160, 18], [98, -156, 18]];
+  const NIDHOGG_BACK_ROOTS = [
+    { side: -1, thick: 10, pts: [[-38, -118], [-92, -150], [-148, -158], [-180, -178]] },
+    { side: -1, thick: 8, pts: [[-76, -84], [-132, -92], [-170, -70], [-186, -42]] },
+    { side: -1, thick: 10, pts: [[-42, -38], [-90, -34], [-122, -14]] },
+    { side: 1, thick: 8, pts: [[38, -118], [92, -150], [148, -158], [180, -178]] },
+    { side: 1, thick: 10, pts: [[76, -84], [132, -92], [170, -70], [186, -42]] },
+    { side: 1, thick: 8, pts: [[42, -38], [90, -34], [122, -14]] }
+  ];
 
   // ============================================================
   // 1. SKARN - MOLTEN CORE
@@ -399,18 +511,18 @@
   function syldrFront(c, b, T, k) {
     glow(c, -8, -136, 38, '#d6b3ff', .28 * k);
     // Three orbiting ash wisps
-    const orbs = [[-64, -114, 0], [65, -100, 1.4], [50, -57, 2.6]];
-    orbs.forEach(function (o, i) {
+    for (let i = 0; i < SYLDR_ORBS.length; i++) {
+      const o = SYLDR_ORBS[i];
       const dy = Math.sin(T * 2 + i * 1.8) * 4;
       const dx = Math.cos(T * 1.5 + i * 2.2) * 3;
       const x = o[0] + dx, y = o[1] + dy;
       glow(c, x, y + 10, 18, '#a55cff', .36 * k);
-      c.save(); c.globalAlpha *= k;
+      c.save(); scaleAlpha(c, k);
       c.strokeStyle = rgba('#b67aff', .7); c.lineWidth = 3; c.lineCap = 'round';
       c.beginPath(); c.moveTo(x, y + 9); c.quadraticCurveTo(x + 2, y + 20, x - 2, y + 28 + Math.sin(T * 3 + i) * 2); c.stroke();
       c.restore();
       orb(c, x, y, 9, '#8d4fe8', '#f0dcff', '#3d1c76', k * (.85 + .1 * Math.sin(T * 3 + i)));
-    });
+    }
     embers(c, T, 10, 0, -44, 72, 180, '#b77cff', '#f2e4ff', k * .9, 11);
   }
 
@@ -420,9 +532,10 @@
   function vargrBack(c, T, k) {
     glow(c, -4, -84, 132, '#7fd8ff', .32 * k);
     // soft frost ridges curving behind the back (no spikes)
-    ridge(c, [[-62, -96], [-42, -112], [-18, -119], [8, -118], [34, -112], [58, -98]], '#9fe6ff', '#e9fbff', 6, k * .9);
-    ridge(c, [[-48, -78], [-28, -91], [-6, -96], [18, -94], [40, -84]], '#7fd8ff', '#dff8ff', 5, k * .75);
-    ridge(c, [[-30, -62], [-12, -72], [8, -74], [28, -64]], '#7fd8ff', '#dff8ff', 4, k * .6);
+    for (let i = 0; i < VARGR_RIDGES.length; i++) {
+      const r = VARGR_RIDGES[i];
+      ridge(c, r.pts, r.col, r.hot, r.w, k * r.a);
+    }
     // low ground mist drifting slowly
     for (let i = 0; i < 5; i++) {
       const dx = Math.sin(T * .5 + i * 1.4) * 14;
@@ -464,10 +577,9 @@
     }
     // second neck rising behind the main body (Twin Maw), in red tones
     c.save();
-    c.globalAlpha *= k * .94; c.lineCap = 'round'; c.lineJoin = 'round';
-    const neck = [[34, -112], [54, -142], [44, -174], [16, -198]];
-    for (const pass of [0, 1, 2, 3]) {
-      smoothPath(c, neck);
+    scaleAlpha(c, k * .94); c.lineCap = 'round'; c.lineJoin = 'round';
+    for (let pass = 0; pass < 4; pass++) {
+      smoothPath(c, FAFNIR_NECK);
       if (pass === 0) { c.strokeStyle = 'rgba(22,4,5,.88)'; c.lineWidth = 27; }
       else if (pass === 1) { c.strokeStyle = '#6e100e'; c.lineWidth = 19; }
       else if (pass === 2) { c.strokeStyle = '#b41f17'; c.lineWidth = 10; }
@@ -487,7 +599,8 @@
     c.fillStyle = '#ffd0c4'; c.beginPath(); c.ellipse(-29, 7, 4.4, 1.4, -.08, 0, TAU); c.fill();
     c.restore();
     c.fillStyle = '#e9c9c0'; c.strokeStyle = 'rgba(24,4,5,.85)'; c.lineWidth = 1.3;
-    for (const tt of [[-36, 7, 7], [-28, 8, 6], [-20, 9, 6]]) {
+    for (let t = 0; t < FAFNIR_TEETH.length; t++) {
+      const tt = FAFNIR_TEETH[t];
       c.beginPath(); c.moveTo(tt[0] - 3, tt[1]); c.lineTo(tt[0], tt[1] + tt[2]); c.lineTo(tt[0] + 3, tt[1]); c.closePath(); c.fill(); c.stroke();
     }
     c.fillStyle = '#771210'; c.strokeStyle = 'rgba(24,4,5,.9)'; c.lineWidth = 2.6;
@@ -606,11 +719,11 @@
       flame(c, x, y + 5, len, 7.5, (x / 69) * .5, rgba('#ff6e26', .56 * k), rgba('#ffe0a0', .78 * k), k);
     }
     // soft wing-tip flames
-    const tips = [[-76, -150, 28, -.8], [-58, -131, 23, -.55], [76, -150, 28, .8], [58, -131, 23, .55]];
-    tips.forEach(function (f, i) {
+    for (let i = 0; i < EIRVIG_TIPS.length; i++) {
+      const f = EIRVIG_TIPS[i];
       const wave = Math.sin(T * 5 + i * 1.4) * .07;
       flame(c, f[0], f[1], f[2] + Math.sin(T * 4 + i) * 3, 8.5, f[3] + wave, rgba('#ff6e20', .54 * k), rgba('#ffe6a6', .78 * k), k);
-    });
+    }
   }
   function eirvigFront(c, b, T, k) {
     glow(c, 0, -98, 44, '#ffc35a', .22 * k);
@@ -661,23 +774,19 @@
     glow(c, 0, -132, 152, '#ffd24f', .26 * k);
     glow(c, 0, -198, 116, '#ffb02e', .16 * k);
     // amber storm-cloud mass gathered above and behind the shoulders
-    const clouds = [
-      [-110, -156, 36], [-104, -188, 38], [-80, -214, 42], [-46, -230, 46], [-6, -236, 48],
-      [36, -232, 46], [72, -216, 42], [100, -190, 38], [112, -158, 36],
-      [-68, -174, 38], [66, -170, 38], [0, -202, 48]
-    ];
-    clouds.forEach(function (q, i) {
+    for (let i = 0; i < HRIMGRIM_CLOUDS.length; i++) {
+      const q = HRIMGRIM_CLOUDS[i];
       const dx = Math.sin(T * .45 + i * 1.3) * 4;
       const dy = Math.cos(T * .38 + i * 1.7) * 2;
       stormPuff(c, q[0] + dx, q[1] + dy, q[2], k, .95);
-    });
+    }
     // slow amber swirls inside the cloud mass (smooth arcs, no bolts)
-    const sw = [[-84, -196, 22], [78, -192, 22], [-20, -228, 18], [44, -226, 18], [-98, -160, 18], [98, -156, 18]];
-    sw.forEach(function (q, i) {
+    for (let i = 0; i < HRIMGRIM_SWIRLS.length; i++) {
+      const q = HRIMGRIM_SWIRLS[i];
       const a = T * (.14 + i * .028) + i * 1.7;
       stormSwirl(c, q[0], q[1], q[2], a, Math.PI * 1.2, 6.5 - (i % 2) * 1.5, .42 * k, i % 2 ? '#ffe07a' : '#ffc24a');
       stormSwirl(c, q[0] + 4, q[1] + 2, q[2] * .58, a + 2.2, Math.PI * .85, 3.5, .26 * k, '#fff0b0');
-    });
+    }
     softMist(c, 0, -236, 96, 26, '#3a2a12', .30 * k);
   }
   function hrimgrimFront(c, b, T, k) {
@@ -703,20 +812,11 @@
     glow(c, 0, -104, 132, '#62d84b', .24 * k);
     glow(c, 0, -26, 104, '#3fa832', .16 * k);
     // soft dark root shadows spreading low behind the wings and feet
-    const left = [
-      [[-38, -118], [-92, -150], [-148, -158], [-180, -178]],
-      [[-76, -84], [-132, -92], [-170, -70], [-186, -42]],
-      [[-42, -38], [-90, -34], [-122, -14]]
-    ];
-    const right = [
-      [[38, -118], [92, -150], [148, -158], [180, -178]],
-      [[76, -84], [132, -92], [170, -70], [186, -42]],
-      [[42, -38], [90, -34], [122, -14]]
-    ];
     const sway = Math.sin(T * .8) * 2.5;
-    left.concat(right).forEach(function (p, i) {
-      rootShadow(c, p.map(function (q, j) { return [q[0] + (j > 1 ? sway * (q[0] < 0 ? -1 : 1) : 0), q[1]]; }), k * .85, i % 2 ? 8 : 10);
-    });
+    for (let i = 0; i < NIDHOGG_BACK_ROOTS.length; i++) {
+      const r = NIDHOGG_BACK_ROOTS[i];
+      rootShadow(c, r.pts, k * .85, r.thick, sway, r.side);
+    }
     // green low fog drifting around the base
     for (let i = 0; i < 5; i++) {
       const dx = Math.sin(T * .45 + i * 1.5) * 12;

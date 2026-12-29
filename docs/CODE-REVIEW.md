@@ -2991,3 +2991,92 @@ Campbell approved the production publish. No audio or arena art was changed.
   post and sign-out need Campbell's Discord account and confirmation that the
   redirect URL is saved in the Discord app. This is blocked on Campbell for the
   next turn; nothing was guessed or simulated as a live sign-in.
+
+## Part S — Round 14 deep audit (2026-12-29)
+
+### Scope
+
+Re-read the multi-mode Multiplayer menu and PvP/PvE room paths, the rewritten
+calm phase-2 overlays in `js/bosstransform.js`, the presence client, settings
+validation, run-id handling and the Worker auth/leaderboard routes with the
+new tests. Fix order: overlay algorithms and memory, PvP/presence concurrency
+and data structures, then UX/quality, tests and docs.
+
+### Findings and fixes
+
+1. **Phase-2 overlay draw cost.** Before this pass each overlay built new
+   radial gradients for clouds, mist, wisps, halos and glows every frame (mock
+   frame: 139 radial gradients total; Hrímgrim 57, Níðhöggr 19, Fáfnir 18,
+   Syldr 12; 14 linear gradients). Overlays now create unit radial gradients
+   once per canvas context and draw them with `translate`/`scale`/`globalAlpha`
+   (warm frames: 4 radial gradients total, all boss overlays warm at 0 except
+   Syldr's three orb glows and the Ironblood halo; linear unchanged), cache hex
+   RGB and the reduced-motion `MediaQueryList`, hoist static boss geometry, cut
+   per-frame callback/array allocation, and cap the tint canvas cache at 48
+   entries with canvas zeroing. Syldr overlay/tint design and the first lines
+   of `syldrBack`/`syldrFront` are unchanged. New
+   `tests/bosstransform-draw.test.cjs` (5 tests) draws all ten overlays on a
+   mock canvas and checks phase/dying/toggle-off gates, reduced motion,
+   zero-alpha tint, eviction/reuse and warm radial budgets. Real-browser phone
+   844×390 (dpr 2, touch) baseline averaged 18.38 ms/frame; under 4× CPU
+   throttling phase-2 overlays averaged 65.08 ms/frame, with mean overlay delta
+   −3.51 ms versus phase 1, max boss delta +32.36 ms (Skarn warmup) and 3–6
+   new radial gradients per frame including non-overlay effects; heap was
+   12.77 MB used and console/network stayed clean. No boss overlay produced a
+   sustained frame-rate drop.
+2. **Escape did not close the mode screen from the room-code input.** Found in
+   the real desktop browser check: `onKeyDown` returned early for text fields,
+   so focus in `#modeJoinCode` sent Escape to `handleTextFieldKey` and the mode
+   screen stayed open. Added `handleTextFieldEscape` (closes modes and cancels
+   joining) and a unit test; real browser check now closes modes and restores
+   focus to `#multiplayerBtn`. Complexity guard stays green.
+3. **PvP room edge cases.** Fixed stale same-peer reconnect routing (delete
+   old map entry, then route by mode instead of raid removal), preserved a
+   finished result when a guest leaves and hid/disabled REMATCH below the
+   required room count, refreshed rematch availability on guest leave, sent an
+   abandoned snapshot on active leave, and made host-offline/leave wording
+   mode-aware (`duel` vs `match`). Added multiplayer-mode regressions.
+4. **Mode-screen accessibility and messages.** Join errors now show in visible
+   `#modeStatus` (`role="status"`) and focus `#modeJoinCode`; opening
+   Multiplayer focuses the first mode card; closing or Escape restores focus
+   to `#multiplayerBtn`. Settings `normalizeToggle` rejects unknown values
+   instead of coercing, presence generation guard ignores stale in-flight
+   beats after stop/start, and client run ids accept the Worker's 48-character
+   range.
+5. **Worker security and atomicity.** Discord OAuth start/session accept only
+   `https://campbellohlsen.github.io` and localhost/127.0.0.1; login codes
+   carry the issuing origin through additive `discord_login_codes.origin`
+   migration and cannot be redeemed or burned from another origin. Run ids are
+   owned by their first Discord author (403 `run_owned`, guarded upsert); name
+   cooldown is reserved atomically with a guarded `INSERT ... ON CONFLICT(name)
+   DO UPDATE ... WHERE` checked through `meta.changes`; per-IP quota stays
+   atomic. `presence/worker.js` (40,556 bytes, SHA-256
+   `43cbc61e5561d6d54ff5f99301581d119ae6ffea921ce41898f93ede7c375264`),
+   `presence/schema.sql` (1,482 bytes, SHA-256
+   `11719bb89f5c32219630a4b728a7019c440fd486eea8340ccc2e124a2cb4e06f`) and
+   manifest (SHA-256 `fe16b247f5c4312c34f4d4acf85fbb2629332a7bf76d7a8bba38b50b1375607d`)
+   were deployed to production and published on 2026-12-29. Live checks:
+   `/health` 200, unlisted OAuth start origin 400, game origin start 302,
+   unlisted session origin 403 `origin_not_allowed`, unknown code from game
+   origin 400 `invalid_code` (origin-column migration succeeded), signed-out
+   leaderboard POST 401 `discord_sign_in_required`, and GET returned the signed
+   board.
+
+### Checks
+
+- `node --test tests/*.test.cjs` → **299 tests, 299 pass, 0 fail**; new tests:
+  `bosstransform-draw` 5, `presence` 24, `discord` 10,
+  `multiplayer-modes` 14. `npm run test:coverage` → `js/core.js` 100 % lines,
+  99.36 % branches, 100 % functions (80 tests). `node --check` passed on all
+  changed scripts and Worker. Complexity guard passed.
+- Local real-browser checks (desktop 1280×720, phone 844×390 touch 2x): all
+  four classes selectable and saved across reload; all ten bosses across all
+  five arenas rendered phase-2 overlays with no console errors or failed
+  requests; charged attack held to full readiness (`chargeReadyFired` true,
+  ready flash decays, release produced a heavy attack); F4 dev panel opened
+  for the signed-in dev name and fit at both sizes; leaderboard opened;
+  mode screen error/focus/Escape passed; touch STRIKE/DASH controls worked.
+- Live GitHub Pages deployment, cache-busted hash match and live desktop
+  1280×720, desktop 2560×1440 and phone 844×390 checks are completed in the
+  round-14 release verification; the only remaining external item is a real
+  Discord sign-in/sign-out round-trip with the owner's account.

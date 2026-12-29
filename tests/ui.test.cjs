@@ -784,13 +784,17 @@ test('PvP duels are host-authoritative, use class combat on the floor plane and 
   // Drops: guest leaving ends in an OPPONENT LEFT screen; host leaving shows THE HOST LEFT.
   const left = game.match(/function onPvpGuestLeftMatch\(p\)\s*\{([\s\S]*?)\n\}/);
   assert.ok(left, 'onPvpGuestLeftMatch found');
-  assert.match(left[1], /title: 'OPPONENT LEFT', text: `\$\{p\.name\} left the duel\.`/);
+  assert.match(left[1], /title: 'OPPONENT LEFT', text: `\$\{p\.name\} left the \$\{pvpRoomWord\(\)\}\.`/);
   assert.match(left[1], /showDuelEnd\(info, false\);/);
+  assert.match(left[1], /hostSendSnapshot\(\);/);
+  assert.match(game, /function pvpRoomWord\(\) \{\n\s*return pvpModeId\(\) === '1v1' \? 'duel' : 'match';\n\}/);
   assert.match(game, /if \(net\.pvp\) \{ if \(entry\.player\) onPvpGuestLeft\(entry\.player\); return; \}/);
   const closed = game.match(/function onGuestConnClosed\(conn\)\s*\{([\s\S]*?)\n\}/);
   assert.ok(closed, 'onGuestConnClosed found');
-  assert.match(closed[1], /title: 'THE HOST LEFT', text: 'The host left the duel\.'/);
-  assert.match(closed[1], /goToMenu\('The host left the duel\.', ''\);/);
+  assert.match(closed[1], /const word = pvpRoomWord\(\);/);
+  assert.match(closed[1], /title: 'THE HOST LEFT', text: `The host left the \$\{word\}\.`/);
+  assert.match(closed[1], /goToMenu\(`The host left the \$\{word\}\.`, ''\);/);
+  assert.match(closed[1], /goToMenu\(`The host closed the \$\{word\} room\.`, ''\);/);
   assert.match(game, /title: 'THE HOST LEFT', text: 'The host connection was lost\.'/);
   // Heartbeat fallback if the socket hangs during a duel.
   assert.match(game, /if \(now - \(e\.lastSeen \|\| now\) > 7000\)/);

@@ -392,7 +392,10 @@ username through the same `cleanPlayerName`/`nameAllowed` rules as typed names.
 Worker routes `/auth/discord/start`, `/auth/discord/callback` and
 `/auth/discord/session` are documented in `presence/README.md`; they use state,
 PKCE `S256`, scope `identify` only and D1 tables `discord_oauth_states` and
-`discord_login_codes`. The Worker secret names are `DISCORD_CLIENT_ID` and
+`discord_login_codes`. Sign-in start and session use a narrower origin list
+than presence/leaderboard: only `https://campbellohlsen.github.io` and
+localhost/127.0.0.1. Each login code stores and checks the issuing origin, so a
+code issued to one origin cannot be redeemed or burned by another. The Worker secret names are `DISCORD_CLIENT_ID` and
 `DISCORD_OAUTH2` (the Discord Client Secret); the session token is HMAC signed
 with a key derived from `DISCORD_OAUTH2`.
 
@@ -412,7 +415,9 @@ The main-menu online player count. `js/presence.js` can also be loaded with
 | `createPresence({ endpoint, heartbeatMs, hiddenHeartbeatMs, timeoutMs, fetch, onChange, sessionId, isActive })` | Injectable client returning `start()`, `stop()`, `refreshNow()`, `getState()` (`checking`/`online`/`offline`), `getCount()`, `getText()`, `getSessionId()`. `start()` sends immediately, schedules heartbeats (slower when `isActive()` is false, default: menu hidden or page hidden), refreshes on focus/pageshow/visible, and sends `{ id, leave: true }` on pagehide/stop. `onChange` fires only when the label, state or number changes. |
 
 Browser object `IB.Presence`: `start()`, `stop()`, `refreshNow()`, `state()`,
-`count()`, `text()` plus the helpers above. On load it binds `#menuPresence`
+`count()`, `text()` plus the helpers above. Each beat is tied to a session
+generation; stop/start invalidates in-flight replies so an old beat cannot
+overwrite the new session's state or schedule extra heartbeats. On load it binds `#menuPresence`
 and `#menuPresenceText`, sets `data-state` to `checking`, `online` or
 `offline`, and changes the text only when the real service reply changes.
 `game.js` `refreshPresence()` calls `IB.Presence.refreshNow()` from
@@ -483,12 +488,18 @@ run POST consumes one slot in a fixed 10-minute window of 10 per client IP
 (`CF-Connecting-IP`, capped at 64 characters, fallback `unknown`), and each
 cleaned player name has a 30-second submission cooldown keyed lowercase.
 Over-limit posts return HTTP 429 `{ "error": "rate_limited" }` (IP window) or
-`{ "error": "name_cooldown" }` (name cooldown). Re-posting an existing run id
-with the same cleaned name skips the name cooldown but still consumes an IP
-slot, so a real retry can update its run at once. Stale rows in
+`{ "error": "name_cooldown" }` (name cooldown). The name slot is reserved
+atomically with a guarded `INSERT ... ON CONFLICT(name) DO UPDATE ... WHERE`
+statement checked through `meta.changes`, so parallel posts from different IPs
+cannot both claim one name. A run id is owned by its first Discord author:
+attempting to overwrite another author's run (or an unsigned row) returns 403
+`{ "error": "run_owned" }`, and the upsert itself only updates a row whose
+`discord_id` matches the verified author. Re-posting your own run id with the
+same cleaned name skips the name cooldown but still consumes an IP slot, so a
+real retry can update its run at once. Stale rows in
 `leaderboard_ips` and `leaderboard_names` are deleted at most every 60 s per
 database (`WeakMap`); malformed stored limit rows reset to a fresh quota or
-do not block the post. Accepted posts update the name timestamp after the run
+do not block the post. Accepted posts refresh the name timestamp after the run
 upsert. `POST /leaderboard/cleanup` requires `Authorization: Bearer
 <env.LEADERBOARD_ADMIN_TOKEN>` and a JSON `{ "ids": [...] }` body (1–500
 unique ids matching `^[A-Za-z0-9-]{4,48}$`, body up to 8192 UTF-8 bytes),
@@ -540,6 +551,7 @@ and browser checks rely on:
 | `net` | Online transport state: `{ peer, conn, conns, mode, code, status, welcome, myId, retryTimer, timeoutTimer, closeTimers, lastSnapAt, lastFullSnapAt, structSig, lastInputAt, lastInputSig, lastInputSentAt, pvp, modeId, lastHostSeenAt, hiddenAt, ... }`. `conns` is a `Map` keyed by peer id (entries also track `lastSeen` for the PvP drop timeout); `closeTimers` is a `Set` of pending delayed connection closes. `pvp` is true for every PvP mode; `modeId` is `'pve' | '1v1' | '2v2' | 'ffa'` and selects the mode rules and player count. |
 | `hostSendSnapshot()`, `guestSendInput(force, cancel)`, `applySnapshot(s)` | Online send/receive entry points; `applySnapshot` validates `s`, `s.st` against `SNAPSHOT_SCREENS` and sanitises roster/board/end data before it reaches state or HTML; `hostSendSnapshot` runs at most every `SNAP_MS` (50 ms), `guestSendInput` at most every `INPUT_MS` (50 ms) plus urgent taps/dashes. A second `cancel` argument adds `c: 1` to the input packet so the host clears the remote held charge without firing it. |
 | `PVP_MODES`, `PVP_MODE_IDS`, `normalizePvpMode(id)`, `pvpModeId()`, `pvpModeInfo()` | PvP mode table and lookups (`1v1`, `ffa` = 1v1v1v1, `2v2`), with required player counts (2, 4, 4). Unknown ids fall back to `1v1`. |
+| Mode screen status | `#modeStatus` (role `status`) shows join errors while `#multiplayer` is open and focuses `#modeJoinCode`; opening Multiplayer focuses the first mode card, closing or Escape returns focus to `#multiplayerBtn`. PvP disconnect/abandon text uses `duel` for 1v1 and `match` for 2v2/ffa. A guest leaving after a completed round keeps the result and disables REMATCH when the room is below its required count; active leaves send an abandoned snapshot to remaining guests. |
 | `pvpRequiredPlayers()`, `maxPlayers()`, `lobbyStartAllowed(isHost, count)`, `pvpLobbyStatus(n, guest)` | PvP count gate: host start needs `net.status === 'ready'` and `count >= pvpRequiredPlayers()`; PvE returns true for the host. `pvpLobbyStatus` builds the plain waiting (`Waiting for players: n / N. Need k more to start.`) or full-room line. |
 | `pvpOpen(modeId)`, `hostOpen()`, `openMultiplayer()`, `closeMultiplayer()` | Multiplayer mode-screen and room creation. `pvpOpen` sets `net.modeId` and `net.pvp = true`; `hostOpen` opens the PvE raid room (`modeId: 'pve'`).   None of these reset `save.class`, `save.name` or the skin; `armJoinClassPicker()` presets `save.class` and enables confirm immediately. |
 | `pvpTeamFor(p)`, `pvpSameTeam(a, b)`, `pvpValidTargets(p)`, `pvpMeleeHit(p, a)`, `pvpCheckRoundEnd(p, fallen)` | 2v2 teams are slots 0/1 (TEAM A) and 2/3 (TEAM B); `pvpValidTargets` and `pvpMeleeHit` exclude teammates (no friendly fire), and ffa makes every other living player a rival. `pvpCheckRoundEnd` ends ffa/1v1 on the last Viking standing and 2v2 when no enemy-team Viking is alive. |

@@ -106,6 +106,7 @@
       inFlight: false,
       pending: false,
       stopped: true,
+      gen: 0,
       lastEmit: '',
       listeners: []
     };
@@ -161,7 +162,12 @@
     c.timer = setTimeout(function () { c.timer = 0; beatPresence(c); }, c.cfg.isActive() ? c.cfg.heartbeatMs : c.cfg.hiddenMs);
   }
 
-  function finishPresenceBeat(c) {
+  function beatAlive(c, gen) {
+    return !c.stopped && c.gen === gen;
+  }
+
+  function finishPresenceBeat(c, gen) {
+    if (c.gen !== gen) return;
     c.inFlight = false;
     if (c.stopped) return;
     if (c.pending) { c.pending = false; beatPresence(c); }
@@ -171,19 +177,20 @@
   async function beatPresence(c) {
     if (c.stopped || c.inFlight || !c.sessionId) return;
     c.inFlight = true; c.timer = 0;
+    const gen = c.gen;
     const sessionId = c.sessionId;
     const send = function (payload, keepalive) { return sendPresence(c, payload, keepalive); };
     const setOffline = function () { setPresenceOffline(c); };
     const setOnline = function (n) { setPresenceOnline(c, n); };
     try {
       const data = await send({ id: sessionId }, false);
-      if (c.stopped) return;
+      if (!beatAlive(c, gen)) return;
       const n = parsePresenceResponse(data);
       if (n === null) setOffline(); else setOnline(n);
     } catch (err) {
-      if (!c.stopped) setOffline();
+      if (beatAlive(c, gen)) setOffline();
     } finally {
-      finishPresenceBeat(c);
+      finishPresenceBeat(c, gen);
     }
   }
 
@@ -223,6 +230,8 @@
 
   function startPresence(c) {
     if (!c.stopped) return;
+    c.gen++;
+    c.inFlight = false;
     c.sessionId = validSessionId(c.cfg.rawSessionId) ? c.cfg.rawSessionId : makeSessionId();
     c.stopped = false; c.state = 'checking'; c.count = null; c.lastEmit = '';
     emitPresence(c);
@@ -232,7 +241,9 @@
 
   function stopPresence(c) {
     if (c.stopped) return;
+    c.gen++;
     c.stopped = true;
+    c.inFlight = false;
     if (c.timer) { clearTimeout(c.timer); c.timer = 0; }
     c.pending = false;
     for (const item of c.listeners) {

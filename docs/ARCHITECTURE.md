@@ -627,23 +627,34 @@ known-test run filter and opt-in local board mode. `tests/round6.test.cjs` cover
 corrupt/oversized/type-swapped saves, presence count caps, the 500-row shared
 board cap, best-score clamping, prototype-key and flood rejection, snapshot
 field sanitisation and the keyboard/focus/screen-reader/reduced-motion wiring;
-`tests/presence.test.cjs` adds the parallel same-IP atomic quota test.
+`tests/presence.test.cjs` adds the parallel same-IP atomic quota test, atomic
+name reservation, run ownership, stale presence-beat protection and the
+strict OAuth-origin/login-code binding checks shared with `tests/discord.test.cjs`.
+`tests/bosstransform-draw.test.cjs` exercises every calm phase-2 overlay on a
+mock canvas and checks the per-context radial-gradient cache and bounded tint
+cache; `tests/multiplayer-modes.test.cjs` covers mode join errors/focus, PvP
+reconnect and leave-result handling and the rematch room gate.
 `tests/presence.test.cjs` checks the count text, fallback words,
 heartbeat/leave/error handling, HTTP/JSON/network/timeout failures, in-flight
 refresh collapsing, late replies after stop, hidden-menu cadence, no repeat
 announcements for an unchanged count and the worker logic with a fake D1
 binding (origin checks, per-database schema/cleanup state, body/header/count
-validation, 413/405/503 included, plus the per-IP fixed window, per-name
-cooldown, same-id update exemption, limit-table cleanup/throttling, malformed
-stored limit rows and pre-limit origin/size/shape ordering), plus the
-round-8 guarded admin cleanup route. V8 coverage of `presence/worker.js`
+validation, 413/405/503 included, plus the per-IP fixed window, atomic
+per-name reservation, author-owned run updates (`run_owned` otherwise),
+same-id update exemption, limit-table cleanup/throttling, malformed stored
+limit rows and pre-limit origin/size/shape ordering), plus the round-8
+guarded admin cleanup route. OAuth `/auth/discord/*` only accepts the game and
+localhost origins and binds login codes to their issuing origin through the
+additive `discord_login_codes.origin` column. V8 coverage of `presence/worker.js`
 comes from those tests. The Worker build is deployed live on
 Freebuff Sites production (`https://ironblood-presence-qga9kt.freebuff.site`)
 with `/presence`, `/leaderboard`, `/leaderboard/cleanup` and `/auth/discord/*`.
 `POST /leaderboard` requires a Worker-signed Discord session token; `GET
 /leaderboard` stays public and returns only rows with a non-empty Discord id,
 while schema setup purges stored unsigned rows. The presence tests cover the
-read-side filter and purge.
+read-side filter and purge. The calm phase-2 overlays keep their per-context
+radial gradients cached by profile and colour, with a bounded 48-frame tint
+cache; the draw tests verify warm frames allocate no cloud radial gradients.
 `tests/complexity.test.cjs` enforces every named function in `js/*.js` (except
 generated data-only `js/enemysprites.js`) and `presence/worker.js` stays under
 10 decisions; the split test files check the extracted helpers preserve

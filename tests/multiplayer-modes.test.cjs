@@ -55,7 +55,12 @@ function fakeClassList(initial) {
   return {
     add(c) { set.add(c); },
     remove(c) { set.delete(c); },
-    contains(c) { return set.has(c); }
+    contains(c) { return set.has(c); },
+    toggle(c, on) {
+      if (on === undefined) { if (set.has(c)) set.delete(c); else set.add(c); }
+      else if (on) set.add(c);
+      else set.delete(c);
+    }
   };
 }
 
@@ -272,10 +277,15 @@ test('opening Multiplayer keeps the chosen class, name and skin, and the picked 
   const game = { state: 'menu' };
   const menuEl = { classList: fakeClassList(['hidden']) };
   const multiplayerEl = { classList: fakeClassList(['hidden']) };
+  const mode1v1Btn = { focused: 0, focus() { this.focused++; } };
+  const multiplayerBtn = { focused: 0, focus() { this.focused++; } };
+  const modeStatuses = [];
   const ctx = loadPvp(['openMultiplayer', 'closeMultiplayer', 'onMultiplayerModeClick'], {
-    save, game, menuEl, multiplayerEl,
+    save, game, menuEl, multiplayerEl, mode1v1Btn, multiplayerBtn,
     hideAllOverlays() {},
     setMenuStatus() {},
+    setModeStatus(msg, kind) { modeStatuses.push([msg, kind]); },
+    focusEl(el) { if (el && typeof el.focus === 'function') el.focus(); },
     restoreMenuButtons() {},
     syncNameInputs() {},
     syncSecondaryClassPickers() {},
@@ -285,6 +295,8 @@ test('opening Multiplayer keeps the chosen class, name and skin, and the picked 
   ctx.openMultiplayer();
   assert.equal(game.state, 'modes');
   assert.equal(multiplayerEl.classList.contains('hidden'), false);
+  assert.equal(mode1v1Btn.focused, 1, 'opening Multiplayer focuses the first mode card');
+  assert.ok(modeStatuses.length > 0, 'the mode screen status line is cleared on open');
   assert.equal(save.class, 'sigrun', 'opening Multiplayer never resets the chosen class');
   assert.equal(save.name, 'RAGNAR', 'opening Multiplayer never resets the chosen name');
   ctx.onMultiplayerModeClick({ target: { closest: () => ({ getAttribute: () => '2v2' }) } });
@@ -295,6 +307,7 @@ test('opening Multiplayer keeps the chosen class, name and skin, and the picked 
   assert.equal(game.state, 'menu');
   assert.equal(save.class, 'sigrun');
   assert.equal(save.name, 'RAGNAR');
+  assert.equal(multiplayerBtn.focused, 1, 'closing Multiplayer restores focus to the Multiplayer button');
 
   // Hosting a room builds the local player from the saved class and keeps the save intact.
   const created = [];
@@ -361,4 +374,176 @@ test('opening Multiplayer keeps the chosen class, name and skin, and the picked 
   assert.deepEqual(fills, ['sigrun']);
   assert.equal(joinPickConfirm.disabled, false);
   assert.match(pickerCtx.joinPickText.textContent, /YOUR VIKING IS READY/);
+});
+
+test('mode screen join errors are visible on the mode screen and focus the code input', () => {
+  assert.match(html, /<div class="menu-status mode-status" id="modeStatus" role="status"><\/div>/);
+  assert.match(html, /id="modeJoinCode"[^>]*aria-label="Room code"/);
+  const statuses = [], menu = [], focuses = [], modesSeen = [];
+  const ctx = loadPvp(['setJoinPickError', 'openJoinPick'], {
+    game: { state: 'modes' },
+    modeJoinCodeEl: { focus() { focuses.push('code'); } },
+    setModeStatus(msg, kind) { statuses.push([msg, kind]); },
+    setMenuStatus(msg, kind) { menu.push([msg, kind]); },
+    focusEl(el) { if (el && typeof el.focus === 'function') el.focus(); },
+    canOpenJoinPick(fromModes) { modesSeen.push(fromModes); return true; },
+    normalizeRoomCode() { return 'AB'; }
+  });
+  ctx.openJoinPick('ab', true);
+  assert.deepEqual(modesSeen, [true]);
+  assert.deepEqual(statuses[statuses.length - 1], ['Enter the room code from your friend.', 'err']);
+  assert.equal(menu.length, 0, 'the hidden main-menu status is not used while the mode screen is open');
+  assert.deepEqual(focuses, ['code'], 'the room code input takes focus after an error');
+
+  // The main-menu join field keeps its old menu status path.
+  ctx.openJoinPick('ab', false);
+  assert.deepEqual(modesSeen, [true, false]);
+  assert.equal(statuses.length, 1, 'mode status is untouched for a main-menu join');
+  assert.equal(menu[0][0], 'Enter the room code from your friend.');
+  assert.equal(menu[0][1], 'err');
+  assert.deepEqual(focuses, ['code']);
+});
+
+test('Escape on the mode screen closes it back to the main menu', () => {
+  let closed = 0, prevented = 0;
+  const ctx = loadPvp(['handleNonPlayingKey'], {
+    game: { state: 'modes' }, closeMultiplayer() { closed++; },
+    isQuitConfirmOpen: () => false, isEnterKey: () => false,
+    handleUpgradeChoiceKey() {}, handleNonPlayingEnterKey() {}, handleNonPlayingPauseKey() {}
+  });
+  ctx.handleNonPlayingKey({ repeat: false, code: 'Escape', preventDefault() { prevented++; } });
+  assert.equal(closed, 1);
+  assert.equal(prevented, 1);
+});
+
+test('Escape from the room-code input closes the mode screen and cancels the join picker', () => {
+  let closed = 0, cancelled = 0, prevented = 0;
+  const game = { state: 'modes' };
+  const ctx = loadPvp(['handleTextFieldKey', 'handleTextFieldEscape'], {
+    game, joinCodeEl: {}, joinBtn: {}, modeJoinCodeEl: {}, modeJoinBtn: {},
+    menuNameEl: {}, lobbyNameEl: {}, clickRoomJoinOnEnter() { return false; },
+    closeMultiplayer() { closed++; }, cancelJoinPick() { cancelled++; }
+  });
+  const esc = () => ({ repeat: false, code: 'Escape', target: {}, preventDefault() { prevented++; } });
+  ctx.handleTextFieldKey(esc(), 'input');
+  assert.equal(closed, 1, 'Escape in the focused mode room-code input closes the mode screen');
+  assert.equal(prevented, 1);
+  game.state = 'joining';
+  ctx.handleTextFieldKey(esc(), 'input');
+  assert.equal(cancelled, 1, 'Escape in a text field also cancels an open join picker');
+  assert.equal(prevented, 2);
+  ctx.handleTextFieldKey({ repeat: false, code: 'KeyA', target: {}, preventDefault() { prevented++; } }, 'input');
+  assert.equal(closed, 1); assert.equal(cancelled, 1); assert.equal(prevented, 2, 'ordinary typing is left untouched');
+});
+
+test('a PvP same-peer reconnect uses PvP leave handling instead of raid removal', () => {
+  const left = [];
+  let closed = 0, raidRemoved = 0;
+  const oldPlayer = { name: 'OLD' };
+  const oldConn = { peer: 'peer1', close() { closed++; } };
+  const net = { mode: 'host', pvp: true, conns: new Map([['peer1', { conn: oldConn, player: oldPlayer, lastSeen: 1 }]]) };
+  const ctx = loadPvp(['replaceStaleConn'], {
+    net,
+    onPvpGuestLeft(p) { left.push(p); },
+    removePlayerFromRaid() { raidRemoved++; }
+  });
+  ctx.replaceStaleConn({ peer: 'peer1' }, { conn: oldConn, player: oldPlayer });
+  assert.equal(closed, 1);
+  assert.equal(net.conns.has('peer1'), false, 'the stale entry is removed before its close event can fire again');
+  assert.deepEqual(left, [oldPlayer]);
+  assert.equal(raidRemoved, 0, 'PvP never runs PvE boss rescaling removal');
+  const closeCtx = loadPvp(['onHostConnClosed'], {
+    net,
+    onPvpGuestLeft(p) { left.push(p); },
+    removePlayerFromRaid() { raidRemoved++; }
+  });
+  closeCtx.onHostConnClosed(oldConn);
+  assert.equal(left.length, 1, 'a late close for the stale link does nothing');
+});
+
+test('PvP leaves after a finished round keep the result and disable rematch; active leaves use mode wording', () => {
+  const snaps = [], shown = [];
+  const players = [{ netId: 1, name: 'A' }, { netId: 2, name: 'B' }, { netId: 3, name: 'C' }, { netId: 4, name: 'D' }];
+  const button = { classList: fakeClassList(), disabled: false };
+  const hint = { textContent: '' };
+  const ctx = loadPvp([
+    'normalizePvpMode', 'pvpModeId', 'pvpModeInfo', 'pvpRequiredPlayers', 'pvpRematchReady',
+    'applyDuelRematchAvailability', 'pvpRoomWord', 'removePvpPlayer', 'onPvpGuestLeftMatch',
+    'onPvpGuestLeftEnded', 'onPvpGuestLeft'
+  ], {
+    players,
+    net: { mode: 'host', pvp: true, modeId: '2v2' },
+    game: { state: 'ended', endInfo: { pvp: true, abandoned: false, winnerName: 'A', loserName: 'B' }, lobbyRoster: [] },
+    duelRematchBtn: button, duelEndHint: hint, hudCache: { party: '' },
+    hasOpenGuest: () => true,
+    resetInput() {},
+    showDuelEnd(info) { shown.push(info); },
+    hostSendSnapshot() { snaps.push(players.length); },
+    setLobbyStatus() {}, renderLobby() {}, rosterOf: () => [], pvpLobbyStatus: () => ['', '']
+  });
+  const completed = ctx.game.endInfo;
+  ctx.onPvpGuestLeft(players[3]);
+  assert.equal(ctx.game.state, 'ended');
+  assert.equal(ctx.game.endInfo, completed, 'a guest leaving after the result does not overwrite it');
+  assert.equal(completed.abandoned, false);
+  assert.equal(players.length, 3);
+  assert.equal(button.classList.contains('hidden'), true);
+  assert.equal(button.disabled, true, 'rematch is disabled when the room is no longer full');
+  assert.equal(hint.textContent, 'PRESS ESC FOR THE MAIN MENU');
+  assert.deepEqual(snaps, [3]);
+  assert.equal(shown.length, 0, 'no abandoned result screen replaces the finished result');
+
+  ctx.game.state = 'playing';
+  ctx.game.endInfo = null;
+  snaps.length = 0;
+  ctx.onPvpGuestLeftMatch(players[0]);
+  assert.equal(ctx.game.state, 'ended');
+  assert.equal(shown.length, 1);
+  assert.equal(shown[0].abandoned, true);
+  assert.equal(shown[0].text, 'A left the match.');
+  assert.equal(snaps.length, 1, 'remaining guests receive the abandoned snapshot');
+  assert.equal(ctx.pvpRoomWord(), 'match');
+  ctx.net.modeId = '1v1';
+  assert.equal(ctx.pvpRoomWord(), 'duel');
+});
+
+test('rematch stays off when a finished 2v2 room drops below four players', () => {
+  const starts = [];
+  let guestSent = 0;
+  const button = { classList: fakeClassList(), disabled: false };
+  const hint = { textContent: '' };
+  const ctx = loadPvp([
+    'normalizePvpMode', 'pvpModeId', 'pvpModeInfo', 'pvpRequiredPlayers', 'pvpRematchReady',
+    'applyDuelRematchAvailability', 'hostStartDuelRematch', 'duelRematch'
+  ], {
+    players: [{}, {}, {}],
+    net: { pvp: true, mode: 'host', modeId: '2v2' },
+    game: { state: 'ended', endInfo: { pvp: true } },
+    hasOpenGuest: () => true,
+    startPvpMatch() { starts.push('start'); },
+    duelRematchBtn: button, duelEndHint: hint,
+    guestCanSend: () => true, sendGuest() { guestSent++; }
+  });
+  assert.equal(ctx.pvpRematchReady(), false);
+  ctx.applyDuelRematchAvailability(false);
+  assert.equal(button.classList.contains('hidden'), true);
+  assert.equal(button.disabled, true);
+  assert.equal(hint.textContent, 'PRESS ESC FOR THE MAIN MENU');
+  ctx.duelRematch();
+  assert.deepEqual(starts, [], 'host rematch refuses an under-filled room');
+  ctx.players.push({});
+  assert.equal(ctx.pvpRematchReady(), true);
+  ctx.duelRematch();
+  assert.deepEqual(starts, ['start']);
+  ctx.net.mode = 'guest';
+  ctx.duelRematch();
+  assert.equal(guestSent, 1, 'a guest with a full room can ask the host for a rematch');
+});
+
+test('game run ids keep the same 48-character range the Worker accepts', () => {
+  const ctx = loadPvp(['cleanRunId']);
+  const id = 'a'.repeat(40);
+  assert.equal(ctx.cleanRunId(id), id);
+  assert.equal(ctx.cleanRunId('b'.repeat(60)).length, 48);
+  assert.equal(ctx.cleanRunId('run_1!x'), 'run1x');
 });

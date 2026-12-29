@@ -569,8 +569,10 @@ function makeFakeBoardD1() {
           if (/^INSERT INTO runs \(id, name, cls, cycle, diff, score, bosses, party, at, discord_id\)/.test(sql)) {
             const row = {};
             for (let i = 0; i < cols.length; i++) row[cols[i]] = args[i];
+            const prev = rows.get(row.id);
+            if (prev && String(prev.discord_id || '') !== String(row.discord_id || '')) return { meta: { changes: 0 } };
             rows.set(row.id, row);
-            return {};
+            return { meta: { changes: 1 } };
           }
           if (sql === "DELETE FROM runs WHERE discord_id IS NULL OR TRIM(discord_id) = ''") {
             let changes = 0;
@@ -599,10 +601,18 @@ function makeFakeBoardD1() {
             ips.set(ip, { window_start: now, count: 1 });
             return { meta: { changes: 1 } };
           }
-          if (/^INSERT INTO leaderboard_names \(name, last_at\) VALUES \(\?, \?\) ON CONFLICT/.test(sql)) {
-            assert.equal(/ON CONFLICT\(name\) DO UPDATE SET last_at = excluded\.last_at/.test(sql), true);
+          if (/^INSERT INTO leaderboard_names \(name, last_at\) VALUES \(\?, \?\) ON CONFLICT\(name\) DO UPDATE SET last_at = excluded\.last_at WHERE /.test(sql)) {
+            const name = args[0], now = args[1], floor = args[2];
+            const cur = names.get(name);
+            if (cur === undefined) { names.set(name, now); return { meta: { changes: 1 } }; }
+            const live = Number.isInteger(cur) && cur > floor;
+            if (live) return { meta: { changes: 0 } };
+            names.set(name, now);
+            return { meta: { changes: 1 } };
+          }
+          if (sql === 'INSERT INTO leaderboard_names (name, last_at) VALUES (?, ?) ON CONFLICT(name) DO UPDATE SET last_at = excluded.last_at') {
             names.set(args[0], args[1]);
-            return {};
+            return { meta: { changes: 1 } };
           }
           if (/^DELETE FROM leaderboard_ips WHERE window_start < \?/.test(sql)) {
             for (const [ip, rec] of ips) if (rec.window_start < args[0]) ips.delete(ip);
@@ -634,9 +644,9 @@ function makeFakeBoardD1() {
             for (const row of rows.values()) if (typeof row.discord_id === 'string' && row.discord_id.trim() !== '') n++;
             return { n };
           }
-          if (/^SELECT id, name FROM runs WHERE id = \?$/.test(sql)) {
+          if (/^SELECT id, name, discord_id FROM runs WHERE id = \?$/.test(sql)) {
             const row = rows.get(args[0]);
-            return row ? { id: row.id, name: row.name } : null;
+            return row ? { id: row.id, name: row.name, discord_id: row.discord_id } : null;
           }
           if (/^SELECT window_start, count FROM leaderboard_ips WHERE ip = \?$/.test(sql)) {
             const rec = ips.get(args[0]);
@@ -1196,4 +1206,104 @@ test('leaderboard worker helpers clean run bodies, rows and bad inputs', async (
   assert.equal(fallbacks.bosses, 0);
   assert.deepEqual(fallbacks.party, []);
   assert.equal(fallbacks.at, 50000);
+});
+
+test('leaderboard run ids belong to their first Discord author and cannot be hijacked', async () => {
+  const mod = await loadWorker();
+  const worker = mod.default;
+  const T = mod.__test;
+  const db = makeFakeBoardD1();
+  const env = { PRESENCE_DB: db, PRESENCE_CLEANUP_MS: 60000, DISCORD_OAUTH2: 'test-oauth2-secret-value' };
+  const now = Date.now();
+  const tokenA = await T.signDiscordSession(env, { id: '123456789012345678', username: 'RAGNAR' }, now);
+  const tokenB = await T.signDiscordSession(env, { id: '876543210987654321', username: 'RAGNAR' }, now);
+  const call = async (token, body, ip) => {
+    const res = await worker.fetch(new Request('https://presence.test/leaderboard', {
+      method: 'POST',
+      headers: { 'content-type': 'text/plain;charset=UTF-8', origin: 'https://campbellohlsen.github.io', authorization: 'Bearer ' + token, 'cf-connecting-ip': ip },
+      body: JSON.stringify(body)
+    }), env);
+    return { status: res.status, data: await res.json().catch(() => null) };
+  };
+  const run = { id: 'owned-run-1', name: 'RUNE', cls: 'bjorn', cycle: 1, diff: 'normal', score: 100, bosses: 1, party: [], at: now };
+  const first = await call(tokenA, run, '203.0.113.20');
+  assert.equal(first.status, 200);
+  const stored = db.rows.get('owned-run-1');
+  assert.equal(stored.discord_id, '123456789012345678');
+  assert.equal(stored.score, 100);
+
+  const hijack = await call(tokenB, Object.assign({}, run, { score: 999999 }), '203.0.113.21');
+  assert.equal(hijack.status, 403);
+  assert.equal(hijack.data.error, 'run_owned');
+  assert.equal(db.rows.get('owned-run-1').score, 100, 'a different Discord author cannot overwrite the row');
+  assert.equal(db.rows.get('owned-run-1').discord_id, '123456789012345678');
+
+  const update = await call(tokenA, Object.assign({}, run, { score: 450 }), '203.0.113.20');
+  assert.equal(update.status, 200);
+  assert.equal(db.rows.get('owned-run-1').score, 450, 'the owning author can still update the run');
+
+  // A stored unsigned row is not an unclaimed run that any sign-in may take over.
+  db.rows.set('unsigned-owned', Object.assign({}, run, { id: 'unsigned-owned', discord_id: '' }));
+  const claim = await call(tokenA, Object.assign({}, run, { id: 'unsigned-owned' }), '203.0.113.22');
+  assert.equal(claim.status, 403);
+  assert.equal(claim.data.error, 'run_owned');
+  assert.equal(db.rows.get('unsigned-owned').discord_id, '', 'the unsigned row stays untouched');
+});
+
+test('parallel posts with one name and different IPs reserve the name once', async () => {
+  const mod = await loadWorker();
+  const worker = mod.default;
+  const T = mod.__test;
+  const db = makeFakeBoardD1();
+  const env = { PRESENCE_DB: db, PRESENCE_CLEANUP_MS: 60000, DISCORD_OAUTH2: 'test-oauth2-secret-value' };
+  const token = await T.signDiscordSession(env, { id: '123456789012345678', username: 'RAGNAR' }, Date.now());
+  const call = async (id, ip) => {
+    const res = await worker.fetch(new Request('https://presence.test/leaderboard', {
+      method: 'POST',
+      headers: { 'content-type': 'text/plain;charset=UTF-8', origin: 'https://campbellohlsen.github.io', authorization: 'Bearer ' + token, 'cf-connecting-ip': ip },
+      body: JSON.stringify({ id, name: 'PARALLEL', cls: 'bjorn', cycle: 1, diff: 'normal', score: 10, bosses: 1, party: [], at: Date.now() })
+    }), env);
+    return { status: res.status, data: await res.json().catch(() => null) };
+  };
+  const results = await Promise.all([call('parallel-name-1', '203.0.113.31'), call('parallel-name-2', '203.0.113.32')]);
+  assert.deepEqual(results.map((r) => r.status).sort((a, b) => a - b), [200, 429]);
+  const refused = results.find((r) => r.status === 429);
+  assert.equal(refused.data.error, 'name_cooldown');
+  assert.equal(db.rows.size, 1, 'only the request that won the name reservation is stored');
+  assert.equal(db.log.filter((sql) => /^INSERT INTO leaderboard_names .* WHERE /.test(sql)).length, 2, 'both posts used the guarded atomic name statement');
+});
+
+test('presence client ignores an old in-flight beat after stop and restart', async () => {
+  const pending = [];
+  const fakeFetch = (url, init) => new Promise((resolve) => pending.push({ body: JSON.parse(init.body), resolve }));
+  const p = P.createPresence({ endpoint: 'https://example.test/presence', heartbeatMs: 100000, fetch: fakeFetch });
+  p.start();
+  await delay(5);
+  assert.equal(pending.length, 1, 'first start sends one beat');
+  const firstSession = p.getSessionId();
+  p.stop();
+  await delay(5);
+  assert.equal(pending.length, 2, 'stop sends a keepalive leave');
+  assert.equal(pending[1].body.leave, true);
+  p.start();
+  await delay(5);
+  assert.equal(pending.length, 3, 'restart sends a new beat even while the old beat is unresolved');
+  assert.notEqual(p.getSessionId(), firstSession);
+  pending[2].resolve({ ok: true, json: async () => ({ count: 4, ttlMs: 20000 }) });
+  await delay(10);
+  assert.equal(p.getState(), 'online');
+  assert.equal(p.getCount(), 4);
+  pending[1].resolve({ ok: true, json: async () => ({ count: 0, ttlMs: 20000 }) });
+  await delay(5);
+  pending[0].resolve({ ok: true, json: async () => ({ count: 99, ttlMs: 20000 }) });
+  await delay(10);
+  assert.equal(p.getState(), 'online');
+  assert.equal(p.getCount(), 4, 'the old session reply cannot overwrite the new session count');
+  assert.equal(pending.length, 3, 'the stale completion does not schedule another heartbeat');
+  p.stop();
+  await delay(5);
+  const last = pending[pending.length - 1];
+  assert.equal(last.body.leave, true);
+  last.resolve({ ok: true, json: async () => ({ count: 0, ttlMs: 20000 }) });
+  await delay(5);
 });

@@ -34,9 +34,16 @@ Both call Node's built-in test runner and need no network.
   live in `tests/leaderboard.test.cjs`; game-side shared board state tests live
   in `tests/leaderboard-state.test.cjs`; ready-flash helper, state and renderer
   tests live in `tests/readyflash.test.cjs`. The Worker presence and leaderboard
-  tests live in `tests/presence.test.cjs` (21 tests, including the read-side
+  tests live in `tests/presence.test.cjs` (24 tests, including the read-side
   Discord-id filter/purge, IP/name limits and the parallel same-IP atomic
-  quota test, plus the token-guarded admin cleanup route). Round-6 abuse and accessibility regressions live in
+  quota and atomic name-reservation tests, run ownership, stale presence-beat
+  protection, plus the token-guarded admin cleanup route). `tests/discord.test.cjs`
+  (10 tests) also covers strict OAuth origins and login-code origin binding.
+  `tests/bosstransform-draw.test.cjs` (5 tests) draws all ten calm phase-2
+  overlays on a mock canvas, checks phase/dying/toggle-off gates,
+  reduced-motion freezing, zero-alpha tint, the 48-entry tint cache and
+  warm-frame radial gradient budgets.
+  Round-6 abuse and accessibility regressions live in
   `tests/round6.test.cjs` (7 tests); round-7 failure/save-warning and round-8
   save-versioning, storage-clear, focus and audio regressions live in
   `tests/round7.test.cjs` (8 tests) and `tests/round8.test.cjs` (3 tests).
@@ -59,10 +66,10 @@ Both call Node's built-in test runner and need no network.
   escaped leaderboard rows, no inline handlers, no external scripts, no
   `eval` / `new Function` / `document.write`, no webhook URLs). Keep them in
   sync when you move a helper or rename a constant.
-- The suite currently has 283 tests (core 80, leaderboard 5, leaderboard state
-  6, ready flash 3, perf 6, presence 21, discord 9, UI 52, refactor 8, spawn
-  safety 6, boss phase-2 balance 10, settings 9, art
-  splits 6, boss/arena splits 3, game splits 7, multiplayer modes 7, small-module splits 3,
+- The suite currently has 299 tests (core 80, leaderboard 5, leaderboard state
+  6, ready flash 3, perf 6, presence 24, discord 10, UI 52, refactor 8, spawn
+  safety 6, boss phase-2 balance 10, boss overlay drawing 5, settings 9, art
+  splits 6, boss/arena splits 4, game splits 7, multiplayer modes 14, small-module splits 3,
   sprite/fx splits 4, round-3 integration 4, round-6 7, round-7 failure and
   save warning 8, round-8 save/storage/focus 3, round-9 save/network/rematch 7,
   round-10 visibility/sleep/save/race 7, complexity 1); `js/core.js` coverage is 100 % lines,
@@ -71,10 +78,11 @@ Both call Node's built-in test runner and need no network.
   database; `tests/discord.test.cjs` covers the config switch, client popup
   flow, Worker auth callbacks, save v4 migration, name lock and sign-out. The
   Worker and schema are live on Freebuff Sites production
-  (`https://ironblood-presence-qga9kt.freebuff.site`) with the cleanup route
-  and round-11 Discord auth routes; `POST /leaderboard` requires the signed
-  Worker session token; stored unsigned rows are hidden on read and purged at
-  schema setup. `presence/README.md` lists the exact bytes, hashes, redirect
+  (`https://ironblood-presence-qga9kt.freebuff.site`) with the cleanup route,
+  round-11 Discord auth routes and round-14 strict OAuth origins, origin-bound
+  login codes, run ownership (`run_owned`) and atomic name reservation;
+  `POST /leaderboard` requires the signed Worker session token; stored
+  unsigned rows are hidden on read and purged at schema setup. `presence/README.md` lists the exact bytes, hashes, redirect
   URL, secrets and cleanup result. `tests/round7.test.cjs` covers
   damaged-save detection and reset, the title warning, save-quota and offline
   notices, guest offline exits, dead-broker timeouts/errors and failed
