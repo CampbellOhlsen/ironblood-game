@@ -83,19 +83,38 @@
         <div class="discord-status" id="menuDiscordStatus" role="status" aria-live="polite"></div>
         <div class="name-error" id="menuNameError" role="alert" aria-live="assertive"></div>
 
-        <div class="class-pick" id="classPick" aria-label="Choose your class">
-          <div class="class-pick-label" id="classPickLabel">CHOOSE YOUR VIKING</div>
-          <div class="class-cards" id="classCards" role="radiogroup" aria-label="Class"></div>
+        <div class="mode-pick" id="modePick" aria-label="Choose game mode">
+          <div class="class-pick-label">CHOOSE YOUR MODE</div>
+          <div class="mode-pick-cards" id="modeCards" role="radiogroup" aria-label="Game mode">
+            <button class="mode-card menu-mode-card" id="soloModeBtn" type="button" role="radio" aria-checked="false" data-menu-mode="solo">
+              <span class="mode-name">SOLO SAGA</span>
+              <span class="mode-count">1 PLAYER</span>
+              <span class="mode-desc">Ten cursed lords. One Viking. Full saga save and leaderboard.</span>
+            </button>
+            <button class="mode-card menu-mode-card" id="multiModeBtn" type="button" role="radio" aria-checked="false" data-menu-mode="multiplayer">
+              <span class="mode-name">MULTIPLAYER</span>
+              <span class="mode-count">1-4 PLAYERS</span>
+              <span class="mode-desc">PvP duels or a PvE raid. Choose class and raid difficulty next.</span>
+            </button>
+          </div>
         </div>
 
-        <div class="diff-pick" aria-label="Choose difficulty">
-          <div class="class-pick-label">DIFFICULTY</div>
-          <div class="diff-buttons" id="diffButtons" role="radiogroup" aria-label="Difficulty">
-            <button class="diff-btn" type="button" role="radio" aria-checked="false" data-diff="easy">EASY</button>
-            <button class="diff-btn" type="button" role="radio" aria-checked="false" data-diff="normal">NORMAL</button>
-            <button class="diff-btn" type="button" role="radio" aria-checked="false" data-diff="hard">HARD</button>
+        <div class="menu-setup hidden" id="menuSetup">
+          <div class="class-pick" id="classPick" aria-label="Choose your class">
+            <div class="class-pick-label" id="classPickLabel">CHOOSE YOUR VIKING</div>
+            <div class="class-cards" id="classCards" role="radiogroup" aria-label="Class"></div>
           </div>
-          <div class="diff-desc" id="diffDesc">The intended saga. Bosses fight at full strength.</div>
+
+          <div class="diff-pick" id="diffPick" aria-label="Choose difficulty">
+            <div class="class-pick-label">DIFFICULTY</div>
+            <div class="diff-buttons" id="diffButtons" role="radiogroup" aria-label="Difficulty">
+              <button class="diff-btn" type="button" role="radio" aria-checked="false" data-diff="easy">EASY</button>
+              <button class="diff-btn" type="button" role="radio" aria-checked="false" data-diff="normal">NORMAL</button>
+              <button class="diff-btn" type="button" role="radio" aria-checked="false" data-diff="hard">HARD</button>
+            </div>
+            <div class="diff-desc" id="diffDesc">The intended saga. Bosses fight at full strength.</div>
+            <div class="menu-mode-hint" id="menuModeHint"></div>
+          </div>
         </div>
 
         <div class="menu-actions">
@@ -115,12 +134,15 @@
           <span id="saveWarningText">Your saved saga could not be read and was reset. Old progress was lost, so the game has started a fresh saga.</span>
         </div>
 
-        <div class="practice-row hidden" id="practiceRow">
-          <span class="practice-label">PRACTICE A BEATEN BOSS</span>
-          <span class="practice-chips" id="practiceChips"></span>
+        <div class="replay-box hidden" id="replayBox" aria-label="Replay a defeated boss">
+          <div class="replay-head"><span class="replay-title">REPLAY A DEFEATED BOSS</span><span class="replay-tag">SEPARATE FROM PLAY SOLO</span></div>
+          <div class="practice-row hidden" id="practiceRow">
+            <span class="practice-chips" id="practiceChips"></span>
+          </div>
+          <div class="replay-note">NO SAVE CHANGES · NO LEADERBOARD ENTRY</div>
         </div>
 
-        <div class="press-hint">PRESS ENTER TO PLAY SOLO</div>
+        <div class="press-hint">PRESS ENTER TO START</div>
         <div class="controls">
           <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><span>MOVE</span></div>
           <div><kbd>J</kbd><span>or</span><kbd>LMB</kbd><span>STRIKE · HOLD TO CHARGE</span></div>
@@ -149,6 +171,34 @@
         </div>
       </div>
     </section>
+
+    <!-- First-run controls: keys and touch buttons, dismissed or cleared when the first fight starts -->
+    <div class="controls-intro hidden" id="controlsIntro" role="dialog" aria-modal="true" aria-labelledby="controlsIntroTitle">
+      <div class="controls-intro-card">
+        <div class="end-kicker">BEFORE YOU RAID</div>
+        <h2 class="end-title small" id="controlsIntroTitle">HOW TO FIGHT</h2>
+        <p class="controls-intro-sub">Five moves keep you alive. This guide shows once on this device.</p>
+        <div class="controls-intro-grid">
+          <div class="controls-col">
+            <h3>KEYBOARD &amp; MOUSE</h3>
+            <div class="ctrl-row"><span class="ctrl-move"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or <kbd>Arrows</kbd></span><b>MOVE</b></div>
+            <div class="ctrl-row"><span class="ctrl-move"><kbd>J</kbd> or <kbd>LMB</kbd></span><b>ATTACK</b></div>
+            <div class="ctrl-row"><span class="ctrl-move">Hold <kbd>J</kbd> or <kbd>LMB</kbd></span><b>CHARGED ATTACK</b></div>
+            <div class="ctrl-row"><span class="ctrl-move">Hold <kbd>B</kbd> or <kbd>RMB</kbd></span><b>BLOCK</b></div>
+            <div class="ctrl-row"><span class="ctrl-move"><kbd>SPACE</kbd> or <kbd>SHIFT</kbd></span><b>DASH</b></div>
+          </div>
+          <div class="controls-col touch-col">
+            <h3>TOUCH BUTTONS</h3>
+            <div class="ctrl-row"><span class="ctrl-move"><span class="ctrl-touch">JOYSTICK</span> Drag on the left</span><b>MOVE</b></div>
+            <div class="ctrl-row"><span class="ctrl-move">Tap <span class="ctrl-touch">STRIKE</span></span><b>ATTACK</b></div>
+            <div class="ctrl-row"><span class="ctrl-move">Hold <span class="ctrl-touch">STRIKE</span> and release</span><b>CHARGED ATTACK</b></div>
+            <div class="ctrl-row"><span class="ctrl-move">Hold <span class="ctrl-touch">BLOCK</span></span><b>BLOCK</b></div>
+            <div class="ctrl-row"><span class="ctrl-move">Tap <span class="ctrl-touch">DASH</span></span><b>DASH</b></div>
+          </div>
+        </div>
+        <button class="btn btn-primary btn-compact" id="controlsDismissBtn" type="button"><svg class="btn-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span class="btn-label">GOT IT · LET'S RAID</span></button>
+      </div>
+    </div>
 
     <!-- Multiplayer mode picker: PvP modes and the PvE co-op raid -->
     <section class="screen hidden" id="multiplayer" aria-label="Multiplayer modes">
@@ -360,6 +410,7 @@
         <h2 class="end-title small">CHOOSE YOUR BOON</h2>
         <p class="upgrade-sub" id="upgradeSub">Pick one boon before the next lord wakes.</p>
         <div class="upgrade-pool" id="upgradePool"></div>
+        <div class="upgrade-synergies" id="upgradeSynergies"></div>
         <div class="upgrade-options" id="upgradeOptions"></div>
         <div class="upgrade-picks" id="upgradePicks"></div>
         <div class="upgrade-board" id="upgradeBoard"></div>

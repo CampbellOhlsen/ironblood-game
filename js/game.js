@@ -296,7 +296,7 @@ const cycleHpMul = Core.cycleHpMul, cycleDmgMul = Core.cycleDmgMul, cycleSpeedMu
    recalculated for every fight, so a boon picked in the upgrade
    screen makes the next boss stronger (js/core.js). ---- */
 const boonPowerOf = (list) => Core.boonPowerOf(list, UPGRADE_BY_ID);
-const boonScaleFor = (playerList) => Core.boonScaleFor(playerList, UPGRADE_BY_ID);
+const boonScaleFor = (playerList) => Core.boonScaleFor(playerList, UPGRADE_BY_ID, boonExtraPowerFor);
 const boonScalePct = Core.boonScalePct;
 const hasBoonScale = Core.hasBoonScale;
 
@@ -373,6 +373,42 @@ const UPGRADES = [
 const UPGRADE_BY_ID = Object.create(null);
 for (const u of UPGRADES) UPGRADE_BY_ID[u.id] = u;
 const UPGRADE_IDS = UPGRADES.map(u => u.id);
+/* Upgraded boss-reward forms for every one of the 15 boons. Effects are
+   implemented in the boon stat/synergy helpers and combat code below. */
+const BOON_UPGRADES = {
+  whetstone: { power: .36, desc: () => '+50% weapon damage · every 4th hit hits twice' },
+  fury: { power: .36, desc: () => '+35% attack speed · +10% movement speed' },
+  boots: { power: .30, desc: () => '+25% movement speed · dash recharges 25% faster' },
+  reach: { power: .30, desc: () => '+35% reach · +25% wider swings · +10% damage' },
+  vigor: { power: .34, desc: () => '+50 max health · take 18% less damage' },
+  wind: { power: .30, desc: () => 'Dash recharges 40% faster · dash restores 15 stamina' },
+  thirst: { power: .36, desc: () => 'Heal the whole party for 8% of melee damage dealt' },
+  ruin: { power: .38, desc: () => 'Critical hits deal 3 times damage' },
+  hide: { power: .36, desc: () => 'Blocks one big hit every 10 s' },
+  bane: { power: .30, desc: () => '+50% damage to a boss below half health · +15% damage to bosses' },
+  sweep: { power: .28, desc: () => '+35% wider attack area · +10% damage' },
+  parry: { power: .28, desc: () => 'Take 20% less damage · blocked hits cost 50% less stamina' },
+  pierce: { power: .30, desc: () => '+30% damage · +15% attack speed' },
+  stagger: { power: .30, desc: () => '+30% stagger chance · +15% damage to bosses' },
+  counter: { power: .30, desc: () => '+40% damage for 4 s after you are struck' }
+};
+const UPGRADE_CHOICE_IDS = UPGRADE_IDS.concat(UPGRADE_IDS.map(id => 'up:' + id));
+function isBoonUpgradeChoice(id) {
+  return typeof id === 'string' && id.indexOf('up:') === 0 && !!UPGRADE_BY_ID[id.slice(3)];
+}
+function boonUpgradeDef(id) {
+  return Object.prototype.hasOwnProperty.call(BOON_UPGRADES, id) ? BOON_UPGRADES[id] : null;
+}
+function boonExtraPowerFor(p) {
+  let power = 0;
+  const ups = p && Array.isArray(p.boonUpgrades) ? p.boonUpgrades : [];
+  for (const id of ups) {
+    const u = boonUpgradeDef(id);
+    power += u && Number.isFinite(u.power) ? u.power : .35;
+  }
+  if (typeof Core.synergyPowerOf === 'function') power += Core.synergyPowerOf(p && p.upgrades);
+  return power;
+}
 
 function boonName(u, w) {
   if (!u) return '';
@@ -409,7 +445,44 @@ function boonNumHtml(text) {
 }
 
 function emptyStats() {
-  return { dmg: 1, atkSpd: 1, speed: 1, range: 1, arc: 1, hp: 0, dashCd: 1, dashN: 0, lifesteal: 0, crit: 0, critN: 0, critMult: 2, armor: 0, armorN: 0, bane: 0, pierce: 0, parry: 0, stagger: 0, staggerBoss: 0, counter: 0 };
+  return { dmg: 1, atkSpd: 1, speed: 1, range: 1, arc: 1, hp: 0, dashCd: 1, dashN: 0, lifesteal: 0, crit: 0, critN: 0, critMult: 2, armor: 0, armorN: 0, bane: 0, pierce: 0, parry: 0, stagger: 0, staggerBoss: 0, counter: 0,
+    boonUp: {}, syn: {}, dashCdMul: 1, blockStamMul: 1, dashStamGain: 0, partyHeal: 0, hideBlock: false, hideBlockCdMax: 10, counterTUp: false };
+}
+const BOON_UPGRADE_EFFECTS = {
+  whetstone: st => { st.dmg += .5; },
+  fury: st => { st.atkSpd += .35; st.speed += .10; },
+  boots: st => { st.speed += .25; st.dashCdMul *= .75; },
+  reach: st => { st.range += .35; st.arc += .25; st.dmg += .10; },
+  vigor: st => { st.hp += 50; st.armorN += 1; },
+  wind: st => { st.dashCdMul *= .6; st.dashStamGain = 15; },
+  thirst: st => { st.partyHeal = .08; },
+  bane: st => { st.bane += .5; st.staggerBoss += .15; },
+  sweep: st => { st.arc += .35; st.dmg += .10; },
+  hide: st => { st.hideBlock = true; },
+  parry: st => { st.parry += .2; st.blockStamMul *= .5; },
+  pierce: st => { st.pierce += .3; st.atkSpd += .15; },
+  stagger: st => { st.stagger += .3; st.staggerBoss += .15; },
+  counter: st => { st.counter += .4; st.counterTUp = true; },
+  ruin: st => { st.boonUp.ruin = true; }
+};
+function applyBoonUpgradeStats(st, upgraded) {
+  if (!Array.isArray(upgraded)) return;
+  for (const id of upgraded) {
+    const def = boonUpgradeDef(id);
+    if (!def || !UPGRADE_BY_ID[id] || st.boonUp[id]) continue;
+    st.boonUp[id] = true;
+    const fx = BOON_UPGRADE_EFFECTS[id];
+    if (fx) fx(st);
+  }
+}
+function applyBoonSynergies(st, list) {
+  const active = typeof Core.activeSynergies === 'function' ? Core.activeSynergies(list) : [];
+  for (const s of active) st.syn[s.id] = true;
+  if (st.syn.whirlwind) {
+    let copies = 0;
+    for (const id of (Array.isArray(list) ? list : [])) if (id === 'reach' || id === 'sweep') copies++;
+    st.syn.whirlwindArea = 1 + .10 * copies;
+  }
 }
 function applyBoonStats(st, list) {
   if (!list) return;
@@ -421,10 +494,11 @@ function applyBoonStats(st, list) {
 function finalizeBoonStats(st) {
   // Every copy stacks: dash and armour use repeated multipliers, crit stacks
   // as chance and then as extra critical damage.
-  st.dashCd = Math.max(.12, Math.pow(.82, st.dashN));
+  st.dashCd = Math.max(.12, Math.pow(.82, st.dashN) * (st.dashCdMul || 1));
   st.armor = Math.min(.9, 1 - Math.pow(.82, st.armorN));
   st.crit = Math.min(1, .2 * st.critN);
   st.critMult = 2 + .5 * Math.max(0, st.critN - 5);
+  if (st.boonUp.ruin) st.critMult = Math.max(3, st.critMult + 1);
   st.parry = Math.min(.6, st.parry);
   st.stagger = Math.min(.9, st.stagger);
 }
@@ -441,8 +515,11 @@ function applyClassDefenseMods(st, m) {
   if (m.dashCd) st.dashCd = Math.max(.12, st.dashCd * m.dashCd);
 }
 function statsFor(list, classId) {
+  const upgraded = arguments.length > 2 && Array.isArray(arguments[2]) ? arguments[2] : [];
   const st = emptyStats();
   applyBoonStats(st, list);
+  applyBoonUpgradeStats(st, upgraded);
+  applyBoonSynergies(st, list);
   finalizeBoonStats(st);
   // Class strengths sit on top of the boons.
   const cls = classId ? CLASS_BY_ID[classId] : null;
@@ -463,9 +540,16 @@ function attackDamageFor(cfg, p, st) {
   return Math.max(1, Math.round(cfg.damage * st.dmg * (1 + (st.pierce || 0)) * (1 + attackCounterBonus(st, p))));
 }
 function attackShapeRange(out, cfg, st, shape) {
-  out.range = cfg.range * st.range;
-  if (shape === 'line') out.width = cfg.width * st.arc;
-  else out.arc = Math.min(3.05, cfg.arc * st.arc);
+  const area = st.syn && st.syn.whirlwindArea ? st.syn.whirlwindArea : 1;
+  out.range = cfg.range * st.range * area;
+  if (shape === 'line') out.width = cfg.width * st.arc * area;
+  else out.arc = Math.min(3.05, cfg.arc * st.arc * area);
+}
+function attackSpeedMulFor(p, st) {
+  let m = 1;
+  if (st.syn && st.syn.redFrenzy && p && p.hp < p.maxHp * .5) m *= 1.3;
+  if (p && p.doomT > 0) m *= 1.25;
+  return m;
 }
 function attackStats(p, type) {
   const chain = attackChainFor(p);
@@ -473,10 +557,11 @@ function attackStats(p, type) {
   const st = (p && p.stats) || emptyStats();
   const shape = cfg.shape === 'line' ? 'line' : 'cone';
   const wu = Math.max(.05, tuneNum('speed.attackWindup', 1));
+  const spd = st.atkSpd * attackSpeedMulFor(p, st);
   const out = {
     shape,
-    dur: cfg.dur / st.atkSpd * wu,
-    hitAt: cfg.hitAt / st.atkSpd * wu,
+    dur: cfg.dur / spd * wu,
+    hitAt: cfg.hitAt / spd * wu,
     damage: attackDamageFor(cfg, p, st),
     range: 0, arc: 0, width: 0,
     heavy: !!cfg.heavy, lunge: cfg.lunge, slow: cfg.slow
@@ -539,11 +624,23 @@ function chargedAttackStats(p, tier, k) {
     slow: base.slow, lunge: base.lunge * (1 + .3 * kk)
   };
 }
+function applyBoonUpgrade(p, baseId) {
+  if (!p || !UPGRADE_BY_ID[baseId]) return;
+  if (!Array.isArray(p.boonUpgrades)) p.boonUpgrades = [];
+  if (p.boonUpgrades.indexOf(baseId) === -1) p.boonUpgrades.push(baseId);
+  p.stats = statsFor(p.upgrades, p.classId, p.boonUpgrades);
+  const newMax = 100 + p.stats.hp;
+  const gain = Math.max(0, newMax - (p.maxHp || 0));
+  p.maxHp = newMax;
+  if (!p.dead && gain > 0) p.hp = Math.min(p.maxHp, p.hp + gain);
+}
 function applyUpgrade(p, id) {
+  if (!p) return;
+  if (isBoonUpgradeChoice(id)) { applyBoonUpgrade(p, id.slice(3)); return; }
   const u = UPGRADE_BY_ID[id];
-  if (!p || !u) return;
+  if (!u) return;
   p.upgrades.push(id);
-  p.stats = statsFor(p.upgrades, p.classId);
+  p.stats = statsFor(p.upgrades, p.classId, p.boonUpgrades);
   const newMax = 100 + p.stats.hp;
   const gain = Math.max(0, newMax - p.maxHp);
   p.maxHp = newMax;
@@ -569,17 +666,21 @@ function seedPlayerBoonHistory(p) {
   p.boonsPicked = Core.cleanBoonList(save.boonsPicked, UPGRADE_IDS);
 }
 /** Add the offered cards to this player's seen history. */
+function rememberOfferedBoon(p, id) {
+  if (!id || id.indexOf('up:') === 0 || p.boonsSeen.indexOf(id) !== -1) return;
+  p.boonsSeen.push(id);
+}
 function markBoonOffered(p, ids) {
   if (!p || !Array.isArray(ids)) return;
   if (!Array.isArray(p.boonsSeen)) p.boonsSeen = [];
-  for (const id of ids) if (id && p.boonsSeen.indexOf(id) === -1) p.boonsSeen.push(id);
+  for (const id of ids) rememberOfferedBoon(p, id);
   if (net.mode !== 'guest' && p === players[0]) saveBoonHistory(p.boonsSeen, p.boonsPicked);
 }
 /** Add the chosen boon to this player's picked history. */
 function markBoonPicked(p, id) {
   if (!p || !id) return;
   if (!Array.isArray(p.boonsPicked)) p.boonsPicked = [];
-  if (p.boonsPicked.indexOf(id) === -1) p.boonsPicked.push(id);
+  if (id.indexOf('up:') !== 0 && p.boonsPicked.indexOf(id) === -1) p.boonsPicked.push(id);
   if (net.mode !== 'guest' && p === players[0]) saveBoonHistory(p.boonsSeen, p.boonsPicked);
 }
 
@@ -664,6 +765,7 @@ const upgradeEl = document.getElementById('upgrade');
 const upgradeKicker = document.getElementById('upgradeKicker');
 const upgradeSub = document.getElementById('upgradeSub');
 const upgradePool = document.getElementById('upgradePool');
+const upgradeSynergiesEl = document.getElementById('upgradeSynergies');
 const upgradeOptions = document.getElementById('upgradeOptions');
 const upgradePicks = document.getElementById('upgradePicks');
 const upgradeHint = document.getElementById('upgradeHint');
@@ -674,6 +776,17 @@ const menuProgressEl = document.getElementById('menuProgress');
 const menuBoonsEl = document.getElementById('menuBoons');
 const practiceRowEl = document.getElementById('practiceRow');
 const practiceChipsEl = document.getElementById('practiceChips');
+const modePickEl = document.getElementById('modePick');
+const modeCardsEl = document.getElementById('modeCards');
+const soloModeBtn = document.getElementById('soloModeBtn');
+const multiModeBtn = document.getElementById('multiModeBtn');
+const menuSetupEl = document.getElementById('menuSetup');
+const menuModeHintEl = document.getElementById('menuModeHint');
+const replayBoxEl = document.getElementById('replayBox');
+const pressHintEl = document.querySelector('#menu .press-hint');
+const controlsIntroEl = document.getElementById('controlsIntro');
+const controlsDismissBtn = document.getElementById('controlsDismissBtn');
+let menuMode = '';
 const endNextEl = document.getElementById('endNext');
 const boonHintEl = document.getElementById('boonHint');
 const endBoardRowsEl = document.getElementById('endBoardRows');
@@ -803,7 +916,7 @@ function defaultPlayerName(slot, classId) {
   return CLASSES[(((slot | 0) % CLASSES.length) + CLASSES.length) % CLASSES.length].name;
 }
 function defaultSave() {
-  return { cycle: 1, upgrades: [], highestBoss: 0, runActive: false, bestScore: 0, name: '', discordId: '', class: 'bjorn', difficulty: 'normal', blood: true, musicVol: 100, sfxVol: 100, boonsSeen: [], boonsPicked: [] };
+  return { cycle: 1, upgrades: [], highestBoss: 0, runActive: false, bestScore: 0, name: '', discordId: '', class: 'bjorn', difficulty: 'normal', blood: true, controlsShown: false, boonUpgrades: [], musicVol: 100, sfxVol: 100, boonsSeen: [], boonsPicked: [] };
 }
 function saveParseOpts() {
   return {
@@ -832,6 +945,8 @@ function applyParsedSave(out, s) {
   out.sfxVol = s.sfxVol;
   out.boonsSeen = s.boonsSeen;
   out.boonsPicked = s.boonsPicked;
+  out.boonUpgrades = Array.isArray(s.boonUpgrades) ? s.boonUpgrades : [];
+  out.controlsShown = typeof s.controlsShown === 'boolean' ? s.controlsShown : true;
   out.bestScore = Math.max(out.bestScore || 0, s.bestScore);
   return out;
 }
@@ -884,6 +999,7 @@ function applyFreshSaga() {
   const fresh = freshSaga();
   save.cycle = fresh.cycle;
   save.upgrades = fresh.upgrades;
+  save.boonUpgrades = [];
   save.highestBoss = fresh.highestBoss;
   save.runActive = false;
   writeSave();
@@ -906,10 +1022,12 @@ function hasRunInProgress() {
 function resetPlayerRunState(p) {
   if (!p) return;
   p.upgrades = [];
+  p.boonUpgrades = [];
   p.stats = statsFor([], p.classId);
   p.maxHp = 100 + p.stats.hp;
   p.hp = p.maxHp;
   p.stam = STAM_MAX; p.stamDelay = 0;
+  p.meleeHits = 0; p.doomT = 0; p.hideBlockCd = 0; p.bulwarkUsed = false; p.dashHitIds = {};
   p.upgradePick = null; p.upgradeChoices = null;
   p.counterT = 0; p.attack = null; p.queued = false; p.tapQueued = 0;
   p.charging = false; p.chargeT = 0; p.chargeHoldT = 0; p.chargeReadyT = 0; p.chargeExpiredHold = false;
@@ -1185,7 +1303,7 @@ const game = {
   allDownT: 0,
   difficulty: save.difficulty,
   stageActive: false, stageTotal: 0, stageKilled: 0, stageClearT: 0, pickupT: 0, stageWave: 0,
-  upgradeChoices: [], upgradeAt: 0,
+  upgradeChoices: [], upgradeKind: '', upgradeAt: 0,
   damage: emptyBoard(), fightDamage: emptyBoard(), fightBoard: null
 };
 
@@ -1436,7 +1554,8 @@ function createPlayer(netId, slot, isLocal, classId) {
   return {
     netId, slot, classId: cls.id, name: ownName, title: cls.role, color: pal.accent, palette: pal.art, weapon: wp,
     isLocal: !!isLocal, netIsRemote: !isLocal,
-    upgrades: [], stats: statsFor([], cls.id), upgradePick: null, upgradeChoices: null, counterT: 0,
+    upgrades: [], boonUpgrades: [], stats: statsFor([], cls.id), upgradePick: null, upgradeChoices: null, counterT: 0,
+    meleeHits: 0, doomT: 0, hideBlockCd: 0, bulwarkUsed: false, dashHitIds: {},
     boonsSeen: [], boonsPicked: [],
     x: SPAWN_POINTS[slot][0], y: SPAWN_POINTS[slot][1], knockX: 0, knockY: 0,
     hp: 100 + (statsFor([], cls.id).hp || 0), maxHp: 100 + (statsFor([], cls.id).hp || 0), r: 20,
@@ -1557,10 +1676,10 @@ function stageSpawnObstacles() {
   return stones.concat(slabs);
 }
 /** Plan the whole wave once at spawn time, away from every player and obstacle. */
-function planStageSpawns(count, rangedCount) {
+function planStageSpawns(count, rangedCount, extraObstacles) {
   return Core.placeStageSpawns({
     arena: ARENA, players, radii: stageSpawnRadii(count, rangedCount),
-    obstacles: stageSpawnObstacles(), minPlayerDist: 150, gap: 24, tries: 48, random: Math.random
+    obstacles: stageSpawnObstacles().concat(extraObstacles || []), minPlayerDist: 150, gap: 24, tries: 48, random: Math.random
   });
 }
 function spawnStageEnemies(index, wave) {
@@ -1582,6 +1701,27 @@ function spawnStageEnemies(index, wave) {
   }
   game.stageTotal = enemies.length;
   game.stageKilled = 0;
+  game.stageRespawnsLeft = Core.stageWaveRespawns(game.cycle || 1, players.length || 1, wv);
+}
+function spawnStageReplacement(index, wv, kind) {
+  const blockers = enemies.filter(Boolean).map(o => ({ x: o.x, y: o.y, r: o.r || 22 }));
+  const pts = planStageSpawns(1, kind === 'ranged' ? 1 : 0, blockers);
+  const spot = pts[0] || { x: ARENA.cx, y: ARENA.cy };
+  const spec = Core.stageWaveSpec(game.cycle || 1, players.length || 1, wv);
+  const e = createEnemy(kind, spot.x, spot.y, index, null, wv);
+  e.spawnT = -.35; e.cd = rand(.4, .9); e.gapMul = spec.gapMul;
+  enemies.push(e);
+  game.stageRespawnsLeft = Math.max(0, (game.stageRespawnsLeft || 0) - 1);
+  game.stageTotal += 1;
+  addFloating(spot.x, Math.max(200, spot.y - 124), 'REINFORCEMENT', '#ffb066', 22, 800, .8);
+  return e;
+}
+function stageRespawnKind(e) { return e && e.kind === 'ranged' ? 'ranged' : 'melee'; }
+function stageWaveIdNow() { return game.stageWave ? 1 : 0; }
+function maybeRespawnStageFoe(e) {
+  if (!e || game.state !== 'playing' || !game.stageActive || (game.stageRespawnsLeft || 0) <= 0) return;
+  if (typeof net !== 'undefined' && net.pvp) return;
+  spawnStageReplacement(game.roundIndex, stageWaveIdNow(), stageRespawnKind(e));
 }
 function enemyStartMelee(e, tgt) {
   e.state = 'wind'; e.stateT = 0; e.moving = false;
@@ -1750,7 +1890,7 @@ function updateStage(dt) {
   if (game.stageClearT <= 0) { clearStageForWave(); return; }
   game.stageClearT -= dt;
   if (game.stageClearT > 0) return;
-  nextStagePhase();
+  beginWaveUpgradePhase();
 }
 
 /* The extra hard wave between the normal stage wave and the boss. It uses
@@ -1915,6 +2055,35 @@ function bossBlockedByTransform(b) {
   if (!bossTfImmune(b)) return false;
   bossTransformImmuneHit(b);
   return true;
+}
+function meleeSynergyFlags(p, st) {
+  p.meleeHits = (p.meleeHits || 0) + 1;
+  const n = p.meleeHits;
+  return { grind: !!(st.syn && st.syn.grindstoneFury && n % 5 === 0), second: !!(st.boonUp && st.boonUp.whetstone && n % 4 === 0) };
+}
+function bossCritModifiers(rolled, b, st, p) {
+  if (!rolled.crit || !st.syn) return rolled;
+  if (st.syn.kingsbane && b.hp <= b.maxHp * .5) rolled.dmg = Math.round(rolled.dmg * 1.25);
+  if (st.syn.doomgrinder) p.doomT = 2.2;
+  return rolled;
+}
+function bossHitFlash(cg) { return cg >= 2 ? .13 : .09; }
+function meleeBossShake(heavy, cg) { return heavy ? (cg >= 2 ? 20 : 13) : 5; }
+function enemyMeleeShake(heavy, cg) { return heavy ? (cg >= 2 ? 13 : 9) : 3; }
+function meleeHitCallouts(target, flags, yMin, y1, y2) {
+  if (flags.grind) addFloating(target.x + rand(-12, 12), Math.max(yMin, target.y - y1), 'GRINDSTONE +50%', '#ffd27a', 24);
+  if (flags.second) addFloating(target.x + rand(-12, 12), Math.max(yMin, target.y - y2), 'DOUBLE HIT!', '#ffe6ae', 26);
+}
+function enemyMeleeRoll(p, e, a, st) {
+  const flags = meleeSynergyFlags(p, st);
+  const rolled = rollMeleeCrit(a.damage * (flags.grind ? 1.5 : 1), st);
+  let dmg = rolled.dmg;
+  if (rolled.crit && st.syn) {
+    if (st.syn.giantFeller && e.staggerT > 0) dmg = Math.round(dmg * 1.2);
+    if (st.syn.doomgrinder) p.doomT = 2.2;
+  }
+  if (flags.second) dmg *= 2;
+  return { dmg, crit: rolled.crit, grind: flags.grind, second: flags.second };
 }
 function syncBossTransformFlag() {
   if (!boss || net.mode === 'guest') return;
@@ -2601,6 +2770,8 @@ function tryDashFor(p, mv) {
   if (!p || p.dead || game.state !== 'playing' || p.dashCd > 0 || p.dashT > 0) return false;
   p.dashDir = dashDirectionFor(p, mv);
   p.dashT = .2 * Math.max(.05, tuneNum('speed.dashDuration', 1)); p.dashCd = 1.05 * (p.stats ? p.stats.dashCd : 1); p.ghostT = 0;
+  p.dashHitIds = {};
+  dashStaminaGain(p);
   // A dash never cancels a swing already in progress: the attack plays out to
   // the end. startAttackFor blocks any new attack while dashT > 0.
   p.queued = false; p.charging = false; p.chargeT = 0; p.chargeHoldT = 0; p.chargeReadyT = 0; p.chargeExpiredHold = false; p.tapQueued = 0;
@@ -2611,6 +2782,10 @@ function tryDashFor(p, mv) {
     afterimages.push({ x: p.x, y: p.y, life: .26, maxLife: .26 });
   }
   return true;
+}
+function dashStaminaGain(p) {
+  if (!(p.stats && p.stats.dashStamGain > 0)) return;
+  p.stam = Math.min(STAM_MAX, (p.stam == null ? STAM_MAX : p.stam) + p.stats.dashStamGain);
 }
 
 function tryDash() {
@@ -2666,12 +2841,35 @@ function startAttackFor(p, charge) {
   playLocalSwing(p, tier, chain);
 }
 
-function meleeLifestealAndCombo(p, st) {
-  if (st.lifesteal > 0 && !p.dead && p.hp < p.maxHp) {
-    const heal = Math.min(st.lifesteal, p.maxHp - p.hp);
-    p.hp += heal;
-    addFloating(p.x + rand(-6, 6), p.y - 112, `+${heal}`, '#9fdd6a', 22);
+function healMulFor(p) {
+  if (!p || !p.stats || !p.stats.syn) return 1;
+  const below = p.hp < p.maxHp * .5;
+  let m = 1;
+  if (below && p.stats.syn.redFrenzy) m += .3;
+  if (below && p.stats.syn.lastStand) m += .3;
+  return m;
+}
+function healPlayerBy(p, amount, label) {
+  if (!p || p.dead || amount <= 0) return 0;
+  const heal = Math.min(Math.round(amount), p.maxHp - p.hp);
+  if (heal <= 0) return 0;
+  p.hp += heal;
+  addFloating(p.x + rand(-6, 6), p.y - 112, `+${heal}${label ? ' ' + label : ''}`, '#9fdd6a', 22);
+  return heal;
+}
+function partyHealFromHit(st, damageDealt, mul) {
+  if (!(st.partyHeal > 0) || !(damageDealt > 0)) return;
+  const share = Math.max(1, damageDealt * st.partyHeal * mul);
+  for (const ally of players) {
+    if (ally && !ally.dead && ally.hp < ally.maxHp) healPlayerBy(ally, share);
   }
+}
+function meleeLifestealAndCombo(p, st, damageDealt) {
+  const mul = healMulFor(p);
+  if (st.lifesteal > 0 && !p.dead && p.hp < p.maxHp) {
+    healPlayerBy(p, st.lifesteal * mul);
+  }
+  partyHealFromHit(st, damageDealt, mul);
   const prevCombo = game.combo - 1;
   if (comboMult() > Math.min(5, 1 + Math.floor(prevCombo / 4))) {
     addFloating(p.x, p.y - 136, `${comboMult()}x FURY`, '#ffd27a', 32);
@@ -2725,18 +2923,20 @@ function hitBossWithMelee(p, b, a, st, heavy) {
   const cg = a.charge || 0; // 2 = full charged heavy hit, 1 = medium charged hit
   const dx = b.x - p.x, dy = b.y - p.y, d = Math.hypot(dx, dy);
   const ang = Math.atan2(dy, dx);
-  const rolled = rollMeleeCrit(bossBaneDamage(a.damage, b, st), st);
-  const dmg = bossTransformDamage(b, rolled.dmg), crit = rolled.crit;
+  const flags = meleeSynergyFlags(p, st);
+  const rolled = bossCritModifiers(rollMeleeCrit(bossBaneDamage(a.damage * (flags.grind ? 1.5 : 1), b, st), st), b, st, p);
+  const dmg = bossTransformDamage(b, flags.second ? rolled.dmg * 2 : rolled.dmg), crit = rolled.crit;
   if (dmg <= 0) { checkPhase(b); return; }
   const pts = scoreMeleeHit(dmg, 10);
   const dealt = Math.min(dmg, b.hp);
   b.hp = Math.max(0, b.hp - dmg);
   recordPlayerDamage(p, dealt);
-  b.flashT = cg >= 2 ? .13 : .09; // full charge flashes a little longer; kept short so the floor stays readable
-  game.shake = Math.max(game.shake, heavy ? (cg >= 2 ? 20 : 13) : 5);
+  b.flashT = bossHitFlash(cg);
+  game.shake = Math.max(game.shake, meleeBossShake(heavy, cg));
   bossStrikeFx(b, d, ang, heavy, cg, dmg, crit);
   bossStrikeNumbers(b, pts, heavy, cg, crit);
-  meleeLifestealAndCombo(p, st);
+  meleeHitCallouts(b, flags, 196, 170, 198);
+  meleeLifestealAndCombo(p, st, dealt);
   if (b.hp <= 0) killBoss();
   else checkPhase(b);
 }
@@ -2766,17 +2966,18 @@ function applyEnemyStagger(e, st, cg) {
 function hitEnemyWithMelee(p, e, a, st, heavy) {
   const cg = a.charge || 0;
   const dx = e.x - p.x, dy = e.y - p.y, ang = Math.atan2(dy, dx);
-  const rolled = rollMeleeCrit(a.damage, st);
+  const rolled = enemyMeleeRoll(p, e, a, st);
   const dmg = rolled.dmg, crit = rolled.crit;
   const pts = scoreMeleeHit(dmg, 6);
   const dealt = Math.min(dmg, e.hp);
   e.hp = Math.max(0, e.hp - dmg);
   recordPlayerDamage(p, dealt);
   e.flashT = cg >= 2 ? .18 : .1;
-  game.shake = Math.max(game.shake, heavy ? (cg >= 2 ? 13 : 9) : 3);
+  game.shake = Math.max(game.shake, enemyMeleeShake(heavy, cg));
   enemyStrikeFx(e, ang, heavy, cg, dmg, crit);
   enemyStrikeNumbers(e, pts, heavy, cg, crit);
-  meleeLifestealAndCombo(p, st);
+  meleeHitCallouts(e, rolled, 0, 150, 174);
+  meleeLifestealAndCombo(p, st, dealt);
   applyEnemyStagger(e, st, cg);
   if (e.hp <= 0) killEnemy(e);
 }
@@ -2786,6 +2987,7 @@ function killEnemy(e) {
   const idx = enemies.indexOf(e);
   if (idx >= 0) enemies.splice(idx, 1);
   game.stageKilled = Math.min(game.stageTotal, game.stageKilled + 1);
+  if (typeof maybeRespawnStageFoe === 'function') maybeRespawnStageFoe(e);
   // No ring of fire on death: only a little dust and falling debris.
   const dbCol = tuneAuto('fx.deathBurstColor', '');
   const dbSz = Math.max(.05, tuneNum('fx.deathBurstSize', 1));
@@ -2834,12 +3036,44 @@ function applyMeleeToEnemy(p, e, a, st, heavy) {
   if (spawnEnemyImmune(e)) return;
   if (meleeShapeHits(a, p.x, p.y, e.x, e.y, e.r || 20)) hitEnemyWithMelee(p, e, a, st, heavy);
 }
+function trySkewerMelee(p, a, st, heavy) {
+  if (a.shape !== 'line' || !st.syn || !st.syn.skewer) return false;
+  if (!applySkewerLine(p, a, st, heavy)) return false;
+  addFloating(p.x, p.y - 136, 'SKEWER!', '#7ff0d0', 24);
+  return true;
+}
+function skewerAlong(p, e, c, s) {
+  const dx = e.x - p.x, dy = (e.y - p.y) / GYS;
+  return { along: dx * c + dy * s, perp: Math.abs(-dx * s + dy * c) };
+}
+function skewerTargetAt(p, e, c, s, maxAlong, halfW) {
+  const q = skewerAlong(p, e, c, s);
+  return q.along >= 0 && q.along <= maxAlong && q.perp <= halfW;
+}
+function skewerLineTargets(p, a) {
+  const angle = a.angle || 0, c = Math.cos(angle), s = Math.sin(angle);
+  const maxAlong = (a.range || 120) * 1.35, halfW = Math.max(16, (a.width || 26) * .75);
+  const out = [];
+  for (let i = 0; i < enemies.length; i++) {
+    const e = enemies[i];
+    if (!e || spawnEnemyImmune(e)) continue;
+    if (skewerTargetAt(p, e, c, s, maxAlong, halfW)) out.push({ e, along: skewerAlong(p, e, c, s).along });
+  }
+  out.sort((u, v) => u.along - v.along);
+  return out;
+}
+function applySkewerLine(p, a, st, heavy) {
+  const hits = skewerLineTargets(p, a);
+  for (let i = 0; i < Math.min(2, hits.length); i++) hitEnemyWithMelee(p, hits[i].e, a, st, heavy);
+  return hits.length > 0;
+}
 function doMeleeHit(p, a) {
   if (game.state !== 'playing') return;
   if (net.pvp) { pvpMeleeHit(p, a); return; }
   const heavy = !!a.heavy || a.type === 2;
   const st = p.stats || emptyStats();
   applyMeleeToBoss(p, a, st, heavy);
+  if (trySkewerMelee(p, a, st, heavy)) return;
   // Stage foes use the same weapon hit area.
   for (let ei = enemies.length - 1; ei >= 0; ei--) {
     const e = enemies[ei];
@@ -3147,10 +3381,14 @@ function killPlayerFromHit(p, guardBroken) {
   shardBurst(p.x, p.y - 50, p.color || '#8c2a1c', 14, 430);
   smokePuff(p.x, p.y - 20, '#5a3a30', 5, 36);
 }
-function blockedHitEffects(p, amount, rawAmount, force, sx, sy) {
+function blockStamMulFor(p) { return p.stats && p.stats.blockStamMul ? p.stats.blockStamMul : 1; }
+function triggerShieldWall(p, rawAmount, sx, sy, src) {
+  if (p.stats && p.stats.syn && p.stats.syn.shieldWall) shieldWallReflect(p, rawAmount, sx, sy, src);
+}
+function blockedHitEffects(p, amount, rawAmount, force, sx, sy, src) {
   // Blocked: no knockback, no hurt flash, no red flash and no combo reset.
   const big = rawAmount >= BLOCK_HEAVY_DMG || force >= 1;
-  const cost = big ? BLOCK_STAM_HEAVY : BLOCK_STAM_COST;
+  const cost = Math.round((big ? BLOCK_STAM_HEAVY : BLOCK_STAM_COST) * blockStamMulFor(p));
   p.stam = Math.max(0, (p.stam == null ? STAM_MAX : p.stam) - cost);
   p.stamDelay = STAM_DELAY;
   p.blockHitT = big ? .34 : .26;
@@ -3160,6 +3398,7 @@ function blockedHitEffects(p, amount, rawAmount, force, sx, sy) {
   }
   addFloating(p.x + rand(-6, 6), p.y - 122, `BLOCKED -${amount}`, '#ffe9a6', big ? 34 : 26);
   blockClang(p, sx, sy, big);
+  triggerShieldWall(p, rawAmount, sx, sy, src);
   if (p.hp <= 0) killPlayerFromHit(p, true);
 }
 function applyUnblockedHit(p, amount, force, sx, sy) {
@@ -3180,18 +3419,103 @@ function applyUnblockedHit(p, amount, force, sx, sy) {
   if (p.isLocal) Sound.sfx('hurt');
   if (p.hp <= 0) killPlayerFromHit(p, false);
 }
+function counterWindowFor(p) {
+  return p && p.stats && p.stats.counterTUp ? 4 : 2.5;
+}
+function tryRiposteParry(p, st, rand) {
+  if (!st || !st.syn || !st.syn.riposteMaster || !(st.parry > 0)) return false;
+  return (rand || Math.random)() < Math.min(.6, st.parry);
+}
+function parryHitEffects(p, sx, sy) {
+  const mul = blockStamMulFor(p);
+  p.stam = Math.max(0, (p.stam == null ? STAM_MAX : p.stam) - Math.round(BLOCK_STAM_COST * .5 * mul));
+  p.stamDelay = STAM_DELAY; p.blockHitT = .26;
+  addFloating(p.x, p.y - 128, 'PARRY! · RIPOSTE', '#d9f7ff', 30);
+  blockClang(p, sx, sy, false);
+}
+function ironHideBlock(p, sx, sy) {
+  p.hideBlockCd = (p.stats && p.stats.hideBlockCdMax) || 10;
+  p.hurtInvuln = Math.max(p.hurtInvuln || 0, .45); p.blockHitT = .3;
+  addFloating(p.x, p.y - 138, 'IRON HIDE · BLOCKED', '#ffe9a6', 28);
+  sparkBurst(p.x, p.y - 58, '#ffe9a6', 10, 330);
+  blockClang(p, sx, sy, true);
+}
+function jarlsBulwarkSave(p) {
+  p.bulwarkUsed = true;
+  const heal = Math.round(p.maxHp * .15 * healMulFor(p));
+  p.hp = Math.min(p.maxHp, p.hp + heal);
+  p.hurtInvuln = Math.max(p.hurtInvuln || 0, .45); p.flashT = 0;
+  addFloating(p.x, p.y - 140, `JARL'S BULWARK +${heal}`, '#ffe27a', 30);
+  sparkBurst(p.x, p.y - 56, '#ffe27a', 14, 380);
+  Sound.sfx('healthPickup');
+}
+function canIronHideBlock(p, st, big, frontBlock) {
+  return !frontBlock && st.hideBlock && (p.hideBlockCd || 0) <= 0 && big;
+}
+function shouldJarlsBulwark(p, st, amount) {
+  return !!(st.syn && st.syn.jarlsBulwark && !p.bulwarkUsed && p.hp - amount < p.maxHp * .25);
+}
+function playerHitSpecial(p, amount, rawAmount, force, sx, sy, frontBlock, src) {
+  const st = p.stats;
+  if (!st) return false;
+  if (frontBlock && tryRiposteParry(p, st, null)) { p.counterT = counterWindowFor(p); parryHitEffects(p, sx, sy); return true; }
+  if (canIronHideBlock(p, st, rawAmount >= BLOCK_HEAVY_DMG, frontBlock)) { ironHideBlock(p, sx, sy); return true; }
+  if (shouldJarlsBulwark(p, st, amount)) { jarlsBulwarkSave(p); return true; }
+  return false;
+}
+function shieldWallReady(p, src) {
+  const st = p && p.stats;
+  if (!st || !st.syn || !st.syn.shieldWall) return false;
+  if (src && src.cat === 'env') return false;
+  return true;
+}
+function nearestReflectEnemy(sx, sy) {
+  let enemy = null, best = 99999;
+  for (const e of enemies) {
+    if (!e) continue;
+    const d = Math.hypot(e.x - sx, (e.y - sy) / GYS);
+    if (d < best) { best = d; enemy = e; }
+  }
+  return enemy;
+}
+function shieldWallCanHitBoss() {
+  return !!(boss && boss.state !== 'dying' && boss.state !== 'intro');
+}
+function reflectEnemyHit(p, enemy, dmg) {
+  addFloating(enemy.x, enemy.y - 126, `SHIELD WALL -${dmg}`, '#9fd8ff', 26);
+  const dealt = Math.min(dmg, enemy.hp);
+  enemy.hp = Math.max(0, enemy.hp - dmg);
+  recordPlayerDamage(p, dealt);
+  if (enemy.hp <= 0) killEnemy(enemy);
+}
+function reflectBossHit(p, dmg) {
+  addFloating(boss.x, Math.max(200, boss.y - 150), `SHIELD WALL -${dmg}`, '#9fd8ff', 28);
+  const dealt = Math.min(dmg, boss.hp);
+  boss.hp = Math.max(0, boss.hp - dmg);
+  recordPlayerDamage(p, dealt);
+  if (boss.hp <= 0) killBoss();
+  else checkPhase(boss);
+}
+function shieldWallReflect(p, rawAmount, sx, sy, src) {
+  if (!shieldWallReady(p, src)) return;
+  const dmg = Math.max(1, Math.round(rawAmount * .15));
+  const enemy = nearestReflectEnemy(sx, sy);
+  if (enemy) { reflectEnemyHit(p, enemy, dmg); return; }
+  if (shieldWallCanHitBoss()) reflectBossHit(p, dmg);
+}
 function hurtPlayer(p, amount, sx, sy, force, src) {
   if (!playerCanBeHit(p)) return false;
   force = force == null ? 1 : force;
   const frontBlock = !!p.blocking && p.stam > 0 && blockFacesHit(p, sx, sy);
   const rawAmount = amount;
   amount = mitigatedHitAmount(amount, p, frontBlock);
-  if (p.stats && p.stats.counter > 0) p.counterT = 2.5;
+  if (p.stats && p.stats.counter > 0) p.counterT = counterWindowFor(p);
+  if (playerHitSpecial(p, amount, rawAmount, force, sx, sy, frontBlock, src)) return true;
   const hpBefore = p.hp;
   p.hp = Math.max(0, p.hp - amount);
   recordSourceDamage(src, Math.min(amount, hpBefore));
   if (frontBlock) {
-    blockedHitEffects(p, amount, rawAmount, force, sx, sy);
+    blockedHitEffects(p, amount, rawAmount, force, sx, sy, src);
     return true;
   }
   applyUnblockedHit(p, amount, force, sx, sy);
@@ -3272,19 +3596,47 @@ function finishBossDeath(b) {
 /* ------------------------------------------------------------
    UPGRADE PHASE — pick one boon after each boss
    ------------------------------------------------------------ */
+function bossUpgradeChoicesFor(p) {
+  if (!p || !Array.isArray(p.upgrades)) return [];
+  const done = Array.isArray(p.boonUpgrades) ? p.boonUpgrades : [];
+  const held = [];
+  for (const id of p.upgrades) {
+    if (UPGRADE_BY_ID[id] && held.indexOf('up:' + id) === -1 && done.indexOf(id) === -1) held.push('up:' + id);
+  }
+  for (let i = held.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    const tmp = held[i]; held[i] = held[j]; held[j] = tmp;
+  }
+  return held.slice(0, 3);
+}
+function applyBossUpgradeOffers(p) {
+  const ups = bossUpgradeChoicesFor(p);
+  if (!ups.length) return;
+  p.upgradeChoices = ups;
+  markBoonOffered(p, ups);
+}
+function beginWaveUpgradePhase() {
+  game.upgradeKind = 'wave';
+  beginUpgradePhase();
+}
 function beginUpgradePhase() {
   if (net.mode === 'guest') return;
+  const waveKind = game.upgradeKind === 'wave';
+  if (!waveKind) game.upgradeKind = 'boss';
   game.state = 'upgrade';
   // Every player draws their own three cards from their own class pool.
   for (const p of players) {
     p.upgradePick = null;
     p.upgradeChoices = rollUpgradesFor(p, 3);
     markBoonOffered(p, p.upgradeChoices);
+    if (!waveKind) applyBossUpgradeOffers(p);
   }
   game.upgradeChoices = (players[0] && players[0].upgradeChoices) || [];
   game.upgradeAt = performance.now();
-  game.banner = null;
-  enemies = []; pickups = []; game.stageActive = false; game.stageClearT = 0;
+  if (!waveKind) {
+    game.banner = null;
+    enemies = []; pickups = []; game.stageActive = false; game.stageClearT = 0;
+  }
   upgradeRenderKey = '';
   resetInput();
   setTouchVisible(false);
@@ -3302,25 +3654,50 @@ function upgradeFightBoard() {
 }
 function upgradeBoardRows(fb) { return Array.isArray(fb.rows) ? fb.rows : []; }
 
+function upgradeBuffKey(lp) { return lp && Array.isArray(lp.boonUpgrades) ? lp.boonUpgrades.join(',') : ''; }
+function upgradeKindKey() { return (game.upgradeKind || '') + ':' + (game.stageWave || 0); }
 function upgradeRenderStateKey(lp, choices, weapon, cls, fbRows) {
   const pick = lp ? (lp.upgradePick || '-') : '-';
   const upgrades = lp && lp.upgrades ? lp.upgrades.join(',') : '';
   const picks = players.map(p => p.upgradePick || '-').join('|');
   const fbKey = fbRows.map(r => r.name + ':' + r.amount).join(',');
   // Rebuild the cards only when something changed, so hover and clicks stay steady between snapshots.
-  return [choices.join(','), players.length, pick, upgrades, picks, isTouch ? 1 : 0, weapon.id, cls.id, fbKey].join(';');
+  return [choices.join(','), players.length, pick, upgrades, upgradeBuffKey(lp), upgradeKindKey(), picks, isTouch ? 1 : 0, weapon.id, cls.id, fbKey].join(';');
 }
 
+function upgradeHeaderKicker() {
+  if (game.upgradeKind === 'wave') return `${(game.stageWave || 0) === 0 ? 'WAVE I' : 'WAVE II'} FELLED · CHOOSE A BOON` + (game.practice != null ? ' · PRACTICE' : '');
+  const next = Math.min(BOSSES.length - 1, game.roundIndex + 1);
+  return `BOSS ${game.roundIndex + 1} OF ${BOSSES.length} SLAIN · BOSS ${next + 1} OF ${BOSSES.length} AWAITS` + (game.practice != null ? ' · PRACTICE' : '');
+}
+function upgradeHeaderSub() {
+  if (game.upgradeKind === 'wave') {
+    return players.length > 1 ? 'Every Viking picks one boon. The next wave begins when all have chosen.' : 'Pick one boon. It stays in your saga for every later run.';
+  }
+  const next = Math.min(BOSSES.length - 1, game.roundIndex + 1);
+  const nextFoes = enemySetForIndex(next);
+  return (players.length > 1
+    ? 'Every Viking upgrades one boon they carry. The next lord wakes when all have chosen.'
+    : `Choose one upgrade for a boon you carry. It lasts for every later run. You carry ${save.upgrades.length} boon${save.upgrades.length === 1 ? '' : 's'}.`) + ` Next foes: ${nextFoes.name} — ${nextFoes.melee.name} and ${nextFoes.ranged.name}.`;
+}
+function activeSynergyListFor(lp) {
+  if (typeof Core.activeSynergies !== 'function') return [];
+  return Core.activeSynergies((lp && lp.upgrades) || []);
+}
+function renderUpgradeSynergies(lp) {
+  if (!upgradeSynergiesEl) return;
+  const active = activeSynergyListFor(lp);
+  upgradeSynergiesEl.innerHTML = active.length
+    ? `<span class="synergy-group-label">ACTIVE SYNERGIES</span>` + active.map(s => `<span class="synergy-active">${escapeHtml(s.name)}</span>`).join('')
+    : `<span class="synergy-group-label synergy-none">NO ACTIVE SYNERGIES YET · STACK THE LISTED BOONS TO UNLOCK THEM</span>`;
+}
 function renderUpgradeHeader(lp, weapon, cls) {
   if (upgradePool) {
     upgradePool.innerHTML = `<span class="upgrade-pool-mark">${escapeHtml(cls.name)}</span><span class="upgrade-pool-text">YOUR BOON POOL · ${escapeHtml(cls.role)} · ${escapeHtml(weapon.label)}</span>`;
   }
-  const next = Math.min(BOSSES.length - 1, game.roundIndex + 1);
-  upgradeKicker.textContent = `BOSS ${game.roundIndex + 1} OF ${BOSSES.length} SLAIN · BOSS ${next + 1} OF ${BOSSES.length} AWAITS` + (game.practice != null ? ' · PRACTICE' : '');
-  const nextFoes = enemySetForIndex(next);
-  upgradeSub.textContent = (players.length > 1
-    ? 'Every Viking picks one boon. The next lord wakes when all have chosen.'
-    : `Pick one boon. It stays in your saga for every later run. You carry ${save.upgrades.length} boon${save.upgrades.length === 1 ? '' : 's'}.`) + ` Next foes: ${nextFoes.name} — ${nextFoes.melee.name} and ${nextFoes.ranged.name}.`;
+  upgradeKicker.textContent = upgradeHeaderKicker();
+  upgradeSub.textContent = upgradeHeaderSub();
+  renderUpgradeSynergies(lp);
 }
 
 function upgradeFootHtml(weapon, owned, mine) {
@@ -3333,9 +3710,45 @@ function upgradeCardClass(lpPicked, mine) {
   return lpPicked ? 'upgrade-card locked' : 'upgrade-card';
 }
 
-function upgradeCardOpenHtml(i, lpPicked, mine, color) {
+function upgradeCardOpenHtml(i, lpPicked, mine, color, extra) {
   const disabled = lpPicked && !mine ? ' disabled' : '';
-  return `<button class="${upgradeCardClass(lpPicked, mine)}" data-i="${i}" type="button"${disabled} style="--u-col:${color}">`;
+  return `<button class="${upgradeCardClass(lpPicked, mine)}${extra || ''}" data-i="${i}" type="button"${disabled} style="--u-col:${color}">`;
+}
+function synergyNamesForBoon(list, id) {
+  const active = typeof Core.activeSynergies === 'function' ? Core.activeSynergies(list) : [];
+  return active.filter(s => s.req && s.req.some(r => r[0] === id)).map(s => s.name);
+}
+function synergiesFinishingFor(list, id) {
+  return typeof Core.synergiesFinishedBy === 'function' ? Core.synergiesFinishedBy(list, id) : [];
+}
+function upgradeCardSynergyClass(list, id) {
+  let cls = synergyNamesForBoon(list, id).length ? ' synergy-active' : '';
+  if (synergiesFinishingFor(list, id).length) cls += ' finishes-synergy';
+  return cls;
+}
+function upgradeCardSynergyBadges(list, id) {
+  const active = synergyNamesForBoon(list, id);
+  const near = synergiesFinishingFor(list, id).map(s => s.name);
+  return (active.length ? `<span class="synergy-chip synergy-active">ACTIVE · ${escapeHtml(active.join(' · '))}</span>` : '') +
+    (near.length ? `<span class="synergy-chip finishes-synergy">FINISHES SYNERGY · ${escapeHtml(near.join(' · '))}</span>` : '');
+}
+function upgradeFormOptionHtml(id, i, lp, weapon, lpPicked) {
+  const baseId = id.slice(3), u = UPGRADE_BY_ID[baseId], ud = boonUpgradeDef(baseId);
+  if (!u || !ud) return '';
+  const mine = !!(lp && lp.upgradePick === id);
+  const myList = (lp && lp.upgrades) || [];
+  const nm = boonName(u, weapon);
+  const owned = Math.max(1, myList.filter(x => x === baseId).length);
+  const cur = boonDesc(u, weapon, owned);
+  const next = typeof ud.desc === 'function' ? ud.desc(weapon) : ud.desc;
+  return upgradeCardOpenHtml(i, lpPicked, mine, u.color, ' boon-upgrade') +
+    `<span class="upgrade-key">${i + 1}</span>` +
+    `<span class="upgrade-rune">${boonIconHtml(u, weapon)}</span>` +
+    `<span class="upgrade-up-badge">UPGRADE OF ${escapeHtml(nm)}</span>` +
+    `<span class="upgrade-name">${escapeHtml(nm)} <i class="upgrade-plus">UPGRADED</i></span>` +
+    `<span class="upgrade-now">CURRENT: ${boonNumHtml(cur)}</span>` +
+    `<span class="upgrade-desc upgrade-new-effect"><b class="upgrade-new-tag">NEW</b> ${boonNumHtml(next)}</span>` +
+    (mine ? '<span class="upgrade-picked">CHOSEN · UPGRADED</span>' : '<span class="upgrade-own">BOSS REWARD · PERMANENT UPGRADE</span>') + '</button>';
 }
 
 function upgradeCountHtml(owned) {
@@ -3347,6 +3760,7 @@ function upgradeNowHtml(weapon, owned, now) {
 }
 
 function upgradeOptionHtml(id, i, lp, weapon, lpPicked) {
+  if (isBoonUpgradeChoice(id)) return upgradeFormOptionHtml(id, i, lp, weapon, lpPicked);
   const u = UPGRADE_BY_ID[id];
   if (!u) return '';
   const myList = (lp && lp.upgrades) || [];
@@ -3355,10 +3769,11 @@ function upgradeOptionHtml(id, i, lp, weapon, lpPicked) {
   const nm = boonName(u, weapon);
   const total = boonDesc(u, weapon, owned + 1);
   const now = owned ? boonDesc(u, weapon, owned) : '';
-  return upgradeCardOpenHtml(i, lpPicked, mine, u.color) +
+  return upgradeCardOpenHtml(i, lpPicked, mine, u.color, upgradeCardSynergyClass(myList, id)) +
     `<span class="upgrade-key">${i + 1}</span>` +
     `<span class="upgrade-rune">${boonIconHtml(u, weapon)}</span>` +
     `<span class="upgrade-name">${escapeHtml(nm)}${upgradeCountHtml(owned)}</span>` +
+    upgradeCardSynergyBadges(myList, id) +
     `<span class="upgrade-desc">${boonNumHtml(total)}</span>` +
     upgradeNowHtml(weapon, owned, now) +
     upgradeFootHtml(weapon, owned, mine) + '</button>';
@@ -3369,11 +3784,17 @@ function renderUpgradeOptions(lp, weapon, choices) {
   upgradeOptions.innerHTML = choices.map((id, i) => upgradeOptionHtml(id, i, lp, weapon, lpPicked)).join('');
 }
 
+function upgradePickInfo(p) {
+  const raw = p.upgradePick;
+  if (!raw) return { label: 'choosing...', up: false };
+  const baseId = raw.indexOf('up:') === 0 ? raw.slice(3) : raw;
+  const u = UPGRADE_BY_ID[baseId];
+  if (!u) return { label: 'READY', up: false };
+  return { label: escapeHtml(boonName(u, p.weapon || WEAPONS.sword)) + (raw.indexOf('up:') === 0 ? ' ↑' : ''), up: raw.indexOf('up:') === 0 };
+}
 function upgradePickChipHtml(p) {
-  const u = p.upgradePick ? UPGRADE_BY_ID[p.upgradePick] : null;
-  const nm = u ? boonName(u, p.weapon || WEAPONS.sword) : '';
-  const label = u ? escapeHtml(nm) : (p.upgradePick ? 'READY' : 'choosing...');
-  return `<span class="upgrade-pick${p.upgradePick ? ' done' : ''}"><i style="background:${Core.safeColor(p.color, '#e0a84a')}"></i>${escapeHtml(p.name)}: ${label}</span>`;
+  const info = upgradePickInfo(p);
+  return `<span class="upgrade-pick${p.upgradePick ? ' done' : ''}"><i style="background:${Core.safeColor(p.color, '#e0a84a')}"></i>${escapeHtml(p.name)}: ${info.label}</span>`;
 }
 
 function renderUpgradePicks() {
@@ -3476,14 +3897,44 @@ function applyPickedUpgrades() {
 function saveSoloKeptPick(keptPick) {
   // Only a solo run stacks the pick into the saga save. Co-op boons live for
   // one run only and never rise into the host's saved saga.
-  if (!keptPick || !UPGRADE_BY_ID[keptPick] || game.practice != null || net.mode !== 'solo') return;
+  if (!keptPick || game.practice != null || net.mode !== 'solo') return;
+  if (keptPick.indexOf('up:') === 0) {
+    const base = keptPick.slice(3);
+    if (!UPGRADE_BY_ID[base]) return;
+    if (!Array.isArray(save.boonUpgrades)) save.boonUpgrades = [];
+    if (save.boonUpgrades.indexOf(base) === -1) save.boonUpgrades.push(base);
+    save.highestBoss = Math.min(BOSS_COUNT, Math.max(save.highestBoss, game.roundIndex + 1));
+    writeSave();
+    return;
+  }
+  if (!UPGRADE_BY_ID[keptPick]) return;
   save.upgrades.push(keptPick);
   save.highestBoss = Math.min(BOSS_COUNT, Math.max(save.highestBoss, game.roundIndex + 1));
   writeSave();
 }
+function saveSoloWavePick(keptPick) {
+  if (!keptPick || game.practice != null || net.mode !== 'solo' || !UPGRADE_BY_ID[keptPick]) return;
+  save.upgrades.push(keptPick);
+  writeSave();
+}
+function resumeAfterWaveUpgrade() {
+  game.state = 'playing';
+  game.stageActive = true;
+  if ((game.stageWave || 0) === 0) beginHardWave();
+  else beginBossFight(game.roundIndex);
+}
+function finishWaveUpgrade(keptPick) {
+  saveSoloWavePick(keptPick);
+  game.upgradeChoices = [];
+  game.upgradeKind = '';
+  upgradeRenderKey = '';
+  upgradeEl.classList.add('hidden');
+  resumeAfterWaveUpgrade();
+}
 function finishUpgradePhase() {
   if (game.state !== 'upgrade') return;
   const keptPick = applyPickedUpgrades();
+  if (game.upgradeKind === 'wave') { finishWaveUpgrade(keptPick); return; }
   saveSoloKeptPick(keptPick);
   game.upgradeChoices = [];
   upgradeRenderKey = '';
@@ -3514,6 +3965,7 @@ function resetPlayerAtSpawn(p) {
   p.slideX = 0; p.slideY = 0;
   p.charging = false; p.chargeT = 0; p.chargeHoldT = 0; p.chargeReadyT = 0; p.chargeExpiredHold = false; p.stam = STAM_MAX; p.stamDelay = 0; p.tapQueued = 0;
   p.blocking = false; p.blockT = 0; p.blockHitT = 0; p.blockBroken = false;
+  p.meleeHits = 0; p.doomT = 0; p.hideBlockCd = 0; p.bulwarkUsed = false; p.dashHitIds = {};
   p.netMove.x = 0; p.netMove.y = 0; p.netAtk = false; p.netPrevAtk = false; p.netBlk = false; p.netDash = false; p.netAim = -Math.PI / 2;
 }
 
@@ -3650,13 +4102,14 @@ function prepareSoloStartPlayer(p) {
   p.color = pal.accent; p.palette = pal.art;
   p.name = save.name || cls.name;
   p.upgrades = save.upgrades.slice();
+  p.boonUpgrades = Array.isArray(save.boonUpgrades) ? save.boonUpgrades.slice() : [];
   seedPlayerBoonHistory(p);
-  p.stats = statsFor(p.upgrades, p.classId);
+  p.stats = statsFor(p.upgrades, p.classId, p.boonUpgrades);
   p.maxHp = 100 + p.stats.hp; p.hp = p.maxHp; p.upgradePick = null; p.upgradeChoices = null; p.counterT = 0;
 }
 function prepareOtherStartPlayer(p) {
   if (!Array.isArray(p.upgrades)) p.upgrades = [];
-  p.stats = statsFor(p.upgrades, p.classId);
+  p.stats = statsFor(p.upgrades, p.classId, p.boonUpgrades);
   p.maxHp = 100 + p.stats.hp; p.hp = p.maxHp; p.upgradePick = null; p.upgradeChoices = null; p.counterT = 0;
 }
 function initStartPlayers(coopHost) {
@@ -3677,6 +4130,7 @@ function runStartIndex(prac, coopHost) {
 }
 function finishStartGame(prac, coopHost) {
   game.upgradeChoices = []; game.upgradeAt = 0;
+  markControlsSeen(); hideControlsIntro(false);
   hideAllOverlays();
   hud.classList.add('show');
   hud.setAttribute('aria-hidden', 'false');
@@ -5334,6 +5788,8 @@ function tickPlayerTimers(p, dt) {
   if (p.counterT > 0) p.counterT = Math.max(0, p.counterT - dt);
   p.flashT = Math.max(0, p.flashT - dt);
   if (p.dashCd > 0) p.dashCd = Math.max(0, p.dashCd - dt);
+  if (p.doomT > 0) p.doomT = Math.max(0, p.doomT - dt);
+  if (p.hideBlockCd > 0) p.hideBlockCd = Math.max(0, p.hideBlockCd - dt);
 }
 
 /* Developer tuning readers (IB.Tune is optional so isolated test sandboxes work). */
@@ -5571,12 +6027,50 @@ function regenPlayerStamina(p, dt) {
   else if (p.stam < STAM_MAX) p.stam = Math.min(STAM_MAX, p.stam + STAM_REGEN * dt);
 }
 
+function dashPassDamage(p) { return Math.max(1, Math.round(attackStats(p, 0).damage * .6)); }
+function dashPassEnemies(p, base) {
+  if (!p.dashHitIds) p.dashHitIds = {};
+  for (let i = enemies.length - 1; i >= 0; i--) {
+    const e = enemies[i];
+    if (!e) continue;
+    const key = 'e' + (e.id != null ? e.id : i);
+    if (p.dashHitIds[key] || Math.hypot(e.x - p.x, (e.y - p.y) / GYS) > 46) continue;
+    p.dashHitIds[key] = 1;
+    const dmg = Math.max(1, base);
+    const dealt = Math.min(dmg, e.hp);
+    e.hp = Math.max(0, e.hp - dmg);
+    recordPlayerDamage(p, dealt);
+    addFloating(e.x, e.y - 120, `WINDRIDER -${dmg}`, '#d9c8ff', 24);
+    if (e.hp <= 0) killEnemy(e);
+  }
+}
+function dashPassBoss(p, base) {
+  if (!p.dashHitIds) p.dashHitIds = {};
+  if (!boss || p.dashHitIds.boss || !shieldWallCanHitBoss()) return;
+  if (Math.hypot(boss.x - p.x, (boss.y - p.y) / GYS) >= boss.radius + 28) return;
+  p.dashHitIds.boss = 1;
+  const dmg = Math.max(1, base);
+  const dealt = Math.min(dmg, boss.hp);
+  boss.hp = Math.max(0, boss.hp - dmg);
+  recordPlayerDamage(p, dealt);
+  addFloating(boss.x, Math.max(200, boss.y - 150), `WINDRIDER -${dmg}`, '#d9c8ff', 26);
+  if (boss.hp <= 0) killBoss();
+  else checkPhase(boss);
+}
+function dashPassThrough(p) {
+  const st = p && p.stats;
+  if (!st || !st.syn || !st.syn.windrider || p.netIsRemote) return;
+  const base = dashPassDamage(p);
+  dashPassEnemies(p, base);
+  dashPassBoss(p, base);
+}
 function updateDashMotion(p, dt) {
   const dashSp = DASH_SPEED * Math.max(.05, tuneNum('speed.dash', 1));
   p.dashT -= dt;
   p.ghostT -= dt;
   p.x += p.dashDir.x * dashSp * dt;
   p.y += p.dashDir.y * dashSp * dt;
+  if (typeof dashPassThrough === 'function') dashPassThrough(p);
   if (p.ghostT <= 0) {
     p.ghostT = .035;
     if (!p.netIsRemote) { spawnGhost(p); spawnDust(p.x, p.y, 1); }
@@ -6330,6 +6824,64 @@ function hideAllOverlays() {
   if (quitBtn) setBtnText(quitBtn, quitBtnLabel, 'QUIT RUN');
   renderGameNotice();
 }
+function controlsIntroOpen() {
+  return !!(controlsIntroEl && !controlsIntroEl.classList.contains('hidden'));
+}
+function markControlsSeen() {
+  if (save.controlsShown) return;
+  save.controlsShown = true;
+  writeSave();
+}
+function hideControlsIntro(mark) {
+  if (!controlsIntroEl) return;
+  controlsIntroEl.classList.add('hidden');
+  if (mark) markControlsSeen();
+}
+function showControlsIntroIfNeeded() {
+  if (!controlsIntroEl || save.controlsShown) return false;
+  controlsIntroEl.classList.remove('hidden');
+  if (controlsDismissBtn) { try { controlsDismissBtn.focus(); } catch (err) { /* ignore */ } }
+  return true;
+}
+function onControlsDismissClick() { hideControlsIntro(true); }
+function onMenuModeClick(e) {
+  const card = e.target && e.target.closest ? e.target.closest('[data-menu-mode]') : null;
+  if (!card || game.state !== 'menu') return;
+  const mode = card.getAttribute('data-menu-mode');
+  if (mode !== 'solo' && mode !== 'multiplayer') return;
+  menuMode = mode;
+  syncMenuModeUi();
+  setMenuStatus('', '');
+}
+function setModeBtn(el, on) {
+  if (!el) return;
+  el.classList.toggle('on', on);
+  el.setAttribute('aria-checked', on ? 'true' : 'false');
+}
+function menuModeHintText(mode) {
+  if (mode === 'multiplayer') return 'Class and difficulty chosen. Press MULTIPLAYER to choose a room mode.';
+  if (mode === 'solo') return 'Class and difficulty chosen. Press PLAY SOLO to begin the saga.';
+  return 'Choose SOLO SAGA or MULTIPLAYER first.';
+}
+function menuPressHintText(mode) {
+  if (mode === 'multiplayer') return 'PRESS MULTIPLAYER TO CONTINUE';
+  if (mode === 'solo') return 'PRESS ENTER TO START';
+  return 'CHOOSE A MODE TO BEGIN';
+}
+function replayBoxVisible(mode) {
+  return mode === 'solo' && Math.min(save.highestBoss || 0, BOSS_COUNT) > 0;
+}
+function syncMenuModeUi() {
+  const mode = menuMode;
+  if (menuSetupEl) menuSetupEl.classList.toggle('hidden', !mode);
+  setModeBtn(soloModeBtn, mode === 'solo');
+  setModeBtn(multiModeBtn, mode === 'multiplayer');
+  if (startBtn) startBtn.classList.toggle('hidden', mode !== 'solo');
+  if (multiplayerBtn) multiplayerBtn.classList.toggle('hidden', mode !== 'multiplayer');
+  if (replayBoxEl) replayBoxEl.classList.toggle('hidden', !replayBoxVisible(mode));
+  if (menuModeHintEl) menuModeHintEl.textContent = menuModeHintText(mode);
+  if (pressHintEl) pressHintEl.textContent = menuPressHintText(mode);
+}
 function showMenu() {
   game.boardOpen = null; game.boardHighlight = null;
   hideAllOverlays();
@@ -6343,6 +6895,8 @@ function showMenu() {
   syncNameInputs();
   syncSecondaryClassPickers();
   syncDifficultyPicker();
+  syncMenuModeUi();
+  showControlsIntroIfNeeded();
   renderGameNotice();
 }
 function updateMenuSagaText() {
@@ -6367,7 +6921,7 @@ function updatePracticeChips() {
   practiceRowEl.classList.toggle('hidden', beaten <= 0);
   if (practiceChipsEl) {
     practiceChipsEl.innerHTML = beaten > 0 ? BOSSES.slice(0, beaten).map((b, i) =>
-      `<button class="practice-chip" type="button" data-practice="${i}" title="Practice: ${escapeHtml(b.name)}">${i + 1} · ${escapeHtml(b.name.replace(/^THE\s+/i, '').split(' ')[0])}</button>`).join('') : '';
+      `<button class="practice-chip" type="button" data-practice="${i}" title="Replay: ${escapeHtml(b.name)}">${i + 1} · ${escapeHtml(b.name.replace(/^THE\s+/i, '').split(' ')[0])}</button>`).join('') : '';
   }
 }
 function refreshBestLabels() {
@@ -6379,6 +6933,7 @@ function refreshBestLabels() {
   }
   syncRunControls();
   updatePracticeChips();
+  syncMenuModeUi();
 }
 function setTouchVisible(on) {
   const show = !!(on && isTouch);
@@ -6563,25 +7118,50 @@ function renderPartyList() {
   partyList.innerHTML = html;
 }
 
+function boonCountsFor(list) {
+  const counts = {};
+  for (const id of list) counts[id] = (counts[id] || 0) + 1;
+  return counts;
+}
+function upgradedListFor(lp) {
+  return Array.isArray(lp && lp.boonUpgrades) ? lp.boonUpgrades : [];
+}
+function boonUpgradeEffectText(up, weapon) {
+  if (!up) return '';
+  return typeof up.desc === 'function' ? up.desc(weapon) : up.desc;
+}
+function boonTipText(nm, n, eff, up, syn, weapon) {
+  const upText = up ? ` · UPGRADED: ${boonUpgradeEffectText(up, weapon)}` : '';
+  const synText = syn.length ? ` · SYNERGY: ${syn.join(', ')}` : '';
+  return `${nm} ×${n}: ${eff}${upText}${synText}`;
+}
+function boonChipHtml(id, n, list, upgraded, weapon) {
+  const u = UPGRADE_BY_ID[id];
+  if (!u) return '';
+  const nm = boonName(u, weapon);
+  const baseEff = boonDesc(u, weapon, n);
+  const syn = synergyNamesForBoon(list, id);
+  const up = upgraded.indexOf(id) !== -1 ? boonUpgradeDef(id) : null;
+  const eff = boonUpgradeEffectText(up, weapon) || baseEff;
+  const cls = 'boon' + (syn.length ? ' synergy-active' : '') + (up ? ' boon-upgraded' : '');
+  const upTag = up ? `<span class="boon-up-tag">UPGRADED</span>` : '';
+  const synTag = syn.length ? `<span class="boon-syn-tag">SYNERGY · ${escapeHtml(syn.join(' · '))}</span>` : '';
+  const tip = boonTipText(nm, n, baseEff, up, syn, weapon);
+  return `<span class="${cls}" style="--u-col:${u.color}" title="${escapeHtml(tip)}">` +
+    `<b class="boon-ico">${boonIconHtml(u, weapon)}</b>` +
+    `<span class="boon-txt"><span class="boon-name">${escapeHtml(nm)} <i>×${n}</i> ${upTag}</span>` +
+    synTag +
+    `<span class="boon-eff">${boonNumHtml(eff)}</span></span></span>`;
+}
 function renderBoons(lp) {
   const list = (lp && lp.upgrades) || [];
   const weapon = (lp && lp.weapon) || WEAPONS.sword;
-  const counts = {};
-  for (const id of list) counts[id] = (counts[id] || 0) + 1;
+  const counts = boonCountsFor(list);
   const ids = Object.keys(counts);
   if (!ids.length) { boonsEl.classList.add('hidden'); boonsEl.innerHTML = ''; return; }
   boonsEl.classList.remove('hidden');
-  boonsEl.innerHTML = ids.map(id => {
-    const u = UPGRADE_BY_ID[id];
-    if (!u) return '';
-    const n = counts[id];
-    const nm = boonName(u, weapon);
-    const eff = boonDesc(u, weapon, n);
-    return `<span class="boon" style="--u-col:${u.color}" title="${escapeHtml(nm)} ×${n}: ${escapeHtml(eff)}">` +
-      `<b class="boon-ico">${boonIconHtml(u, weapon)}</b>` +
-      `<span class="boon-txt"><span class="boon-name">${escapeHtml(nm)} <i>×${n}</i></span>` +
-      `<span class="boon-eff">${boonNumHtml(eff)}</span></span></span>`;
-  }).join('');
+  const upgraded = upgradedListFor(lp);
+  boonsEl.innerHTML = ids.map(id => boonChipHtml(id, counts[id], list, upgraded, weapon)).join('');
 }
 
 /**
@@ -6722,10 +7302,11 @@ function boonsCacheHit(ups, wid) {
 function syncHudBoons(lp) {
   const ups = lp.upgrades || [];
   const wid = lp.weapon ? lp.weapon.id : '';
-  if (boonsCacheHit(ups, wid)) return;
-  const boonsKey = ups.join(',') + '|' + wid;
+  const buKey = upgradeBuffKey(lp);
+  if (boonsCacheHit(ups, wid) && hudCache.boonsUp === buKey) return;
+  const boonsKey = ups.join(',') + '|' + wid + '|' + buKey;
   if (hudCache.boons !== boonsKey) {
-    hudCache.boons = boonsKey; renderBoons(lp);
+    hudCache.boons = boonsKey; hudCache.boonsUp = buKey; renderBoons(lp);
     const atkBtn = document.getElementById('axeBtn');
     if (atkBtn && lp.weapon) atkBtn.textContent = lp.weapon.id === 'unarmed' ? 'STRIKE' : lp.weapon.label;
   }
@@ -7771,6 +8352,7 @@ function onGuestJoinedUpgrade(p) {
   p.upgradePick = null;
   p.upgradeChoices = rollUpgradesFor(p, 3);
   markBoonOffered(p, p.upgradeChoices);
+  if (game.upgradeKind !== 'wave') applyBossUpgradeOffers(p);
   renderUpgradeScreen();
   hostSendSnapshot();
 }
@@ -7837,6 +8419,7 @@ function addSnapPlayerFull(o, p) {
   o.uc = p.upgradeChoices || null;
   o.bs = p.boonsSeen || [];
   o.bp = p.boonsPicked || [];
+  o.bu = p.boonUpgrades || [];
 }
 /** @param {object} p player (host or guest) @param {boolean} full include slow-changing fields (boons, picks, choices) @returns {object} wire record */
 function snapPlayer(p, full) {
@@ -7956,7 +8539,7 @@ function buildSnapshot(full) {
     ki: game.kills, co: game.combo, ct: r2(game.comboTimer), mc: game.maxCombo, rt: r2(game.runTime),
     shake: r1(game.shake), rf: r2(game.redFlash), bf: r2(game.blockFlash || 0),
     cy: game.cycle, ar: game.arena, pr: game.practice == null ? -1 : game.practice,
-    df: difficultyFor(game.difficulty).id,
+    df: difficultyFor(game.difficulty).id, uk: game.upgradeKind || '',
     sg: { a: game.stageActive ? 1 : 0, tot: game.stageTotal, kil: game.stageKilled, cl: r2(game.stageClearT), wv: game.stageWave || 0 },
     ps: players.map(p => snapPlayer(p, full)),
     b: boss ? snapBoss(boss) : null,
@@ -7969,12 +8552,17 @@ function buildSnapshot(full) {
 
 /** Signature of the slow-changing snapshot fields (state, players, boons, picks). */
 let structSigBuf = '';
+function snapSigList(list) { return list ? list.join(',') : ''; }
+function snapSigCore(p) {
+  return [p.netId, p.slot, p.name, p.classId || '', snapSigList(p.upgrades), snapSigList(p.boonUpgrades), p.upgradePick || '', snapSigList(p.upgradeChoices)].join(':');
+}
+function snapSigBoonHistory(p) {
+  return ':' + (p.boonsSeen ? p.boonsSeen.join(',') : '') + ':' + (p.boonsPicked ? p.boonsPicked.join(',') : '');
+}
 function structSigNow() {
   let sig = game.state + '|';
-  for (const p of players) {
-    sig += p.netId + ':' + p.slot + ':' + p.name + ':' + (p.classId || '') + ':' + (p.upgrades ? p.upgrades.join(',') : '') + ':' + (p.upgradePick || '') + ':' + (p.upgradeChoices ? p.upgradeChoices.join(',') : '') + ':' + (p.boonsSeen ? p.boonsSeen.join(',') : '') + ':' + (p.boonsPicked ? p.boonsPicked.join(',') : '') + '|';
-  }
-  return sig;
+  for (const p of players) sig += snapSigCore(p) + snapSigBoonHistory(p) + '|';
+  return sig + 'uk=' + (game.upgradeKind || '');
 }
 
 function hasOpenGuest() {
@@ -8475,6 +9063,7 @@ function applySnapshotMeta(s) {
   game.cycle = Math.max(1, Math.floor(finiteOr(s.cy, 1))); game.arena = Math.max(0, Math.floor(finiteOr(s.ar, 0)));
   game.practice = (typeof s.pr === 'number' && s.pr >= 0) ? Math.floor(s.pr) : null;
   game.difficulty = difficultyFor(s.df || game.difficulty).id;
+  game.upgradeKind = typeof s.uk === 'string' ? s.uk : '';
   const sg = (s.sg && typeof s.sg === 'object') ? s.sg : {};
   game.stageActive = !!sg.a; game.stageTotal = Math.max(0, finiteOr(sg.tot, 0)); game.stageKilled = Math.max(0, finiteOr(sg.kil, 0));
   game.stageClearT = Math.max(0, finiteOr(sg.cl, 0)); game.stageWave = Math.max(0, Math.floor(finiteOr(sg.wv, 0)));
@@ -8488,8 +9077,9 @@ function applySnapPlayerIdentity(p, o, cls, pal, myId) {
   p.classId = cls.id; p.slot = Math.max(0, Math.floor(finiteOr(o.sl, p.slot || 0)));
   p.name = nm || cls.name; p.title = cls.role; p.color = pal.accent; p.palette = pal.art;
   p.weapon = WEAPONS[cls.weapon] || WEAPONS.unarmed;
-  if (Array.isArray(o.up)) { p.upgrades = Core.cleanBoonList(o.up, UPGRADE_IDS); p.stats = statsFor(p.upgrades, p.classId); }
-  else if (!Array.isArray(p.upgrades)) { p.upgrades = []; p.stats = statsFor(p.upgrades, p.classId); }
+  if (Array.isArray(o.bu)) p.boonUpgrades = Core.cleanBoonList(o.bu, UPGRADE_IDS);
+  if (Array.isArray(o.up)) { p.upgrades = Core.cleanBoonList(o.up, UPGRADE_IDS); p.stats = statsFor(p.upgrades, p.classId, p.boonUpgrades); }
+  else if (!Array.isArray(p.upgrades)) { p.upgrades = []; p.stats = statsFor(p.upgrades, p.classId, p.boonUpgrades); }
   p.isLocal = (o.i === myId); p.netIsRemote = false;
 }
 function snapFallback(v, fb) { return v == null ? fb : v; }
@@ -8526,11 +9116,16 @@ function localSnapPickOverride(p, old, o, s) {
 }
 function resolveSnapUpgradePick(p, old, o, s) {
   if (localSnapPickOverride(p, old, o, s)) return old.upgradePick; // keep the local pick until the host confirms it
-  return typeof o.pk === 'string' && UPGRADE_IDS.indexOf(o.pk) !== -1 ? o.pk : null;
+  if (typeof o.pk !== 'string') return null;
+  if (UPGRADE_IDS.indexOf(o.pk) !== -1) return o.pk;
+  return o.pk.indexOf('up:') === 0 && UPGRADE_IDS.indexOf(o.pk.slice(3)) !== -1 ? o.pk : null;
 }
 function resolveSnapUpgradeChoices(old, o) {
   // uc is sent only on full snapshots; an explicit null clears leftover choices.
-  if (Object.prototype.hasOwnProperty.call(o, 'uc')) return Array.isArray(o.uc) ? Core.cleanBoonList(o.uc, UPGRADE_IDS, 3) : null;
+  if (Object.prototype.hasOwnProperty.call(o, 'uc')) {
+    const valid = typeof UPGRADE_CHOICE_IDS !== 'undefined' ? UPGRADE_CHOICE_IDS : UPGRADE_IDS;
+    return Array.isArray(o.uc) ? Core.cleanBoonList(o.uc, valid, 3) : null;
+  }
   return old ? old.upgradeChoices : null;
 }
 function applySnapPlayerUpgrades(p, o, old, s) {
@@ -8859,6 +9454,7 @@ function resetGuestRaidOnStart(prevState) {
 function applySnapshotPlaying(s, prevState) {
   if (prevState === 'playing') return;
   resetGuestRaidOnStart(prevState);
+  markControlsSeen(); hideControlsIntro(false);
   showGuestPause(false);
   hideAllOverlays();
   hud.classList.add('show'); hud.setAttribute('aria-hidden', 'false'); hud.classList.add('guest');
@@ -9581,8 +10177,12 @@ function handleUpgradeChoiceKey(e) {
   e.preventDefault(); pickUpgrade(idx);
 }
 
+function menuEnterReady() {
+  return !!(startBtn && !startBtn.disabled && !startBtn.classList.contains('hidden'));
+}
 function handleNonPlayingEnterKey(e) {
-  if (game.state === 'menu' && !startBtn.disabled) { e.preventDefault(); startGame(); return; }
+  if (controlsIntroOpen()) { e.preventDefault(); hideControlsIntro(true); return; }
+  if (game.state === 'menu' && menuEnterReady()) { e.preventDefault(); startGame(); return; }
   if (game.state === 'ended' && !againBtn.disabled) { e.preventDefault(); onAgain(); return; }
   if (game.state === 'paused' && !isGuest()) { e.preventDefault(); togglePause(); }
 }
@@ -9810,6 +10410,9 @@ function onModeJoinCodeInput() {
   if (game.state === 'modes') setModeStatus('', '');
 }
 
+function bindMenuModeButtons() {
+  if (modeCardsEl) modeCardsEl.addEventListener('click', onMenuModeClick);
+}
 function bindPrimaryMenuButtons() {
   startBtn.addEventListener('click', onStartButtonClick);
   multiplayerBtn.addEventListener('click', openMultiplayer);
@@ -9824,6 +10427,7 @@ function bindPrimaryMenuButtons() {
   bindRadioGroupArrows(classCardsEl, selectClassCard);
   bindRadioGroupArrows(diffButtonsEl, selectDiffCard);
   if (practiceChipsEl) practiceChipsEl.addEventListener('click', onPracticeChipsClick);
+  bindMenuModeButtons();
 }
 
 function bindDuelResultButtons() {
@@ -10164,6 +10768,7 @@ function bindEvents() {
   bindTouchJoystick();
   bindTouchAttackButtons();
   bindStorageSync();
+  if (controlsDismissBtn) controlsDismissBtn.addEventListener('click', onControlsDismissClick);
 }
 
 /* ============================================================
@@ -10321,6 +10926,7 @@ function boot() {
   showSaveDamageWarning();
   renderGameNotice();
   refreshBestLabels();
+  if (!roomCodeFromUrl()) showControlsIntroIfNeeded();
   render();
   prewarmCaches();
   requestAnimationFrame(frame);

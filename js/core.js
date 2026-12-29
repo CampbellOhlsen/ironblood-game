@@ -98,7 +98,7 @@
    * @returns {string}
    */
   function escapeHtml(s) {
-    return String(s == null ? '' : s).replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+    return String(s == null ? '' : s).replace(/[&<>\x22\x27]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
   }
 
   /**
@@ -403,6 +403,22 @@
   }
 
   /**
+   * Replacements that spawn during one stage wave after a kill. The wave keeps
+   * spawning until this many replacements have been used, then ends cleanly.
+   * @param {number} cycle cycle number (1-based)
+   * @param {number} partySize number of players
+   * @param {number} [wave=0] 0 = normal wave, 1 = hard wave
+   * @returns {number} replacement count (capped at 6 per wave)
+   */
+  function stageWaveRespawns(cycle, partySize, wave) {
+    const cyc = stageInputCount(cycle);
+    const nP = stageInputCount(partySize);
+    const hard = Number(wave) >= 1 ? 1 : 0;
+    const extra = (nP >= 2 ? 1 : 0) + (cyc >= 3 ? 1 : 0);
+    return Math.min(6, 3 + hard + extra);
+  }
+
+  /**
    * Text shown on the victory screen for the next cycle.
    * @param {number} c current cycle number
    * @returns {string}
@@ -458,13 +474,15 @@
    * @param {Object<string, {power?: number}>} upgradeById
    * @returns {{power: number, stacks: number, hpMul: number, dmgMul: number, speedMul: number}}
    */
-  function boonScaleFor(playerList, upgradeById) {
+  function boonScaleFor(playerList, upgradeById, extraPowerFor) {
     let sum = 0, n = 0, stacks = 0;
     const list = Array.isArray(playerList) ? playerList : [];
     for (const p of list) {
       if (!p) continue;
       const ups = Array.isArray(p.upgrades) ? p.upgrades : [];
-      sum += boonPowerOf(ups, upgradeById); stacks += ups.length; n++;
+      const extra = typeof extraPowerFor === 'function' ? Number(extraPowerFor(p)) : 0;
+      sum += boonPowerOf(ups, upgradeById) + (Number.isFinite(extra) ? extra : 0);
+      stacks += ups.length; n++;
     }
     const power = n ? sum / n : 0;
     return {
@@ -510,6 +528,56 @@
   /* A boon the player has not been offered yet is this many times as likely
      as one already seen. The base pool weights and the common-card rule stay
      exactly as before, so a fully experienced player sees the old odds. */
+  /* Named boon synergies. Each turns on when the player holds the listed
+     stacks of every required boon. power is added to the boss scaling.
+     The effects live in js/game.js; the rules are pure data for tests. */
+  const BOON_SYNERGIES = [
+    { id: 'grindstoneFury', name: 'GRINDSTONE FURY', req: [['whetstone', 2], ['fury', 2]], power: .30 },
+    { id: 'redFrenzy', name: 'RED FRENZY', req: [['thirst', 2], ['fury', 2]], power: .25 },
+    { id: 'shieldWall', name: 'SHIELD WALL', req: [['hide', 2], ['parry', 2]], power: .25 },
+    { id: 'kingsbane', name: 'KINGSBANE', req: [['ruin', 2], ['bane', 2]], power: .30 },
+    { id: 'whirlwind', name: 'WHIRLWIND', req: [['reach', 3], ['sweep', 3]], power: .25 },
+    { id: 'giantFeller', name: 'GIANT FELLER', req: [['stagger', 2], ['bane', 2]], power: .25 },
+    { id: 'windrider', name: 'WINDRIDER', req: [['boots', 2], ['wind', 2]], power: .25 },
+    { id: 'riposteMaster', name: 'RIPOSTE MASTER', req: [['counter', 2], ['parry', 2]], power: .25 },
+    { id: 'skewer', name: 'SKEWER', req: [['pierce', 3], ['reach', 3]], power: .25 },
+    { id: 'jarlsBulwark', name: "JARL'S BULWARK", req: [['vigor', 3], ['hide', 3]], power: .35 },
+    { id: 'doomgrinder', name: 'DOOMGRINDER', req: [['whetstone', 2], ['fury', 2], ['ruin', 2]], power: .30 },
+    { id: 'lastStand', name: 'LAST STAND', req: [['vigor', 2], ['hide', 2], ['thirst', 2]], power: .25 }
+  ];
+  function boonCountMap(list) {
+    const counts = Object.create(null);
+    if (!Array.isArray(list)) return counts;
+    for (const id of list) if (typeof id === 'string' && id) counts[id] = (counts[id] || 0) + 1;
+    return counts;
+  }
+  function synergyReqMet(req, counts) {
+    return req.every(r => (counts[r[0]] || 0) >= r[1]);
+  }
+  /** Active synergy definitions for a boon id list. */
+  function activeSynergiesFromCounts(counts) {
+    return BOON_SYNERGIES.filter(s => synergyReqMet(s.req, counts));
+  }
+  function activeSynergies(list) {
+    return activeSynergiesFromCounts(boonCountMap(list));
+  }
+  function synergyById(id) {
+    return BOON_SYNERGIES.find(s => s.id === id) || null;
+  }
+  /** Synergies that one more copy of boon id would finish right now. */
+  function synergiesFinishedBy(list, id) {
+    if (typeof id !== 'string' || !id || id.indexOf('up:') === 0) return [];
+    const counts = boonCountMap(list);
+    const before = new Set(activeSynergiesFromCounts(counts).map(s => s.id));
+    const next = Object.assign(Object.create(null), counts);
+    next[id] = (next[id] || 0) + 1;
+    return activeSynergiesFromCounts(next).filter(s => !before.has(s.id) && s.req.some(r => r[0] === id));
+  }
+  /** Power added by active synergies for one boon id list. */
+  function synergyPowerOf(list) {
+    return activeSynergies(list).reduce((sum, s) => sum + (Number(s.power) || 0), 0);
+  }
+
   const BOON_UNSEEN_MULT = 2;
 
   /**
@@ -1218,7 +1286,7 @@
       ['musicVol', 'number'], ['sfxVol', 'number'],
       ['upgrades', 'array'], ['boonsSeen', 'array'], ['boonsPicked', 'array'],
       ['class', 'string'], ['difficulty', 'string'], ['name', 'string'], ['discordId', 'string'],
-      ['runActive', 'boolean'], ['blood', 'boolean']
+      ['runActive', 'boolean'], ['blood', 'boolean'], ['controlsShown', 'boolean'], ['boonUpgrades', 'array']
     ];
     for (const [key, want] of specs) if (saveFieldWrongType(s, key, want)) return true;
     if (Object.prototype.hasOwnProperty.call(s, 'version') && (s.version == null || parseSaveVersion(s.version) < 0)) return true;
@@ -1284,7 +1352,7 @@
     const boonsPicked = cleanBoonList(s.boonsPicked, o.validIds, SAVE_UPGRADES_MAX);
     const cycle = parseSaveCycle(s.cycle);
     const highestBoss = parseSaveHighestBoss(s.highestBoss, o.bossCount);
-    return {
+    const out = {
       cycle,
       highestBoss,
       runActive: parseSaveRunActive(s, highestBoss, o.bossCount, cycle),
@@ -1301,6 +1369,9 @@
       boonsSeen,
       boonsPicked
     };
+    if (typeof s.controlsShown === 'boolean') out.controlsShown = s.controlsShown;
+    if (Array.isArray(s.boonUpgrades)) out.boonUpgrades = cleanBoonList(s.boonUpgrades, o.validIds, 64);
+    return out;
   }
   /**
    * Parse a stored save and report whether the stored data was damaged or
@@ -1480,9 +1551,10 @@
     clamp, lerp, angDiff, formatScore, formatTime, escapeHtml, cleanPlayerName, cleanDiscordId, safeColor, normalizeRoomCode,
     resolvePlayerName, cleanParty, partyFromRun, freshSaga, canChangeClass, volumePanelKey,
     partyKey, leaderboardRunNote, inputSignature, needsFullSnapshot,
-    cycleHpMul, cycleDmgMul, cycleSpeedMul, cycleUpText, coopVictoryCopy, stageWaveSpec,
+    cycleHpMul, cycleDmgMul, cycleSpeedMul, cycleUpText, coopVictoryCopy, stageWaveSpec, stageWaveRespawns,
     fxFightPlan, fxPrewarmPlan,
     boonPowerOf, boonScaleFor, boonScalePct, hasBoonScale,
+    BOON_SYNERGIES, activeSynergies, synergyById, synergiesFinishedBy, synergyPowerOf,
     weightedPick, rollPool, rollUpgradesFor, boonSet, cleanBoonList,
     inCircle, inLine, inCone, inRing, inFloorLine, inFloorCone, placeStageSpawns,
     aimScreenDir, screenToFloorAngle, floorToScreenAngle, floorMeleeHits, floorBlockFaces, chargeHoldStep, chargeReadyStep, chargeReadyFlashAlpha, chargeReadyFlashStart,
