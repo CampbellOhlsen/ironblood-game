@@ -8277,12 +8277,12 @@ function noteGuestInputAck(seq) {
   const sq = finiteOr(seq, 0);
   if (sq <= (net.lastAckedInputSeq || 0)) return;
   net.lastAckedInputSeq = sq;
-  if (sq >= (net.lastInputSentSeq || 0)) net.inputUnackedSince = 0;
+  net.inputUnackedSince = 0;
 }
 function noteGuestInputSent(now, seq) {
   if (!net.ackSupported) return;
   net.lastInputSentSeq = seq;
-  if (!net.inputUnackedSince && (net.lastAckedInputSeq || 0) < seq) net.inputUnackedSince = now;
+  if (!net.inputUnackedSince) net.inputUnackedSince = now;
 }
 function guestHandleSnap(data) {
   if (!net.welcome) return;
@@ -9189,7 +9189,7 @@ function isPvpHostSilent(now) {
   return !!(net.pvp && game.state === 'playing' && now - net.lastHostSeenAt > 7000);
 }
 function isCoopHostSilent(now) {
-  // Lost after 7 s without snapshots, or 7 s of inputs the host never acknowledged.
+  // Lost after 7 s without snapshots, or 7 s with no input acknowledgment.
   return !!(!net.pvp && game.state === 'playing' && (
     now - net.lastHostSeenAt > 7000 ||
     (net.inputUnackedSince && now - net.inputUnackedSince > 7000)));

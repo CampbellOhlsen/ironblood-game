@@ -175,9 +175,13 @@ test('round 17: guest input acks advance only for sent sequence numbers', () => 
   assert.equal(s.net.inputUnackedSince, 2000, 'another send does not reset the clock');
   s.noteGuestInputAck(2);
   assert.equal(s.net.lastAckedInputSeq, 2);
-  assert.equal(s.net.inputUnackedSince, 2000, 'an older ack does not clear the stall');
+  assert.equal(s.net.inputUnackedSince, 0, 'any ack progress clears the stall even while later packets are in flight');
+  s.net.inputUnackedSince = 3000;
+  s.noteGuestInputAck(2);
+  assert.equal(s.net.inputUnackedSince, 3000, 'a duplicate ack does not clear the stall');
   s.noteGuestInputAck(4);
-  assert.equal(s.net.inputUnackedSince, 0, 'acknowledging the last sent sequence clears the stall');
+  assert.equal(s.net.lastAckedInputSeq, 4);
+  assert.equal(s.net.inputUnackedSince, 0);
 
   s.net.inputUnackedSince = 3000;
   s.net.ackSupported = false;
@@ -185,6 +189,17 @@ test('round 17: guest input acks advance only for sent sequence numbers', () => 
   assert.equal(s.net.lastAckedInputSeq, 4, 'an old host without ack support is ignored');
   assert.equal(s.net.inputUnackedSince, 3000);
   assert.match(functionSource('applySnapshotPlayer'), /if \(p\.isLocal\) noteGuestInputAck\(o\.sq\);/);
+  env.performance.now = () => 6000;
+  s.net.ackSupported = true;
+  s.net.inputUnackedSince = 0;
+  s.net.lastInputSentSeq = 0;
+  s.guestSendInput(false);
+  assert.equal(s.net.inputUnackedSince, 6000, 'the first unacked send after a progress clears restarts the clock');
+  env.performance.now = () => 6500;
+  s.guestSendInput(false);
+  assert.equal(s.net.inputUnackedSince, 6000, 'continuous sends keep the original stall timestamp');
+  s.noteGuestInputAck(s.net.lastInputSentSeq);
+  assert.equal(s.net.inputUnackedSince, 0, 'a live ack clears a continuous-movement stall clock');
 });
 
 test('round 17: co-op host silence covers 7s of unacknowledged guest input', () => {
