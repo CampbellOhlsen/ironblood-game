@@ -8,6 +8,30 @@ All notable changes to IRONBLOOD are listed here. The format follows
 
 ### Added
 
+- 2026-12-29: one Multiplayer button with PvP/PvE mode screen. The title screen
+  now has a single `MULTIPLAYER` button in place of the separate PvP and Co-op
+  buttons. It opens a mode screen with two groups: PvP `1V1` (2 players),
+  `1V1V1V1` free-for-all (4 players) and `2V2` (4 players), plus PvE
+  (`PVE RAID`, 1-4 players), which plays exactly like the old co-op raid.
+  The chosen class, name and skin survive the menu, the join class picker and
+  room creation; the picker starts on the saved Viking with confirm ready.
+  All PvP modes reuse the existing room codes, host authority, rematch flow,
+  pause handling and disconnect handling. `PVP_MODES` and `lobbyStartAllowed()`
+  gate start until the exact player count is in the room and show a plain
+  waiting line (`Waiting for players: n / N. Need k more to start.`). 2v2 pairs
+  slots 0/1 as TEAM A and 2/3 as TEAM B, spawns teams on opposite sides and
+  removes friendly fire from melee, auto-aim and target picking; 1v1v1v1 makes
+  every Viking a rival and ends with the last player standing. The mode screen
+  fits phone 844×390 and desktop 1280×720 and 2560×1440 with no clipped text,
+  overlap or horizontal scrollbar. Added `tests/multiplayer-modes.test.cjs`
+  for the mode list, player-count gate, 2v2 team assignment, no-friendly-fire
+  rule and chosen class surviving the menu. **Checks:** 282 tests pass
+  (275 existing + 7 new). Local Chromium checks at 1280×720, 2560×1440 and
+  844×390 showed no clipping, overlap or scrollbar; local multi-tab rooms
+  joined and started 1v1, 2v2, 1v1v1v1 and 4-player PvE. `startPvpMatch()` now
+  refreshes the rival seen clocks so a long lobby cannot kick the first guest
+  as silent at match start. Live deploy verification is recorded in the task
+  report.
 - 2026-12-29: leaderboard safe layout and visible Discord sign-in prompts.
   The leaderboard now reserves a top safe zone (`6.6s`) above its card and
   caps the card to the remaining height with internal scrolling, so it never

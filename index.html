@@ -100,8 +100,7 @@
 
         <div class="menu-actions">
           <button class="btn btn-primary" id="startBtn" type="button"><svg class="btn-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20 4l-9.5 9.5M20 4h-5M20 4v5M7.5 11.5l5 5M8.8 15.2L4.5 19.5"/><circle cx="4.2" cy="19.8" r="1.1" fill="currentColor" stroke="none"/></svg><span class="btn-label" id="startBtnLabel">PLAY SOLO</span></button>
-          <button class="btn btn-secondary" id="hostBtn" type="button"><svg class="btn-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="8" cy="8" r="3"/><path d="M2.5 19c.4-3.6 2.4-5.5 5.5-5.5s5.1 1.9 5.5 5.5"/><circle cx="17" cy="9" r="2.4"/><path d="M15.8 13.7c2.9-.3 4.9 1.4 5.4 4.5"/></svg><span class="btn-label">HOST CO-OP</span></button>
-          <button class="btn btn-secondary" id="pvpBtn" type="button"><svg class="btn-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 4l10.5 10.5M12.5 16.5l4-4M15.5 15.5l4 4M4 4h3.2M4 4v3.2M20 4L9.5 14.5M11.5 16.5l-4-4M8.5 15.5l-4 4M20 4h-3.2M20 4v3.2"/></svg><span class="btn-label">PVP 1V1</span></button>
+          <button class="btn btn-secondary" id="multiplayerBtn" type="button"><svg class="btn-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 4l10.5 10.5M12.5 16.5l4-4M15.5 15.5l4 4M4 4h3.2M4 4v3.2M20 4L9.5 14.5M11.5 16.5l-4-4M8.5 15.5l-4 4M20 4h-3.2M20 4v3.2"/></svg><span class="btn-label">MULTIPLAYER</span></button>
           <button class="btn btn-secondary" id="leaderboardBtn" type="button"><svg class="btn-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M8 4h8v5a4 4 0 0 1-8 0V4zM8 6H5v1.6A2.4 2.4 0 0 0 7.4 10M16 6h3v1.6A2.4 2.4 0 0 1 16.6 10M12 13v4M8 20h8M9.5 17h5"/></svg><span class="btn-label">LEADERBOARD</span></button>
         </div>
 
@@ -151,7 +150,64 @@
       </div>
     </section>
 
-    <!-- Join class picker (guests choose before joining a co-op raid or duel) -->
+    <!-- Multiplayer mode picker: PvP modes and the PvE co-op raid -->
+    <section class="screen hidden" id="multiplayer" aria-label="Multiplayer modes">
+      <div class="end-card multi-card">
+        <div class="end-kicker">THE PIT AND THE LONGHOUSE</div>
+        <h2 class="end-title small">MULTIPLAYER</h2>
+        <p class="multi-sub">Choose a mode. Your Viking name, class and skin stay as picked.</p>
+
+        <div class="multi-group">
+          <div class="multi-group-head">
+            <h3>PVP</h3>
+            <span>FIGHT OTHER VIKINGS</span>
+          </div>
+          <div class="multi-modes multi-modes-pvp">
+            <button class="mode-card" id="mode1v1Btn" type="button" data-mode="1v1">
+              <span class="mode-name">1V1</span>
+              <span class="mode-count">2 PLAYERS</span>
+              <span class="mode-desc">One duel. Last Viking standing wins.</span>
+            </button>
+            <button class="mode-card" id="modeFfaBtn" type="button" data-mode="ffa">
+              <span class="mode-name">1V1V1V1</span>
+              <span class="mode-count">4 PLAYERS</span>
+              <span class="mode-desc">Free-for-all. Every Viking fights alone.</span>
+            </button>
+            <button class="mode-card" id="mode2v2Btn" type="button" data-mode="2v2">
+              <span class="mode-name">2V2</span>
+              <span class="mode-count">4 PLAYERS</span>
+              <span class="mode-desc">Two teams of two. No friendly fire.</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="multi-group">
+          <div class="multi-group-head">
+            <h3>PVE</h3>
+            <span>RAID THE CURSED LORDS TOGETHER</span>
+          </div>
+          <div class="multi-modes multi-modes-pve">
+            <button class="mode-card mode-card-wide" id="modePveBtn" type="button" data-mode="pve">
+              <span class="mode-name">PVE RAID</span>
+              <span class="mode-count">1-4 PLAYERS</span>
+              <span class="mode-desc">Raid the ten cursed lords as a warband.</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="join-row multi-join">
+          <span class="join-label">HAVE A ROOM CODE?</span>
+          <input id="modeJoinCode" type="text" maxlength="6" placeholder="ABC123" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Room code">
+          <button class="btn-mini" id="modeJoinBtn" type="button"><svg class="btn-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M13 4H5v16h8M10 12h10M16 8l4 4-4 4"/></svg><span class="btn-label">JOIN ROOM</span></button>
+        </div>
+
+        <div class="multi-actions">
+          <button class="btn btn-secondary btn-compact" id="multiBackBtn" type="button"><svg class="btn-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M10 4H5v16h5M14 8l4 4-4 4M8 12h10"/></svg><span class="btn-label">BACK TO MAIN MENU</span></button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Join class picker (guests choose before joining a PvE raid or PvP room) -->
     <section class="screen hidden" id="joinPick" aria-label="Choose your class to join">
       <div class="end-card join-card">
         <div class="end-kicker">A ROOM AWAITS</div>
@@ -165,11 +221,11 @@
       </div>
     </section>
 
-    <!-- Online lobby (co-op raid or 1v1 duel) -->
+    <!-- Online lobby (PvE raid or PvP modes) -->
     <section class="screen hidden" id="lobby" aria-label="Online lobby">
       <div class="end-card lobby-card" id="lobbyCard">
         <div class="end-kicker" id="lobbyKicker">THE WARBAND GATHERS</div>
-        <h2 class="end-title small" id="lobbyTitle">CO-OP RAID</h2>
+        <h2 class="end-title small" id="lobbyTitle">PVE RAID</h2>
 
         <div class="lobby-code-label">ROOM CODE</div>
         <div class="lobby-code" id="lobbyCode">------</div>

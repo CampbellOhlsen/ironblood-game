@@ -537,9 +537,13 @@ and browser checks rely on:
 | `save`, `writeSave()`, `loadSave()` | Save data (keys: `ironblood.save.v2`, `ironblood.best`, `ironblood.runs.v1`). `loadSave()` sets `saveDamaged` (or `saveFuture` / `saveFutureProtected` for a newer version) and shows `#saveWarning`; `writeSave()` writes `version: Core.SAVE_VERSION`, sets `saveWriteFailed` and updates `#menuStatus`/`#gameNotice`. Storage cleared in another tab is handled by `freshSaveAfterClear`/`handleExternalSaveCleared` with `saveCleared`; a corrupt save from another tab is handled by `handleExternalParseFailure`/`applyExternalDamagedSave`. |
 | `sharedRuns`, `sharedBoardState`, `sharedBoardRows()`, `refreshSharedBoard()`, `recordRun(entry)` | Shared online leaderboard state and actions: boot/open fetch, merged local+shared rows, and finished-run save plus POST. |
 | `beginUpgradePhase()` | Opens the boon pick screen (used by tests). |
-| `net` | Online transport state: `{ peer, conn, conns, mode, code, status, welcome, myId, retryTimer, timeoutTimer, closeTimers, lastSnapAt, lastFullSnapAt, structSig, lastInputAt, lastInputSig, lastInputSentAt, pvp, lastHostSeenAt, hiddenAt, ... }`. `conns` is a `Map` keyed by peer id (entries also track `lastSeen` for the PvP drop timeout); `closeTimers` is a `Set` of pending delayed connection closes. `pvp` selects the 2-fighter duel room and match rules. |
+| `net` | Online transport state: `{ peer, conn, conns, mode, code, status, welcome, myId, retryTimer, timeoutTimer, closeTimers, lastSnapAt, lastFullSnapAt, structSig, lastInputAt, lastInputSig, lastInputSentAt, pvp, modeId, lastHostSeenAt, hiddenAt, ... }`. `conns` is a `Map` keyed by peer id (entries also track `lastSeen` for the PvP drop timeout); `closeTimers` is a `Set` of pending delayed connection closes. `pvp` is true for every PvP mode; `modeId` is `'pve' | '1v1' | '2v2' | 'ffa'` and selects the mode rules and player count. |
 | `hostSendSnapshot()`, `guestSendInput(force, cancel)`, `applySnapshot(s)` | Online send/receive entry points; `applySnapshot` validates `s`, `s.st` against `SNAPSHOT_SCREENS` and sanitises roster/board/end data before it reaches state or HTML; `hostSendSnapshot` runs at most every `SNAP_MS` (50 ms), `guestSendInput` at most every `INPUT_MS` (50 ms) plus urgent taps/dashes. A second `cancel` argument adds `c: 1` to the input packet so the host clears the remote held charge without firing it. |
-| `pvpOpen()`, `startPvpMatch()`, `duelRematch()`, `showDuelEnd(info, guest)` | PvP room creation, host round start, rematch request/start and the duel result overlay (`#duelEnd`). `showDuelEnd` never records runs or touches the save saga. |
+| `PVP_MODES`, `PVP_MODE_IDS`, `normalizePvpMode(id)`, `pvpModeId()`, `pvpModeInfo()` | PvP mode table and lookups (`1v1`, `ffa` = 1v1v1v1, `2v2`), with required player counts (2, 4, 4). Unknown ids fall back to `1v1`. |
+| `pvpRequiredPlayers()`, `maxPlayers()`, `lobbyStartAllowed(isHost, count)`, `pvpLobbyStatus(n, guest)` | PvP count gate: host start needs `net.status === 'ready'` and `count >= pvpRequiredPlayers()`; PvE returns true for the host. `pvpLobbyStatus` builds the plain waiting (`Waiting for players: n / N. Need k more to start.`) or full-room line. |
+| `pvpOpen(modeId)`, `hostOpen()`, `openMultiplayer()`, `closeMultiplayer()` | Multiplayer mode-screen and room creation. `pvpOpen` sets `net.modeId` and `net.pvp = true`; `hostOpen` opens the PvE raid room (`modeId: 'pve'`).   None of these reset `save.class`, `save.name` or the skin; `armJoinClassPicker()` presets `save.class` and enables confirm immediately. |
+| `pvpTeamFor(p)`, `pvpSameTeam(a, b)`, `pvpValidTargets(p)`, `pvpMeleeHit(p, a)`, `pvpCheckRoundEnd(p, fallen)` | 2v2 teams are slots 0/1 (TEAM A) and 2/3 (TEAM B); `pvpValidTargets` and `pvpMeleeHit` exclude teammates (no friendly fire), and ffa makes every other living player a rival. `pvpCheckRoundEnd` ends ffa/1v1 on the last Viking standing and 2v2 when no enemy-team Viking is alive. |
+| `startPvpMatch()`, `duelRematch()`, `showDuelEnd(info, guest)` | Host PvP round start (repeats the count gate), rematch request/start and the duel result overlay (`#duelEnd`). `showDuelEnd` never records runs or touches the save saga; `pvpLocalWon()` handles 2v2 team wins. |
 
 End/UI helpers: `refreshPresence()` refreshes the main-menu online count;
 `setBtnText(btn, labelEl, text)` writes only a button's
@@ -620,17 +624,22 @@ Guest → host messages: `join` (name, class, boon history `bs`/`bp`), input pac
 cancel flag), `pick`, `name`, `class`, `bye`
 and PvP `rematch`, plus one-shot effects. The host clamps and validates every
 value. Host → guest control messages: `welcome` (`id`, `slot`, `code`, `name`,
-`cl`, `df`, `pv` where `pv: 1` marks a duel), `full` (`pv`), `busy` (duel in
-progress), `namebad` and `snap`.
+`cl`, `df`, `pv` where `pv: 1` marks a PvP mode, and `md` with the room
+mode), `full` (`pv`, `md`), `busy` (PvP match in progress), `namebad` and
+`snap`.
 
-PvP deltas: the welcome's `pv: 1` switches the guest lobby to two slots and
-keeps the solo saga; `startPvpMatch()` resets both fighters to class base
-stats, spawns them apart in arena A with no boons/hazards, and the host runs
-`updatePlayer` for both. `pvpMeleeHit()` uses `Core.floorMeleeHits` and
-`hurtPlayer()` block/armor/parry rules; `endPvpRound()` sends `en` with
-`{ pvp: true, winnerId, winnerName, loserId, loserName }`. A dropped rival
-triggers the `abandoned` form of `en` on the host or the `THE HOST LEFT`
-overlay on the guest. Duel results never call `recordEndRun`, `saveBest`,
+PvP deltas: the welcome's `pv: 1` keeps the solo saga and sets `net.modeId`
+from `md`; `startPvpMatch()` resets fighters to class base stats, spawns 1v1
+apart in arena A (`ARENA.cx ± 190`) and 2v2/ffa in the four team-side spots,
+with no boons/hazards, and the host runs `updatePlayer` for all of them.
+`pvpTeamFor` pairs slots 0/1 as TEAM A and 2/3 as TEAM B; `pvpValidTargets`
+and `pvpMeleeHit()` skip teammates (no friendly fire) and use
+`Core.floorMeleeHits` / `hurtPlayer()` block/armor/parry rules. `pvpCheckRoundEnd()`
+ends ffa/1v1 on the last Viking standing and 2v2 when a whole team falls;
+`endPvpRound()` sends `en` with `{ pvp: true, winnerId, winnerName, loserId,
+loserName, winnerTeam }` (`winnerTeam` only in 2v2). A dropped rival triggers
+the `abandoned` form of `en` on the host or the `THE HOST LEFT` overlay on
+the guest. PvP results never call `recordEndRun`, `saveBest`,
 `resetSagaProgress` or `applyFreshSaga`.
 
 Sending rates and omission rules:

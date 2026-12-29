@@ -683,50 +683,54 @@ test('arena grade and grunge overlay is baked once and drawn as one image', () =
   assert.ok(doom && !doom[0].includes('createLinearGradient') && !doom[0].includes('rgba(60,8,4,.3)'), 'doom live weather has no static grade');
 });
 
-test('PvP 1v1 duel uses the co-op room flow with two fighters and a separate rematch screen', () => {
+test('PvP 1v1 duel uses the shared room flow with two fighters and a separate rematch screen', () => {
   const html = read('index.html'), game = read('js/game.js');
-  assert.match(html, /<button class="btn btn-secondary" id="pvpBtn" type="button"><svg class="btn-ico"[^>]*>[\s\S]*?<\/svg><span class="btn-label">PVP 1V1<\/span><\/button>/);
+  assert.match(html, /<button class="btn btn-secondary" id="multiplayerBtn" type="button"><svg class="btn-ico"[^>]*>[\s\S]*?<\/svg><span class="btn-label">MULTIPLAYER<\/span><\/button>/);
+  assert.equal(/id="(?:pvpBtn|hostBtn)"/.test(html), false, 'no separate PvP or Co-op buttons remain');
   assert.match(html, /<section class="screen hidden" id="duelEnd" aria-label="Duel result">/);
   assert.match(html, /id="duelRematchBtn" type="button"><svg class="btn-ico"[^>]*>[\s\S]*?<\/svg><span class="btn-label">REMATCH<\/span><\/button>/);
   assert.match(html, /id="duelMenuBtn" type="button"><svg class="btn-ico"[^>]*>[\s\S]*?<\/svg><span class="btn-label">RETURN TO MAIN MENU<\/span><\/button>/);
-  assert.match(game, /const pvpBtn = document\.getElementById\('pvpBtn'\);/);
-  assert.match(game, /if \(pvpBtn\) pvpBtn\.addEventListener\('click', pvpOpen\);/);
-  assert.match(game, /function maxPlayers\(\) \{ return net\.pvp \? 2 : MAX_PLAYERS; \}/);
-  const pvpOpen = game.match(/function pvpOpen\(\)\s*\{([\s\S]*?)\n\}/);
+  assert.match(game, /const multiplayerBtn = document\.getElementById\('multiplayerBtn'\);/);
+  assert.match(game, /multiplayerBtn\.addEventListener\('click', openMultiplayer\);/);
+  assert.match(game, /function maxPlayers\(\) \{ return net\.pvp \? pvpRequiredPlayers\(\) : MAX_PLAYERS; \}/);
+  const pvpOpen = game.match(/function pvpOpen\(modeId\)\s*\{([\s\S]*?)\n\}/);
   assert.ok(pvpOpen, 'pvpOpen found');
   assert.match(pvpOpen[1], /goToMenu\('', ''\);/);
-  assert.match(pvpOpen[1], /net\.pvp = true;\n\s*net\.mode = 'host'; net\.code = makeRoomCode\(\);/);
+  assert.match(pvpOpen[1], /net\.pvp = true;\n\s*net\.modeId = normalizePvpMode\(modeId\);\n\s*net\.mode = 'host'; net\.code = makeRoomCode\(\);/);
   assert.match(pvpOpen[1], /showLobby\(game\.lobbyRoster, true\);/);
-  assert.ok(!/resetSagaProgress|applyFreshSaga/.test(pvpOpen[1]), 'hosting a duel keeps the solo saga');
-  // Lobby: two slots, duel title/hint, start needs two fighters and an open host peer.
-  assert.match(game, /setBtnText\(lobbyStartBtn, lobbyStartLabel, net\.pvp \? 'START THE DUEL' : 'BEGIN THE RAID'\);/);
-  assert.match(game, /lobbyStartBtn\.disabled = !\(isHost && net\.status === 'ready' && \(!net\.pvp \|\| list\.length >= 2\)\);/);
-  assert.match(game, /lobbyTitle\.textContent = net\.pvp \? 'PVP DUEL 1V1' : 'CO-OP RAID';/);
+  assert.ok(!/resetSagaProgress|applyFreshSaga/.test(pvpOpen[1]), 'hosting a PvP room keeps the solo saga');
+  // Lobby: PvP modes wait for their required player count and an open host peer.
+  assert.match(game, /setBtnText\(lobbyStartBtn, lobbyStartLabel, lobbyStartText\(\)\);/);
+  assert.match(game, /lobbyStartBtn\.disabled = !lobbyStartAllowed\(isHost, list\.length\);/);
+  assert.match(game, /function lobbyTitleText\(\) \{ return net\.pvp \? pvpModeInfo\(\)\.title : 'PVE RAID'; \}/);
   assert.match(game, /for \(let i = 0; i < maxPlayers\(\); i\+\+\)/);
   assert.match(game, /for \(let i = 0; i < maxPlayers\(\); i\+\+\) if \(!players\.some\(p => p\.slot === i\)\) return i;/);
-  // Welcome tells the guest this is a duel before the lobby renders; join waits for welcome to reset co-op.
-  assert.match(game, /pv: net\.pvp \? 1 : 0 \}\);/);
+  // Welcome tells the guest the room mode before the lobby renders; join waits for welcome to reset PvE.
+  assert.match(game, /pv: net\.pvp \? 1 : 0, md: net\.modeId \|\| 'pve' \}\);/);
   assert.match(game, /net\.pvp = !!data\.pv;/);
+  assert.match(game, /net\.modeId = net\.pvp \? normalizePvpMode\(data\.md\) : 'pve';/);
   const join = game.match(/function joinRoom\(rawCode, classId\)\s*\{([\s\S]*?)\n\}/);
   assert.ok(join, 'joinRoom found');
-  assert.ok(!/resetSagaProgress/.test(join[1]), 'a PvP guest keeps the solo saga; a co-op guest resets when the raid starts');
+  assert.ok(!/resetSagaProgress/.test(join[1]), 'a PvP guest keeps the solo saga; a PvE guest resets when the raid starts');
   assert.match(game, /const lockedSolo = hasRunInProgress\(\);\n\s*if \(!net\.pvp && !lockedSolo\) resetSagaProgress\(\);/);
-  // Third joiner is refused, and a duel in progress refuses new joins.
+  // Extra joiners are refused, and a PvP room in progress refuses new joins.
   assert.match(game, /function refuseHostJoin\(conn\) \{\n\s*if \(net\.pvp && game\.state !== 'lobby'\) \{ safeSend\(conn, \{ t: 'busy', pv: 1 \}\); closeConnSoon\(conn, 160\); return true; \}/);
   assert.match(game, /if \(players\.length >= maxPlayers\(\)\) \{ rejectFullConn\(conn\); return true; \}/);
-  assert.match(game, /safeSend\(conn, \{ t: 'full', pv: net\.pvp \? 1 : 0 \}\);/);
-  assert.match(game, /goToMenu\(data\.pv \? 'That duel is already full \(2 fighters max\)\.' : 'That warband is full \(4 Vikings max\)\.', 'err'\);/);
-  // Start: lobby start goes to the duel starter, not the co-op run setup.
+  assert.match(game, /safeSend\(conn, \{ t: 'full', pv: net\.pvp \? 1 : 0, md: net\.modeId \|\| 'pve' \}\);/);
+  assert.match(game, /if \(!data\.pv\) return 'That warband is full \(4 Vikings max\)\.';/);
+  assert.match(game, /if \(normalizePvpMode\(data\.md\) === '1v1'\) return 'That duel is already full \(2 fighters max\)\.';/);
+  // Start: lobby start goes to the PvP starter, not the PvE run setup.
   assert.match(game, /if \(net\.pvp\) \{ startPvpMatch\(\); return; \}/);
   const start = game.match(/function startPvpMatch\(\)\s*\{([\s\S]*?)\n\}/);
   assert.ok(start, 'startPvpMatch found');
   assert.match(start[1], /if \(net\.mode !== 'host' \|\| !net\.pvp\) return;/);
-  assert.match(start[1], /players\.length < 2 \|\| !hasOpenGuest\(\)/);
+  assert.match(start[1], /players\.length < pvpRequiredPlayers\(\) \|\| !hasOpenGuest\(\)/);
   assert.match(start[1], /game\.state = 'playing';/);
   const place = game.match(/function placePvpFighters\(\) \{([\s\S]*?)\n\}/);
   assert.ok(place, 'placePvpFighters found');
   assert.match(place[1], /resetPlayerRunState\(p\);/);
-  assert.match(place[1], /p\.x = xs\[i\] != null \? xs\[i\] : ARENA\.cx; p\.y = ARENA\.cy;/);
+  assert.match(place[1], /const spot = pvpSpawnSpot\(p, i\);/);
+  assert.match(place[1], /p\.x = spot\.x; p\.y = spot\.y;/);
   assert.match(start[1], /placePvpFighters\(\);/);
   assert.match(start[1], /hostSendSnapshot\(\);/);
   assert.ok(!/recordEndRun|recordRun|saveBest|resetSagaProgress|applyFreshSaga|writeSave/.test(start[1]), 'starting a duel writes no saga or board data');
@@ -738,15 +742,22 @@ test('PvP duels are host-authoritative, use class combat on the floor plane and 
   assert.match(game, /if \(net\.pvp\) \{\n\s*game\.runTime \+= dt;\n\s*for \(const p of players\) updatePlayer\(p, dt\);\n\s*for \(const p of players\) spawnChargeParticlesFor\(p, dt\);\n\s*updateBursts\(dt\);\n\s*return;\n\s*\}/);
   assert.match(game, /function inMud\(p\) \{\n\s*if \(net\.pvp \|\| game\.arena !== 0\) return false;/);
   assert.match(game, /function onIce\(p\) \{\n\s*if \(net\.pvp \|\| game\.arena !== 1\) return false;/);
-  assert.match(game, /\/\/ Duel auto-aim always points at the other fighter on the floor plane\.[\s\S]{0,240}Core\.screenToFloorAngle\(t\.x - p\.x, t\.y - p\.y\)/);
+  assert.match(game, /function pvpAimTarget\(p\) \{\n\s*\/\/ Auto-aim picks the nearest valid rival on the floor plane \(never a teammate\)\./);
+  assert.match(game, /for \(const t of pvpValidTargets\(p\)\)/);
+  assert.match(game, /Core\.screenToFloorAngle\(best\.x - p\.x, best\.y - p\.y\)/);
   // Duel hits use the same floor-plane swing test and hurtPlayer block/armor/parry/dash rules as PvE.
   assert.match(game, /if \(net\.pvp\) \{ pvpMeleeHit\(p, a\); return; \}/);
   const hit = game.match(/function pvpMeleeHit\(p, a\)\s*\{([\s\S]*?)\n\}/);
   assert.ok(hit, 'pvpMeleeHit found');
-  assert.match(hit[1], /const target = players\.find\(t => t !== p && !t\.dead\);/);
+  assert.match(game, /function pvpValidTargets\(p\) \{\n\s*return players\.filter\(t => t !== p && !t\.dead && !pvpSameTeam\(p, t\)\);\n\}/);
+  assert.match(game, /function pvpSameTeam\(a, b\) \{\n\s*const ta = pvpTeamFor\(a\);\n\s*return ta !== null && ta === pvpTeamFor\(b\);\n\}/);
+  assert.match(hit[1], /for \(const target of pvpValidTargets\(p\)\)/);
   assert.match(hit[1], /meleeShapeHits\(a, p\.x, p\.y, target\.x, target\.y, target\.r \|\| 20\)/);
-  assert.match(hit[1], /hurtPlayer\(target, dmg, p\.x, p\.y, heavy \? 1 : \.6, src\)/);
-  assert.match(hit[1], /if \(target\.dead\) \{ endPvpRound\(p, target\); return; \}/);
+  assert.match(hit[1], /if \(pvpApplyMeleeHit\(p, target, a\)\) fallen = target;/);
+  assert.match(hit[1], /if \(fallen\) pvpCheckRoundEnd\(p, fallen\);/);
+  const applyHit = game.match(/function pvpApplyMeleeHit\(p, target, a\)\s*\{([\s\S]*?)\n\}/);
+  assert.ok(applyHit, 'pvpApplyMeleeHit found');
+  assert.match(applyHit[1], /hurtPlayer\(target, dmg, p\.x, p\.y, heavy \? 1 : \.6, src\)/);
   const end = game.match(/function endPvpRound\(winner, loser\)\s*\{([\s\S]*?)\n\}/);
   assert.ok(end, 'endPvpRound found');
   assert.match(end[1], /game\.state = 'ended';/);
@@ -766,6 +777,7 @@ test('PvP duels are host-authoritative, use class combat on the floor plane and 
   assert.ok(rematch, 'hostHandleRematch found');
   assert.match(rematch[1], /if \(!net\.pvp \|\| game\.state !== 'ended'\) return;/);
   assert.match(rematch[1], /if \(game\.endInfo && game\.endInfo\.abandoned\) return;/);
+  assert.match(rematch[1], /if \(players\.length < pvpRequiredPlayers\(\) \|\| !hasOpenGuest\(\)\) return;/);
   assert.match(rematch[1], /startPvpMatch\(\);/);
   assert.match(game, /const HOST_HANDLERS = \{\n\s*in: hostHandleInput, pick: hostHandlePick, name: hostHandleName, class: hostHandleClass, bye: hostHandleBye, rematch: hostHandleRematch\n\};/);
   assert.match(game, /function duelRematch\(\) \{[\s\S]*?if \(net\.mode === 'guest' && guestCanSend\(\)\) sendGuest\(\{ t: 'rematch' \}\);/);
@@ -801,18 +813,21 @@ test('PvP HUD shows both names and health bars, with rematch and safe menu exit 
   const game = read('js/game.js'), css = read('style.css');
   const centre = game.match(/function syncHudCentre\(diff\)\s*\{([\s\S]*?)\n\}/);
   assert.ok(centre, 'syncHudCentre found');
-  assert.match(centre[1], /if \(net\.pvp\) \{\n\s*\/\/ Centre bar shows the rival's health and name; the left bar is the local fighter\./);
-  assert.match(centre[1], /let foe = null;\n\s*for \(const p of players\) \{ if \(p !== lp\) \{ foe = p; break; \} \}/);
-  assert.match(centre[1], /bossNameEl\.textContent = foe \? foe\.name : 'WAITING FOR RIVAL';/);
-  assert.match(centre[1], /PVP DUEL · \$\{foe\.dead \? 'DOWN' : Math\.max\(0, Math\.ceil\(foe\.hp\)\) \+ ' \/ ' \+ foe\.maxHp \+ ' HP'\}/);
-  assert.match(centre[1], /if \(hudCache\.boss !== bpct\) \{ hudCache\.boss = bpct; bossFill\.style\.width = bpct \+ '%'; \}/);
+  assert.match(centre[1], /if \(net\.pvp\) \{ syncHudCentrePvp\(\); return; \}/);
+  const pvpCentre = game.match(/function syncHudCentrePvp\(\)\s*\{([\s\S]*?)\n\}/);
+  assert.ok(pvpCentre, 'syncHudCentrePvp found');
+  assert.match(pvpCentre[1], /const foe = pvpFoeFor\(lp\);/);
+  assert.match(pvpCentre[1], /bossNameEl\.textContent = foe \? foe\.name : 'WAITING FOR RIVAL';/);
+  assert.match(pvpCentre[1], /bossTitleEl\.textContent = foe \? pvpCentreTitle\(foe\) : pvpModeInfo\(\)\.title;/);
+  assert.match(game, /function pvpCentreTitle\(foe\) \{\n\s*const status = foe\.dead \? 'DOWN' : `\$\{Math\.max\(0, Math\.ceil\(foe\.hp\)\)\} \/ \$\{foe\.maxHp\} HP`;\n\s*if \(pvpModeId\(\) === '1v1'\) return `PVP DUEL · \$\{status\}`;/);
+  assert.match(pvpCentre[1], /if \(hudCache\.boss !== bpct\) \{ hudCache\.boss = bpct; bossFill\.style\.width = bpct \+ '%'; \}/);
   // Local bar + party list carry the local fighter and both names/bars; character labels show in multiplayer.
   assert.match(game, /hudPlayerName\.textContent = lp\.name;/);
   assert.match(game, /hpText\.textContent = `\$\{Math\.max\(0, Math\.ceil\(lp\.hp\)\)\} \/ \$\{lp\.maxHp\}`;/);
   assert.match(game, /function renderPartyList\(\) \{[\s\S]*?<span class="party-name">\$\{escapeHtml\(p\.name\)\}\$\{p\.isLocal \? ' \(YOU\)' : ''\}<\/span>[\s\S]*?<span class="party-bar"><i style="width:\$\{pct\}%;/);
   assert.match(game, /const labelOpts = players\.length > 1 \? labelOptsOn : labelOptsOff;/);
-  assert.match(game, /hudDiffEl\.textContent = net\.pvp \? 'PVP · 1V1' :/);
-  assert.match(game, /hudCycleEl\.textContent = net\.pvp \? 'PVP 1V1' :/);
+  assert.match(game, /hudDiffEl\.textContent = net\.pvp \? 'PVP · ' \+ pvpModeInfo\(\)\.label :/);
+  assert.match(game, /hudCycleEl\.textContent = net\.pvp \? 'PVP ' \+ pvpModeInfo\(\)\.label :/);
   // Result screen text, buttons and styles.
   assert.match(game, /function duelEndTitleText\(info, abandoned, win\) \{\n\s*if \(abandoned\) return info\.title \|\| 'DUEL ENDED';\n\s*return win \? 'VICTORY' : 'DEFEAT';\n\}/);
   assert.match(game, /duelEndTitle\.textContent = duelEndTitleText\(info, abandoned, win\);/);
@@ -1149,14 +1164,14 @@ test('dash keeps an attack that is already running and never starts a new attack
 
 test('every title and pause button has a clear inline icon and dynamic labels keep it', () => {
   const html = read('index.html'), game = read('js/game.js'), css = read('style.css');
-  const titleAndPause = ['startBtn', 'hostBtn', 'pvpBtn', 'leaderboardBtn', 'joinBtn', 'resumeBtn', 'quitBtn', 'quitYesBtn', 'quitNoBtn'];
+  const titleAndPause = ['startBtn', 'multiplayerBtn', 'leaderboardBtn', 'joinBtn', 'resumeBtn', 'quitBtn', 'quitYesBtn', 'quitNoBtn'];
   for (const id of titleAndPause) {
     const b = buttonHtml(html, id);
     assert.match(b, /<svg class="btn-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false">[\s\S]*?<\/svg>/, '#' + id + ' has an icon');
     assert.match(b, /<span class="btn-label"[^>]*>[^<]+<\/span>/, '#' + id + ' keeps its text in .btn-label');
   }
   // The extra end-screen / ledger buttons share the same icon style.
-  for (const id of ['againBtn', 'endMenuBtn', 'leaveEndBtn', 'lbBackBtn', 'lbSummaryBtn', 'duelRematchBtn', 'duelMenuBtn', 'lobbyStartBtn', 'lobbyLeaveBtn', 'joinPickConfirm', 'joinPickCancel', 'copyLinkBtn', 'endRunBtn', 'endRunYesBtn', 'endRunNoBtn']) {
+  for (const id of ['againBtn', 'endMenuBtn', 'leaveEndBtn', 'lbBackBtn', 'lbSummaryBtn', 'duelRematchBtn', 'duelMenuBtn', 'lobbyStartBtn', 'lobbyLeaveBtn', 'joinPickConfirm', 'joinPickCancel', 'copyLinkBtn', 'endRunBtn', 'endRunYesBtn', 'endRunNoBtn', 'multiBackBtn', 'modeJoinBtn']) {
     assert.match(buttonHtml(html, id), /<svg class="btn-ico"/, '#' + id + ' has an icon');
   }
   assert.match(buttonHtml(html, 'pauseBtn'), /<svg class="hud-ico" viewBox="0 0 24 24"/, '#pauseBtn has a pause icon');

@@ -205,9 +205,11 @@ never under 1.5 s).
                                     'playing' or 'menu'
 
   'paused' overlays 'playing' (Esc / P). Resuming returns to the same state.
-  PvP duels use the same states but skip 'upgrade': the host runs two fighters
-  in arena A, and 'ended' opens #duelEnd with VICTORY/DEFEAT/OPPONENT LEFT/
-  THE HOST LEFT and a rematch or safe menu exit.
+  PvP rooms use the same states but skip 'upgrade': the host runs two or four
+  fighters in arena A, and 'ended' opens #duelEnd with VICTORY/DEFEAT/OPPONENT
+  LEFT/THE HOST LEFT and a rematch or safe menu exit. The Multiplayer screen
+  picks PvE (the old co-op raid, `net.modeId = 'pve'`) or a PvP mode (`1v1`,
+  `2v2`, `ffa` = 1v1v1v1).
 ```
 
 Pausing is a flag (`game.paused`) plus a `'paused'` state for input routing;
@@ -220,27 +222,53 @@ packets; the host sends snapshots. This removes lockstep drift and keeps one
 source of truth for damage, pickups, boss phases and duel hits.
 
 PvP deltas on this model:
-- `PVP 1V1` opens a host room with `net.pvp = true`; `maxPlayers()` is 2 and
-  the lobby renders two slots with a duel title, hint and `START THE DUEL`.
-  `welcome` carries `pv: 1`; a third joiner gets `full` with `pv: 1`, and a
-  joiner during a match gets `busy`. `joinRoom()` no longer resets the saga:
-  a co-op guest resets on its welcome (`!net.pvp`), while a PvP guest keeps
-  the solo saga. `goToMenu()` resets through `shouldResetSagaOnLeave()`, which
-  never resets for PvP or an unstarted co-op lobby.
-- `startPvpMatch()` resets both players to class base stats (no boons),
-  spawns them at `ARENA.cx ± 190` in arena A, and starts the normal
-  `updatePlayer` loop without stage, boss, pickups or hazards (`inMud` / `onIce`
-  return false in PvP). All player combat rules are the shared ones: class
-  attacks, charge, block, dash and the floor-plane tests in
-  `Core.floorMeleeHits` / `Core.floorBlockFaces`.
-- `pvpMeleeHit()` uses `meleeShapeHits` (floor plane) against the other
-  player and `hurtPlayer()` for front block, armor, parry, dash i-frames,
-  stamina and knockback; the post-hit invulnerability is shortened to 0.16 s
-  for duel exchanges. `endPvpRound()` sets `game.state = 'ended'` and sends
-  `en = { pvp, winnerId, winnerName, loserId, loserName }`; the guest
-  `applySnapshotEnded()` routes PvP results through `applyGuestDuelEnded()`,
-  which shows `#duelEnd` and never resets the saga; other results go through
-  `applyGuestRaidEnded()`.
+- The title screen has one `MULTIPLAYER` button in place of the old separate
+  PvP and Co-op buttons. It opens `#multiplayer`, which lists the PvP modes
+  (`1v1`, `2v2`, `ffa` = 1v1v1v1) and PvE (`pve`). `PVP_MODES` holds each
+  mode's label, required players and lobby/intro copy. `net.modeId` is
+  `'pve' | '1v1' | '2v2' | 'ffa'` and `net.pvp` is true for all PvP modes.
+  `normalizePvpMode()` falls back to `1v1`, `pvpRequiredPlayers()` returns 2
+  or 4, and `maxPlayers()` returns it only in PvP (4 for PvE). `pvpOpen(modeId)`
+  opens a PvP host room; `hostOpen()` opens the unchanged PvE raid room.
+  Opening the mode screen or a room never changes `save.class`, `save.name` or
+  the selected Viking; `armJoinClassPicker()` starts on `save.class` with the
+  confirm button enabled and the guest can still switch class before joining.
+- Lobby start is gated by `lobbyStartAllowed(isHost, count)`: the host needs
+  `net.status === 'ready'` and every PvP mode needs `count >=
+  pvpRequiredPlayers()`. `pvpLobbyStatus()` returns the plain `Waiting for
+  players: n / N. Need k more to start.` or full-room line. `renderLobby()`
+  disables `#lobbyStartBtn` with that rule, and `startPvpMatch()` plus the host
+  rematch handler repeat the count check. `welcome` carries `pv` and `md`; a
+  full room gets `full` with `pv` and `md`, and a joiner during a match gets
+  `busy`. `joinRoom()` does not reset the saga immediately: a PvE guest resets
+  on its welcome (`!net.pvp`), while a PvP guest keeps the solo saga.
+  `goToMenu()` resets through `shouldResetSagaOnLeave()`, which never resets
+  for PvP or an unstarted PvE lobby.
+- `startPvpMatch()` resets fighters to class base stats (no boons) and starts
+  the normal `updatePlayer` loop without stage, boss, pickups or hazards
+  (`inMud` / `onIce` return false in PvP). 1v1 keeps the two spots at
+  `ARENA.cx ± 190` in arena A. 2v2 pairs slots 0/1 as TEAM A and slots 2/3 as
+  TEAM B, spawning left and right through `pvpSpawnSpot()`; ffa uses the same
+  four spots with every Viking alone. All player combat rules are the shared
+  ones: class attacks, charge, block, dash and the floor-plane tests in
+  `Core.floorMeleeHits` / `Core.floorBlockFaces`. `startPvpMatch()` calls
+  `refreshHostPeerSeen()` so rivals who waited through a long lobby are not
+  treated as silent on the first match tick.
+- `pvpTeamFor(p)` maps a slot to team 0/1 in 2v2 and returns null otherwise;
+  `pvpSameTeam(a, b)` and `pvpValidTargets(p)` exclude dead players and (in
+  2v2) teammates from auto-aim, the centre HUD rival pick and melee swings.
+  `pvpMeleeHit()` loops over `pvpValidTargets(p)` through
+  `pvpApplyMeleeHit()` (using `meleeShapeHits` on the floor plane and
+  `hurtPlayer()` for front block, armor, parry, dash i-frames, stamina and
+  knockback; post-hit invulnerability is shortened to 0.16 s), so friendly
+  fire cannot hurt a teammate even when the swing overlaps them.
+  `pvpCheckRoundEnd()` ends 1v1/ffa when one Viking remains and 2v2 when no
+  enemy-team Viking is alive. `endPvpRound()` sets `game.state = 'ended'` and
+  sends `en = { pvp, winnerId, winnerName, loserId, loserName, winnerTeam }`
+  (`winnerTeam` only in 2v2); `pvpLocalWon()` lets both members of the winning
+  2v2 team see VICTORY. The guest `applySnapshotEnded()` routes PvP results
+  through `applyGuestDuelEnded()`, which shows `#duelEnd` and never resets the
+  saga; other results go through `applyGuestRaidEnded()`.
 - `HOST_HANDLERS.rematch` calls `startPvpMatch()` on the host; a guest's
   REMATCH sends `{ t: 'rematch' }`. `onPvpGuestLeftMatch()` shows OPPONENT LEFT
   and removes the rival (`onPvpGuestLeft()` chooses the lobby or match path);
@@ -256,10 +284,12 @@ PvP deltas on this model:
   `hideAllOverlays()`. `#duelEnd` buttons and Enter/Escape call `duelRematch()`
   or `goToMenu()`. Duel paths never call `recordEndRun`, `saveBest`,
   `applyFreshSaga` or `resetSagaProgress`.
-- HUD in PvP: left bar is the local fighter, centre bar (`syncHudCentre`
-  PvP branch) shows the rival's name and HP, `renderPartyList()` lists both
-  rows, and the multiplayer label options tag both fighters. Host pause
-  snapshots pause the guest; guest local pause only offers LEAVE THE DUEL.
+- HUD in PvP: left bar is the local fighter, centre bar (`syncHudCentre` ->
+  `syncHudCentrePvp`) shows the nearest valid rival's name and HP (`PVP DUEL ·
+  ...` in 1v1, `PVP <label> · ...` otherwise), `renderPartyList()` lists all
+  fighters (with TEAM A/TEAM B tags in 2v2), and `updateDiffText` uses `PVP ·
+  <mode label>`. Host pause snapshots pause the guests; guest local pause only
+  offers LEAVE THE DUEL.
 
 ```
    GUEST                              HOST
