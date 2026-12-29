@@ -3282,3 +3282,131 @@ A real Discord OAuth sign-in, signed score post and sign-out still need the
 owner's own Discord account. The Worker's reject paths, one-time state/code
 handling (including concurrency) and production endpoints are verified; no
 valid Discord login code can be created without that account.
+
+## Part V — Round 17 deep audit (2026-12-29)
+
+### What changed
+
+1. **Boss projectile speed drifted from the party boon average after a roster
+   change.** `rescaleBossForParty()` updated HP, `dmgMul`, `speedMul`, `pace`
+   and `castMul` when a player joined, left or rejoined mid-fight, but left
+   `boss.projMul` at the old party average, so projectile and dash speeds
+   stayed tuned for players who were gone. It now recomputes `boss.projMul`
+   with the same capped `1 + .015·(order−1) + .04·(cycle−1) + .04·power`
+   formula as `makeBoss()`. **Evidence:** `tests/round17-audit.test.cjs` covers
+   shrink and cap cases; live host with a boon guest at power 0.265 showed
+   `projMul 1.0106` and after the guest left `projMul 1` (power 0).
+2. **A one-way guest→host message loss left a frozen guest and a host ghost.**
+   Live loss testing on the round-16 build showed 2.4 s of dropped guest input
+   recovered and a 7.7 s host→guest snapshot blackout returned the guest to the
+   menu with `The host connection was lost.` and cleaned up the host, but 8.8 s
+   of dropped guest→host input while host snapshots kept flowing left the guest
+   `playing` with almost no movement and no message, while the host kept a
+   stopped player with a frozen `netInputSeq`. Fix: snapshots now carry `sq`
+   (last accepted input seq) in each player record; `resendWelcome()` sends
+   `ak: 1`; a guest enables `net.ackSupported` only from a host that sends
+   `ak`, so older hosts are unaffected. `applySnapshotPlayer()` calls
+   `noteGuestInputAck()`, and any newer acknowledgment clears
+   `net.inputUnackedSince` (even while newer packets are still in flight, so
+   continuous aiming/movement never trips the timeout). `guestSendInput()`
+   calls `noteGuestInputSent()` only for packets actually sent; leaving play and
+   waking clear the clock. `isCoopHostSilent()` now also fires after 7 s of
+   unacknowledged guest input with snapshots still arriving, returning the
+   guest to the menu with the same clear `The host connection was lost.`
+   message. On the host, `onHostData()` records `entry.guestHidden` from the
+   cancel packet (`c: 1`) and clears it on the next regular input;
+   `checkSilentCoopGuests()` closes and removes a non-hidden co-op guest silent
+   for 7 s while playing, while a hidden/sleeping guest keeps its exemption.
+   **Evidence:** 5 new tests in `tests/round17-audit.test.cjs` (now 317 total,
+   all passing; complexity guard passes; `js/core.js` remains 100 % lines,
+   99.36 % branches, 100 % functions). Live on `e87463f`: 8.2 s continuous
+   movement + aiming stayed `playing`; a 2.4 s input blackout recovered with
+   `unacked` returning to 0 and the host player moving again; a 7.6 s uplink
+   break returned the guest to the menu and removed the guest on the host with
+   boss HP 1219→739; a hidden guest marked by a real cancel packet was kept
+   past 7.8 s while a visible silent guest was dropped after 7.6 s with the
+   guest showing `The host closed the raid.`; zero console/page errors and zero
+   failed requests.
+
+### Verified live before the release deploy
+
+- **Guest rejoin during an active boss phase (room `W362KT`, 1280×720):**
+  host AUDIT + guest RIVAL on Skarn phase 2 (rage cast `castT 1.83/3`, boss
+  548/1219, overlay on). Closing RIVAL mid-charge rescaled the host's boss to
+  739 max HP (same 45 % ratio), `partySize 1`, `dmgMul 1.02`. A new guest
+  SIGNE (Sigrún) joined while the host held the boss in a phase-2 `slam` cast;
+  SIGNE entered `playing` immediately with `welcome:true`, `myId:2`, exactly
+  two unique players (`AUDIT` Bjorn 91/135 preserved, `SIGNE` Sigrún 100/100),
+  one connection, boss `skarn` 548/1219 phase 2 overlay on and `castT` aligned
+  with the host, zero enemies/telegraphs on the guest, and no old RIVAL
+  player. Holding `KeyJ` produced guest charging true on both tabs
+  (`chargeT 0.58` on the host's copy) and release sent one host attack packet
+  `{type:2,charge:1}`; no console or page errors, bad responses or failed
+  requests.
+- **Roster shrink, records and fair solo fight (room `9JA3NH`):** 3-player
+  start (AUDIT/RIVAL/SIGNE) on Skarn phase 2 (765/1700, ratio 0.45); closing
+  RIVAL mid-boss left AUDIT+SIGNE, one connection, boss 549/1219 (ratio 0.45)
+  and overlay on. Jumping to the final boss and killing it produced the same
+  SAGA COMPLETE result on host and guest (score 31,045, 2-player party),
+  one local run with the 2-player party, one highlighted leaderboard row,
+  save cycle 1 / runActive false, and the guest waiting `WAITING FOR HOST` /
+  `THE HOST STARTS THE NEXT RAID`. Host rematch (summary → NEW RAID) put both
+  in a fresh 2-player raid (boss 1219 max, upgrades cleared). Closing SIGNE in
+  that boss left the host solo with boss max 739 (ratio 0.599); a solo loss
+  showed the solo `VALHALLA WAITS` copy, board row `SKARN 10`, fresh save,
+  two local runs (victory with party of 2, defeat with empty party) and a
+  sign-in prompt; TRY AGAIN started a solo boss with max 739 equal to
+  `expectedMax`, party size 1 and overlay on. Zero errors, bad responses or
+  failed requests.
+- **Throttled and lossy network:** the pre-fix round-16 build recovered from
+  4 s of 130 ms-delayed + every-third-dropped snapshots (boss x/HP/phase/
+  overlay matched, seq caught up) and from 2.4 s of dropped inputs (held and
+  released movement settled, no stale walking); 7.7 s host→guest silence
+  returned the guest to the menu with `The host connection was lost.` and
+  left the host playing with one player and boss 739. The one-way break above
+  was the gap that led to the ack/hidden-guest fix; all post-fix checks passed
+  with zero errors/failures.
+- **Final live sweep (live `e87463f`, Chromium 161, 1280×720, 2560×1440 and
+  844×390 touch):** every viewport passed all checks with zero console errors,
+  page errors, failed requests or HTTP errors. Title cards listed BJORN,
+  ASTRIÐ, HALVAR and SIGRÚN; each class was picked with a real click/tap,
+  started, moved with `KeyD` or the touch joystick (`input.touchMoveX −0.99`),
+  held Strike until the ready pulse (`chargeReadyFired` true, full `chargeT`
+  for unarmed 0.42 / spear 0.58 / sword 0.74 / axe 0.96, `chargeReadyT > 0`),
+  released into an attack, and paused/resumed via Escape or the touch pause
+  and resume buttons. The save/run lock survived a real reload mid-run: all
+  four class cards were disabled (`classPick.locked`), `END CURRENT RUN` was
+  visible, the start label read `CONTINUE THE SAGA`, and the name `AUDIT`
+  stayed; confirming end-run cleared the save and enabled all cards again.
+  Three defeats (`VALHALLA WAITS`) and one victory (`SAGA COMPLETE`, ledger
+  auto-open, one `.lb-entry.mine` with `aria-current="true"`, `SAGA SUMMARY`
+  to the result screen) recorded four local runs per viewport; the menu
+  leaderboard showed all four local rows (SIGRÚN, HALVAR, ASTRIÐ, BJORN) among
+  14 shared runs (`SHARED ONLINE · 14 RUNS`). All ten phase-2 overlays
+  (`skarn`, `syldr`, `vargr`, `fafnir`, `mordred`, `ran`, `eirvig`,
+  `ironblood`, `hrimgrim`, `nidhogg`) reported `isOn`, with rising back,
+  front and tint draw counts for each boss (8–15 draws per 220 ms sample).
+  Fresh live screenshot at 1280×720: `shots/round17-live-sweep.png` (Ironblood
+  phase 2, overlay on, charged ready light and `CHARGE READY · RELEASE`).
+- **30-minute phone touch soak (live `e87463f`, Chromium 161, real CDP touch
+  input, 1,853.7 s / 30.9 min total):** landscape 844×390 ran 9 chunks /
+  915.4 s (15.26 min): 90 loops, 90 phase-2 overlays covering all ten bosses in
+  every chunk, 180 joystick-move, 180 STRIKE-charge (including 90 third-finger
+  DASH), 90 BLOCK, 90 release, 90 neutral-release checks, and 18
+  touch pause/resume pairs, all passing. Frames averaged ~16.68 ms with p99
+  16.8 ms and max 33.5 ms; zero frames over 50 ms, zero long tasks, zero
+  console or page errors and zero failed requests; heap stayed 8.66–31.3 MB
+  and ended at 14.42 MB. Portrait 390×844 is intentionally the rotate-hint
+  screen (`TURN YOUR PHONE SIDEWAYS` / `The raid needs a wider shield wall.`);
+  it ran 9 chunks / 938.3 s (15.64 min): 197 loops, 1,379 taps, 394 swipes, 197
+  multi-touch pinch/drags, and 197 blocked start-button and 197 blocked
+  control attempts with the full-viewport overlay covering 390×844 every
+  loop. Frames averaged 16.67–16.73 ms with p99 16.8 ms; zero errors, zero
+  failed requests and zero fails; seven initial-paint long tasks (max 163 ms)
+  occurred across eight fresh browser launches, none in follow-up chunks, and
+  heap stayed flat (no growth).
+
+### Remaining external check
+
+A real Discord OAuth sign-in, signed score post and sign-out still need the
+owner's own Discord account.

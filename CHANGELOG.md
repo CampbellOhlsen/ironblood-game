@@ -8,6 +8,60 @@ All notable changes to IRONBLOOD are listed here. The format follows
 
 ### Added
 
+- 2026-12-29: round-17 deep audit. `rescaleBossForParty()` now recomputes
+  `boss.projMul` with the same capped party-boon formula as `makeBoss()`, so
+  a roster shrink or rejoin during a fight scales projectile and dash speeds
+  with health, damage, speed and cast time. Co-op guests now acknowledge
+  input sequences: every `snapPlayer` record carries `sq` (last accepted
+  `netInputSeq`) and `resendWelcome()` sends `ak: 1`. New hosts enable
+  `net.ackSupported`; `applySnapshotPlayer()` calls `noteGuestInputAck()` and
+  any newer ack clears `net.inputUnackedSince`, even while later packets are
+  in flight. `guestSendInput()` calls `noteGuestInputSent()` when a packet is
+  actually sent, `guestNetTick()` clears the unacked clock outside `playing`,
+  and `noteVisibleWake()` clears it on wake. `isCoopHostSilent()` now also
+  fires after 7 s of unacknowledged guest input with snapshots still arriving,
+  returning the guest to the menu with `The host connection was lost.` instead
+  of a frozen screen. On the host, `onHostData()` records `entry.guestHidden`
+  from the round-10 cancel flag (`c: 1`) and clears it on the next regular
+  input; `checkSilentCoopGuests()` closes and removes a non-hidden co-op guest
+  silent for 7 s while playing, while a sleeping hidden guest is kept. Added
+  `tests/round17-audit.test.cjs` (5 tests). **Checks:** 317 tests pass (312
+  existing + 5 new); the complexity guard passes; `js/core.js` coverage stays
+  100 % lines, 99.36 % branches and 100 % functions. Live round-17 audit:
+  guest rejoin during a phase-2 boss cast resumed the same fight with matching
+  HP, charge state, boss phase/overlay and one connection; closing a guest
+  mid-boss rescaled HP and kept the fight, 3→2→1 roster shrink preserved
+  victory/defeat records, leaderboard rows, local runs and solo boss HP 739;
+  slow/lossy snapshots and inputs recovered with no stuck movement, a 7 s
+  one-way uplink break returned the guest to the menu and cleaned up the host
+  (boss 1219→739), a visible silent guest was dropped by the host while a
+  hidden guest was kept for 7.8 s, and boon power 0.265 gave `projMul` 1.0106
+  before the guest left and 1 after. Final live sweep at 1280×720, 2560×1440
+  and 844×390 touch passed every check: all four classes (Bjorn unarmed
+  135 HP, Astrið spear 100 HP, Halvar sword 125 HP, Sigrún axe 100 HP) moved
+  with real keys or the touch joystick, charged to a ready pulse
+  (`chargeReadyFired`, `chargeReadyT > 0`, full `chargeT`), released into an
+  attack, paused and resumed; the save/run lock blocked all four class cards
+  after a reload mid-run (start label `CONTINUE THE SAGA`, `END CURRENT RUN`
+  visible) and cleared cleanly; three defeats and one victory recorded four
+  local runs per viewport, with the victory ledger auto-opening and marking one
+  row (`aria-current="true"`), and the menu ledger showing all four local rows
+  among 14 shared runs. All ten phase-2 boss overlays (`skarn`, `syldr`,
+  `vargr`, `fafnir`, `mordred`, `ran`, `eirvig`, `ironblood`, `hrimgrim`,
+  `nidhogg`) reported `isOn`, and each backend, front and tint draw path ran
+  (counts rose for every boss), with zero console errors, page errors, failed
+  requests or HTTP errors at each viewport. Live screenshot:
+  `shots/round17-live-sweep.png`. The 30.9-minute phone touch soak ran 287
+  real-touch loops: 15.26 min landscape 844×390 gameplay with 90 loops, 90
+  phase-2 overlays (all ten bosses every chunk), 180 move, 180 charge, 90
+  dash, 90 block, 90 release and 90 neutral checks, 18 touch pause/resume
+  pairs, frame average ~16.68 ms, p99 16.8 ms, max 33.5 ms, zero frames over
+  50 ms, zero long tasks, zero console or page errors, and heap 8.66–31.3 MB
+  ending 14.42 MB; plus 15.64 min portrait 390×844 rotate-hint coverage with
+  197 loops, 1,379 taps, 394 swipes, 197 multi-touch gestures and 197 blocked
+  start/control attempts, frame average 16.67–16.73 ms, p99 16.8 ms, zero
+  errors and 7 initial-paint long tasks (max 163 ms) across 8 fresh launches,
+  none in follow-up chunks. Details are recorded in `docs/CODE-REVIEW.md` Part V.
 - 2026-12-29: round-16 deep audit. Guest PvP duel end results now use a
   dedicated sanitizer: only the duel fields `{ pvp, abandoned, silent, title,
   text, winnerId, loserId, winnerName, loserName, winnerTeam }` cross the

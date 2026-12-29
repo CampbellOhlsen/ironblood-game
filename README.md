@@ -112,7 +112,7 @@ render.yaml           Render Blueprint (static site named "ironblood")
 The test suite uses Node's built-in runner (Node 20+) and needs no install:
 
 ```sh
-npm test                # 312 tests: unit, edge, integration, leaderboard, ready flash, presence, Discord sign-in, spawn safety, boss phase-2 balance, boss overlay drawing, UI wiring/security, refactor, settings, split helpers, multiplayer modes, round-3/6/7/8/9/10/15/16 regressions, complexity and perf budgets
+npm test                # 317 tests: unit, edge, integration, leaderboard, ready flash, presence, Discord sign-in, spawn safety, boss phase-2 balance, boss overlay drawing, UI wiring/security, refactor, settings, split helpers, multiplayer modes, round-3/6/7/8/9/10/15/16/17 regressions, complexity and perf budgets
 npm run test:coverage   # line/branch coverage for js/core.js
 ```
 
@@ -176,6 +176,10 @@ visible mode-screen Peer errors, clearing the mode error on room-code typing
 and lobby entry/leave focus. `tests/round16-audit.test.cjs` (1 test) checks
 that guest duel end results keep only duel fields and raid results keep only
 raid fields, with clamped text, names and numeric fields.
+`tests/round17-audit.test.cjs` (5 tests) covers boss projectile-speed rescaling
+when the party boon average changes, the host dropping a silent co-op guest
+while keeping a hidden guest, guest input-ack progress and timeout rules, and
+the snapshot `sq` / welcome `ak` / cancel-packet hidden-flag wiring.
 `tests/class-lock.test.cjs` (2 tests) runs the menu in a VM with saved mid-run
 cycle-2 and stale `runActive:false` saves for all four classes, checks the
 picker lock blocks class changes, and confirms END CURRENT RUN clears the
@@ -193,13 +197,15 @@ Part A heuristic (1 + `if`/`for`/`while`/`case`/`catch` + `&&`/`||`/`?`).
 
 The suite also covers the extra hard wave rules, unseen-boon weighting and saved history, floor-plane aim/hit/block helpers, the new 0.18 s charge hold delay, `inFloorLine`/`inFloorCone` floor-plane enemy markers, the stamina bar and pause-name rules, the ten-boss rotation/scaling/cycle and leaderboard counts, the two new lords and stages, the run-in-progress class lock and main-menu end-run confirm, and the PvP room, host-authoritative combat, HUD, rematch and disconnect wiring.
 
-Current result: 312 tests pass (core 80, leaderboard 5, leaderboard state 6,
+Current result: 317 tests pass (core 80, leaderboard 5, leaderboard state 6,
 ready flash 3, perf 6, presence 24, discord 11, UI 52, refactor 8, spawn safety 6, boss phase-2 balance 10, boss overlay drawing 9, class lock 2, settings 9, art splits 6,
 boss/arena splits 4, game splits 7, multiplayer modes 14, small-module splits 3, sprite/fx splits 4,
 round-3 integration 4, round-6 abuse/accessibility 7, round-7 failure and save
 warning 8, round-8 save/storage/focus 3, round-9 save/network/rematch 7,
-round-10 visibility/sleep/save/race 7, round-15 audit 5, round-16 audit 1, complexity 1); `js/core.js` is at 100 % lines, 99.36 % branches and
-100 % functions. Round 16 added `tests/round16-audit.test.cjs` and one
+round-10 visibility/sleep/save/race 7, round-15 audit 5, round-16 audit 1, round-17 audit 5, complexity 1); `js/core.js` is at 100 % lines, 99.36 % branches and
+100 % functions. Round 17 added `tests/round17-audit.test.cjs` for party
+projectile rescaling, silent co-op guest cleanup with a hidden-tab exemption,
+and guest input-ack timeouts plus their snapshot/welcome fields. Round 16 added `tests/round16-audit.test.cjs` and one
 concurrency test in `tests/discord.test.cjs` for the slim duel result payload
 and single-use OAuth callbacks/login codes. Round 15 added `tests/round15-audit.test.cjs` and grew
 `tests/bosstransform-draw.test.cjs` to 9 tests for zero warm-frame radial and
