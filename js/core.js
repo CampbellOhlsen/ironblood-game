@@ -116,7 +116,7 @@
     // A huge stored/wire string is scanned only up to a bounded prefix so a
     // malformed name cannot burn the main thread in regex passes.
     const scan = cap > 0 && s.length > cap * 16 + 64 ? s.slice(0, cap * 16 + 64) : s;
-    return scan.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, cap);
+    return scan.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, cap);
   }
 
   /**

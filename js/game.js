@@ -4301,6 +4301,7 @@ function finishEndScreen(info, victory, run) {
 }
 function endGame(victory) {
   if (game.state === 'ended') return;
+  releaseSoloRunLock();
   // Save the run cycle before a defeat resets the saga to cycle 1.
   const runCycle = game.cycle;
   setTouchVisible(false);
@@ -7962,6 +7963,7 @@ function shouldResetSagaOnLeave(wasHost, wasGuest, wasPvp, coopUnstarted) {
   return (wasHost || wasGuest) && !wasPvp && !coopUnstarted;
 }
 function goToMenu(message, kind) {
+  releaseSoloRunLock();
   const wasHost = net.mode === 'host';
   const wasGuest = net.mode === 'guest';
   const wasPvp = !!net.pvp;
@@ -10040,6 +10042,51 @@ function togglePause() {
   else if (game.state === 'paused') resumeHostGame();
 }
 
+/* A saved solo run has one owner across all tabs of this browser. Web Locks
+   releases automatically when a tab closes or reloads, so a crashed tab can
+   never leave the saga locked. A second tab may still launch practice runs. */
+const SOLO_RUN_LOCK = 'ironblood-solo-run';
+let soloRunLockHeld = false;
+let soloRunLockPending = false;
+let soloRunLockRelease = null;
+function soloRunLockAvailable() {
+  return typeof navigator !== 'undefined' && !!navigator.locks && typeof navigator.locks.request === 'function';
+}
+function releaseSoloRunLock() {
+  const done = soloRunLockRelease;
+  soloRunLockRelease = null;
+  soloRunLockHeld = false;
+  if (done) done();
+}
+function showSoloRunLockBusy() {
+  const msg = 'A run is already active in another tab. Close that tab to continue here.';
+  if (menuEl && !menuEl.classList.contains('hidden')) setMenuStatus(msg, 'err');
+  else flashGameNotice(msg, 'warn', 5200);
+}
+function soloRunLockNeeded() {
+  return net.mode === 'solo' && soloRunLockAvailable();
+}
+function beginHeldSoloRun(resolve, start) {
+  soloRunLockHeld = true;
+  soloRunLockRelease = resolve;
+  start();
+  if (game.state !== 'playing' && game.state !== 'paused') releaseSoloRunLock();
+}
+function withSoloRunLock(start) {
+  if (!soloRunLockNeeded() || soloRunLockHeld) { start(); return; }
+  if (soloRunLockPending) return;
+  soloRunLockPending = true;
+  navigator.locks.request(SOLO_RUN_LOCK, { ifAvailable: true }, function (lock) {
+    soloRunLockPending = false;
+    if (!lock) { showSoloRunLockBusy(); return null; }
+    return new Promise(function (resolve) { beginHeldSoloRun(resolve, start); });
+  }).catch(function () {
+    soloRunLockPending = false;
+    if (soloRunLockHeld) { releaseSoloRunLock(); return; }
+    start();
+  });
+}
+
 function onNewCycle() {
   if (game.state !== 'ended' || isGuest() || net.pvp) return;
   if (net.mode === 'host') {
@@ -10069,11 +10116,11 @@ function onAgain() {
   if (net.pvp) { duelRematch(); return; }
   const info = game.endInfo || {};
   if (info.practice) { goToMenu('', ''); return; }
-  if (info.victory) { onNewCycle(); return; }
+  if (info.victory) { withSoloRunLock(onNewCycle); return; }
   // Defeat: start again from boss 1 with the party's names and classes kept
   // and every boon cleared (fresh saga).
   if (net.mode === 'host' && players.length === 0) players = [createPlayer(0, 0, true)];
-  startGame();
+  withSoloRunLock(() => startGame());
 }
 
 /* ============================================================
@@ -10309,7 +10356,7 @@ function menuEnterReady() {
 }
 function handleNonPlayingEnterKey(e) {
   if (controlsIntroOpen()) { e.preventDefault(); hideControlsIntro(true); return; }
-  if (game.state === 'menu' && menuEnterReady()) { e.preventDefault(); startGame(); return; }
+  if (game.state === 'menu' && menuEnterReady()) { e.preventDefault(); withSoloRunLock(() => startGame()); return; }
   if (game.state === 'ended' && !againBtn.disabled) { e.preventDefault(); onAgain(); return; }
   if (game.state === 'paused' && !isGuest()) { e.preventDefault(); togglePause(); }
 }
@@ -10391,7 +10438,36 @@ function handleMultiplayerKey(e, tag) {
   return true;
 }
 
-const KEY_GUARDS = [handleQuitConfirmKey, handleEndRunConfirmKey, handleMultiplayerKey, handleJoiningKey, handleLeaderboardKey, handleDuelEndKey];
+function modalDialogEl() {
+  if (controlsIntroOpen()) return controlsIntroEl;
+  if (isQuitConfirmOpen()) return quitConfirmEl;
+  if (isEndRunConfirmOpen()) return endRunConfirmEl;
+  return null;
+}
+function modalFocusableItems(dialog) {
+  const list = dialog.querySelectorAll('button, input, select, textarea, a[href], [tabindex]');
+  return Array.prototype.filter.call(list, function (el) {
+    if (el.disabled || el.tabIndex < 0 || el.classList.contains('hidden')) return false;
+    return el.getClientRects().length > 0;
+  });
+}
+function modalTabTarget(dialog, active, items, backwards) {
+  const first = items[0], last = items[items.length - 1];
+  const inside = dialog.contains(active);
+  if (backwards) return !inside || active === first ? last : null;
+  return !inside || active === last ? first : null;
+}
+function handleModalTabKey(e) {
+  if (e.code !== 'Tab' && e.key !== 'Tab') return false;
+  const dialog = modalDialogEl();
+  if (!dialog) return false;
+  const items = modalFocusableItems(dialog);
+  if (!items.length) { e.preventDefault(); return true; }
+  const target = modalTabTarget(dialog, document.activeElement, items, e.shiftKey);
+  if (target) { e.preventDefault(); target.focus(); }
+  return true;
+}
+const KEY_GUARDS = [handleModalTabKey, handleQuitConfirmKey, handleEndRunConfirmKey, handleMultiplayerKey, handleJoiningKey, handleLeaderboardKey, handleDuelEndKey];
 
 function handleButtonPauseKey(e) {
   if (!isPauseKey(e.code)) return false;
@@ -10507,7 +10583,7 @@ function bindKeyboardAndMouse() {
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 }
 
-function onStartButtonClick() { if (game.state === 'menu' || game.state === 'ended') startGame(); }
+function onStartButtonClick() { if (game.state === 'menu' || game.state === 'ended') withSoloRunLock(() => startGame()); }
 function onLobbyLeaveClick() { goToMenu('', ''); focusEl(multiplayerBtn); }
 function openLeaderboardFromMenu() { if (game.state === 'menu' && !game.boardOpen) openLeaderboard(null, 'menu'); }
 

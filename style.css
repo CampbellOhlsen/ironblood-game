@@ -4992,12 +4992,12 @@ input.dev-toggle {
   #menu .logo { font-size: 44px; letter-spacing: 2px; text-shadow: 2px 2px 0 #000; }
   #menu .tagline { font-size: 12px; letter-spacing: 2px; }
   #menu .menu-rule { width: 140px; height: 3px; margin: 2px 0 1px; }
-  #menu .menu-facts { font-size: 10.5px; letter-spacing: 1px; }
-  #menu .menu-save { gap: 2px; margin-top: 3px; }
-  #menu .menu-cycle, #menu .menu-best { font-size: 10.5px; letter-spacing: 1px; }
-  #menu .menu-progress { font-size: 10px; letter-spacing: .5px; max-width: 300px; }
-  #menu .menu-boons { font-size: 9.5px; letter-spacing: .5px; }
-  #menu .menu-end-run { min-height: 40px; padding: 4px 8px 2px; font-size: 11px; }
+  #menu .menu-facts { font-size: 12px; letter-spacing: .5px; }
+  #menu .menu-save { gap: 1px; margin-top: 2px; }
+  #menu .menu-cycle, #menu .menu-best { font-size: 12px; letter-spacing: .5px; }
+  #menu .menu-progress { font-size: 12px; letter-spacing: .2px; max-width: 320px; }
+  #menu .menu-boons { font-size: 12px; letter-spacing: .2px; }
+  #menu .menu-end-run { min-height: 40px; padding: 4px 8px 2px; font-size: 12px; }
   #menu .menu-end-note { display: none; }
   #menu .menu-panel {
     width: 350px;
@@ -5009,29 +5009,29 @@ input.dev-toggle {
     overflow-x: hidden;
     scrollbar-width: thin;
   }
-  #menu .menu-home { padding-bottom: 42px; gap: 5px; }
-  #menu .menu-panel-kicker { font-size: 11px; letter-spacing: 2px; }
+  #menu .menu-home { padding-bottom: 42px; gap: 4px; }
+  #menu .menu-panel-kicker { font-size: 12px; letter-spacing: 1.5px; }
   #menu .menu-panel-title { font-size: 21px; letter-spacing: 1px; }
   #menu .mode-pick, #menu .mode-pick-cards { gap: 6px; }
   #menu .menu-mode-card { min-height: 46px; padding: 4px 10px; gap: 8px; box-shadow: 4px 4px 0 #000; }
   #menu .menu-mode-card.menu-mode-multi { min-height: 46px; }
   #menu .menu-mode-card .mode-name { font-size: 20px; letter-spacing: 1px; }
-  #menu .menu-mode-card .mode-note { font-size: 10.5px; letter-spacing: 1px; }
+  #menu .menu-mode-card .mode-note { font-size: 12px; letter-spacing: .5px; }
   #menu .menu-util-row { gap: 6px; }
   #menu .menu-util-row .btn { min-height: 40px; padding: 4px 2px; font-size: 12.5px; letter-spacing: .5px; gap: .25em; }
   #menu .menu-name-block { gap: 2px; }
-  #menu .name-label { font-size: 11px; letter-spacing: 1.5px; }
+  #menu .name-label { font-size: 12px; letter-spacing: 1px; }
   #menu .menu-name-row { min-height: 42px; }
   #menu .menu-name-row .name-input { padding: 4px 8px; font-size: 16px; letter-spacing: .5px; }
-  #menu .menu-name-row .discord-btn { min-height: 40px; margin: 1px; padding: 4px 6px; font-size: 10.5px; letter-spacing: 0; gap: 3px; }
+  #menu .menu-name-row .discord-btn { min-height: 40px; margin: 1px; padding: 4px 5px; font-size: 12px; letter-spacing: 0; gap: 3px; }
   #menu .menu-name-row .discord-btn .discord-logo { height: 12px; }
-  #menu .discord-locked { font-size: 11px; gap: 4px; }
-  #menu .discord-locked .discord-logo { height: 10px; }
-  #menu .discord-locked .discord-signout { min-height: 40px; padding: 4px 8px; font-size: 11px; }
-  #menu .discord-status, #menu .name-error, #menu .menu-status { font-size: 10.5px; letter-spacing: 0; }
-  #menu .menu-join-row { gap: 5px; font-size: 10px; letter-spacing: .5px; }
-  #menu #joinCode { min-height: 40px; height: 40px; font-size: 14px; padding: 0 5px; }
-  #menu .menu-join-row .btn-mini { min-height: 40px; padding: 4px 7px; font-size: 11px; gap: 2px; }
+  #menu .discord-locked { font-size: 12px; gap: 4px; }
+  #menu .discord-locked .discord-logo { height: 12px; }
+  #menu .discord-locked .discord-signout { min-height: 40px; padding: 4px 8px; font-size: 12px; }
+  #menu .discord-status, #menu .name-error, #menu .menu-status { font-size: 12px; letter-spacing: 0; }
+  #menu .menu-join-row { gap: 4px; font-size: 12px; letter-spacing: 0; }
+  #menu #joinCode { min-height: 40px; height: 40px; font-size: 14px; padding: 0 4px; }
+  #menu .menu-join-row .btn-mini { min-height: 40px; padding: 4px 6px; font-size: 12px; gap: 2px; }
   #menu .menu-join-row .btn-ico { width: .9em; height: .9em; }
   #menu:not(.hidden):not(.menu-mode-on) ~ .audio-toggle {
     left: calc(100% - 338px);
@@ -5049,7 +5049,7 @@ input.dev-toggle {
   #menu:not(.hidden):not(.menu-mode-on) ~ .vol-panel .vol-row { display: grid; grid-template-columns: 58px minmax(0, 1fr); align-items: center; gap: 4px; }
   #menu:not(.hidden):not(.menu-mode-on) ~ .vol-panel .vol-head { gap: 3px; }
   #menu:not(.hidden):not(.menu-mode-on) ~ .vol-panel .vol-label,
-  #menu:not(.hidden):not(.menu-mode-on) ~ .vol-panel .vol-value { font-size: 9.5px; letter-spacing: .5px; }
+  #menu:not(.hidden):not(.menu-mode-on) ~ .vol-panel .vol-value { font-size: 12px; letter-spacing: .2px; }
   #menu.menu-mode-on .menu-shell {
     grid-template-columns: minmax(0, 1fr) 360px;
     gap: 8px;
@@ -5057,65 +5057,69 @@ input.dev-toggle {
   }
   #menu.menu-mode-on .menu-emblem { width: 116px; height: 116px; }
   #menu.menu-mode-on .logo { font-size: 34px; letter-spacing: 2px; }
-  #menu.menu-mode-on .tagline { font-size: 10.5px; letter-spacing: 1.5px; }
-  #menu.menu-mode-on .menu-right { justify-content: flex-start; gap: 4px; overflow-y: auto; overflow-x: hidden; padding-bottom: 2px; scrollbar-width: thin; }
+  #menu.menu-mode-on .tagline { font-size: 12px; letter-spacing: 1px; }
+  #menu.menu-mode-on .menu-right { justify-content: flex-start; gap: 2px; overflow-y: auto; overflow-x: hidden; padding-bottom: 0; scrollbar-width: thin; }
   #menu.menu-mode-on .menu-panel {
+    flex: 0 0 auto;
     width: 100%;
     height: auto;
     max-height: none;
-    padding: 8px 10px;
+    padding: 6px 10px;
     box-shadow: 6px 6px 0 #000;
     overflow: hidden;
   }
-  #menu .menu-setup { gap: 5px; }
+  #menu .menu-setup { gap: 3px; }
+  #menu .menu-setup .menu-actions .btn { min-height: 40px; }
+  #menu .class-pick.locked .menu-class-card.on::after { top: -.55em; right: .15em; padding: 0 .25em; font-size: 12px; }
   #menu .menu-setup-head { gap: 8px; align-items: flex-start; }
   #menu .menu-panel-title, #menu .menu-setup-title { font-size: 20px; letter-spacing: 1px; }
-  #menu .menu-setup-titles .menu-panel-kicker { font-size: 11px; letter-spacing: 2px; }
+  #menu .menu-setup-titles .menu-panel-kicker { font-size: 12px; letter-spacing: 1.5px; }
   #menu .btn-back { min-height: 40px; padding: 5px 10px 3px; font-size: 12px; box-shadow: 2px 2px 0 #000; }
   #menu .menu-setup .class-pick, #menu .menu-setup .diff-pick { gap: 4px; align-items: stretch; width: 100%; }
-  #menu .menu-setup .class-pick-label, #menu #diffPickLabel { font-size: 11px; letter-spacing: 1.5px; }
+  #menu .menu-setup .class-pick-label, #menu #diffPickLabel { font-size: 12px; letter-spacing: 1px; }
   #menu #classCards { gap: 4px; }
-  #menu .menu-class-card { min-height: 86px; padding: 4px 2px 5px; gap: 2px; }
+  #menu .menu-class-card { min-height: 86px; padding: 3px 1px 4px; gap: 2px; }
   #menu .menu-class-card .class-portrait { width: 32px; height: 30px; padding: 1px; }
   #menu .menu-class-card .class-name { font-size: 16px; letter-spacing: .5px; }
-  #menu .menu-class-card .class-role { font-size: 10px; letter-spacing: .5px; }
-  #menu .menu-class-card .class-desc { font-size: 10px; line-height: 1; letter-spacing: 0; min-height: 2em; }
+  #menu .menu-class-card .class-role { font-size: 12px; letter-spacing: .3px; }
+  #menu .menu-class-card .class-desc { font-size: 12px; line-height: 1.02; letter-spacing: -.02em; min-height: 2.04em; }
   #menu .diff-buttons { gap: 5px; }
   #menu .diff-btn { min-height: 40px; padding: 5px 3px 3px; font-size: 15px; letter-spacing: 1px; }
   #menu .diff-desc { display: none; }
   #menu .menu-actions { gap: 6px; margin-top: 1px; }
   #menu .menu-actions .btn { min-height: 44px; padding: 6px 4px 4px; font-size: 18px; letter-spacing: 1px; box-shadow: 4px 4px 0 #000; }
-  #menu.menu-mode-on .press-hint { font-size: 10px; letter-spacing: 1px; }
-  #menu .replay-box { width: 100%; padding: 5px 7px; gap: 3px; box-shadow: 3px 3px 0 #000; }
+  #menu.menu-mode-on .press-hint { font-size: 12px; letter-spacing: .5px; }
+  #menu .replay-box { width: 100%; padding: 2px 6px; gap: 2px; box-shadow: 3px 3px 0 #000; }
+  #menu .practice-row { width: 100%; min-width: 0; justify-content: flex-start; }
   #menu .replay-head { gap: 2px 6px; }
   #menu .replay-title { font-size: 12px; letter-spacing: 1px; }
-  #menu .replay-tag { font-size: 10px; letter-spacing: .5px; }
-  #menu .practice-chips { gap: 4px; }
-  #menu .practice-chip { min-height: 40px; padding: 4px 7px 2px; font-size: 11px; }
-  #menu .replay-note { font-size: 9.5px; letter-spacing: .5px; }
-  #menu .menu-presence { top: 6px; left: 8px; padding: 2px 5px; font-size: 10px; border-width: 1px; box-shadow: none; }
+  #menu .replay-tag { font-size: 12px; letter-spacing: .3px; }
+  #menu .practice-chips { width: 100%; min-width: 0; flex-wrap: nowrap; justify-content: flex-start; overflow-x: auto; gap: 4px; padding-bottom: 1px; scrollbar-width: thin; }
+  #menu .practice-chip { flex: 0 0 auto; min-height: 40px; padding: 4px 7px 2px; font-size: 12px; }
+  #menu .replay-note { font-size: 12px; letter-spacing: .2px; }
+  #menu .menu-presence { top: 6px; left: 8px; padding: 2px 5px; font-size: 12px; border-width: 1px; box-shadow: none; }
   #multiplayer .end-card, #joinPick .end-card, #lobby .end-card, #leaderboard .end-card,
   #controlsIntro .controls-intro-card, #pause .pause-card { box-shadow: 5px 5px 0 #000; }
   #multiplayer .end-kicker, #joinPick .end-kicker, #lobby .end-kicker, #leaderboard .end-kicker,
-  #controlsIntro .end-kicker, #pause .end-kicker { font-size: 11px; letter-spacing: 1.5px; }
+  #controlsIntro .end-kicker, #pause .end-kicker { font-size: 12px; letter-spacing: 1px; }
   #multiplayer .end-title, #joinPick .end-title, #lobby .end-title, #leaderboard .end-title,
   #controlsIntro .end-title, #pause .end-title { font-size: 28px; letter-spacing: 1px; text-shadow: 2px 2px 0 #000; }
   #multiplayer .end-title.small, #joinPick .end-title.small, #lobby .end-title.small, #leaderboard .end-title.small,
   #controlsIntro .end-title.small, #pause .end-title.small { font-size: 24px; margin: 2px 0 4px; }
   #menu .btn, #multiplayer .btn, #joinPick .btn, #lobby .btn, #leaderboard .btn, #controlsIntro .btn, #pause .btn { font-size: 16px; min-height: 40px; padding: 7px 12px 5px; box-shadow: 3px 3px 0 #000; }
-  #menu .btn-mini, #multiplayer .btn-mini, #lobby .btn-mini, #leaderboard .btn-mini { font-size: 11px; min-height: 40px; }
-  #multiplayer .multi-card { width: 96%; max-height: 96%; padding: 10px 14px; overflow-y: auto; }
-  #multiplayer .multi-sub { font-size: 12px; margin-bottom: 5px; }
-  #multiplayer .multi-group { margin-bottom: 6px; }
-  #multiplayer .multi-group-head { margin-bottom: 3px; gap: 8px; }
-  #multiplayer .multi-group-head h3 { font-size: 14px; letter-spacing: 1.5px; }
-  #multiplayer .multi-group-head span { font-size: 11px; letter-spacing: .5px; }
+  #menu .btn-mini, #multiplayer .btn-mini, #lobby .btn-mini, #leaderboard .btn-mini { font-size: 12px; min-height: 40px; }
+  #multiplayer .multi-card { width: 96%; max-height: 96%; padding: 8px 14px; overflow-y: auto; }
+  #multiplayer .multi-sub { font-size: 12px; margin-bottom: 4px; }
+  #multiplayer .multi-group { margin-bottom: 4px; }
+  #multiplayer .multi-group-head { margin-bottom: 6px; gap: 14px; }
+  #multiplayer .multi-group-head h3 { font-size: 14px; line-height: 1.1; letter-spacing: 1.5px; }
+  #multiplayer .multi-group-head span { font-size: 12px; line-height: 1.1; letter-spacing: .3px; }
   #multiplayer .multi-modes { gap: 6px; }
-  #multiplayer .mode-card { padding: 6px 5px; gap: 2px; min-height: 64px; }
+  #multiplayer .mode-card { padding: 5px 5px; gap: 2px; min-height: 64px; }
   #multiplayer .mode-name { font-size: 19px; }
-  #multiplayer .mode-count { font-size: 10px; }
-  #multiplayer .mode-desc { font-size: 10.5px; line-height: 1.05; }
-  #multiplayer .join-row { gap: 6px; margin: 3px 0 5px; font-size: 11px; }
+  #multiplayer .mode-count { font-size: 12px; }
+  #multiplayer .mode-desc { font-size: 12px; line-height: 1.08; }
+  #multiplayer .join-row { gap: 5px; margin: 2px 0 4px; font-size: 12px; }
   #multiplayer #modeJoinCode { height: 40px; min-height: 40px; font-size: 14px; width: 6.2em; }
   #multiplayer .multi-actions { justify-content: center; }
   #joinPick .join-card, #lobby .lobby-card { width: 96%; max-height: 96%; padding: 12px 16px; overflow-y: auto; }
@@ -5129,34 +5133,155 @@ input.dev-toggle {
   #controlsIntro .controls-intro-grid { gap: 12px; margin-bottom: 6px; }
   #controlsIntro .controls-col h3 { font-size: 13px; letter-spacing: 1px; margin: 3px 0; }
   #controlsIntro .ctrl-row { min-height: 32px; padding: 3px 0; font-size: 12px; gap: 4px; }
-  #controlsIntro .ctrl-row b { font-size: 11px; letter-spacing: .5px; }
-  #controlsIntro kbd, #pause kbd { min-width: 1.6em; padding: 2px 4px 1px; font-size: 11px; border-width: 1px; box-shadow: 1px 1px 0 #000; }
+  #controlsIntro .ctrl-row b { font-size: 12px; letter-spacing: .3px; }
+  #controlsIntro .ctrl-touch { font-size: 12px; }
+  #controlsIntro kbd, #pause kbd { min-width: 1.6em; padding: 2px 4px 1px; font-size: 12px; border-width: 1px; box-shadow: 1px 1px 0 #000; }
   #controlsIntro .controls-intro-card .btn { min-height: 40px; font-size: 15px; padding: 6px 14px 4px; }
   #pause .pause-card { width: 88%; max-height: 96%; padding: 10px 16px; overflow-y: auto; }
   #pause .pause-keys { gap: 2px; margin: 4px 0 6px; }
   #pause .pause-keys div { min-height: 30px; font-size: 12px; }
   #pause .pause-actions { gap: 8px; }
   #pause .quit-title { font-size: 20px; }
-  #pause .quit-text, #pause .press-hint { font-size: 11px; }
+  #pause .quit-text, #pause .press-hint { font-size: 12px; }
   #pause .quit-actions { gap: 8px; }
   #leaderboard .board-card { width: 96%; max-height: 96%; padding: 10px 12px; }
-  #leaderboard .lb-note { gap: 6px; margin-bottom: 4px; font-size: 11px; flex-wrap: wrap; }
-  #leaderboard .lb-victory, #leaderboard .lb-empty, #leaderboard .lb-party-tag { font-size: 11px; }
+  #leaderboard .lb-note { gap: 6px; margin-bottom: 4px; font-size: 12px; flex-wrap: wrap; }
+  #leaderboard .lb-victory, #leaderboard .lb-empty, #leaderboard .lb-party-tag { font-size: 12px; }
   #leaderboard .lb-head, #leaderboard .lb-row {
     grid-template-columns: 22px minmax(64px, 1.4fr) minmax(46px, 1fr) 24px 52px 48px 42px 72px;
     gap: 4px;
-    font-size: 11px;
+    font-size: 12px;
     letter-spacing: 0;
   }
   #leaderboard .lb-head { padding: 4px 5px 3px; }
   #leaderboard .lb-row { padding: 5px 5px 3px; min-height: 36px; }
   #leaderboard .lb-party { padding: 2px 5px 5px 30px; }
-  #leaderboard .lb-party-member { font-size: 11px; gap: 5px; }
+  #leaderboard .lb-party-member { font-size: 12px; gap: 5px; }
   #leaderboard .lb-actions { gap: 8px; margin-top: 6px; }
   #leaderboard .signin-prompt, #end .signin-prompt { padding: 6px 8px; gap: 4px; }
   #leaderboard .signin-prompt-copy b, #end .signin-prompt-copy b,
-  #leaderboard .signin-prompt-copy span, #end .signin-prompt-copy span { font-size: 11px; }
+  #leaderboard .signin-prompt-copy span, #end .signin-prompt-copy span { font-size: 12px; }
   #leaderboard .signin-prompt-btn, #end .signin-prompt-btn, #lobby .discord-btn { min-height: 40px; font-size: 12px; padding: 4px 8px 2px; }
   #leaderboard .board-scroll { padding-right: 0; }
   #leaderboard .lb-head, #leaderboard .lb-row { min-width: 0; }
+}
+
+/* Readable text and touch targets on short or narrow viewports. Desktop keeps
+   its original scale; these limits apply only to phone and short windows. */
+@media (max-width: 980px), (max-height: 470px) {
+  /* HUD */
+  .hud-left { width: 29%; }
+  .hud-center { width: 34%; }
+  .hud-right { width: 16%; }
+  .hud-row { gap: 4px; }
+  .hud-plate { padding-top: 5px; padding-bottom: 5px; }
+  .hud-name { font-size: 12px; letter-spacing: .06em; }
+  .hud-small { font-size: 12px; }
+  .hud-sub { margin-top: 3px; font-size: 11px; letter-spacing: .06em; }
+  .boss-trial { font-size: 11px; letter-spacing: .1em; }
+  .boss-name { font-size: 13px; letter-spacing: .04em; }
+  .boss-title { margin-top: 2px; font-size: 11px; letter-spacing: .08em; }
+  .score-label { font-size: 11px; letter-spacing: .14em; }
+  .score-num { font-size: clamp(22px, calc(var(--s) * 3.15), 34px); }
+  .best-row { margin-top: 2px; font-size: 11px; letter-spacing: .06em; }
+  .hud-cycle { margin-top: 3px; padding: 1px 5px; font-size: 11px; letter-spacing: .06em; }
+  .hud-diff { margin-top: 2px; padding: 1px 5px; font-size: 11px; letter-spacing: .06em; }
+  .hud-pause { top: calc(var(--s) * 12.9 + 4px); width: 40px; height: 40px; font-size: 18px; }
+  .hud.show ~ .audio-toggle, .hud.show ~ .blood-toggle { top: 108px; width: 40px; height: 40px; min-width: 40px; padding: 0; border-width: 2px; }
+  .hud.show ~ .audio-toggle { right: 63px; }
+  .hud.show ~ .blood-toggle { right: 109px; }
+  .hud.show ~ .audio-toggle svg { width: 18px; height: 18px; }
+  .combo { top: calc(var(--s) * 19.6 + 2px); gap: 3px; font-size: 11px; letter-spacing: .06em; }
+  .combo b { font-size: 16px; }
+  .combo span { font-size: 12px; }
+  .hud.guest .combo { top: calc(var(--s) * 15.5 + 2px); }
+  .party { width: 100%; }
+  .party-row { column-gap: 4px; font-size: 11px; letter-spacing: .04em; }
+  .party-hp { font-size: 11px; letter-spacing: 0; }
+  .boons { width: 100%; max-height: 184px; gap: 2px; margin-top: 4px; }
+  .boon { gap: 5px; padding: 2px 5px; }
+  .boon b.boon-ico { width: 18px; height: 18px; }
+  .boon-name { font-size: 11px; letter-spacing: .04em; }
+  .boon-eff { font-size: 11px; }
+  .boon-hint { margin-top: 3px; padding: 1px 6px; font-size: 11px; letter-spacing: .06em; white-space: normal; }
+  .hud-state { font-size: 11px; }
+  .bn-unit { font-size: 1em; }
+  .tbtn.axe { font-size: 13px; }
+  .tbtn.dash, .tbtn.block { font-size: 12px; }
+  .game-notice { font-size: 12px; }
+  #leaderboard:not(.hidden) ~ .audio-toggle, #end:not(.hidden) ~ .audio-toggle,
+  #joinPick:not(.hidden) ~ .audio-toggle, #lobby:not(.hidden) ~ .audio-toggle,
+  #multiplayer:not(.hidden) ~ .audio-toggle, #controlsIntro:not(.hidden) ~ .audio-toggle {
+    top: 8px; right: 16px; width: 40px; height: 40px; min-width: 0; padding: 0; border-width: 2px;
+  }
+  #leaderboard:not(.hidden) ~ .blood-toggle, #end:not(.hidden) ~ .blood-toggle,
+  #joinPick:not(.hidden) ~ .blood-toggle, #lobby:not(.hidden) ~ .blood-toggle,
+  #multiplayer:not(.hidden) ~ .blood-toggle, #controlsIntro:not(.hidden) ~ .blood-toggle {
+    top: 8px; right: 62px; width: 40px; height: 40px; min-width: 0; padding: 0; border-width: 2px;
+  }
+  #leaderboard:not(.hidden) ~ .audio-toggle svg, #end:not(.hidden) ~ .audio-toggle svg,
+  #joinPick:not(.hidden) ~ .audio-toggle svg, #lobby:not(.hidden) ~ .audio-toggle svg,
+  #multiplayer:not(.hidden) ~ .audio-toggle svg, #controlsIntro:not(.hidden) ~ .audio-toggle svg {
+    width: 18px; height: 18px;
+  }
+  #pause:not(.hidden) ~ .audio-toggle { top: auto; bottom: 72px; right: 63px; width: 40px; height: 40px; min-width: 0; padding: 0; border-width: 2px; }
+  #pause:not(.hidden) ~ .blood-toggle { top: auto; bottom: 72px; right: 109px; width: 40px; height: 40px; min-width: 0; padding: 0; border-width: 2px; }
+  #pause:not(.hidden) ~ .audio-toggle svg { width: 18px; height: 18px; }
+  #upgrade:not(.hidden) ~ .audio-toggle { top: 170px; right: 4px; width: 40px; height: 40px; min-width: 0; padding: 0; border-width: 2px; }
+  #upgrade:not(.hidden) ~ .blood-toggle { top: 216px; right: 4px; width: 40px; height: 40px; min-width: 0; padding: 0; border-width: 2px; }
+  #upgrade:not(.hidden) ~ .audio-toggle svg { width: 18px; height: 18px; }
+  .vol-label, .vol-value { font-size: 12px; letter-spacing: .06em; }
+
+  /* Upgrade / boon pick */
+  #upgrade { padding: 4px 0; }
+  .upgrade-wrap .end-kicker { font-size: 12px; letter-spacing: .1em; }
+  .upgrade-wrap .end-title { margin: 2px 0; font-size: 28px; }
+  .upgrade-sub { max-width: 94%; font-size: 12px; line-height: 1.25; }
+  .upgrade-pool { gap: 5px; margin-top: 4px; padding: 2px 6px 2px 3px; }
+  .upgrade-pool-mark { height: auto; padding: 0 5px; font-size: 12px; }
+  .upgrade-pool-text { font-size: 12px; letter-spacing: .05em; }
+  .upgrade-synergies .synergy-group-label, .synergy-group-label { font-size: 12px; letter-spacing: .06em; }
+  .upgrade-synergies .synergy-active { font-size: 12px; }
+  .upgrade-options { gap: 10px; margin: 6px 0 5px; }
+  .upgrade-key { top: 6px; left: 8px; font-size: 12px; }
+  .upgrade-rune { width: 26px; height: 26px; }
+  .upgrade-name { font-size: 13px; line-height: 1.15; letter-spacing: .04em; }
+  .upgrade-desc { font-size: 12px; line-height: 1.24; letter-spacing: .02em; }
+  .upgrade-now { font-size: 12px; line-height: 1.2; }
+  .upgrade-own, .upgrade-picked { padding-top: 3px; font-size: 12px; letter-spacing: .06em; }
+  .upgrade-own .bn-num, .upgrade-picked .bn-num, .upgrade-now .bn-num { font-size: 1.3em; }
+  .upgrade-picks { gap: 5px; min-height: 0; margin-bottom: 2px; }
+  .upgrade-pick { padding: 2px 6px; font-size: 12px; }
+  .upgrade-board { min-height: 0; margin-bottom: 3px; font-size: 12px; }
+  .ub-row { padding: 1px 5px; }
+  .upgrade-hint { min-height: 0; font-size: 12px; letter-spacing: .08em; }
+
+  /* Run end */
+  #end .end-card { width: 94%; }
+  #end .end-kicker { padding-left: 0; font-size: 12px; letter-spacing: .14em; }
+  #end .end-title { margin: 2px 0 3px; font-size: 30px; }
+  #end .end-text { margin-bottom: 5px; font-size: 12px; line-height: 1.35; }
+  #end .end-next { max-width: 96%; margin: 0 auto 5px; padding: 3px 8px; font-size: 12px; line-height: 1.3; }
+  #end .end-score { margin: 3px auto 5px; }
+  #end .end-score-label { font-size: 12px; letter-spacing: .16em; }
+  #end .end-score-num { font-size: 30px; }
+  #end .new-best { margin-top: 2px; padding: 1px 8px; font-size: 12px; letter-spacing: .12em; }
+  #end .stats { margin-bottom: 6px; }
+  #end .stats div { padding: 3px 4px; gap: 1px; }
+  #end .stats span { font-size: 12px; letter-spacing: .04em; }
+  #end .stats b { font-size: 15px; }
+  #end .end-board { margin-bottom: 5px; }
+  #end .board-head { padding: 3px 6px; font-size: 12px; letter-spacing: .1em; }
+  #end .board-head b { font-size: 12px; letter-spacing: .04em; }
+  #end .board-row { grid-template-columns: 18px 8px minmax(0, 2fr) minmax(40px, 1fr) 56px 44px; gap: 4px; padding: 2px 6px; font-size: 12px; letter-spacing: .02em; }
+  #end .board-name em { margin-left: 4px; font-size: 11px; letter-spacing: .04em; }
+  #end .board-empty { padding: 4px 6px; font-size: 12px; letter-spacing: .06em; }
+  #end .end-actions { padding-top: 6px; padding-bottom: 8px; gap: 4px 8px; }
+  #end .end-actions .btn { min-height: 40px; padding: 5px 12px 4px; font-size: 14px; }
+  #end .end-actions .press-hint { margin-top: 2px; font-size: 12px; letter-spacing: .04em; }
+  #end .end-actions .btn-ghost { min-height: 40px; font-size: 12px; letter-spacing: .06em; }
+
+  /* Confirm dialogs */
+  .run-end-card .quit-text { font-size: 12px; }
+  .run-end-card .quit-actions .btn { font-size: 12px; }
 }

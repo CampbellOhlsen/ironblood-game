@@ -35,7 +35,7 @@ browser as `IB.Core` and in Node with `require('./js/core.js')`.
 | `formatTime(sec)` | string | `m:ss` with zero-padded seconds (60:00 for 3600). |
 | `escapeHtml(s)` | string | Escapes `& < > " '`; `null`/`undefined` → `''`. |
 | `safeColor(value, fallback = '#c65a3a')` | string | Returns `value` only when it is a plain `#rgb`, `#rgba`, `#rrggbb` or `#rrggbbaa` hex colour; otherwise returns a validated fallback. Used at every roster/party/ledger inline-style sink. |
-| `cleanPlayerName(raw, maxLen = NAME_MAX)` | string | Drops control chars and `< >`, collapses spaces, trims, caps length. A cap that is negative, `NaN` or zero returns `''`. |
+| `cleanPlayerName(raw, maxLen = NAME_MAX)` | string | Drops control chars, bidi and zero-width format characters (U+200B–200F, U+202A–202E, U+2060–206F, U+FEFF) and `< >`, collapses spaces, trims, caps length. A cap that is negative, `NaN` or zero returns `''`. |
 | `normalizeRoomCode(raw)` | string | Upper-case A–Z and 0–9 only, first 6 characters. |
 | `projectileFlight(age, seed)` | `{ lift, shadow }` | Visual-only projectile height and shadow scale from age and seed (`lift` 38–62 px, `shadow` 0.58–0.94). Combat hit tests still use the floor point `(x, y)`. |
 | `projectileShadowSpec(radius, age, seed)` | `{ lift, scale, radius, alpha }` | Shared floor-shadow geometry for the sprite and vector fallback renderers: `radius = max(10, (radius + 4) · shadow)` and `alpha = clamp(0.56 − (lift − 38) · 0.004, 0.36, 0.56)`; invalid radius falls back to 12. |
@@ -388,8 +388,8 @@ sent only on leaderboard POST requests.
 | `isConfigured(clientId)` | True only for a numeric Discord id (`1–25` digits); default checks `CLIENT_ID` |
 | `startUrl(workerBase, origin, nonce)` | Builds `<worker>/auth/discord/start?origin=...&nonce=...` or `''` for bad input |
 | `parseAuthMessage(event, nonce, workerBase)` | Checks Worker origin, message type `ironblood-discord-auth`, matching nonce and code shape; returns `{ ok: true, code }` or `{ ok: false, error }` (`cancelled` or `failed`) |
-| `redeemCode(workerBase, code, fetchFn)` | `POST /auth/discord/session` as `text/plain` JSON `{ code }`; returns `{ id, username, token }` (the Worker-signed session token) or `null` |
-| `createDiscordAuth(opts)` | Injectable popup client (`clientId`, `workerBase`, `fetchFn`, `openPopup`, `addListener`, `removeListener`, `timeoutMs`, `pollMs`); returns `signIn(origin)`, `cancel()`, `isPending()`. Messages with the wrong origin/nonce are ignored; timeout or closed popup returns `{ ok: false, error }` |
+| `redeemCode(workerBase, code, fetchFn, controller)` | `POST /auth/discord/session` as `text/plain` JSON `{ code }`; optional `AbortController` passes its signal to `fetchFn`; returns `{ id, username, token }` (the Worker-signed session token) or `null` |
+| `createDiscordAuth(opts)` | Injectable popup client (`clientId`, `workerBase`, `fetchFn`, `openPopup`, `addListener`, `removeListener`, `timeoutMs`, `redeemTimeoutMs` default `8000`, `pollMs`); returns `signIn(origin)`, `cancel()`, `isPending()`. Messages with the wrong origin/nonce are ignored; timeout, closed popup or a timed-out code redemption returns `{ ok: false, error }` (`timeout` for sign-in, `failed` for the redeem timeout). A slow Worker code exchange aborts its fetch and clears the pending sign-in instead of hanging. |
 
 Browser object `IB.DiscordAuth` adds `signIn()` using the page origin. The
 game saves the verified user id as `discordId` beside `name` and passes the
@@ -565,6 +565,7 @@ and browser checks rely on:
 | `pvpOpen(modeId)`, `hostOpen()`, `openMultiplayer()`, `closeMultiplayer()` | Multiplayer mode-screen and room creation. `pvpOpen` sets `net.modeId` and `net.pvp = true`; `hostOpen` opens the PvE raid room (`modeId: 'pve'`). If `Peer` is missing, `setRoomOpenError()` reports to `#modeStatus` on the mode screen or `#menuStatus` on the menu without leaving the screen. None of these reset `save.class`, `save.name` or the skin; `armJoinClassPicker()` presets `save.class` and enables confirm immediately. |
 | `pvpTeamFor(p)`, `pvpSameTeam(a, b)`, `pvpValidTargets(p)`, `pvpMeleeHit(p, a)`, `pvpCheckRoundEnd(p, fallen)` | 2v2 teams are slots 0/1 (TEAM A) and 2/3 (TEAM B); `pvpValidTargets` and `pvpMeleeHit` exclude teammates (no friendly fire), and ffa makes every other living player a rival. `pvpCheckRoundEnd` ends ffa/1v1 on the last Viking standing and 2v2 when no enemy-team Viking is alive. |
 | `startPvpMatch()`, `duelRematch()`, `showDuelEnd(info, guest)` | Host PvP round start (repeats the count gate), rematch request/start and the duel result overlay (`#duelEnd`). `showDuelEnd` never records runs or touches the save saga; `pvpLocalWon()` handles 2v2 team wins. |
+| `SOLO_RUN_LOCK`, `withSoloRunLock(start)`, `releaseSoloRunLock()` | Browser Web Locks key `ironblood-solo-run`: a saved solo run has one owning tab. `withSoloRunLock` requests the lock with `{ ifAvailable: true }`; a busy lock calls `showSoloRunLockBusy()` and does not start. Practice runs, host lobby starts and browsers without Web Locks call `start` directly. `endGame()` and `goToMenu()` release the lock; closing or reloading the tab releases it automatically. |
 
 End/UI helpers: `refreshPresence()` refreshes the main-menu online count;
 `setBtnText(btn, labelEl, text)` writes only a button's
@@ -615,6 +616,7 @@ Round-10 helpers: `clearPlayerHeldInput()`, `clearPartyHeldInput()`,
 `flushPendingNameSave()` and `onPageShow()`; `guestSendInput()` accepts the
 `cancel` flag and `hostHandleInput()` clears a cancelled guest without
 attacking.
+Round-3 helpers: `soloRunLockAvailable()`, `soloRunLockNeeded()`, `showSoloRunLockBusy()`, `beginHeldSoloRun(resolve, start)`, `modalDialogEl()`, `modalFocusableItems(dialog)`, `modalTabTarget(dialog, active, items, backwards)` and `handleModalTabKey(e)` (the first `KEY_GUARDS` entry; it traps Tab and Shift+Tab inside `controlsIntro`, `quitConfirm` and `endRunConfirm`). `js/discord.js` adds `REDEEM_TIMEOUT_MS` (8000), `redeemRequestInit()`, `redeemResponseOk()`, `redeemPayloadOk()` and `redeemWithTimeout()`. Worker and Discord username cleaning strip the same bidi/zero-width ranges as `Core.cleanPlayerName`.
 Each has a one-line JSDoc block. The 2026-12-28 audit round 2 split the
 remaining high-decision functions into named internal helpers (for example
 `endScreenCopy` / `victoryEndCopy` / `defeatEndCopy`, `applySnapPlayerBoons`,

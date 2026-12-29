@@ -41,7 +41,7 @@ const DISCORD_NONCE_RE = /^[A-Za-z0-9_-]{8,64}$/;
 const DISCORD_ID_RE = /^\d{1,25}$/;
 const DISCORD_USER_AGENT = 'IRONBLOOD (https://campbellohlsen.github.io/ironblood-game/, 1.0)';
 const DISCORD_MSG_TYPE = 'ironblood-discord-auth';
-const CONTROL_ANGLE_RE = /[\u0000-\u001f\u007f-\u009f\u2028\u2029<>]/g;
+const CONTROL_ANGLE_RE = /[\u0000-\u001f\u007f-\u009f\u2028\u2029\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff<>]/g;
 const DISCORD_STATE_ERROR = 'Sign-in link is invalid or expired. Close this window and try again.';
 const PURGE_UNSIGNED_RUNS_SQL = "DELETE FROM runs WHERE discord_id IS NULL OR TRIM(discord_id) = ''";
 const LIST_SIGNED_RUNS_SQL = "SELECT id, name, cls, cycle, diff, score, bosses, party, at, discord_id FROM runs WHERE discord_id IS NOT NULL AND TRIM(discord_id) <> '' ORDER BY score DESC, at DESC, id ASC LIMIT ?";

@@ -22,6 +22,7 @@
   const CODE_RE = /^[A-Za-z0-9_-]{16,128}$/;
   const TOKEN_RE = /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/;
   const AUTH_TIMEOUT_MS = 180000;
+  const REDEEM_TIMEOUT_MS = 8000;
 
   function validClientId(value) {
     return typeof value === 'string' && ID_RE.test(value);
@@ -88,7 +89,7 @@
 
   function cleanDiscordUsername(raw) {
     return String(raw == null ? '' : raw)
-      .replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029<>]/g, '')
+      .replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff<>]/g, '')
       .replace(/\s+/g, ' ')
       .trim()
       .slice(0, 64);
@@ -102,21 +103,53 @@
     return { id, username, token };
   }
 
-  async function redeemCode(workerBase, code, fetchFn) {
+  function redeemRequestInit(code, controller) {
+    return {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=UTF-8' },
+      body: JSON.stringify({ code }),
+      cache: 'no-store',
+      credentials: 'omit',
+      signal: controller ? controller.signal : undefined
+    };
+  }
+  function redeemResponseOk(res) {
+    return !!(res && res.ok);
+  }
+  function redeemPayloadOk(data) {
+    return !!(data && data.ok === true);
+  }
+  async function redeemCode(workerBase, code, fetchFn, controller) {
     if (!CODE_RE.test(code || '') || typeof fetchFn !== 'function') return null;
     try {
-      const res = await fetchFn(workerBase.replace(/\/+$/, '') + SESSION_PATH, {
-        method: 'POST',
-        headers: { 'Content-Type': 'text/plain;charset=UTF-8' },
-        body: JSON.stringify({ code }),
-        cache: 'no-store',
-        credentials: 'omit'
-      });
-      if (!res || !res.ok) return null;
+      const res = await fetchFn(workerBase.replace(/\/+$/, '') + SESSION_PATH, redeemRequestInit(code, controller));
+      if (!redeemResponseOk(res)) return null;
       const data = await res.json();
-      if (!data || data.ok !== true) return null;
+      if (!redeemPayloadOk(data)) return null;
       return validUser(data.user, data.token);
     } catch (err) { return null; }
+  }
+
+  function redeemWithTimeout(auth, code) {
+    const cfg = auth.cfg;
+    const controller = typeof AbortController === 'function' ? new AbortController() : null;
+    if (!(cfg.redeemTimeoutMs > 0)) return redeemCode(cfg.workerBase, code, cfg.fetchFn, controller);
+    return new Promise(function (resolve) {
+      let settled = false;
+      const timer = cfg.setTimeout(function () {
+        if (settled) return;
+        settled = true;
+        if (controller) { try { controller.abort(); } catch (err) { /* ignore */ } }
+        resolve(null);
+      }, cfg.redeemTimeoutMs);
+      const finish = function (user) {
+        if (settled) return;
+        settled = true;
+        cfg.clearTimeout(timer);
+        resolve(user);
+      };
+      redeemCode(cfg.workerBase, code, cfg.fetchFn, controller).then(finish, function () { finish(null); });
+    });
   }
 
   function optionOr(value, fallback) {
@@ -224,7 +257,7 @@
     if (!parsed.ok) { discordSettle(auth, { ok: false, error: parsed.error }); return; }
     if (p.redeeming) return;
     p.redeeming = true;
-    redeemCode(auth.cfg.workerBase, parsed.code, auth.cfg.fetchFn).then(function (user) {
+    redeemWithTimeout(auth, parsed.code).then(function (user) {
       discordSettle(auth, user ? { ok: true, user } : { ok: false, error: 'failed' });
     }, function () {
       discordSettle(auth, { ok: false, error: 'failed' });
@@ -283,6 +316,7 @@
       removeListener: optionOr(o.removeListener, defaultRemoveListener()),
       openPopup: optionOr(o.openPopup, defaultOpenPopup()),
       timeoutMs: optionOr(o.timeoutMs, AUTH_TIMEOUT_MS),
+      redeemTimeoutMs: optionOr(o.redeemTimeoutMs, REDEEM_TIMEOUT_MS),
       pollMs: optionOr(o.pollMs, 500),
       setTimeout: optionOr(o.setTimeout, defaultSetTimeout()),
       clearTimeout: optionOr(o.clearTimeout, defaultClearTimeout()),

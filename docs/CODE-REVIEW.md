@@ -3542,3 +3542,94 @@ from the deploy. No change made: music and art are licensed gameplay assets.
 
 Real Discord OAuth sign-in against the live Discord service remains an
 external check; it cannot be completed in the sandbox.
+
+## Part Y — Audit round 3 (2026-12-29)
+
+### Scope
+
+Last deeper pass over input/devices, audio, saving, leaderboard, offline and
+slow network, accessibility, then quality and docs. No look, balance, save
+format or wire-format change. Every fix got a test or a browser probe.
+
+### Findings and fixes
+
+1. **Two-tab solo runs overwrote each other.** Starting a solo run in two tabs
+   of one browser let the second tab write its fresh save over the first tab's
+   running saga. The main menu and Enter starter now use `withSoloRunLock`, a
+   Web Lock on `ironblood-solo-run` requested with `ifAvailable: true`. A busy
+   tab shows `A run is already active in another tab. Close that tab to
+   continue here.` and does not start. Practice runs, host lobby starts and
+   browsers without Web Locks bypass the lock. `endGame()` and `goToMenu()`
+   release it; reload and tab close release it automatically.
+2. **Discord sign-in hung on a slow Worker code exchange.** `redeemCode` had
+   no timeout, so a stalled `POST /auth/discord/session` kept `pending` true and
+   blocked future sign-ins. `redeemWithTimeout` now races the request against
+   `REDEEM_TIMEOUT_MS` (8000 ms, `redeemTimeoutMs` option), aborts the fetch with
+   an `AbortController`, clears pending state and the message listener, and
+   settles `{ ok: false, error: 'failed' }`.
+3. **844×390 text and controls were too small.** Menu copy was 9.5–11 px, HUD
+   labels 5.4–10 px, touch labels 7–11 px and upgrade/end copy 4.4–9.9 px. The
+   existing short-screen block and a new `(max-width: 980px),
+   (max-height: 470px)` block raise menu, how-to, pause, leaderboard, upgrade
+   and end copy to at least 12 px and HUD labels/boons to at least 11 px. The
+   setup panel can no longer shrink and clip the start button; practice chips
+   scroll horizontally in one row with no clipping; mode group headings clear
+   the cards; pause, sound and blood controls are 40×40 px and no longer
+   overlap the pause button, difficulty badge, upgrade text or volume panel
+   (play row left of pause, pause row inside the card bottom, upgrade row in
+   the right margin, end and leaderboard row above the card; menu still 40 px).
+   The locked-class badge is 12 px.
+4. **Modal dialogs let Tab escape.** `controlsIntro`, `quitConfirm` and
+   `endRunConfirm` declared `aria-modal` but Tab walked into the page behind.
+   `handleModalTabKey` is now the first `KEY_GUARDS` entry; it wraps Tab and
+   Shift+Tab between the first and last visible modal controls and pulls focus
+   back inside when it is outside.
+5. **Format-control characters survived name cleaning.** Bidi and zero-width
+   characters U+200B–200F, U+202A–202E, U+2060–206F and U+FEFF could make the
+   same visible name compare differently. They are now stripped in
+   `Core.cleanPlayerName`, Worker `CONTROL_ANGLE_RE` (run, party, Discord
+   username) and client `cleanDiscordUsername`; accents and emoji stay.
+
+### Checks and browser probes
+
+- No gamepad handler exists in the code, so a Bluetooth controller cannot be
+  used and was not tested; real iPhone Safari cannot be driven in the sandbox.
+- Keyboard and mouse: WASD/arrows, J/LMB tap and charge, B/RMB block,
+  Space/Shift dash, opposite keys, key repeat, blur reset and pause, release
+  after pause. Desktop keyboard walk reaches every control with a visible 3 px
+  focus outline.
+- Real CDP touch plus synthetic multi-touch at 844×390: joystick drag/release,
+  axe tap/hold charge/release, block hold, dash, joystick + axe + block together,
+  pointercancel/lostpointercapture reset, blur reset and pause, pause button
+  40×40. Pause focus trap cycles `quitNoBtn` ↔ `quitYesBtn`; how-to and end-run
+  confirm traps and outside-focus Tab/Shift+Tab were confirmed in Chromium.
+- Audio probe: one looping source across menu → fight → pause duck → resume →
+  boss → restart → quit → second fight; SFX cooldowns; mute persists
+  `ironblood.muted`; reload/unmute unlocks and loads 13/13 files.
+- Save and leaderboard probes: same-device reload, old/junk/future saves, class
+  lock, two-tab blocked start, practice still allowed, closing owner releases
+  the lock; signed-in post, 401 refusal, repeated idempotent post, 14-char name
+  cap, HTML/odd characters stripped, guest with no sign-in sends 0 POSTs, bad
+  reply and 7 s slow post show the offline notice instead of hanging.
+- Network: offline after first load still starts, moves and pauses with zero
+  console or page errors (only intentional offline audio/presence requests
+  fail); slow Worker boot stays in the menu, starts in 242 ms and the board
+  falls back to offline instead of hanging.
+- 844×390 screenshots: `screenshots/audit3/a11y-844-menu.png`, `setup`, `modes`,
+  `howto`, `leaderboard`, `leaderboard-rows`, `pause`, `play`, `play-boons`,
+  `upgrade-before` (after-state capture), `end-before` (after-state capture)
+  and `end-signin`. All menu, HUD and overlay copy measured at 12 px or more
+  (HUD labels and boons 11 px). Desktop 1280×720 and 2560×1440 layout comes
+  from the unchanged base rules.
+- Local full suite: 378 pass / 0 fail; complexity guard passes; coverage:
+  `js/core.js` 100/98.33/100, `js/discord.js` 92.63/74.51/76.92,
+  `js/leaderboard.js` 99.12/80.18/95.65, `js/presence.js` 87.87/80.62/83.02,
+  all files 97.30/91.19/91.78 (lines/branches/functions).
+- `docs/API.md` documents the run lock, modal helpers, `redeemTimeoutMs` and
+  the expanded name cleaning.
+
+### Still open
+
+Real Discord OAuth sign-in against the live Discord service, real iPhone
+Safari and a Bluetooth controller remain external checks; none can be
+completed in the sandbox (the game has no gamepad handler).

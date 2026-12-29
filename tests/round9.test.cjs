@@ -429,6 +429,7 @@ test('round 9: rematch, restart, menu return and pagehide keep saga rules and ti
     duelRematch() { againCalls.push('duel'); },
     onNewCycle() { againCalls.push('cycle'); },
     startGame() { againCalls.push('start'); },
+    withSoloRunLock(fn) { fn(); },
     createPlayer() { return { netId: 0 }; }
   };
   const again = loadFns(['onAgain'], againEnv);
