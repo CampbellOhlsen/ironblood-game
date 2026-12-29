@@ -86,6 +86,7 @@ function makeOAuthD1() {
       bind(...values) { return statement(sql, values);     },
       async run() {
         if (/^CREATE (TABLE|INDEX)/.test(sql) || /^ALTER TABLE/.test(sql)) return {};
+        if (sql === "DELETE FROM runs WHERE discord_id IS NULL OR TRIM(discord_id) = ''") return { meta: { changes: 0 } };
         if (sql === 'DELETE FROM discord_oauth_states WHERE expires_at < ?') {
           let changes = 0;
           for (const [k, v] of states) if (v.expires_at < args[0]) { states.delete(k); changes++; }

@@ -440,7 +440,9 @@ second guarded statement, never a live row at the limit. The Worker source
 and tests include this fix. The Worker and D1 schema are deployed on Freebuff
 Sites **production** (`https://ironblood-presence-qga9kt.freebuff.site`) with
 `PRESENCE_DB`; the source ensures six tables (including `runs.discord_id`) plus
-the two indexes on first request and matches `presence/schema.sql`.
+the two indexes on first request and matches `presence/schema.sql`. On that
+first request per database and isolate it also deletes rows whose `discord_id`
+is NULL or blank, keeping every row with a real Discord id.
 
 ### Shared leaderboard client (`js/leaderboard.js`)
 
@@ -468,11 +470,14 @@ at 4096 UTF-8 bytes; run ids must match `^[A-Za-z0-9-]{4,48}$`, and names,
 class, cycle, difficulty, score, bosses, party and time are sanitised/clamped
 before upserting into `runs(id, name, cls, cycle, diff, score, bosses, party,
 at, discord_id)`. The verified Discord id comes from the token and is stored
-in `runs.discord_id`; it is never returned by GET or the POST reply. Older
-guest rows without a Discord id still list safely. The POST reply is
-`{ ok: true, run, count }`, where `count` comes from one `SELECT COUNT(*) AS n
-FROM runs` query instead of reading and sanitising the whole board. `GET` is
-public with CORS `*`.
+in `runs.discord_id`; it is never returned by GET or the POST reply. `GET`
+only selects rows with a non-empty `discord_id`, and `rowHasDiscordLink`
+checks the same rule in JS, so old or manually inserted unsigned rows never
+show. Schema setup also purges unsigned rows while keeping all linked rows.
+The POST reply is `{ ok: true, run, count }`, where `count` comes from one
+`SELECT COUNT(*) AS n FROM runs WHERE discord_id IS NOT NULL AND
+TRIM(discord_id) <> ''` query instead of reading and sanitising the whole
+board. `GET` is public with CORS `*`.
 Spam limits run after the origin, byte-cap and run-shape checks: each valid
 run POST consumes one slot in a fixed 10-minute window of 10 per client IP
 (`CF-Connecting-IP`, capped at 64 characters, fallback `unknown`), and each
@@ -492,7 +497,9 @@ count }`. Missing token = 503 `cleanup_disabled`, wrong token = 403
 `forbidden`, bad body = 400 `bad_request`, oversize = 413 `too_large`, other
 methods = 405 `method_not_allowed`; it is idempotent. The route is live in
 production; cleanup of `presence/cleanup-round8.json` returned `{"ok":true,
-"deleted":30,"count":2}` and only the 2 real guest runs remain.
+"deleted":30,"count":2}`, and the schema-setup purge then removed the 2
+unsigned rows (`WE WE`, `Sung Jin Woo`). `GET /leaderboard` returns
+`{"runs":[],"limit":500}`.
 
 In `js/game.js`, a failed shared fetch clears the cached shared runs and shows
 `SHARED LEDGER UNAVAILABLE — SHOWING SAVED RUNS ON THIS DEVICE`, so stale

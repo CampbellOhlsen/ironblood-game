@@ -34,9 +34,9 @@ Both call Node's built-in test runner and need no network.
   live in `tests/leaderboard.test.cjs`; game-side shared board state tests live
   in `tests/leaderboard-state.test.cjs`; ready-flash helper, state and renderer
   tests live in `tests/readyflash.test.cjs`. The Worker presence and leaderboard
-  tests live in `tests/presence.test.cjs` (20 tests, including IP/name limits and
-  the parallel same-IP atomic quota test, plus the token-guarded admin cleanup
-  route). Round-6 abuse and accessibility regressions live in
+  tests live in `tests/presence.test.cjs` (21 tests, including the read-side
+  Discord-id filter/purge, IP/name limits and the parallel same-IP atomic
+  quota test, plus the token-guarded admin cleanup route). Round-6 abuse and accessibility regressions live in
   `tests/round6.test.cjs` (7 tests); round-7 failure/save-warning and round-8
   save-versioning, storage-clear, focus and audio regressions live in
   `tests/round7.test.cjs` (8 tests) and `tests/round8.test.cjs` (3 tests).
@@ -59,9 +59,9 @@ Both call Node's built-in test runner and need no network.
   escaped leaderboard rows, no inline handlers, no external scripts, no
   `eval` / `new Function` / `document.write`, no webhook URLs). Keep them in
   sync when you move a helper or rename a constant.
-- The suite currently has 260 tests (core 80, leaderboard 5, leaderboard state
-  4, ready flash 3, perf 6, presence 20, discord 9, UI 50, refactor 8, spawn
-  safety 6, settings 8, art
+- The suite currently has 271 tests (core 80, leaderboard 5, leaderboard state
+  4, ready flash 3, perf 6, presence 21, discord 9, UI 50, refactor 8, spawn
+  safety 6, boss phase-2 balance 9, settings 9, art
   splits 6, boss/arena splits 4, game splits 7, small-module splits 3,
   sprite/fx splits 4, round-3 integration 4, round-6 7, round-7 failure and
   save warning 8, round-8 save/storage/focus 3, round-9 save/network/rematch 7,
@@ -73,8 +73,9 @@ Both call Node's built-in test runner and need no network.
   Worker and schema are live on Freebuff Sites production
   (`https://ironblood-presence-qga9kt.freebuff.site`) with the cleanup route
   and round-11 Discord auth routes; `POST /leaderboard` requires the signed
-  Worker session token. `presence/README.md` lists the exact bytes, hashes,
-  redirect URL, secrets and cleanup result. `tests/round7.test.cjs` covers
+  Worker session token; stored unsigned rows are hidden on read and purged at
+  schema setup. `presence/README.md` lists the exact bytes, hashes, redirect
+  URL, secrets and cleanup result. `tests/round7.test.cjs` covers
   damaged-save detection and reset, the title warning, save-quota and offline
   notices, guest offline exits, dead-broker timeouts/errors and failed
   leaderboard submits. `tests/round8.test.cjs` covers old-save migration and

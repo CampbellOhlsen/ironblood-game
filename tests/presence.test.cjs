@@ -270,6 +270,7 @@ function makeFakeD1() {
             rows.delete(args[0]);
             return {};
           }
+          if (/^DELETE FROM runs WHERE discord_id IS NULL OR TRIM\(discord_id\) = ''$/.test(sql)) return { meta: { changes: 0 } };
           throw new Error('unexpected SQL: ' + sql);
         },
         async first() {
@@ -571,6 +572,13 @@ function makeFakeBoardD1() {
             rows.set(row.id, row);
             return {};
           }
+          if (sql === "DELETE FROM runs WHERE discord_id IS NULL OR TRIM(discord_id) = ''") {
+            let changes = 0;
+            for (const [id, row] of rows) {
+              if (row.discord_id == null || String(row.discord_id).trim() === '') { rows.delete(id); changes++; }
+            }
+            return { meta: { changes } };
+          }
           if (/^INSERT INTO leaderboard_ips \(ip, window_start, count\) VALUES \(\?, \?, 1\) ON CONFLICT\(ip\) DO UPDATE SET count = leaderboard_ips\.count \+ 1 WHERE /.test(sql)) {
             const ip = args[0], now = args[1], floor = args[2], top = args[3], limit = args[4];
             const cur = ips.get(ip);
@@ -612,8 +620,8 @@ function makeFakeBoardD1() {
           throw new Error('unexpected SQL: ' + sql);
         },
         async all() {
-          if (/^SELECT .+ FROM runs ORDER BY score DESC, at DESC, id ASC LIMIT \?$/.test(sql)) {
-            let list = Array.from(rows.values()).sort((a, b) => (b.score - a.score) || (b.at - a.at) || (a.id < b.id ? 1 : (a.id > b.id ? -1 : 0)));
+          if (/^SELECT .+ FROM runs WHERE discord_id IS NOT NULL AND TRIM\(discord_id\) <> '' ORDER BY score DESC, at DESC, id ASC LIMIT \?$/.test(sql)) {
+            let list = Array.from(rows.values()).filter(r => typeof r.discord_id === 'string' && r.discord_id.trim() !== '').sort((a, b) => (b.score - a.score) || (b.at - a.at) || (a.id < b.id ? 1 : (a.id > b.id ? -1 : 0)));
             const lim = Number(args[0]);
             if (lim > 0) list = list.slice(0, lim);
             return { results: list };
@@ -621,7 +629,11 @@ function makeFakeBoardD1() {
           throw new Error('unexpected SQL: ' + sql);
         },
         async first() {
-          if (/^SELECT COUNT\(\*\) AS n FROM runs$/.test(sql)) return { n: rows.size };
+          if (/^SELECT COUNT\(\*\) AS n FROM runs WHERE discord_id IS NOT NULL AND TRIM\(discord_id\) <> ''$/.test(sql)) {
+            let n = 0;
+            for (const row of rows.values()) if (typeof row.discord_id === 'string' && row.discord_id.trim() !== '') n++;
+            return { n };
+          }
           if (/^SELECT id, name FROM runs WHERE id = \?$/.test(sql)) {
             const row = rows.get(args[0]);
             return row ? { id: row.id, name: row.name } : null;
@@ -723,13 +735,13 @@ test('leaderboard worker stores shared runs from allowed origins and returns eve
   assert.equal(list.data.runs[1].id, 'run-bbb-222');
   assert.equal(list.data.runs[0].discordId, undefined, 'reading the board stays open and never exposes Discord ids');
 
-  // Older guest rows have no discord_id and must keep listing safely.
+  // Older guest rows have no discord_id and must never show on the read side.
   db.rows.set('guest-old-1', {
     id: 'guest-old-1', name: 'GUEST', cls: 'sigrun', cycle: 1, diff: 'easy', score: 1234, bosses: 2, party: '[]', at: Date.now() - 5000
   });
   const legacy = await call('GET', '/leaderboard', undefined, null);
   assert.equal(legacy.status, 200);
-  assert.ok(legacy.data.runs.some((r) => r.id === 'guest-old-1' && r.name === 'GUEST'), 'a guest row with no Discord id still shows on the board');
+  assert.equal(legacy.data.runs.some((r) => r.id === 'guest-old-1'), false, 'a guest row with no Discord id is hidden from the board');
   db.rows.delete('guest-old-1');
 
   // Posting the same run id updates that run instead of duplicating it.
@@ -748,6 +760,75 @@ test('leaderboard worker stores shared runs from allowed origins and returns eve
   assert.equal((await call('GET', '/leaderboard', undefined, 'https://evil.example')).status, 200, 'reading the board needs no origin');
   assert.equal(db.log.filter((sql) => /^CREATE TABLE/.test(sql)).length, 6, 'all tables are ensured once');
   assert.equal(db.log.filter((sql) => /^CREATE INDEX/.test(sql)).length, 2, 'both indexes are ensured once');
+});
+
+test('leaderboard read side hides and schema setup purges stored runs with no Discord id', async () => {
+  const mod = await loadWorker();
+  const worker = mod.default;
+  const T = mod.__test;
+  const db = makeFakeBoardD1();
+  const env = { PRESENCE_DB: db, PRESENCE_CLEANUP_MS: 60000, DISCORD_OAUTH2: 'test-oauth2-secret-value' };
+  const seed = (id, over) => Object.assign({
+    id, name: 'SEED', cls: 'bjorn', cycle: 1, diff: 'normal', score: 100, bosses: 1, party: '[]', at: Date.now()
+  }, over || {});
+  db.rows.set('unsigned-old-1', seed('unsigned-old-1'));
+  db.rows.set('unsigned-blank-2', seed('unsigned-blank-2', { discord_id: '   ' }));
+  db.rows.set('signed-keep-3', seed('signed-keep-3', { discord_id: '123456789012345678', score: 500 }));
+
+  // Schema setup deletes unsigned rows; the GET query also filters them out.
+  const first = await worker.fetch(new Request('https://presence.test/leaderboard'), env);
+  assert.equal(first.status, 200);
+  const firstData = await first.json();
+  assert.deepEqual(firstData.runs.map((r) => r.id), ['signed-keep-3'], 'only the Discord-linked row is shown');
+  assert.equal(firstData.runs[0].discordId, undefined, 'the Discord id is never exposed');
+  assert.equal(db.rows.has('unsigned-old-1'), false, 'a row with no discord_id is purged at schema setup');
+  assert.equal(db.rows.has('unsigned-blank-2'), false, 'a blank discord_id is purged at schema setup');
+  assert.equal(db.rows.has('signed-keep-3'), true, 'a row with a Discord id is kept');
+  assert.ok(db.log.includes("DELETE FROM runs WHERE discord_id IS NULL OR TRIM(discord_id) = ''"));
+  assert.equal(db.rows.size, 1);
+
+  // A row inserted while the Worker isolate is warm stays hidden on read.
+  db.rows.set('unsigned-live-4', seed('unsigned-live-4', { discord_id: '', score: 900 }));
+  const warm = await worker.fetch(new Request('https://presence.test/leaderboard'), env);
+  const warmData = await warm.json();
+  assert.deepEqual(warmData.runs.map((r) => r.id), ['signed-keep-3']);
+  assert.equal(db.rows.has('unsigned-live-4'), true, 'read filter hides it without waiting for a purge');
+  assert.equal(await T.countRuns(env), 1, 'countRuns counts only linked rows');
+
+  // A signed run still posts and shows normally; the unsigned write path is still refused.
+  const token = await T.signDiscordSession(env, { id: '123456789012345678', username: 'RAGNAR' }, Date.now());
+  const headers = {
+    'content-type': 'text/plain;charset=UTF-8', origin: 'https://campbellohlsen.github.io',
+    authorization: 'Bearer ' + token
+  };
+  const body = JSON.stringify({ id: 'signed-post-5', name: 'RUNE', cls: 'bjorn', cycle: 1, diff: 'normal', score: 700, bosses: 1, party: [], at: Date.now() });
+  const posted = await worker.fetch(new Request('https://presence.test/leaderboard', { method: 'POST', headers, body }), env);
+  assert.equal(posted.status, 200);
+  const postedData = await posted.json();
+  assert.equal(postedData.ok, true);
+  assert.equal(postedData.count, 2, 'the POST count excludes the unsigned row');
+  assert.equal(db.rows.get('signed-post-5').discord_id, '123456789012345678');
+
+  const noAuthHeaders = Object.assign({}, headers);
+  delete noAuthHeaders.authorization;
+  const noAuth = await worker.fetch(new Request('https://presence.test/leaderboard', { method: 'POST', headers: noAuthHeaders, body }), env);
+  assert.equal(noAuth.status, 401);
+  assert.equal((await noAuth.json()).error, 'discord_sign_in_required');
+
+  const after = await worker.fetch(new Request('https://presence.test/leaderboard'), env);
+  const afterData = await after.json();
+  assert.deepEqual(afterData.runs.map((r) => r.id), ['signed-post-5', 'signed-keep-3'], 'signed runs show and unsigned rows stay hidden');
+  assert.equal(afterData.runs.every((r) => r.discordId === undefined), true);
+
+  assert.equal(T.rowHasDiscordLink({ discord_id: '123' }), true);
+  assert.equal(T.rowHasDiscordLink({ discord_id: '' }), false);
+  assert.equal(T.rowHasDiscordLink({ discord_id: '   ' }), false);
+  assert.equal(T.rowHasDiscordLink({}), false);
+  assert.equal(T.rowHasDiscordLink(null), false);
+  db.rows.set('unsigned-live-4', seed('unsigned-live-4', { discord_id: '', score: 900 }));
+  assert.equal(await T.purgeUnsignedRuns(env), 1);
+  assert.equal(db.rows.has('unsigned-live-4'), false);
+  assert.equal(db.rows.has('signed-post-5') && db.rows.has('signed-keep-3'), true);
 });
 
 test('leaderboard worker caps posts per IP and enforces a per-name cooldown with same-id updates exempt', async () => {
@@ -1068,7 +1149,7 @@ test('countRuns reads one aggregate row and rejects malformed counts', async () 
   let selected = '';
   const fake = (row) => ({ PRESENCE_DB: { prepare(sql) { selected = sql; return { async first() { return row; } }; } } });
   assert.equal(await T.countRuns(fake({ n: 7 })), 7);
-  assert.equal(selected, 'SELECT COUNT(*) AS n FROM runs');
+  assert.equal(selected, "SELECT COUNT(*) AS n FROM runs WHERE discord_id IS NOT NULL AND TRIM(discord_id) <> ''");
   assert.equal(await T.countRuns(fake({ n: '2.9' })), 2);
   assert.equal(await T.countRuns(fake({ n: -3 })), 0);
   assert.equal(await T.countRuns(fake({ n: Infinity })), 0);

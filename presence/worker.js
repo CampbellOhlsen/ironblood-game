@@ -42,6 +42,9 @@ const DISCORD_ID_RE = /^\d{1,25}$/;
 const DISCORD_USER_AGENT = 'IRONBLOOD (https://campbellohlsen.github.io/ironblood-game/, 1.0)';
 const DISCORD_MSG_TYPE = 'ironblood-discord-auth';
 const DISCORD_STATE_ERROR = 'Sign-in link is invalid or expired. Close this window and try again.';
+const PURGE_UNSIGNED_RUNS_SQL = "DELETE FROM runs WHERE discord_id IS NULL OR TRIM(discord_id) = ''";
+const LIST_SIGNED_RUNS_SQL = "SELECT id, name, cls, cycle, diff, score, bosses, party, at, discord_id FROM runs WHERE discord_id IS NOT NULL AND TRIM(discord_id) <> '' ORDER BY score DESC, at DESC, id ASC LIMIT ?";
+const COUNT_SIGNED_RUNS_SQL = "SELECT COUNT(*) AS n FROM runs WHERE discord_id IS NOT NULL AND TRIM(discord_id) <> ''";
 const ALLOWED_ORIGINS = [
   /^https:\/\/[a-z0-9-]+\.github\.io$/,
   /^https:\/\/[a-z0-9-]+(\.[a-z0-9-]+)*\.freebuff\.site$/,
@@ -75,6 +78,8 @@ async function ensureSchema(env) {
   try {
     await db.prepare("ALTER TABLE runs ADD COLUMN discord_id TEXT NOT NULL DEFAULT ''").run();
   } catch (err) { /* older tables gain the column once; new tables already have it */ }
+  // Unsigned rows are retired from the database as soon as the schema is ready.
+  await purgeUnsignedRuns(env);
   await db.prepare(
     'CREATE INDEX IF NOT EXISTS idx_runs_board ON runs(score DESC, at DESC, id ASC)'
   ).run();
@@ -283,17 +288,27 @@ function rowToRun(row) {
   }, Date.now());
 }
 
-async function listRuns(env) {
-  const res = await env.PRESENCE_DB.prepare(
-    'SELECT id, name, cls, cycle, diff, score, bosses, party, at FROM runs ORDER BY score DESC, at DESC, id ASC LIMIT ?'
-  ).bind(LEADERBOARD_MAX).all();
-  const rows = res && Array.isArray(res.results) ? res.results : [];
-  return rows.map(rowToRun).filter(Boolean);
+/** True only for a stored row that carries a non-empty Discord id. */
+function rowHasDiscordLink(row) {
+  return !!(row && typeof row === 'object' && typeof row.discord_id === 'string' && row.discord_id.trim() !== '');
 }
 
-/** Total stored runs for the POST reply, without reading or sanitising rows. */
+/** Remove stored runs with no Discord id; rows with a real Discord id stay. */
+async function purgeUnsignedRuns(env) {
+  const res = await env.PRESENCE_DB.prepare(PURGE_UNSIGNED_RUNS_SQL).run();
+  const n = Number(res && res.meta && res.meta.changes);
+  return Number.isFinite(n) && n > 0 ? n : 0;
+}
+
+async function listRuns(env) {
+  const res = await env.PRESENCE_DB.prepare(LIST_SIGNED_RUNS_SQL).bind(LEADERBOARD_MAX).all();
+  const rows = res && Array.isArray(res.results) ? res.results : [];
+  return rows.filter(rowHasDiscordLink).map(rowToRun).filter(Boolean);
+}
+
+/** Total linked runs for the POST reply, without reading or sanitising rows. */
 async function countRuns(env) {
-  const row = await env.PRESENCE_DB.prepare('SELECT COUNT(*) AS n FROM runs').first();
+  const row = await env.PRESENCE_DB.prepare(COUNT_SIGNED_RUNS_SQL).first();
   const n = Number(row && row.n);
   return Number.isFinite(n) && n >= 0 ? Math.floor(n) : 0;
 }
@@ -871,6 +886,7 @@ async function handlePresence(request, env) {
 
 export const __test = {
   originAllowed, cleanupInterval, readBodyLimited, parsePresenceBody, parseRunBody, sanitizeRun, rowToRun,
+  rowHasDiscordLink, purgeUnsignedRuns, PURGE_UNSIGNED_RUNS_SQL, LIST_SIGNED_RUNS_SQL, COUNT_SIGNED_RUNS_SQL,
   declaredTooLarge, countRuns, clientIp, leaderboardLimitError, cleanupRateTables,
   constantTimeEqual, cleanupAuthorized, cleanupIdsList, parseCleanupBody, deleteRunsByIds, handleLeaderboardCleanup,
   LEADERBOARD_MAX, RUN_BODY_MAX, CLEANUP_BODY_MAX, CLEANUP_IDS_MAX, CLEANUP_CHUNK,

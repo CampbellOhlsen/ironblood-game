@@ -20,7 +20,8 @@ and the active Client ID is `CLIENT_ID` there.
 - `GET /presence` returns the current count without adding a session.
 - `GET /leaderboard` returns `{ "runs": [...], "limit": 500 }`, the newest
   shared runs ordered by score (highest first), time (newest first) and id.
-  Reading the board is public and never needs a sign-in.
+  Reading the board is public and never needs a sign-in. Only stored runs with
+  a non-empty `discord_id` are returned; unsigned rows are hidden.
 - `POST /leaderboard` upserts one finished run (`id`, `name`, `cls`, `cycle`,
   `diff`, `score`, `bosses`, `party`, `at`) and returns
   `{ "ok": true, "run": {...}, "count": N }`. It requires a valid Discord
@@ -29,9 +30,11 @@ and the active Client ID is `CLIENT_ID` there.
   HTTP 401 `{ "error": "discord_sign_in_required", "message": "Sign in with
   Discord to post a score." }` before the body or limit tables are read. The
   Worker stores the verified numeric Discord id in `runs.discord_id`; it is
-  never returned by the board. Older guest rows have no Discord id and still
-  list normally. Bodies are capped at 4096 UTF-8 bytes and fields are
-  sanitised/clamped.
+  never returned by the board. Stored rows with no Discord id or a blank one
+  are hidden by both the SQL query and the `rowHasDiscordLink` check, and are
+  deleted during schema setup, so old or manually inserted unsigned rows can
+  never show. Rows with a real Discord id are kept. Bodies are capped at 4096
+  UTF-8 bytes and fields are sanitised/clamped.
 - `POST /leaderboard/cleanup` deletes only the listed run ids. It requires
   `Authorization: Bearer <LEADERBOARD_ADMIN_TOKEN>` (the Worker secret
   `LEADERBOARD_ADMIN_TOKEN`), a JSON body `{ "ids": [...] }` with 1–500
@@ -41,7 +44,10 @@ and the active Client ID is `CLIENT_ID` there.
   a bad body 400 `bad_request`, an oversize body 413 `too_large`, and other
   methods 405 `method_not_allowed`. Re-running the same list is idempotent
   with `deleted: 0`. It deletes in chunks of 100 and never reads or returns
-  other runs. The CORS allow header includes `authorization`.
+  other runs. The CORS allow header includes `authorization`. Schema setup
+  also purges every unsigned row (`DELETE FROM runs WHERE discord_id IS NULL
+  OR TRIM(discord_id) = ''`) once per database and isolate, while the read
+  filter keeps hiding any unsigned row inserted while an isolate is warm.
 - Valid run posts are limited to 10 per client IP (`CF-Connecting-IP`, with
   `unknown` fallback) per 10-minute fixed window, and each cleaned player
   name has a 30-second cooldown keyed lowercase. Over-limit posts return HTTP
@@ -110,7 +116,8 @@ and the active Client ID is `CLIENT_ID` there.
   `leaderboard_ips`, `leaderboard_names`, `discord_oauth_states`,
   `discord_login_codes`) and two indexes the worker creates on its first
   request. An older `runs` table gains `discord_id` on first request through a
-  guarded `ALTER TABLE`.
+  guarded `ALTER TABLE`, then rows without a non-empty `discord_id` are
+  deleted while signed rows stay.
 
 ## Discord app setup (active)
 
@@ -128,19 +135,24 @@ https://ironblood-presence-qga9kt.freebuff.site/auth/discord/callback
 | Worker secret | `LEADERBOARD_ADMIN_TOKEN` | long random admin secret for cleanup |
 | Game config | `CLIENT_ID` in `js/discord.js` | `1587314860222324758` |
 
-**Production status (2026-12-29):** `presence/worker.js` (37,441 bytes,
-SHA-256 `1ab7fc4c5a6da267bd7da26c9d3173e7df26874a1e92f9befa7a5962f05f976e`)
+**Production status (2026-12-29):** `presence/worker.js` (38,537 bytes,
+SHA-256 `6439b7b1fdf7a574873f43ffbd1741dbb87976faaacc5e2767a5583fc98dec32`)
 and `presence/manifest.json` (153 bytes, SHA-256
 `fe16b247f5c4312c34f4d4acf85fbb2629332a7bf76d7a8bba38b50b1375607d`) are
 deployed to the **production** environment and published. `presence/schema.sql`
 is 1,447 bytes, SHA-256
 `8f8f239f1dbeecdf6cd89856576dd290971069539002b0d3db5e3c1fb80c2d9d`.
-The production D1 database `PRESENCE_DB` was created and seeded from the
-preview board before cleanup. `GET /leaderboard` returns the 2 real guest runs
-(`WE WE`, `Sung Jin Woo`); the known 30 audit/soak rows were removed with
+The production D1 database `PRESENCE_DB` was seeded from the preview board,
+then the known 30 audit/soak rows were removed with
 `presence/cleanup-round8.json` (reply `{"ok":true,"deleted":30,"count":2}`).
+The Worker was redeployed on 2026-12-29 with the read-side filter and
+schema-setup purge; the two unsigned rows (`WE WE`, id `my85j6ig-czvpyq`;
+`Sung Jin Woo`, id `my85fpz4-fjdwy8`) were deleted, and `GET /leaderboard`
+returns `{"runs":[],"limit":500}`. No signed-in score has been posted yet.
 The production Worker still verifies `DISCORD_CLIENT_ID` and `DISCORD_OAUTH2`
 on `/auth/discord/start` (302 to Discord with this exact production redirect
 URL) and refuses unverified leaderboard posts with 401
-`discord_sign_in_required`. A real signed-in score and sign-out round-trip is
-still waiting on a Discord login from Campbell.
+`discord_sign_in_required`. A local fake-D1 Worker test with a valid signed
+session token posted and returned a signed run while hiding unsigned rows; a
+real signed-in score and sign-out round-trip is still waiting on a Discord
+login from Campbell.

@@ -117,9 +117,12 @@ Rules:
   `ironblood.runs.v1` runs with shared runs by id (shared wins duplicates).
   Offline, the board shows local runs and the status line reports the service
   unavailable. The Worker stores finished runs in D1 `runs` next to
-  `presence` and `GET /leaderboard` returns the top 500; `GET /leaderboard` is
-  public and `POST /leaderboard` requires an allowed game origin, a valid id
-  and a body of at most 4096 bytes. The client hides known audit/soak ids and
+  `presence` and `GET /leaderboard` returns the top 500 linked runs, requiring
+  a non-empty `discord_id` in SQL and in the row check; schema setup also
+  deletes unsigned rows while keeping signed rows. `GET /leaderboard` is
+  public and `POST /leaderboard` requires an allowed game origin, a valid id,
+  a body of at most 4096 bytes and a Worker-signed Discord session token. The
+  client hides known audit/soak ids and
   supports an opt-in local board (`?board=local` or localStorage
   `ironblood.boardMode = 'local'`) that skips all shared requests and shows
   `LOCAL BOARD · AUDIT MODE — NOT SHARED`. The Worker source also has
@@ -456,7 +459,7 @@ Part M.
 - **Request bodies in the Worker**: `readBodyLimited()` streams undeclared
   bodies through `readStreamBody()` and cancels the reader as soon as the
   byte cap is exceeded; declared oversized bodies are refused first. POST
-  `/leaderboard` counts rows with one aggregate query.
+  `/leaderboard` counts linked rows with one aggregate query.
 - **Audio**: two gain buses (`musicBus`, `sfxBus`) are created once in
   `setupGraph()`; slider changes only write gain values. `#volPanel`, `#menu`
   and `#pause` are cached once in `initVolumeControls()`.
@@ -608,7 +611,9 @@ comes from those tests. The Worker build is deployed live on
 Freebuff Sites production (`https://ironblood-presence-qga9kt.freebuff.site`)
 with `/presence`, `/leaderboard`, `/leaderboard/cleanup` and `/auth/discord/*`.
 `POST /leaderboard` requires a Worker-signed Discord session token; `GET
-/leaderboard` stays public and older guest rows still list.
+/leaderboard` stays public and returns only rows with a non-empty Discord id,
+while schema setup purges stored unsigned rows. The presence tests cover the
+read-side filter and purge.
 `tests/complexity.test.cjs` enforces every named function in `js/*.js` (except
 generated data-only `js/enemysprites.js`) and `presence/worker.js` stays under
 10 decisions; the split test files check the extracted helpers preserve

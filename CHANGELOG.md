@@ -8,6 +8,25 @@ All notable changes to IRONBLOOD are listed here. The format follows
 
 ### Added
 
+- 2026-12-29: unsigned leaderboard rows removed for good. The production
+  leaderboard had two pre-sign-in rows with no Discord id (`WE WE`, id
+  `my85j6ig-czvpyq`, score 1,060,596; `Sung Jin Woo`, id `my85fpz4-fjdwy8`,
+  score 670,124). The Worker now deletes stored rows whose `discord_id` is
+  NULL or blank during schema setup, keeps every row with a real Discord id,
+  and filters the public read query (`WHERE discord_id IS NOT NULL AND
+  TRIM(discord_id) <> ''`) plus a JS row check so a stored unsigned row can
+  never show even if inserted while an isolate is warm. `GET /leaderboard`
+  returns only linked rows; `countRuns` counts only linked rows and the
+  write-side 401 `discord_sign_in_required` check is unchanged. The guarded
+  `POST /leaderboard/cleanup` route is unchanged.
+  **Checks:** 271 tests pass (presence 21, including a new test where a
+  Discord-linked row shows, unsigned/blank rows are hidden and purged,
+  unsigned rows do not count, a signed POST still returns and shows the run,
+  and a no-token POST still returns 401). The production Worker was deployed
+  and published; the first request purged the two unsigned rows and
+  `GET /leaderboard` returns `{"runs":[],"limit":500}`. The real Discord
+  OAuth sign-in path was not re-run; a signed session token against the
+  Worker logic with a fake D1 verified local posting/reading.
 - 2026-12-29: 50% boss transformation phase balance. With `boss.transformations`
   ON, the boss is now immune from the moment the 50% trigger fires until the
   transformation cast ends: hits deal no damage, give no combo, score or
