@@ -8,6 +8,39 @@ All notable changes to IRONBLOOD are listed here. The format follows
 
 ### Added
 
+- 2026-12-29: audit round 9: host silence, pause-card, reconnect and save
+  edge fixes, live co-op/PvP stress and real-fight performance.
+  **Network and pause:** `isPvpHostSilent()` now fires only while the guest is
+  `playing`, so a paused duel whose host tab is hidden no longer shows a false
+  `THE HOST LEFT`; a silent co-op host during play now ends the raid cleanly
+  with `The host connection was lost.` after 7 s (`isCoopHostSilent`,
+  `handleCoopHostLost`). Resuming a duel calls `refreshHostPeerSeen()` so the
+  host's rival silence clock restarts and does not kick the paused rival.
+  `showGuestPause(false)` and `hideAllOverlays()` clear stale `guest` and
+  `local-pause` classes and reset the quit label so the next guest pause opens
+  cleanly. A fresh connection from the same peer replaces a closing stale link
+  through `replaceStaleConn()` in `registerHostConn()`. **Saves:** an explicit
+  null or unreadable version counts as damaged (`saveFieldsDamaged`); a corrupt
+  save written by another tab while the title screen is open resets the menu to
+  a fresh saga with `SAVED PROGRESS WAS DAMAGED` while a live run keeps
+  playing (`applyExternalDamagedSave`, `handleExternalParseFailure`).
+  **Checks:** 235 tests pass; `js/core.js` coverage 100 % lines, 99.46 %
+  branches, 100 % functions. Live Chromium 1280×720, 2560×1440 and 844×390
+  touch: every class, all 10 practice rounds/5 arenas, charge-ready light-up,
+  F4 59 controls, save v1/v2→v3, null/corrupt/quota/two-tab saves, co-op room
+  `GS8A9C` (third player, leave/rejoin, silent host), PvP room `4622AD`
+  (third-joiner refusal, pause/resume with hidden host, silent host, win/loss
+  and both rematch directions), zero console errors or failed requests. A 50 s
+  two-player raid soak kept 32 window listeners on each page and 6–12 MB heap
+  with zero errors; an 8 s real fight sampled 16.67 ms average rAF (p95 16.7
+  ms, 0 long tasks), ~1,158 canvas calls/frame, movement latency median 2.6 ms
+  and tap-release-to-attack 4–9.8 ms. Code commits
+  `2c4f98b2fa6d0a1dd3f5a000ed6fb34ae59a5ffc` and
+  `c47750cc9e32571c244c43f49bde6aa5b189752f`; docs follow-up commit separate.
+  Worker publish still waits for approval (20,406-byte source, SHA-256
+  `41102abb9bc4fdc84cc52b652093f8dd41b83d00bd4f263572200659bec4f9fa`);
+  Firefox 1589 and WebKit 2413 remain unverifiable here. Full notes in
+  `docs/CODE-REVIEW.md` Part O.
 - 2026-12-29: audit round 8: clean shared board (guarded cleanup source,
   local-board opt-in and client test filter), save versioning, storage-cleared
   handling, focus-loss pause, audio resume/persistence and docs/code sweep.

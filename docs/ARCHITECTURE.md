@@ -241,7 +241,15 @@ PvP deltas on this model:
   REMATCH sends `{ t: 'rematch' }`. `onPvpGuestLeftMatch()` shows OPPONENT LEFT
   and removes the rival (`onPvpGuestLeft()` chooses the lobby or match path);
   `onGuestConnClosed()` and a 7 s silent-peer timeout
-  show THE HOST LEFT. `#duelEnd` buttons and Enter/Escape call `duelRematch()`
+  show THE HOST LEFT. Round 9 limits that timeout to `playing`
+  (`isPvpHostSilent()`), so a host tab hidden while the guest is paused does
+  not end the duel; resuming the host calls `refreshHostPeerSeen()` to restart
+  both peers' seen clocks. A co-op guest gets the same 7 s protection during
+  play through `isCoopHostSilent()`/`handleCoopHostLost()`, returning to the
+  menu with `The host connection was lost.`. `registerHostConn()` replaces a
+  closing stale link from the same peer via `replaceStaleConn()`. Guest pause
+  classes and the quit label are cleared by `showGuestPause(false)` and
+  `hideAllOverlays()`. `#duelEnd` buttons and Enter/Escape call `duelRematch()`
   or `goToMenu()`. Duel paths never call `recordEndRun`, `saveBest`,
   `applyFreshSaga` or `resetSagaProgress`.
 - HUD in PvP: left bar is the local fighter, centre bar (`syncHudCentre`
@@ -352,6 +360,13 @@ player identity, motion, dash, charge, block and attack fields pass through
 The shared board caps raw, merged and incrementally added rows at
 `SHARED_RUNS_MAX = 500`. `Core.parseSave` bounds array scans and name scans and
 clamps the best score to 0–1e9; `loadBest` applies the same clamp.
+
+Round-9 save layer: an explicit null or unparseable save version is damaged
+(`saveFieldsDamaged`), while a missing version still migrates from v1/v2 to
+v3. A cross-tab `storage` event with a corrupt save goes through
+`handleExternalParseFailure()`/`applyExternalDamagedSave()`: the menu resets
+to a fresh saga, removes the bad key and shows `SAVED PROGRESS WAS DAMAGED`; a
+live run keeps its state.
 
 Round-7 failure layer: `Core.parseSaveState` reports `{ value, damaged }` so
 `loadSave()` can reset a damaged save, remove the bad key, set `saveDamaged`
@@ -514,6 +529,7 @@ the arena pixel diff records only rounding-level differences (max 3/255).
   charge-ready helpers + sprite ready pulse ──► tests/readyflash.test.cjs
   refactor helpers ──► tests/refactor.test.cjs (structure, VM behaviour)
   save failure/recovery, multi-tab sync, stale co-op input/snapshot, touch ownership ──► tests/round3-integration.test.cjs
+  round-9 save/network/rematch regressions ──► tests/round9.test.cjs (7 tests)
   js/settings.js + js/devpanel.js ──► tests/settings.test.cjs (gate, registry, JSON, reset)
   split helpers ──► tests/art-splits, boss-arena-splits, game-splits, small-splits, sprite-fx-splits
   all shipped JS + Worker ──► tests/complexity.test.cjs (every named function < 10 decisions)
@@ -530,7 +546,7 @@ free of browser globals so Node can test them with no dependencies.
 Everything that needs a DOM, canvas, audio context or RTCPeerConnection is
 verified in the browser.
 
-Current suite: 228 tests pass; `js/core.js` coverage is 100 % lines, 99.46 %
+Current suite: 235 tests pass; `js/core.js` coverage is 100 % lines, 99.46 %
 branches and 100 % functions (`tests/core.test.cjs` 78, `tests/ui.test.cjs`
 50, `tests/presence.test.cjs` 20, `tests/perf.test.cjs` 6,
 `tests/refactor.test.cjs` 8, `tests/settings.test.cjs` 8,
@@ -539,7 +555,8 @@ branches and 100 % functions (`tests/core.test.cjs` 78, `tests/ui.test.cjs`
 `tests/boss-arena-splits.test.cjs` 4, `tests/game-splits.test.cjs` 7,
 `tests/small-splits.test.cjs` 3, `tests/sprite-fx-splits.test.cjs` 4,
 `tests/round3-integration.test.cjs` 4, `tests/round6.test.cjs` 7,
-`tests/round7.test.cjs` 8, `tests/round8.test.cjs` 3, `tests/complexity.test.cjs` 1).
+`tests/round7.test.cjs` 8, `tests/round8.test.cjs` 3, `tests/round9.test.cjs` 7,
+`tests/complexity.test.cjs` 1).
 `tests/round3-integration.test.cjs` covers save failure and recovery, cross-tab
 save syncing, stale guest input and snapshot rejection, and touch pointer
 ownership/release including window blur. `tests/round7.test.cjs` covers
@@ -548,7 +565,13 @@ offline notices, guest offline exits, dead-broker timeouts/errors, failed
 shared-run submits and the DOM/CSS wiring. `tests/round8.test.cjs` covers
 old-save migration with versioned writes, future-save backup/protection,
 storage cleared while the page is open (menu and mid-run), focus-loss pause
-rules and audio resume wiring; `tests/leaderboard.test.cjs` covers the
+rules and audio resume wiring. `tests/round9.test.cjs` covers save v1/v2 to v3
+migration chains, explicit null version, corrupt mid-migration, quota failure
+and recovery, two-tab valid/damaged storage sync, PvP and co-op host-silence
+rules, guest pause-card cleanup, duplicate/out-of-order packets and same-peer
+reconnect, rematch/restart/menu and pagehide timer cleanup, and the host
+resume rival-silence clock; `tests/round3-integration.test.cjs` expects a
+corrupt other-tab save on the menu to reset. `tests/leaderboard.test.cjs` covers the
 known-test run filter and opt-in local board mode. `tests/round6.test.cjs` covers
 corrupt/oversized/type-swapped saves, presence count caps, the 500-row shared
 board cap, best-score clamping, prototype-key and flood rejection, snapshot
@@ -592,10 +615,12 @@ controls, isolation and F4 handling. See `docs/CODE-REVIEW.md` Part B for the
 round 5 (long tasks, arena pixel diff and relay-only co-op under loss) and
 Part L for round 6 (save/wire abuse, atomic quota, keyboard and accessibility)
 Part M for round 7 (corrupt-save warning, play-time failure handling,
-8-hour soak and clean-profile first-run check) and Part N for round 8
+8-hour soak and clean-profile first-run check), Part N for round 8
 (guarded Worker cleanup source, opt-in local board and test filter, save
 versioning, storage-cleared handling, focus-loss pause, audio resume and the
-docs/code sweep).
+docs/code sweep) and Part O for round 9 (host silence, pause-card, reconnect
+and save edge fixes, live co-op/PvP stress, save migration checks and
+real-fight performance).
 
 ## 9. Where to make common changes
 

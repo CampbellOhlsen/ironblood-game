@@ -6,7 +6,7 @@ sprites, head-first sky rain, dash attack rule, button icons, Skarn spawn
 sprites, scrollable Saga Complete/ledger cards with Quit, guest snapshot list
 pooling, six legacy function rewrites, the presence Worker tests, and Part E:
 charge glow rework, Sigrún double-bit axe, block ring and F4 developer panel).
-Part N at the end of this file records the latest state (audit round 8);
+Part O at the end of this file records the latest state (audit round 9);
 earlier Part A/B/C tables and inventory counts are kept as their original
 baselines. Later splits added `js/core.js`, `js/settings.js` and
 `js/devpanel.js` after the baseline snapshot.
@@ -2494,6 +2494,178 @@ exist. Until then the client filter hides the known ids from players.
   client filter already hides the known audit entries from players.
 - Firefox and WebKit live runs are blocked by missing OS shared libraries in
   this VM (`libgtk-3` / `libatk-1.0`); they could not be verified here.
+- Bosses under 50 % and physical phone hardware were left untouched as
+  instructed.
+- No new functional defect remained in the Chromium live checks.
+
+---
+
+## Part O. 2026-12-29 audit round 9: host silence, pause cards, reconnect, save edges and real-fight performance
+
+Round 9 went past the round-8 smoke checks into live co-op/PvP stress, save
+migration chains, reconnect and rematch flows, and measured fight frame time.
+It found and fixed six real bugs. The fixes follow the quality order: network
+silence rules first (concurrency), then guest overlay state (resources), then
+save validation (data edges). No rebalance or gameplay change was made.
+
+### Problems found and fixed
+
+1. **Paused PvP guest falsely saw `THE HOST LEFT`.** A host tab hidden or
+   paused for more than 7 s while the guest was paused looked like a dead host.
+   `isPvpHostSilent()` now returns true only when `game.state === 'playing'`.
+   Live evidence (room `4622AD`): host snapshots stopped for 7.8 s while the
+   guest was paused; the guest stayed paused with `duelEnd` hidden and
+   `lastHostSeenAgo` 7912; restoring snapshots and resuming the host put both
+   players back in play. With snapshots still stopped while playing, the guest
+   ended with `THE HOST LEFT` / `PVP DUEL · ABANDONED` / `The host connection
+   was lost.`, the rematch button hidden and `net.conn` null; the host saw
+   `OPPONENT LEFT`.
+2. **Co-op guest had no silent-host timeout.** A host that stopped sending
+   snapshots left the guest in a dead raid forever. Added
+   `isCoopHostSilent()` and `handleCoopHostLost()`, which return a playing
+   guest to the menu with `The host connection was lost.` after 7 s. Live
+   evidence: suppressing host snapshots in room `GS8A9C` moved the guest to the
+   menu with the error-coloured message while the host listed 1 player.
+3. **Resuming a paused duel could kick the paused rival as silent.** The host's
+   rival `lastSeen` entry aged during the pause. `refreshHostPeerSeen()` is now
+   called from `resumeHostGame()` to reset the seen clock for every peer. Live
+   evidence: after a 7.8 s paused-host gap, host resume returned both pages to
+   `playing` instead of dropping the rival; covered by the seventh round-9 test.
+4. **Stale guest pause card and quit label.** After an overlay closed or a
+   guest left a raid, the next guest local pause could reopen with wrong
+   classes or an old quit label. `showGuestPause(false)` now removes both
+   `guest` and `local-pause` classes, and `hideAllOverlays()` clears them and
+   resets the quit label. Live evidence: third player in `GS8A9C` left through
+   the guest pause (`LEAVE THE RAID`), the pause card returned clean
+   (`['pause-card']`) and the quit label reset to `QUIT RUN`; a guest whose
+   host ended the raid left the end screen with the pause card hidden.
+5. **Same-peer reconnect rejected while the old socket was closing.** The host
+   treated the closing link as still current. `registerHostConn()` now replaces
+   it through `replaceStaleConn()` and installs the fresh entry. Live evidence:
+   the third player in room `GS8A9C` left mid-fight and rejoined the same room;
+   both pages returned to 3 players and slots `[0,1,2]`. Covered by unit and
+   live tests.
+6. **Save edges: explicit null version and corrupt cross-tab save in the menu.**
+   `{"version":null}` was accepted as healthy; `saveFieldsDamaged()` now marks
+   an explicit null or unparseable version as damaged while a missing version
+   still migrates. A corrupt save written by another tab while the title screen
+   was open was silently ignored; `applyExternalDamagedSave()` and
+   `handleExternalParseFailure()` now reset the menu to a fresh saga with
+   `SAVED PROGRESS WAS DAMAGED` and remove the bad key, while a live run keeps
+   playing. Live evidence: v1 and v2 saves loaded with all fields and wrote
+   version 3; corrupt v2 and null version reset the menu, removed the key and
+   showed the damaged alert; a quota failure left the raw save unchanged and
+   showed the storage note on the menu and the in-fight notice in a live run,
+   clearing after recovery; two tabs synced valid name/class/difficulty changes,
+   then a corrupt write from tab B reset tab A to a fresh saga with the damaged
+   warning and tab B showed `SAVED PROGRESS WAS CLEARED`. Existing saves keep
+   working and migrate.
+
+### Live checks (Chromium, 2026-12-29, local board mode for audit actions)
+
+- **Default board:** `SHARED ONLINE · 0 RUNS` with 0 rows; no audit run posted
+  to the shared board.
+- **Desktop 1280×720:** all four classes (Bjorn 135 HP unarmed, Astrið 100 HP
+  spear, Halvar 125 HP sword, Sigrún 100 HP axe); Bjorn movement delta 99.3;
+  all classes reached `CHARGE READY · RELEASE`, fired the ready pulse and
+  released a charged hit; F4 opened 54 inputs + 4 buttons + 1 textarea = 59
+  controls and fit 720 px; save `RUNE`/sigrun/hard/version 3 survived reload
+  without warning. Zero console errors/failed requests.
+- **Desktop 2560×1440:** no scroll overflow, all 10 practice rounds mapped
+  arenas 0,0,1,1,2,2,3,3,4,4 with active stage/HUD, all four classes, Sigrún
+  charge ready, F4 59 controls fit 1440 px and closed. Zero errors.
+- **Phone 844×390 touch:** `.touch` active, no overflow, start inside viewport;
+  all four classes showed STRIKE/SPEAR/SWORD/AXE; real CDP touch hold gave
+  `touchAttack: true`, `.down`, `charging: true`, `readyT 0.35`,
+  `chargeReadyFired: true`, status ready and a release attack; all 10 rounds/5
+  arenas showed touch UI; F4 59 controls fit 390 px. Screenshot
+  `shots/r9-phone-ready.png`. Zero errors.
+- **Co-op stress (room `GS8A9C`):** host and guest reached `CO-OP RAID`, both
+  entered play; a third player joined late and all three screens showed 3
+  players in slots `[0,1,2]`; the third opened local pause (`local-pause`,
+  `guest`, `LEAVE THE RAID`), resumed cleanly, then left through pause and the
+  host/guest returned to 2 players with the host status `You left the raid.`,
+  the third's pause card clean and quit label reset to `QUIT RUN`; the third
+  rejoined mid-fight and all screens returned to 3 players; a guest local pause
+  followed by host `endGame(true)` left the guest's SAGA COMPLETE end screen
+  with the pause card hidden and clean; closing the host victory leaderboard
+  through `#lbBackBtn` returned to the menu. A second room's host left mid-fight
+  and the guest reached the menu with `The host closed the raid.`; in a third
+  room a silent host sent the guest to the menu with `The host connection was
+  lost.` in error colour while the host listed 1 player. Zero errors.
+- **PvP stress (room `4622AD`):** lobby showed `PVP DUEL 1V1`; both entered
+  play with `pvp: true`, 2 players, no boss/stage and arena 0; a third joiner
+  was refused with `That duel is already in progress.`; host pause paused the
+  guest with the guest pause card visible; 7.8 s without host snapshots while
+  the guest was paused did not end the duel; snapshots restored and host resume
+  put both back in play; silence while playing ended the guest with
+  `THE HOST LEFT` / `PVP DUEL · ABANDONED`, rematch hidden and `net.conn` null,
+  while the host saw `OPPONENT LEFT`; both returned to a clean menu. A fresh
+  duel then tested rematch both ways: host `endPvpRound` gave the guest DEFEAT
+  with `BJORN vs SIGRÚN`; guest REMATCH put both in play at HP 135/100, time
+  0.6; host ending a guest win gave the guest VICTORY `SIGRÚN vs BJORN`; host
+  REMATCH restarted play; host `duelMenuBtn` returned both to the menu with the
+  rival status `The host left the duel.`. Zero errors.
+- **Save and storage chain:** v1 legacy save loaded `RUNE`/sigrun/boss 2/cycle
+  2/upgrades `["vigor"]`/hard/volumes 40/70 with the warning hidden and wrote
+  version 3; v2 save loaded `SKADI`/boss 5 and wrote version 3; corrupt v2
+  (`upgrades: "not-array"`) and `{"version":null}` both reset, removed the
+  key and showed `SAVED PROGRESS WAS DAMAGED`; quota failure on the menu set
+  `saveWriteFailed`, kept the raw save unchanged and showed the storage note,
+  then cleared and wrote version 3 after recovery; inside a live run the
+  quota notice appeared in `#gameNotice` and cleared after a successful write;
+  two tabs synced `SKADI`/sigrun/hard then astrid/easy; a corrupt write from
+  tab B reset tab A to a fresh saga with the damaged warning and tab B showed
+  `SAVED PROGRESS WAS CLEARED`. Zero errors.
+- **Real-fight performance (8 s live solo fight, 1280×720):** 1,244 rAF frames,
+  average 16.67 ms, p50 16.7 ms, p95 16.7 ms, p99 16.8 ms, max 16.8 ms, 0
+  frames over 33 ms, 0 long tasks; 1,440,996 2D canvas calls = 1,158.4 per
+  frame (top: beginPath 336,053, fill 180,448, stroke 160,262, arc 156,481);
+  JS heap 11.5 MB at start to 8.0 MB at end; movement keydown-to-move median
+  2.6 ms; tap release-to-attack 4.0–9.8 ms. (The keydown-to-keyup span in the
+  harness was 105–116 ms due to CDP event delivery, so keydown-to-attack
+  111–125 ms including that synthetic hold is not a game-side delay.) Zero
+  errors.
+- **Two-player raid soak (50 s, room `DM4C8F`):** 20 real-input movement/attack
+  cycles per page; window listeners stayed 32 on both host and guest for every
+  sample; CDP JS heap used stayed 5.1–11.7 MB on the host and 4.5–6.3 MB on the
+  guest; host `net.conns` 1, guest 0, `closeTimers` 0; both screens remained
+  `playing` with 2 players and no errors. This was a 50 s sample, not a full
+  30-minute raid soak.
+- **Tests:** `npm test` → **235 tests, 235 pass, 0 fail**; `npm run
+  test:coverage` → `js/core.js` **100 % lines, 99.46 % branches, 100 %
+  functions**; `node --check` passed on the changed JavaScript files. Added
+  `tests/round9.test.cjs` (7 tests); updated
+  `tests/round3-integration.test.cjs` (corrupt other-tab save on the menu now
+  resets; extended loaded-helper list) and docs counts.
+- **Deploy:** code commits
+  `2c4f98b2fa6d0a1dd3f5a000ed6fb34ae59a5ffc` and
+  `c47750cc9e32571c244c43f49bde6aa5b189752f` were pushed to `main`; cache-busted
+  live SHA-256 matched the local `js/game.js` (`403071` bytes,
+  `c68737b4703de8e0...`) and `js/core.js` (`57039` bytes,
+  `98db8f8d...`) on the live Pages site. Docs are published in a separate
+  follow-up commit.
+
+### Worker publish payload (not sent, left for approval)
+
+The live Worker still runs its earlier source; the round-6 atomic quota fix
+and round-8 guarded cleanup route remain source-only. The round-9 code did not
+change `presence/worker.js` (20,406 bytes, SHA-256
+`41102abb9bc4fdc84cc52b652093f8dd41b83d00bd4f263572200659bec4f9fa`). See Part
+N for the exact manifest, schema, `LEADERBOARD_ADMIN_TOKEN` secret and cleanup
+payload (`presence/cleanup-round8.json`). Until approval and publish, the
+client filter hides the known audit entries.
+
+### What is left after round 9
+
+- The Worker production publish still needs an explicit yes; until then the
+  live service runs the pre-round-6 quota SQL and has no cleanup route. The
+  client filter already hides the known audit entries from players.
+- Firefox and WebKit live runs are blocked by missing OS shared libraries in
+  this VM (`libgtk-3` / `libatk-1.0`); they could not be verified here.
+- The two-player raid soak was 50 s, not the full 30 minutes suggested in the
+  round-9 brief; listeners and heap were stable in the sample, but a full
+  30-minute real-input soak was not run here.
 - Bosses under 50 % and physical phone hardware were left untouched as
   instructed.
 - No new functional defect remained in the Chromium live checks.

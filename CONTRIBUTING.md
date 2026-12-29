@@ -34,12 +34,14 @@ Both call Node's built-in test runner and need no network.
   live in `tests/leaderboard.test.cjs`; game-side shared board state tests live
   in `tests/leaderboard-state.test.cjs`; ready-flash helper, state and renderer
   tests live in `tests/readyflash.test.cjs`. The Worker presence and leaderboard
-  tests live in `tests/presence.test.cjs` (19 tests, including IP/name limits and
+  tests live in `tests/presence.test.cjs` (20 tests, including IP/name limits and
   the parallel same-IP atomic quota test, plus the token-guarded admin cleanup
   route). Round-6 abuse and accessibility regressions live in
   `tests/round6.test.cjs` (7 tests); round-7 failure/save-warning and round-8
   save-versioning, storage-clear, focus and audio regressions live in
   `tests/round7.test.cjs` (8 tests) and `tests/round8.test.cjs` (3 tests).
+  Round-9 save-migration, host-silence, pause-card, reconnect, rematch and
+  pagehide regressions live in `tests/round9.test.cjs` (7 tests).
 - Split-helper tests live in `tests/art-splits.test.cjs`,
   `tests/boss-arena-splits.test.cjs`, `tests/game-splits.test.cjs`,
   `tests/small-splits.test.cjs` and `tests/sprite-fx-splits.test.cjs`.
@@ -57,11 +59,12 @@ Both call Node's built-in test runner and need no network.
   escaped leaderboard rows, no inline handlers, no external scripts, no
   `eval` / `new Function` / `document.write`, no webhook URLs). Keep them in
   sync when you move a helper or rename a constant.
-- The suite currently has 228 tests (core 78, leaderboard 5, leaderboard state
+- The suite currently has 235 tests (core 78, leaderboard 5, leaderboard state
   3, ready flash 3, perf 6, presence 20, UI 50, refactor 8, settings 8, art
   splits 6, boss/arena splits 4, game splits 7, small-module splits 3,
   sprite/fx splits 4, round-3 integration 4, round-6 7, round-7 failure and
-  save warning 8, round-8 save/storage/focus 3, complexity 1); `js/core.js` coverage is 100 % lines,
+  save warning 8, round-8 save/storage/focus 3, round-9 save/network/rematch 7,
+  complexity 1); `js/core.js` coverage is 100 % lines,
   99.46 % branches and 100 % functions. `tests/presence.test.cjs` exercises
   the Worker's presence and leaderboard routes (including the per-IP and
   per-name limits and limit-table cleanup) against a fake D1 database, and the
@@ -74,7 +77,14 @@ Both call Node's built-in test runner and need no network.
   notices, guest offline exits, dead-broker timeouts/errors and failed
   leaderboard submits. `tests/round8.test.cjs` covers old-save migration and
   versioned writes, future-save backup/protection, storage cleared while open,
-  focus-loss pause/reset and audio resume; `tests/leaderboard.test.cjs` covers
+  focus-loss pause/reset and audio resume. `tests/round9.test.cjs` covers save
+  v1/v2 to v3 migration chains, explicit null version, corrupt mid-migration,
+  quota failure and recovery, two-tab valid/damaged storage sync, PvP and co-op
+  host-silence rules, guest pause-card cleanup, duplicate/out-of-order packets
+  and same-peer reconnect, rematch/restart/menu and pagehide timer cleanup, and
+  the host resume rival-silence clock; `tests/round3-integration.test.cjs` now
+  expects a corrupt other-tab save on the menu to reset to a fresh saga.
+  `tests/leaderboard.test.cjs` covers
   the known-test filter and opt-in local board mode.
   `npm run test:coverage` must stay above the 80 % line and branch target.
 
