@@ -1048,8 +1048,31 @@
   function parseSaveJson(raw) {
     try {
       const s = JSON.parse(raw);
-      return s && typeof s === 'object' ? s : null;
+      return s && typeof s === 'object' && !Array.isArray(s) ? s : null;
     } catch (e) { return null; }
+  }
+  function parseSaveNumberValue(v) {
+    if (typeof v === 'number') return Number.isFinite(v);
+    return typeof v === 'string' && v.trim() !== '' && Number.isFinite(Number(v));
+  }
+  function saveFieldWrongType(s, key, want) {
+    if (!Object.prototype.hasOwnProperty.call(s, key)) return false;
+    const v = s[key];
+    if (want === 'number') return !parseSaveNumberValue(v);
+    if (want === 'array') return !Array.isArray(v);
+    return typeof v !== want;
+  }
+  /** True when a stored object has fields with corrupt value types. */
+  function saveFieldsDamaged(s) {
+    const specs = [
+      ['cycle', 'number'], ['highestBoss', 'number'], ['bestScore', 'number'],
+      ['musicVol', 'number'], ['sfxVol', 'number'],
+      ['upgrades', 'array'], ['boonsSeen', 'array'], ['boonsPicked', 'array'],
+      ['class', 'string'], ['difficulty', 'string'], ['name', 'string'],
+      ['runActive', 'boolean'], ['blood', 'boolean']
+    ];
+    for (const [key, want] of specs) if (saveFieldWrongType(s, key, want)) return true;
+    return false;
   }
   function parseSaveBossCount(raw) {
     const n = Number(raw);
@@ -1101,11 +1124,7 @@
     const n = parseInt(raw, 10);
     return Number.isFinite(n) ? clamp(n, 0, 1e9) : 0;
   }
-  function parseSave(raw, opts) {
-    const o = parseSaveOptions(opts);
-    if (raw == null) return null;
-    const s = parseSaveJson(raw);
-    if (!s) return null;
+  function buildParsedSave(o, s) {
     const nameInfo = parseSaveName(o, s);
     const upgrades = parseSaveUpgrades(s.upgrades, o.validUpgrades);
     const boonsSeen = cleanBoonList(s.boonsSeen, o.validIds, SAVE_UPGRADES_MAX);
@@ -1128,6 +1147,24 @@
       boonsSeen,
       boonsPicked
     };
+  }
+  /**
+   * Parse a stored save and report whether the stored data was damaged.
+   * Missing input is a healthy fresh profile; unreadable JSON, arrays and
+   * objects with wrong field types are flagged as damaged so the game can
+   * warn the player while still recovering to a usable save.
+   * @param {string|null|undefined} raw JSON from localStorage
+   * @param {object} [opts] same options as parseSave
+   * @returns {{value: object|null, damaged: boolean}}
+   */
+  function parseSaveState(raw, opts) {
+    if (raw == null) return { value: null, damaged: false };
+    const s = parseSaveJson(raw);
+    if (!s) return { value: null, damaged: true };
+    return { value: buildParsedSave(parseSaveOptions(opts), s), damaged: saveFieldsDamaged(s) };
+  }
+  function parseSave(raw, opts) {
+    return parseSaveState(raw, opts).value;
   }
 
   // Ground-marker strips for each boss beyond the base three.
@@ -1293,6 +1330,6 @@
     inCircle, inLine, inCone, inRing, inFloorLine, inFloorCone,
     aimScreenDir, screenToFloorAngle, floorToScreenAngle, floorMeleeHits, floorBlockFaces, chargeHoldStep, chargeReadyStep, chargeReadyFlashAlpha, chargeReadyFlashStart,
     projectileFlight, projectileShadowSpec,
-    sortRuns, parseSave, parseVolume
+    sortRuns, parseSave, parseSaveState, parseVolume
   };
 });

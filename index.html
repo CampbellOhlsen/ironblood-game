@@ -15,6 +15,7 @@
   <main class="stage" id="stage">
     <canvas id="game" width="1280" height="720" role="img" aria-label="Ironblood boss fight arena" aria-describedby="arenaHelp">Ironblood boss fight arena. The fight is drawn on a canvas; the boss, health, score and combat state are shown as HUD text.</canvas>
     <p id="arenaHelp" class="sr-only">Arena controls: move with W A S D or the arrow keys. Strike with J, hold to charge and release to attack. Hold B or the right mouse button to block. Dash with Space or Shift. Pause or resume with P or Escape. Class and difficulty choices are radio groups: use Tab and Enter, or the arrow keys.</p>
+    <div class="game-notice hidden" id="gameNotice" role="status" aria-live="polite"></div>
 
     <!-- Combat HUD -->
     <div class="hud" id="hud" aria-hidden="true" role="group" aria-label="Combat HUD">
@@ -107,6 +108,10 @@
           <button class="btn-mini" id="joinBtn" type="button"><svg class="btn-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M13 4H5v16h8M10 12h10M16 8l4 4-4 4"/></svg><span class="btn-label">JOIN ROOM</span></button>
         </div>
         <div class="menu-status" id="menuStatus" role="status"></div>
+        <div class="save-warning hidden" id="saveWarning" role="alert">
+          <b>SAVED PROGRESS WAS DAMAGED</b>
+          <span>Your saved saga could not be read and was reset. Old progress was lost, so the game has started a fresh saga.</span>
+        </div>
 
         <div class="practice-row hidden" id="practiceRow">
           <span class="practice-label">PRACTICE A BEATEN BOSS</span>

@@ -735,16 +735,16 @@ test('old 8-boss saves still load, keep progress, and new bosses cap at 10', () 
   assert.equal(C.parseSave(JSON.stringify({ highestBoss: 12 }), undefined).highestBoss, 10, 'default cap is 10');
 });
 
-test('parseSave fills defaults for an empty object or array', () => {
+test('parseSave fills defaults for an empty object and rejects an array save', () => {
   const out = C.parseSave('{}', SAVE_OPTS);
   assert.deepEqual(out, {
     cycle: 1, highestBoss: 0, runActive: false, upgrades: [], name: '', nameRejected: false,
     class: 'bjorn', difficulty: 'normal', blood: true, bestScore: 0,
     musicVol: 100, sfxVol: 100, boonsSeen: [], boonsPicked: []
   });
-  const arr = C.parseSave('[]', SAVE_OPTS);
-  assert.equal(arr.cycle, 1);
-  assert.equal(arr.class, 'bjorn');
+  assert.equal(C.parseSave('[]', SAVE_OPTS), null, 'an array is damage, not a save');
+  assert.equal(C.parseSaveState('[]', SAVE_OPTS).damaged, true);
+  assert.equal(C.parseSaveState('{}', SAVE_OPTS).damaged, false, 'an empty valid object is a fresh save');
   // no options at all must not throw
   assert.equal(C.parseSave('{"cycle":3}', undefined).cycle, 3);
   assert.equal(C.parseSave('{"class":"sigrun"}', undefined).class, 'bjorn');

@@ -628,6 +628,8 @@ const pvpBtn = document.getElementById('pvpBtn');
 const joinCodeEl = document.getElementById('joinCode');
 const joinBtn = document.getElementById('joinBtn');
 const menuStatusEl = document.getElementById('menuStatus');
+const saveWarningEl = document.getElementById('saveWarning');
+const gameNoticeEl = document.getElementById('gameNotice');
 const endTitle = document.getElementById('endTitle');
 const endKicker = document.getElementById('endKicker');
 const endText = document.getElementById('endText');
@@ -742,10 +744,18 @@ function saveBest(v) {
 /* ---- saga save: cycle, highest boss beaten, stacked boons ---- */
 const SAVE_KEY = 'ironblood.save.v2';
 const SAVE_FAIL_NOTE = 'SAVE UNAVAILABLE — STORAGE IS FULL OR BLOCKED. PROGRESS IS NOT SAVED ON THIS DEVICE.';
+const OFFLINE_NOTE = 'OFFLINE — NO CONNECTION. PROGRESS SAVES ON THIS DEVICE.';
+const BROKER_FAIL_NOTE = 'Could not reach the online service. Check your connection and leave to try again.';
 let saveWriteFailed = false;
+let saveDamaged = false;
+let browserOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
+let offlineMessage = OFFLINE_NOTE;
+const noticeTemp = { text: '', kind: 'err', until: 0 };
+let noticeTimer = 0;
 function noteSaveFailure() {
   saveWriteFailed = true;
   if (menuStatusEl) { menuStatusEl.textContent = SAVE_FAIL_NOTE; menuStatusEl.style.color = '#ff8f6a'; }
+  if (typeof renderGameNotice === 'function') renderGameNotice();
 }
 const cleanPlayerName = Core.cleanPlayerName;
 const NAME_REJECT_MSG = 'That name is not allowed. Please pick another.';
@@ -764,14 +774,17 @@ function defaultPlayerName(slot, classId) {
 function defaultSave() {
   return { cycle: 1, upgrades: [], highestBoss: 0, runActive: false, bestScore: 0, name: '', class: 'bjorn', difficulty: 'normal', blood: true, musicVol: 100, sfxVol: 100, boonsSeen: [], boonsPicked: [] };
 }
-function parseSaveRaw(raw) {
-  return Core.parseSave(raw, {
+function saveParseOpts() {
+  return {
     upgradeIds: UPGRADE_IDS,
     classIds: CLASSES.map(c => c.id),
     difficultyIds: DIFFICULTIES.map(d => d.id),
     bossCount: BOSS_COUNT,
     nameAllowed: nameAllowed
-  });
+  };
+}
+function parseSaveRaw(raw) {
+  return Core.parseSave(raw, saveParseOpts());
 }
 function applyParsedSave(out, s) {
   out.cycle = s.cycle;
@@ -795,9 +808,14 @@ function loadSave() {
   out.bestScore = loadBest();
   let raw = null;
   try { raw = localStorage.getItem(SAVE_KEY); } catch (e) { return out; }
-  const s = parseSaveRaw(raw);
-  if (!s) return out;
-  return applyParsedSave(out, s);
+  if (raw == null) return out;
+  const res = Core.parseSaveState(raw, saveParseOpts());
+  if (!res || !res.value || res.damaged) {
+    saveDamaged = true;
+    try { localStorage.removeItem(SAVE_KEY); } catch (e) { /* storage blocked */ }
+    return out;
+  }
+  return applyParsedSave(out, res.value);
 }
 function writeSave() {
   try {
@@ -805,6 +823,7 @@ function writeSave() {
     if (saveWriteFailed) {
       saveWriteFailed = false;
       if (menuStatusEl && menuStatusEl.textContent === SAVE_FAIL_NOTE) setMenuStatus('', '');
+      if (typeof renderGameNotice === 'function') renderGameNotice();
     }
     return true;
   } catch (e) { noteSaveFailure(); return false; }
@@ -1024,7 +1043,9 @@ function submitSharedRun(run) {
     // Reload the full board so a run posted while offline (or after a failed
     // boot fetch) brings the other shared runs and the real count back too.
     refreshSharedBoard();
-  }).catch(function () {});
+  }).catch(function () {
+    if (typeof flashGameNotice === 'function') flashGameNotice('SHARED LEDGER UNAVAILABLE — THIS RUN IS SAVED ON THIS DEVICE.');
+  });
 }
 
 const game = {
@@ -5518,6 +5539,65 @@ function setMenuStatus(msg, kind) {
   menuStatusEl.textContent = msg || '';
   menuStatusEl.style.color = kind === 'err' ? '#ff8f6a' : (kind === 'ok' ? '#b7e36b' : '');
 }
+/** Show the persistent title-screen note after a damaged save was reset. */
+function showSaveDamageWarning() {
+  if (!saveWarningEl) return;
+  saveWarningEl.classList.toggle('hidden', !saveDamaged);
+}
+function activeNotice() {
+  if (saveWriteFailed) return { text: SAVE_FAIL_NOTE, kind: 'err' };
+  if (browserOffline) return { text: offlineMessage, kind: 'warn' };
+  if (noticeTemp.text && noticeTemp.until > Date.now()) return { text: noticeTemp.text, kind: noticeTemp.kind };
+  return { text: '', kind: 'err' };
+}
+/** Pick and paint the one current play notice: save failure, offline, then a flash. */
+function renderGameNotice() {
+  if (!gameNoticeEl) return;
+  const n = activeNotice();
+  let msg = n.text;
+  // The title screen has its own status line for a save failure; avoid a duplicate.
+  if (msg === SAVE_FAIL_NOTE && menuEl && !menuEl.classList.contains('hidden')) msg = '';
+  gameNoticeEl.textContent = msg;
+  gameNoticeEl.classList.toggle('warn', !!msg && n.kind === 'warn');
+  gameNoticeEl.classList.toggle('ok', !!msg && n.kind === 'ok');
+  gameNoticeEl.classList.toggle('hidden', !msg);
+}
+/** Show a short non-blocking notice above the game screen. */
+function flashGameNotice(text, kind, ms) {
+  if (noticeTimer) { clearTimeout(noticeTimer); noticeTimer = 0; }
+  const dur = ms > 0 ? ms : 4500;
+  noticeTemp.text = text || '';
+  noticeTemp.kind = kind || 'err';
+  noticeTemp.until = text ? Date.now() + dur : 0;
+  if (text) noticeTimer = setTimeout(() => { noticeTimer = 0; noticeTemp.until = 0; renderGameNotice(); }, dur);
+  renderGameNotice();
+}
+function guestOfflineMessage() {
+  if (game.state === 'lobby' || game.state === 'connecting') return 'OFFLINE — COULD NOT JOIN THE ROOM. CHECK YOUR CONNECTION AND TRY AGAIN.';
+  return net.pvp ? 'OFFLINE — THE DUEL ENDED. YOUR SOLO SAGA IS UNCHANGED.' : 'OFFLINE — THE RAID ENDED. YOU CAN PLAY SOLO UNTIL YOU RECONNECT.';
+}
+function onBrowserOffline() {
+  browserOffline = true;
+  offlineMessage = OFFLINE_NOTE;
+  if (net.mode === 'guest' && game.state !== 'menu') {
+    offlineMessage = guestOfflineMessage();
+    goToMenu('', '');
+  } else if (net.mode === 'host' && game.state !== 'playing' && game.state !== 'paused') {
+    offlineMessage = 'OFFLINE — THE ROOM CLOSED. YOU CAN PLAY SOLO UNTIL YOU RECONNECT.';
+    goToMenu('', '');
+  } else if (net.mode === 'host' && (game.state === 'playing' || game.state === 'paused')) {
+    offlineMessage = 'OFFLINE — CONNECTION LOST. THE RAID CONTINUES ON THIS DEVICE.';
+  }
+  renderGameNotice();
+}
+function onBrowserOnline() {
+  if (!browserOffline) return;
+  browserOffline = false;
+  offlineMessage = OFFLINE_NOTE;
+  refreshPresence();
+  if (typeof refreshSharedBoard === 'function') refreshSharedBoard();
+  flashGameNotice('BACK ONLINE.', 'ok', 2600);
+}
 function setLobbyStatus(msg, kind) {
   lobbyStatusEl.textContent = msg || '';
   lobbyStatusEl.classList.toggle('ok', kind === 'ok');
@@ -5780,6 +5860,7 @@ function hideAllOverlays() {
   upgradeEl.classList.add('hidden');
   if (lbEl) lbEl.classList.add('hidden');
   if (joinPickEl) joinPickEl.classList.add('hidden');
+  renderGameNotice();
 }
 function showMenu() {
   game.boardOpen = null; game.boardHighlight = null;
@@ -5794,6 +5875,7 @@ function showMenu() {
   syncNameInputs();
   syncSecondaryClassPickers();
   syncDifficultyPicker();
+  renderGameNotice();
 }
 function updateMenuSagaText() {
   // Title screen saga summary: cycle, next boss and stacked boons.
@@ -6687,14 +6769,19 @@ function hostOpen() {
   connectAsHost();
 }
 
+function clearHostOpenTimer() {
+  if (net.timeoutTimer) { clearTimeout(net.timeoutTimer); net.timeoutTimer = null; }
+}
 function retryHostRoomCode() {
   net.hostTries++;
+  clearHostOpenTimer();
   disposePeer(net.peer); net.peer = null;
   net.code = makeRoomCode(); net.hostId = hostPeerId(net.code);
   connectAsHost();
 }
 function retryHostSignalling() {
   net.hostTries++;
+  clearHostOpenTimer();
   if (net.retryTimer) { clearTimeout(net.retryTimer); net.retryTimer = null; }
   setLobbyStatus('Could not reach the signalling server. Retrying...', 'err');
   net.retryTimer = setTimeout(() => {
@@ -6708,14 +6795,28 @@ function retryHostSignalling() {
 function isRetryableHostError(type) {
   return type === 'unavailable-id' || type === 'server-error' || type === 'socket-error' || type === 'socket-closed' || type === 'network';
 }
-function onHostPeerError(err) {
-  if (net.mode !== 'host') return;
-  const type = err && err.type;
-  if (game.state !== 'lobby') return;
+function hostOpenFailed() {
+  net.status = 'offline';
+  if (lobbyStartBtn) lobbyStartBtn.disabled = true;
+  setLobbyStatus(BROKER_FAIL_NOTE, 'err');
+}
+function failHostPeer(peer, type) {
+  if (net.peer !== peer || net.mode !== 'host' || game.state !== 'lobby') return;
+  clearHostOpenTimer();
+  disposePeer(peer); net.peer = null;
   if (type === 'unavailable-id' && net.hostTries < 5) { retryHostRoomCode(); return; }
-  if (!isRetryableHostError(type)) return;
-  if (net.hostTries < 3) { retryHostSignalling(); return; }
-  setLobbyStatus('Could not open the longhouse. Leave and try again.', 'err');
+  if (isRetryableHostError(type) && net.hostTries < 3) { retryHostSignalling(); return; }
+  hostOpenFailed();
+}
+function onHostPeerError(err) {
+  if (net.mode !== 'host' || game.state !== 'lobby') return;
+  failHostPeer(net.peer, err && err.type);
+}
+function onHostOpenTimeout(peer) {
+  if (net.peer !== peer || net.mode !== 'host' || game.state !== 'lobby') return;
+  clearHostOpenTimer();
+  disposePeer(peer); net.peer = null;
+  hostOpenFailed();
 }
 
 function hostRoomOpenStatus() {
@@ -6727,6 +6828,7 @@ function hostRoomOpenStatus() {
 }
 function onHostPeerOpen(peer) {
   if (net.peer !== peer || net.mode !== 'host') return;
+  clearHostOpenTimer();
   net.status = 'ready';
   if (game.state !== 'lobby') return;
   game.lobbyRoster = rosterOf();
@@ -6740,11 +6842,12 @@ function onHostPeerConnection(peer, conn) {
 }
 function onHostPeerDisconnected(peer) {
   if (net.peer !== peer || net.mode !== 'host') return;
+  if (game.state === 'lobby') setLobbyStatus('Connection lost. Reconnecting...', 'err');
   if (!peer.destroyed) { try { peer.reconnect(); } catch (err) { /* ignore */ } }
 }
 function onHostPeerErrorEvent(peer, err) {
   if (net.peer !== peer) return;
-  onHostPeerError(err);
+  failHostPeer(peer, err && err.type);
 }
 function connectAsHost() {
   if (net.mode !== 'host' || !net.code) return;
@@ -6756,6 +6859,8 @@ function connectAsHost() {
   peer.on('connection', (conn) => onHostPeerConnection(peer, conn));
   peer.on('disconnected', () => onHostPeerDisconnected(peer));
   peer.on('error', (err) => onHostPeerErrorEvent(peer, err));
+  clearHostOpenTimer();
+  net.timeoutTimer = setTimeout(() => onHostOpenTimeout(peer), 8000);
 }
 
 function nextFreeSlot() {
@@ -7401,7 +7506,8 @@ function handleGuestConnectFail() {
 function onGuestPeerError(err) {
   if (net.mode !== 'guest' || net.welcome) return;
   const type = err && err.type;
-  if (type === 'peer-unavailable') handleGuestConnectFail();
+  if (type === 'peer-unavailable') { handleGuestConnectFail(); return; }
+  if (isRetryableHostError(type)) goToMenu(BROKER_FAIL_NOTE, 'err');
 }
 
 function onGuestConnClosed(conn) {
@@ -9181,6 +9287,8 @@ function bindTouchAttackButtons() {
 }
 
 function bindEvents() {
+  window.addEventListener('offline', onBrowserOffline);
+  window.addEventListener('online', onBrowserOnline);
   bindKeyboardAndMouse();
   bindPrimaryMenuButtons();
   bindDuelResultButtons();
@@ -9335,6 +9443,8 @@ function boot() {
     setNameError(menuNameEl, true);
     try { menuNameEl.focus(); } catch (err) { /* ignore */ }
   }
+  showSaveDamageWarning();
+  renderGameNotice();
   refreshBestLabels();
   render();
   prewarmCaches();
