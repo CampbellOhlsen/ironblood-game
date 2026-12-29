@@ -1197,6 +1197,7 @@ const net = {
   lastSnapAt: 0, lastInputAt: 0, dashRequest: false,
   structSig: '', lastFullSnapAt: 0, lastInputSig: '', lastInputSentAt: 0,
   snapSeq: 0, lastSnapSeq: 0, inputSeq: 0,
+  ackSupported: false, lastAckedInputSeq: 0, lastInputSentSeq: 0, inputUnackedSince: 0,
   pvp: false, modeId: 'pve', lastHostSeenAt: 0
 };
 /* PvP room modes reuse the same host-authoritative netcode. 1v1 is the
@@ -1974,6 +1975,7 @@ function rescaleBossForParty(oldN, newN) {
   const speedMul = bossSpeedMul(boss.order - 1, cyc, scale, diff);
   boss.speedMul = speedMul; boss.pace = 1 / Math.min(2.1, speedMul * 1.12);
   boss.castMul = bossCastMul(cyc, scale, diff);
+  boss.projMul = Math.min(1.6, 1 + .015 * (boss.order - 1) + .04 * (cyc - 1) + .04 * scale.power);
   hudCache.trial = ''; hudCache.boss = -1; hudCache.boonHint = '';
 }
 
@@ -7271,6 +7273,7 @@ function resetNetToSolo() {
   net.mode = 'solo'; net.code = null; net.hostId = null; net.welcome = false; net.status = 'offline'; net.myId = 0; net.joinAttempts = 0; net.hostTries = 0;
   net.structSig = ''; net.lastFullSnapAt = 0; net.lastInputSig = ''; net.lastInputSentAt = 0;
   net.snapSeq = 0; net.lastSnapSeq = 0; net.inputSeq = 0;
+  net.ackSupported = false; net.lastAckedInputSeq = 0; net.lastInputSentSeq = 0; net.inputUnackedSince = 0;
   net.pvp = false; net.lastHostSeenAt = 0; net.hiddenAt = 0;
   net.modeId = 'pve';
   nextNetId = 1;
@@ -7507,7 +7510,7 @@ function safeSend(conn, msg) {
 function sendGuest(msg) { return safeSend(net.conn, msg); }
 
 function resendWelcome(conn, p) {
-  safeSend(conn, { t: 'welcome', id: p.netId, slot: p.slot, code: net.code, name: p.name, cl: p.classId || 'bjorn', df: game.difficulty, pv: net.pvp ? 1 : 0, md: net.modeId || 'pve' });
+  safeSend(conn, { t: 'welcome', id: p.netId, slot: p.slot, code: net.code, name: p.name, cl: p.classId || 'bjorn', df: game.difficulty, pv: net.pvp ? 1 : 0, md: net.modeId || 'pve', ak: 1 });
 }
 
 /** Refresh the lobby roster list and its status line. */
@@ -7679,7 +7682,10 @@ function acceptHostMessage(conn, data) {
 function onHostData(conn, data) {
   if (!acceptHostMessage(conn, data)) return;
   const entry = net.conns.get(conn.peer);
-  if (entry) entry.lastSeen = performance.now();
+  if (entry) {
+    entry.lastSeen = performance.now();
+    if (data.t === 'in') entry.guestHidden = !!data.c;
+  }
   if (data.t === 'join') { hostHandleJoin(conn, data, entry); return; }
   if (!entry || entry.conn !== conn || !entry.player) return;
   const handler = guestMessageHandler(data.t);
@@ -7815,6 +7821,7 @@ function snapEnemy(e) {
 }
 
 function snapFlag(v) { return v ? 1 : 0; }
+function snapInputSeq(p) { return p.netInputSeq || 0; }
 function snapR2(v) { return r2(v || 0); }
 function snapStam(p) { return r1(p.stam == null ? STAM_MAX : p.stam); }
 function snapPlayerAttack(p) {
@@ -7834,7 +7841,7 @@ function addSnapPlayerFull(o, p) {
 /** @param {object} p player (host or guest) @param {boolean} full include slow-changing fields (boons, picks, choices) @returns {object} wire record */
 function snapPlayer(p, full) {
   const o = {
-    i: p.netId, sl: p.slot, nm: p.name, cl: p.classId || 'bjorn', x: r1(p.x), y: r1(p.y), kx: r1(p.knockX), ky: r1(p.knockY),
+    i: p.netId, sl: p.slot, nm: p.name, cl: p.classId || 'bjorn', sq: snapInputSeq(p), x: r1(p.x), y: r1(p.y), kx: r1(p.knockX), ky: r1(p.knockY),
     hp: r1(p.hp), mhp: p.maxHp, aa: r2(p.aimAngle), ax: r2(p.aimX), ay: r2(p.aimY), fx: p.faceX, fa: r2(p.faceAng == null ? 0 : p.faceAng),
     wt: r2(p.walkT), mv: snapFlag(p.moving),
     atk: snapPlayerAttack(p),
@@ -8080,6 +8087,7 @@ function resetGuestRoomNet(code, pickedCls) {
   net.pvp = false; net.lastHostSeenAt = 0;
   net.modeId = 'pve';
   net.snapSeq = 0; net.lastSnapSeq = 0; net.inputSeq = 0;
+  net.ackSupported = false; net.lastAckedInputSeq = 0; net.lastInputSentSeq = 0; net.inputUnackedSince = 0;
   net.mode = 'guest'; net.code = code; net.myId = 0; net.hostId = hostPeerId(code);
   net.welcome = false; net.status = 'connecting'; net.joinAttempts = 0; net.conn = null; net.conns = new Map();
   net.pickClass = pickedCls.id;
@@ -8251,6 +8259,7 @@ function guestHandleWelcome(data) {
   net.modeId = net.pvp ? normalizePvpMode(data.md) : 'pve';
   net.welcome = true; net.myId = finiteOr(data.id, 0); net.status = 'joined';
   net.lastSnapSeq = 0; net.inputSeq = 0;
+  net.ackSupported = data.ak === 1; net.lastAckedInputSeq = 0; net.lastInputSentSeq = 0; net.inputUnackedSince = 0;
   net.lastHostSeenAt = performance.now();
   applyGuestWelcomeSaga();
   clearGuestJoinTimers();
@@ -8262,6 +8271,18 @@ function guestHandleWelcome(data) {
   const wel = guestWelcomeRoster(data);
   showLobby(wel, false);
   setLobbyStatus(net.pvp ? 'Joining the duel room...' : 'Joining the warband...', 'ok');
+}
+function noteGuestInputAck(seq) {
+  if (!net.ackSupported) return;
+  const sq = finiteOr(seq, 0);
+  if (sq <= (net.lastAckedInputSeq || 0)) return;
+  net.lastAckedInputSeq = sq;
+  if (sq >= (net.lastInputSentSeq || 0)) net.inputUnackedSince = 0;
+}
+function noteGuestInputSent(now, seq) {
+  if (!net.ackSupported) return;
+  net.lastInputSentSeq = seq;
+  if (!net.inputUnackedSince && (net.lastAckedInputSeq || 0) < seq) net.inputUnackedSince = now;
 }
 function guestHandleSnap(data) {
   if (!net.welcome) return;
@@ -8561,6 +8582,7 @@ function applySnapshotPlayer(o, old, s, myId) {
   const pal = PALETTES[cls.palette] || PALETTES[0];
   const p = old || createPlayer(o.i, o.sl, false, cls.id);
   applySnapPlayerIdentity(p, o, cls, pal, myId);
+  if (p.isLocal) noteGuestInputAck(o.sq);
   applySnapPlayerMotion(p, o);
   applySnapPlayerDash(p, o);
   applySnapPlayerCharge(p, o);
@@ -8990,6 +9012,7 @@ function guestSendInput(force, cancel) {
   const sig = inputSignature(msg);
   if (!guestInputDue(urgent, now, sig)) return;
   net.lastInputAt = now; net.lastInputSentAt = now; net.lastInputSig = sig;
+  if (net.ackSupported) noteGuestInputSent(now, msg.sq);
   sendGuest(msg);
 }
 
@@ -9140,9 +9163,24 @@ function checkSilentPvpRivals(now) {
     }
   }
 }
+function checkSilentCoopGuests(now) {
+  // A co-op guest that stops sending input for 7 s is gone even if the socket hangs.
+  // Hidden guests sent a cancel packet, so a sleeping tab is not kicked.
+  if (net.pvp || game.state !== 'playing') return;
+  for (const e of net.conns.values()) {
+    if (!e.player || !e.conn || e.guestHidden) continue;
+    if (now - (e.lastSeen || now) > 7000) {
+      const deadConn = e.conn;
+      closeConnQuietly(deadConn);
+      onHostConnClosed(deadConn);
+      break;
+    }
+  }
+}
 function hostNetTick(now) {
   if (game.state === 'upgrade' && !detailDocHidden() && now - game.upgradeAt > 30000) hostAutoPick();
   if (net.pvp) checkSilentPvpRivals(now);
+  else if (net.conns.size > 0 && game.state === 'playing') checkSilentCoopGuests(now);
   if (net.conns.size > 0 && now - net.lastSnapAt >= SNAP_MS) hostSendSnapshot();
 }
 function isPvpHostSilent(now) {
@@ -9151,7 +9189,10 @@ function isPvpHostSilent(now) {
   return !!(net.pvp && game.state === 'playing' && now - net.lastHostSeenAt > 7000);
 }
 function isCoopHostSilent(now) {
-  return !!(!net.pvp && game.state === 'playing' && now - net.lastHostSeenAt > 7000);
+  // Lost after 7 s without snapshots, or 7 s of inputs the host never acknowledged.
+  return !!(!net.pvp && game.state === 'playing' && (
+    now - net.lastHostSeenAt > 7000 ||
+    (net.inputUnackedSince && now - net.inputUnackedSince > 7000)));
 }
 function handlePvpHostLost() {
   net.conn = null;
@@ -9173,6 +9214,7 @@ function guestNetTick(now) {
   // Snapshots arrive every 50 ms; a 7 s silence in a live fight means the host is gone.
   if (isPvpHostSilent(now)) { handlePvpHostLost(); return; }
   if (isCoopHostSilent(now)) { handleCoopHostLost(); return; }
+  if (game.state !== 'playing') net.inputUnackedSince = 0;
   if (game.state === 'playing') guestSendInput(false);
 }
 
@@ -9673,7 +9715,10 @@ function noteVisibleWake() {
   const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
   // Give a waking guest the full 7 s silence window to receive fresh snapshots
   // instead of kicking the raid because the sleep outlasted lastHostSeenAt.
-  if (net.mode === 'guest' && net.welcome) net.lastHostSeenAt = now;
+  if (net.mode === 'guest' && net.welcome) {
+    net.lastHostSeenAt = now;
+    net.inputUnackedSince = 0;
+  }
   // Hidden time must not count toward the host's 30 s upgrade auto-pick.
   if (net.hiddenAt) {
     if (game.state === 'upgrade' && net.mode === 'host') game.upgradeAt += now - net.hiddenAt;
