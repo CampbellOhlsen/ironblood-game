@@ -718,10 +718,15 @@ Boss transformations use `boss.transformations` (toggle, default on, label
 `50% boss transformations`). Solo and host read it live through
 `bossTransformSettingOn()`; `syncBossTransformFlag()` writes `boss.transformOn`
 for non-guests and `snapBoss` carries it to guests as `tf` (`1` on, `0` off),
-which `applySnapshotBossFields` applies. `js/bosstransform.js` draws
-`drawBack` before and `drawFront` after the boss body, and `tintSprite`
-washes the boss sprite, only when `phase === 2`, not dying and `transformOn`
-is not false.
+which `applySnapshotBossFields` applies. `js/bosstransform.js` draws calm
+`drawBack` overlays before and `drawFront` overlays after the boss body, and
+`tintSprite` applies a subtle tint (0.12–0.16 wash for the nine non-Syldr
+bosses; Syldr's Ashen Veil reference is unchanged), only when `phase === 2`,
+not dying and `transformOn` is not false. The overlays use soft glows, mist,
+smoke, bubbles, ribbons, feathers and drifting motes; no `hotLine` cracks,
+`lightning()` bolts, chain links or crystal spikes are drawn. Each of the
+ten bosses has its own thematic calm design, and the overlays never change hit
+areas, timing or ground markers.
 
 50% transformation balance constants live together near the boss tuning in
 `js/game.js`: `BOSS_TRANSFORM_TAKEN_MUL = 0.75` (damage the transformed boss
@@ -741,7 +746,10 @@ attack tells, recovery windows and ground markers are untouched.
 `snapBoss` sends `im: bossTfImmune(b) ? 1 : 0` next to `tf`, and
 `applySnapshotBossFields` sets `b.tfImmune = sb.im === 1` (missing `im` is
 not immune); guests mirror the host state and never run boss hit or kill
-code locally. With `boss.transformations` OFF, `bossTfActive`, `bossTfImmune`,
+code locally. `tests/boss-phase2-balance.test.cjs` also guards the calm
+overlay style: the module contains no `hotLine`, `lightning`, chain, crystal
+or crack drawing, keeps the nine non-Syldr tints at 0.2 wash or below, keeps
+Fáfnir in red tones, and leaves Syldr's reference overlay and tint intact. With `boss.transformations` OFF, `bossTfActive`, `bossTfImmune`,
 the damage clamp, the damage-taken cut, the damage-output bump and the speed
 bump are all disabled. `js/art.js` draws `TRANSFORMING / IMMUNE TO DAMAGE`
 via `drawTransformShield()` / `drawBossImmuneLabel()` while `b.tfImmune` is

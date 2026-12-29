@@ -8,6 +8,35 @@ All notable changes to IRONBLOOD are listed here. The format follows
 
 ### Added
 
+- 2026-12-29: calm 50% boss transformation redesign. Syldr's "Ashen Veil"
+  phase-2 look (soft purple halo, ring of stars and orbiting wisps) is kept
+  exactly as it was and used as the quality reference. The other nine bosses
+  were rebuilt in the same calm style with their own shapes and motion:
+  Skarn (Molten Core) rising ember columns, furnace glow and molten motes
+  around the chest core; Vargr (Shed the Ice) low ground mist, drifting snow
+  and soft frost ridges along the back, with no crystal spikes; Fáfnir (Twin
+  Maw) red-only grave-fire glow, ash smoke and embers; Mordred (Drowned
+  Crown) teal drowned light, slow bubbles and a soft dripping veil; Rán (Tide
+  Unbound) flowing blue wave ribbons and a tidal aura; Eirvíg (Wings Aflame)
+  a warm crimson-gold halo, drifting feathers and soft flame; The Ironblood
+  (Iron Unchained) hot iron inner glow, soft dark halo and a few sparks, with
+  the arm chain links removed; Hrímgrim (Stormcrown) an amber storm-cloud
+  mass, slow swirls and sparks, with no bolts or zigzags; and Níðhöggr
+  (Barrow Bloom) green low fog, rising barrow wisps and soft root shadows,
+  with no green crack lines. Every `hotLine` crack stroke, `lightning()` call,
+  chain link and crystal spike is gone from the transformation module, and
+  the heavy whole-sprite colour wash is cut to a subtle tint (0.12–0.16 wash)
+  so the original sprite and colours still read. Gameplay is unchanged: the
+  50% trigger, `transformOn` and host sync, timing, hit areas, ground markers,
+  attack colours and Syldr purple / Fáfnir red are untouched. Added a test in
+  `tests/boss-phase2-balance.test.cjs` that the module draws no
+  `hotLine`/`lightning`/chain/crystal/crack strokes, keeps the nine non-Syldr
+  tints subtle, keeps Fáfnir red and preserves Syldr's overlay and tint.
+  **Checks:** 283 tests pass (282 existing + 1 new). Local Chromium checks at
+  desktop 1280×720 and phone 844×390 (touch controls visible, no overflow,
+  clean console) covered all ten phase-2 overlays; live 10-boss screenshots
+  are stored in `shots/` and live deploy verification is recorded in the
+  task report.
 - 2026-12-29: one Multiplayer button with PvP/PvE mode screen. The title screen
   now has a single `MULTIPLAYER` button in place of the separate PvP and Co-op
   buttons. It opens a mode screen with two groups: PvP `1V1` (2 players),

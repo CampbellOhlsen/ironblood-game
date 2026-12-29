@@ -13,6 +13,7 @@ const root = path.resolve(__dirname, '..');
 const read = (p) => fs.readFileSync(path.join(root, p), 'utf8');
 const game = read('js/game.js');
 const art = read('js/art.js');
+const transformArt = read('js/bosstransform.js');
 
 function functionSource(source, name) {
   const m = { index: source.indexOf('function ' + name + '(') - 1 }; /*'^[ \\\\t]*(?:async\\\\s+)?function\\\\s+' + name + '\\\\s*\\\\('*/
@@ -359,6 +360,32 @@ test('host snapshot carries tf and im; guests mirror them and never apply boss d
   const guestRegion = game.slice(game.indexOf('function guestLocalUpdate'), game.indexOf('function netTick()'));
   assert.equal(/doMeleeHit|hitBossWithMelee|applyMeleeToBoss|killBoss/.test(guestRegion), false);
   assert.equal(/boss\.hp\s*=/.test(functionSource(game, 'applySnapshotBossFields')), false);
+});
+
+test('transformation overlays use calm boss-specific shapes and draw no hotLine, lightning, chains or crystal spikes', () => {
+  // No bright crack or bolt strokes on a boss body. Syldr stays the reference.
+  assert.equal(/\bhotLine\b/.test(transformArt), false, 'no hotLine helper or calls');
+  assert.equal(/\blightning\b/.test(transformArt), false, 'no lightning helper or calls');
+  assert.equal(/\bchain\s*\(/.test(transformArt), false, 'no chain links');
+  assert.equal(/\bcrystal\s*\(/.test(transformArt), false, 'no floating crystal spikes');
+  assert.equal(/\bcracks\b/.test(transformArt), false, 'no crack path arrays');
+  // Syldr's renderer and tint are unchanged.
+  assert.match(transformArt, /function syldrBack\(c, T, k\) \{\n    glow\(c, 0, -96, 116, '#9a5cff', \.4 \* k\);/);
+  assert.match(transformArt, /function syldrFront\(c, b, T, k\) \{\n    glow\(c, -8, -136, 38, '#d6b3ff', \.28 \* k\);/);
+  assert.match(transformArt, /syldr: \{ col: '#a45cff', a: \.46, wash: \.68 \}/);
+  // The other nine use a light tint only, and each keeps its own thematic calm effects.
+  const tintBlock = transformArt.slice(transformArt.indexOf('const TINT = {'), transformArt.indexOf('const tintCache'));
+  for (const key of ['skarn', 'vargr', 'fafnir', 'mordred', 'ran', 'eirvig', 'ironblood', 'hrimgrim', 'nidhogg']) {
+    const m = new RegExp(key + ": \\{ col: '#[0-9a-f]{6}', a: \\.[0-9]+, wash: (\\.[0-9]+) \\}").exec(tintBlock);
+    assert.ok(m, 'tint entry ' + key);
+    assert.ok(Number(m[1]) <= .2, key + ' keeps only a subtle tint wash');
+  }
+  for (const helper of ['emberColumn', 'ridge', 'dripVeil', 'waveRibbon', 'tideAura', 'feather', 'darkHalo', 'stormPuff', 'rootShadow', 'wisp']) {
+    assert.ok(transformArt.includes('function ' + helper + '('), helper + ' helper exists');
+    assert.ok(transformArt.includes(helper + '('), helper + ' used by a boss overlay');
+  }
+  const fafnir = transformArt.slice(transformArt.indexOf('function fafnirBack'), transformArt.indexOf('function mordredBack'));
+  assert.equal(/#ffb247|#ffd24f|#ff9650|#ff5a1e/.test(fafnir), false, 'Fafnir stays in red tones');
 });
 
 test('immune cue is drawn over the boss and forwarded to guests as a floating label', () => {
