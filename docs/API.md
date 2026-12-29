@@ -367,7 +367,7 @@ The main-menu online player count. `js/presence.js` can also be loaded with
 | `HEARTBEAT_MS` | `5000` ms between heartbeats while the menu is visible |
 | `HIDDEN_HEARTBEAT_MS` | `15000` ms between heartbeats during a run or in a hidden tab |
 | `formatPresence(state, count)` | `online` with a whole number ≥ 0 → `"<n> playing now"`; `checking` → `"checking players..."`; anything else (including online with no usable count) → `"player count unavailable"`. |
-| `parsePresenceResponse(data)` | Whole count from `{ count }` replies, or `null` for malformed/negative/non-number replies. |
+| `parsePresenceResponse(data)` | Whole count from `{ count }` replies (0–1,000,000), or `null` for malformed, negative, non-number or absurd (`> 1,000,000`) replies. |
 | `validSessionId(id)` | True for 8–64 characters of `A–Z a–z 0–9 _ -`. |
 | `createPresence({ endpoint, heartbeatMs, hiddenHeartbeatMs, timeoutMs, fetch, onChange, sessionId, isActive })` | Injectable client returning `start()`, `stop()`, `refreshNow()`, `getState()` (`checking`/`online`/`offline`), `getCount()`, `getText()`, `getSessionId()`. `start()` sends immediately, schedules heartbeats (slower when `isActive()` is false, default: menu hidden or page hidden), refreshes on focus/pageshow/visible, and sends `{ id, leave: true }` on pagehide/stop. `onChange` fires only when the label, state or number changes. |
 
@@ -390,8 +390,15 @@ carry `nosniff`, and malformed database rows count as zero.
 The Worker also creates two limit tables on first request:
 `leaderboard_ips(ip, window_start, count)` and
 `leaderboard_names(name, last_at)`. `presence/worker.js` exports `__test`
-helpers for the Node tests (including `clientIp`, `quotaState`,
-`leaderboardLimitError`, `cleanupRateTables` and the limit constants). The
+helpers for the Node tests (including `clientIp`,
+`leaderboardLimitError`, `cleanupRateTables` and the limit constants).
+`consumeIpQuota` is atomic: it runs guarded single-statement
+`INSERT ... ON CONFLICT(ip) DO UPDATE ... WHERE` calls and checks
+`meta.changes`, so parallel posts from one IP cannot all read the same count
+and bypass the limit; expired, out-of-range or malformed rows are reset by a
+second guarded statement, never a live row at the limit. The Worker source
+and tests include this fix; its production publish was left untouched in
+round 6 by request. The
 Worker and D1 schema are deployed on Freebuff Sites (preview) with
 `PRESENCE_DB`; all four tables plus the two indexes are ensured on first
 request and match `presence/schema.sql`.
@@ -433,8 +440,25 @@ In `js/game.js`, a failed shared fetch clears the cached shared runs and shows
 `SHARED LEDGER UNAVAILABLE — SHOWING SAVED RUNS ON THIS DEVICE`, so stale
 online rows never sit under the offline label. A successful submit merges the
 accepted run at once and then reloads the full shared list so other players'
-runs and the real count appear even when the boot fetch was offline. Local
-`cleanRun` uses the same finite score clamp as the server (0 through 1e9).
+runs and the real count appear even when the boot fetch was offline. Local `cleanRun` uses the same finite score clamp as the server (0 through 1e9).
+Hostile shared-list replies are capped at 500 runs (`SHARED_RUNS_MAX`) by
+`cleanSharedRuns`, `sharedBoardRows` and `addSharedRun` before any DOM row is
+built; `js/presence.js` rejects counts above 1,000,000 so a hostile presence
+reply shows the normal unavailable text instead of an absurd number.
+
+Snapshot wire abuse limits in `js/game.js`: player lists are capped at 4, enemies
+at 64, pickups at 24, telegraphs at 64, rings at 48, projectiles at 160, bursts
+at 96, texts at 96, guest effects at 32 and trail points at 12 (`SNAP_*`
+constants and `snapList`). Each connection has a per-second message budget
+(`allowNetMessage`, 120/s host, 240/s guest) checked before state changes.
+Guest message and effect maps use own-property lookups (`guestDataHandler`,
+`guestFxHandler`), so prototype keys such as `__proto__`, `constructor` and
+`toString` are ignored. `applySnapPlayerIdentity` cleans/caps guest names,
+slots and boon lists; `applySnapPlayerMotion`, `applySnapPlayerDash`,
+`applySnapPlayerCharge`, `applySnapPlayerBlock` and `applySnapPlayerAttack`
+replace non-finite numbers with safe defaults and clamp coordinates to the
+arena. The HUD's `#combatState` is a polite `role="status"` live region;
+`#game` has `role="img"`, fallback text and `aria-describedby="arenaHelp"`.
 
 ## 12. `js/game.js` boundaries
 

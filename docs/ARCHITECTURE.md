@@ -329,6 +329,22 @@ consumes an IP slot. Accepted posts upsert `runs`, update the name timestamp,
 and delete stale limit rows at most every 60 s per database (`WeakMap`). The
 Worker creates all four tables and both indexes on first request (also kept
 in `presence/schema.sql`). Leaderboard reads never touch the limit tables.
+Round 6 replaces the non-atomic SELECT-then-upsert IP quota with guarded
+single-statement `INSERT ... ON CONFLICT ... WHERE` updates checked through
+`meta.changes`; a parallel 20-post same-IP test accepts exactly 10 and returns
+429 for the other 10. The Worker source is fixed and tested, while its
+production publish was intentionally left untouched.
+
+Round-6 wire and input bounds: guest data/effect maps dispatch only own
+properties (`guestDataHandler`, `guestFxHandler`), both sides enforce a
+per-connection message budget (`allowNetMessage`: 120/s host, 240/s guest),
+and `snapList` caps players 4, enemies 64, pickups 24, telegraphs 64, rings 48,
+projectiles 160, bursts 96, texts 96, guest fx 32 and trail points 12. Guest
+player identity, motion, dash, charge, block and attack fields pass through
+`finiteOr`/`cleanPlayerName`/`Core.cleanBoonList` with arena coordinate clamps.
+The shared board caps raw, merged and incrementally added rows at
+`SHARED_RUNS_MAX = 500`. `Core.parseSave` bounds array scans and name scans and
+clamps the best score to 0–1e9; `loadBest` applies the same clamp.
 
 ## 6. Data structures and memory
 
@@ -351,7 +367,9 @@ in `presence/schema.sql`). Leaderboard reads never touch the limit tables.
   the party key without allocating an array). A frame with no changes performs
   zero DOM writes. Round 3 adds fast paths for the HUD cycle/difficulty text
   (`syncHudCycle`, `updateDiffText`, `updateCycleText`) so unchanged values do
-  no formatting or DOM work.
+  no formatting or DOM work. Round 6 adds `hudCache.combat` and
+  `#combatState` (`role="status"`, `aria-live="polite"`) so charge/guard/down
+  state reaches the DOM only when the state label changes.
 - **Round-3 allocation cuts**: `Art` caches parsed hex colours (`rgbaRgbCache`)
   and marker colour parts (`colorPartsCache`, capped at 512), reuses marker
   `baseColor` and `globalAlpha` instead of per-draw parse/reset, and draws
@@ -482,18 +500,23 @@ free of browser globals so Node can test them with no dependencies.
 Everything that needs a DOM, canvas, audio context or RTCPeerConnection is
 verified in the browser.
 
-Current suite: 205 tests pass; `js/core.js` coverage is 100 % lines, 99.81 %
+Current suite: 213 tests pass; `js/core.js` coverage is 100 % lines, 99.62 %
 branches and 100 % functions (`tests/core.test.cjs` 77, `tests/ui.test.cjs`
-50, `tests/presence.test.cjs` 18, `tests/perf.test.cjs` 6,
+50, `tests/presence.test.cjs` 19, `tests/perf.test.cjs` 6,
 `tests/refactor.test.cjs` 8, `tests/settings.test.cjs` 8,
 `tests/leaderboard.test.cjs` 4, `tests/leaderboard-state.test.cjs` 2,
 `tests/readyflash.test.cjs` 3, `tests/art-splits.test.cjs` 6,
 `tests/boss-arena-splits.test.cjs` 4, `tests/game-splits.test.cjs` 7,
 `tests/small-splits.test.cjs` 3, `tests/sprite-fx-splits.test.cjs` 4,
-`tests/round3-integration.test.cjs` 4, `tests/complexity.test.cjs` 1).
+`tests/round3-integration.test.cjs` 4, `tests/round6.test.cjs` 7,
+`tests/complexity.test.cjs` 1).
 `tests/round3-integration.test.cjs` covers save failure and recovery, cross-tab
 save syncing, stale guest input and snapshot rejection, and touch pointer
-ownership/release including window blur.
+ownership/release including window blur. `tests/round6.test.cjs` covers
+corrupt/oversized/type-swapped saves, presence count caps, the 500-row shared
+board cap, best-score clamping, prototype-key and flood rejection, snapshot
+field sanitisation and the keyboard/focus/screen-reader/reduced-motion wiring;
+`tests/presence.test.cjs` adds the parallel same-IP atomic quota test.
 `tests/presence.test.cjs` checks the count text, fallback words,
 heartbeat/leave/error handling, HTTP/JSON/network/timeout failures, in-flight
 refresh collapsing, late replies after stop, hidden-menu cadence, no repeat
@@ -526,7 +549,8 @@ JSON export and localStorage shape, reset/reload behaviour and the lazy panel
 controls, isolation and F4 handling. See `docs/CODE-REVIEW.md` Part B for the
 2026-12-27 stage log, Part C for the 2026-12-28 quality pass, Part I for the
 2026-12-28 audit round 3, Part J for audit round 4 and Part K for audit
-round 5 (long tasks, arena pixel diff and relay-only co-op under loss).
+round 5 (long tasks, arena pixel diff and relay-only co-op under loss) and
+Part L for round 6 (save/wire abuse, atomic quota, keyboard and accessibility).
 
 ## 9. Where to make common changes
 

@@ -34,7 +34,9 @@ Both call Node's built-in test runner and need no network.
   live in `tests/leaderboard.test.cjs`; game-side shared board state tests live
   in `tests/leaderboard-state.test.cjs`; ready-flash helper, state and renderer
   tests live in `tests/readyflash.test.cjs`. The Worker presence and leaderboard
-  tests live in `tests/presence.test.cjs` (18 tests, including IP/name limits).
+  tests live in `tests/presence.test.cjs` (19 tests, including IP/name limits and
+  the parallel same-IP atomic quota test). Round-6 abuse and accessibility
+  regressions live in `tests/round6.test.cjs` (7 tests).
 - Split-helper tests live in `tests/art-splits.test.cjs`,
   `tests/boss-arena-splits.test.cjs`, `tests/game-splits.test.cjs`,
   `tests/small-splits.test.cjs` and `tests/sprite-fx-splits.test.cjs`.
@@ -52,11 +54,11 @@ Both call Node's built-in test runner and need no network.
   escaped leaderboard rows, no inline handlers, no external scripts, no
   `eval` / `new Function` / `document.write`, no webhook URLs). Keep them in
   sync when you move a helper or rename a constant.
-- The suite currently has 205 tests (core 77, leaderboard 4, leaderboard state
-  2, ready flash 3, perf 6, presence 18, UI 50, refactor 8, settings 8, art
+- The suite currently has 213 tests (core 77, leaderboard 4, leaderboard state
+  2, ready flash 3, perf 6, presence 19, UI 50, refactor 8, settings 8, art
   splits 6, boss/arena splits 4, game splits 7, small-module splits 3,
-  sprite/fx splits 4, round-3 integration 4, complexity 1); `js/core.js`
-  coverage is 100 % lines, 99.81 % branches and 100 % functions. `tests/presence.test.cjs` exercises
+  sprite/fx splits 4, round-3 integration 4, round-6 7, complexity 1); `js/core.js`
+  coverage is 100 % lines, 99.62 % branches and 100 % functions. `tests/presence.test.cjs` exercises
   the Worker's presence and leaderboard routes (including the per-IP and
   per-name limits and limit-table cleanup) against a fake D1 database, and the
   Worker and schema are deployed live on Freebuff Sites. `npm run test:coverage`
@@ -68,8 +70,13 @@ Every change that touches `game.js`, `index.html`, `style.css` or a draw or
 audio module needs a browser check before you open a pull request:
 
 1. Desktop: 1280×720. Title, solo run, move, attack, charge with the ready
-   pulse, block, dash, pause/resume, boon pick, boss HUD, end screen. Console
-   must have no errors.
+   pulse, block (B and right mouse), dash, pause/resume, boon pick, boss HUD,
+   end screen. Console must have no errors. Run one keyboard-only pass: Tab and
+   Enter through title/class/difficulty/start, arrow keys in radio groups,
+   focus ring visible, B block, P/Escape with a pause button focused, pause
+   focus on Resume, quit confirm returns focus safely. Check
+   `prefers-reduced-motion: reduce`: no CSS animations, steady charge warning,
+   no ready sprite pulse or screen shake, and non-colour ready/guard cues.
 2. Phone: 844×390 (landscape, touch). Title, solo run, touch controls visible
    and working (including hold-to-charge ready pulse), console clean.
 3. Co-op: use two separate browser contexts (not two tabs of one profile,

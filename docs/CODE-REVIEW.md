@@ -2033,3 +2033,157 @@ connections had a nominated, succeeded candidate pair with
   left untouched as requested. No new functional defect, art regression,
   leak, long-task pattern or co-op recovery failure remains from this
   round's checks.
+
+---
+
+## Part L — 2026-12-28 audit round 6 (save/input abuse, OWASP, accessibility)
+
+### Scope and result
+
+Round 6 went deeper on the areas not previously stressed: corrupt and hostile
+localStorage saves, hostile leaderboard/presence replies, co-op/PvP wire abuse,
+the Worker quota race, keyboard-only play, focus visibility, screen-reader
+state, non-colour charge/guard cues and reduced motion. Nine real defects were
+fixed, the full suite grew to **213 tests** (all pass), and `js/core.js`
+coverage became **100 % lines, 99.62 % branches, 100 % functions**. The code
+was deployed at **`2926fb60c758ab4910d603d1ea49fdd03e26d272`**; the
+cache-busted live SHA-256 for `js/game.js` matched local
+**`793a613d425031155d947fe1fd30984f34f5a90bca5e7645c5c8a832eca4997e`**.
+
+### Problems found and fixed
+
+1. **Prototype-key message handlers threw `TypeError`.**
+   `GUEST_DATA_HANDLERS['__proto__']` and `GUEST_FX_HANDLERS['__proto__']`
+   resolved inherited `Object.prototype` properties, so `handleGuestData({t:
+   '__proto__'})` and `applyGuestFx([{t:'__proto__'}])` called non-functions.
+   Fixed with own-property lookups (`guestDataHandler`, `guestFxHandler`) and
+   typeof checks. Live direct calls for `__proto__`, `constructor` and
+   `toString` now return no handler and throw nothing; the same keys were sent
+   over a real PeerJS co-op channel with zero errors.
+2. **Uncapped snapshot lists, names and fields.** A hostile host could push
+   8,000 enemies and 4,000 of every other entity, non-finite numbers, negative
+   or huge slots, bad boon ids and HTML names. `snapList` and the
+   `SNAP_*` constants now cap players 4, enemies 64, pickups 24, telegraphs 64,
+   rings 48, projectiles 160, bursts 96, texts 96, guest fx 32 and trails 12;
+   `applySnapPlayerIdentity/Motion/Dash/Charge/Block/Attack` clean names and
+   boons, clamp coordinates to the arena and replace non-finite numbers. Live
+   direct snapshot (8,000 enemies / 4,000 each list, 100 players, 1,000 fx)
+   took **4 ms**, kept 4 / 64 / 24 / 64 / 48 / 160 / 96 / 96 items, clamped
+   x/y to 1280/0, cleaned the name to `img src=x oner`, and removed duplicate
+   or invalid boons. A real co-op hostile snapshot confirmed the same caps.
+3. **No per-connection flood budget.** Both peers now call `allowNetMessage`
+   (`WeakMap` window): host 120 messages/s, guest 240/s. Live direct checks
+   showed a limit of 5 accepting 5 and refusing 2; a 130-message host flood
+   accepted 120; 300 guest messages only passed 240 handlers. A real guest
+   flood of 150 name messages reached the host as a sanitized name with no
+   crash; the host stayed at 2 players and `playing`.
+4. **20,000-row shared leaderboard DoS.** A bad `/leaderboard` reply of 20,000
+   runs rendered 20,000 `.lb-entry` rows and took 7.28 s in the baseline.
+   `cleanSharedRuns`, `sharedBoardRows` and `addSharedRun` now cap at
+   `SHARED_RUNS_MAX = 500`. Live with a 20,000-run hostile reply (including `<img
+   onerror>` and `<script>` names, missing/bad fields): **499 rows** after one
+   invalid row was dropped, **1.8 s** total, `window.__xss` undefined,
+   0 injected `img`/`script` elements, no page or console errors.
+5. **Absurd presence count.** `presence.js` accepted any finite non-negative
+   number, so `1e300` produced an absurd badge. `MAX_PRESENCE_COUNT=
+   1,000,000` now bounds both `parsePresenceResponse` and `formatPresence`.
+   Live mocked `1e300` showed `player count unavailable`; a valid `7` showed
+   `7 playing now`; the real service showed `2 playing now`.
+6. **Non-atomic IP quota race in the Worker.** `consumeIpQuota` did a SELECT
+   then a blind upsert, so parallel posts could read the same count and all
+   pass. It now uses a guarded single-statement `INSERT ... ON CONFLICT ...
+   WHERE` increment checked through `meta.changes`, plus a guarded reset for
+   expired/out-of-range/malformed rows only (never a live row at the limit).
+   New test fires 20 parallel same-IP posts: exactly **10 accepted, 10 × 429
+   `rate_limited`**, stored count 10; malformed count `'bad'` resets to 1.
+   **The Worker source and tests are fixed; production publish was left
+   untouched by instruction.**
+7. **Unbounded save parsing and non-finite best score.** Huge arrays and names
+   could force long scans, and `ironblood.best` of 400 nines displayed 0 but
+   could hold `Infinity` internally. `parseSaveUpgrades`, `cleanBoonList`,
+   `cleanParty` and `cleanPlayerName` now scan only bounded prefixes;
+   `parseSaveBestScore` and `loadBest` clamp finite values to 0–1e9 and map
+   non-finite values to 0. Live cold loads of corrupt, truncated, empty, array,
+   number/string type-swaps, 1.5 MB name, 50k boon arrays and 400-nine best all
+   recovered in **0.96–1.12 s** with no errors, no markup in the DOM and the
+   menu usable. A type-swapped `bestScore: 1e12` now displays
+   `1,000,000,000`; the 400-nine best displays `0`.
+8. **Keyboard, focus and colour-only accessibility gaps.** Baseline had no
+   keyboard block, no visible focus outline (`outline: none`), arrow keys did
+   nothing in radio groups, pause did not move focus, and the canvas had only
+   a short label. Fixed: B blocks (`blockHeldLocal` checks `KeyB`); all four
+   radio groups support Arrow/Home/End navigation with focus kept; a 3 px
+   bone-white `:focus-visible` ring applies to controls; pause focuses Resume
+   and P/Escape work while a pause button has focus; closing quit confirm
+   restores safe focus; `#game` has `role="img"`, fallback text and
+   `aria-describedby="arenaHelp"`; `#combatState` is a polite `role="status"`
+   live region; ready charge and guard ring gain bone-white shape cues
+   (above-head chevrons/diamond; dashed inner ring and front chevron). Live
+   keyboard-only pass: Tab → name → class radios (ArrowRight moved BJORN →
+   ASTRIÐ and kept focus) → difficulty radios → Enter start; focused controls
+   reported `solid 3px rgb(255, 230, 176)`; W moved 94.6 px; holding B gave
+   `blocking:true` and HUD `GUARDING FRONT`; holding J gave ready state and HUD
+   `CHARGE READY · RELEASE`; P paused with focus on `resumeBtn`, P resumed even
+   with that button focused; quit confirmation focused `quitNoBtn`, Shift+Tab
+   reached `quitYesBtn` with a visible ring, Enter returned to menu with name
+   `RUNE` saved. Screenshots `shots/r6-block.png`, `shots/r6-ready.png`,
+   `shots/r6-quit.png` (viewed).
+9. **Reduced motion gaps.** CSS only disabled a handful of animations, the
+   ready sprite pulse stayed active and the 5 Hz warning flash kept running.
+   The global reduced-motion rule now disables animations/transitions,
+   filters and the rotate transform; `chargeWarningFlash` returns a steady
+   warning; `chargeReadyFlashFor` returns 0; `blockArcGeometry` keeps a steady
+   guard; screen shake and screen flashes are gated by `reducedMotion()`. Live
+   with `reducedMotion:'reduce'`: media true, animationName `none`, transition
+   1e-06 s, ready state true with readyFlash 0, warning flash true at both
+   t=0 and 0.15 s (steady), `reducedMotion()` true, zero errors.
+
+### Checks and evidence
+
+- **F4 panel / bad settings JSON:** there is no JSON import feature in the F4
+  panel in this build (no file input and no import button; `#devJson` is
+  read-only with Copy/Download). Malformed stored `ironblood.devSettings`
+  (`{"bad":`) is discarded on boot to `{}` before the gated panel opens. Live
+  for the configured developer gate name, F4 opened and closed cleanly: 59
+  controls (54 inputs, 4 buttons, 1 textarea), `jsonReadOnly:true`, 0 file
+  inputs, 0 import buttons, `window.__xss` undefined, no errors. No new import
+  UI was invented because none exists to attack.
+- **All classes (1280×720):** real clicks started each class with matching
+  live state — BJORN unarmed 135 HP, ASTRIÐ spear 100 HP, HALVAR sword
+  125 HP, SIGRÚN axe 100 HP; zero errors.
+- **All arenas and bosses:** all 10 practice chips started `playing` with the
+  matching `roundIndex`; after `beginBossFight` each boss spawned with the
+  expected theme — skarn/syldr Ashen Pit, vargr/fafnir Frozen Pass,
+  mordred/rán Drowned Hall, eirvig/ironblood Doomspire,
+  hrímgrim/níðhöggr Storm-Howe (all 5 `ARENAS`, all 10 bosses), zero errors.
+- **Viewports:** 2560×1440 canvas 2560×1440, HUD `CHARGE READY · RELEASE`,
+  Sigrún ready; phone 844×390 touch: menu fits with no scroll overflow
+  (844×390), touch UI visible with 3 buttons, HUD ready text, touch layout
+  within viewport. Screenshots viewed: `shots/r6-2560-ready.png`,
+  `shots/r6-phone-menu.png`, `shots/r6-phone-ready.png`.
+- **Real co-op:** room 59NHWA connected (host RUNE + guest ASTRIÐ), started
+  with 2 players, guest W moved 85.1 px, guest snapSeq 53; hostile real
+  messages and a 300-enemy/100-fx snapshot produced zero errors and the caps
+  above. **Real PvP:** room BV2GJN, both `pvp:true`, RUNE + SIGRÚN, started
+  with 2 players (135/100 HP), guest attack and hostile types, host move,
+  zero errors.
+- **Saves, leaderboard, performance:** valid UI save persisted name RUNE,
+  class sigrun, difficulty hard across reload; real shared board showed
+  `SHARED ONLINE · 21 RUNS` in 1.7 s; real presence `2 playing now`; 1 s rAF
+  sample on a live solo run was **60 fps**. Live boot about 1.37 s. No
+  console errors or failed requests in any clean check.
+
+### What is left after round 6
+
+- The Worker/D1 production publish was intentionally untouched, so the live
+  Worker still runs its previous source; the atomic quota fix is in the repo
+  and tests only until that publish is allowed. Bosses under 50 % were also
+  left untouched.
+- Physical phone hardware and real mobile radio/SCTP loss remain untested in
+  this cloud environment, as accepted in round 5.
+- Corrupt localStorage saves recover silently to defaults (no on-screen
+  warning); the game does not hang or throw. The F4 panel has no JSON import
+  path in this build, so only malformed stored settings were testable.
+- The next deeper pass could add a corrupt-save warning UX, a safe settings
+  import format if one is ever added, and real-device Worker/radio testing
+  when the environment permits.

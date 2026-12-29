@@ -23,7 +23,11 @@ presence rows had a heartbeat in the last 20 seconds.
   Updating the same run id with the same cleaned name skips the name cooldown
   but still counts toward the IP window. Origin, byte-cap and run-shape checks
   run before the limit tables, and stale limit rows are cleaned at most every
-  60 s per database.
+  60 s per database. The IP quota is atomic: guarded single-statement
+  `INSERT ... ON CONFLICT(ip) DO UPDATE ... WHERE` calls checked through
+  `meta.changes` prevent parallel posts from bypassing the limit; expired or
+  malformed rows are reset by a second guarded statement. Round 6 fixed and
+  tested this source, but did not publish the Worker to production.
 - `POST` requests must carry an allowed game `Origin`: the GitHub Pages game,
   the Freebuff Sites preview (`*.freebuff.site`) or localhost. Other origins
   and requests with no Origin get HTTP 403. `GET /leaderboard` is public.

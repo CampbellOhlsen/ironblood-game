@@ -8,6 +8,60 @@ All notable changes to IRONBLOOD are listed here. The format follows
 
 ### Added
 
+- 2026-12-28: audit round 6: hostile save and wire hardening, atomic
+  leaderboard quota, keyboard and accessibility fixes. **Save and input
+  abuse:** `Core.parseSave` now scans upgrades and boon arrays only up to
+  bounded prefixes (`parseSaveUpgrades`, `cleanBoonList`, `cleanParty`),
+  `cleanPlayerName` bounds its regex scan for multi-megabyte strings, and
+  `parseSaveBestScore` / `loadBest` clamp to 0–1,000,000,000 with non-finite
+  values dropping to 0. Corrupt, truncated, empty, array/type-swapped,
+  1.5 MB-name and 200k-array saves all cold-load in about 1 s with zero
+  errors and no markup in the DOM; the highest score from 400 nines shows 0.
+  **Shared board and presence:** `cleanSharedRuns`, `sharedBoardRows` and
+  `addSharedRun` cap the shared ledger at 500 runs (`SHARED_RUNS_MAX`), so a
+  hostile 20,000-run reply now renders at most 500 rows and stays fast; the
+  earlier 20k-row test took 7.28 s. `presence.js` rejects counts above
+  1,000,000 (`MAX_PRESENCE_COUNT`), so hostile counts show the normal
+  unavailable text. **Co-op and PvP wire security:** guest data and effect
+  lookups use own-property checks (`guestDataHandler`, `guestFxHandler`), so
+  `__proto__`, `constructor` and `toString` message types no longer hit
+  `TypeError`; per-connection message budgets (`allowNetMessage`, 120/s host,
+  240/s guest) drop floods; snapshot lists are capped (`SNAP_PLAYERS_MAX` 4,
+  enemies 64, pickups 24, telegraphs 64, rings 48, projectiles 160, bursts
+  96, texts 96, fx 32, trail 12); guest player names, classes, slots, boons,
+  coordinates, health and attack fields are sanitised and clamped
+  (`applySnapPlayer*`, `snapFallback`, `finiteOr`). Live checks on the real
+  PeerJS channel sent prototype keys, a spoofed join, HTML names, 150 name
+  floods and a 300-enemy/100-fx snapshot with zero errors: the guest kept 4
+  players, 64 enemies, 24 pickups, 64 telegraphs, 48 rings, 100 projectiles,
+  96 bursts/texts, sanitised names and cleaned boons. **Atomic quota:**
+  `presence/worker.js` replaces the non-atomic SELECT-then-upsert IP quota
+  with guarded single-statement `INSERT ... ON CONFLICT ... WHERE` updates
+  checked through `meta.changes`; a new test fires 20 parallel posts from one
+  IP and confirms exactly 10 succeed and 10 return 429. The Worker source is
+  fixed and tested, but its production publish was left untouched as
+  requested. **Accessibility:** interactive controls get a 3 px bone-white
+  `:focus-visible` outline; the class, difficulty, join and lobby radio
+  groups support Arrow/Home/End navigation with focus kept; B blocks on the
+  keyboard; P/Escape work while a pause button has focus; opening pause
+  focuses Resume and closing the quit confirm restores a safe focus; the
+  canvas has `role="img"`, fallback text and an `aria-describedby` arena help
+  paragraph; the HUD gains `#combatState` (`role="status"`, `aria-live`);
+  charge-ready and guard states get bone-white non-colour marks (above-head
+  chevrons/diamond, dashed inner block ring and front chevron); the menu and
+  pause controls show `B or RMB BLOCK`; `prefers-reduced-motion` disables all
+  CSS animation/transitions, filters, screen shake and screen flashes, turns
+  off the ready sprite pulse (`chargeReadyFlashFor`) and makes
+  `chargeWarningFlash` steady. **Checks:** 213 tests pass; `js/core.js`
+  coverage is 100 % lines, 99.62 % branches and 100 % functions; new
+  `tests/round6.test.cjs` covers save/wire/board/presence caps and
+  accessibility wiring. Live after deploy at 1280×720, 2560×1440 and 844×390
+  touch: all four classes, all ten bosses across five arena themes (bosses
+  spawned per practice index), real co-op and PvP matches, F4 panel open/close
+  (59 controls, read-only JSON, no import path), hostile leaderboard/presence
+  replies, save persistence, 21 live leaderboard rows, charged-ready state at
+  all three viewports and zero console errors or failed requests; a 1 s rAF
+  sample ran at 60 fps. Full notes are in `docs/CODE-REVIEW.md` Part L.
 - 2026-12-28: audit round 5: arena 0 hot-path gradient cache, long-task
   timeline, full arena pixel baseline and relay-only co-op under loss.
   **Arena 0 hot path:** `js/art.js` now reuses torch glow, torch flame, fog,
