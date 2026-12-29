@@ -1549,7 +1549,12 @@ function floorDist(x, y, tx, ty) { return Math.hypot(tx - x, (ty - y) / GYS); }
 /* ------------------------------------------------------------
    FACTORIES
    ------------------------------------------------------------ */
+function safeSpawnSlot(slot) {
+  const n = SPAWN_POINTS.length;
+  return Math.max(0, Math.min(n - 1, Math.floor(finiteOr(slot, 0))));
+}
 function createPlayer(netId, slot, isLocal, classId) {
+  slot = safeSpawnSlot(slot);
   const fallback = CLASSES[(((slot | 0) % CLASSES.length) + CLASSES.length) % CLASSES.length];
   const cls = (classId && CLASS_BY_ID[classId]) || fallback;
   const pal = PALETTES[cls.palette] || PALETTES[0];
@@ -6652,9 +6657,12 @@ function applyDiscordSignIn(user) {
   if (!info) return false;
   discordSessionRefused = false;
   endRunSignInPrompt = false;
+  if (!writeDiscordToken(info.token)) {
+    setDiscordStatus('Could not save the Discord session on this device. Free name entry still works.', 'err');
+    return false;
+  }
   save.discordId = info.id;
   save.name = info.nm;
-  writeDiscordToken(info.token);
   nameMustPick = false;
   if (menuEl) menuEl.classList.remove('name-err');
   for (const field of NAME_FIELDS) setNameError(field, false);
@@ -8346,6 +8354,11 @@ const HOST_HANDLERS = {
 function guestMessageHandler(type) {
   return Object.prototype.hasOwnProperty.call(HOST_HANDLERS, type) ? HOST_HANDLERS[type] : null;
 }
+function dispatchHostMessage(conn, p, data) {
+  const handler = guestMessageHandler(data.t);
+  if (typeof handler !== 'function') return;
+  try { handler(conn, p, data); } catch (err) { /* malformed guest message: ignore and stay playable */ }
+}
 /** Route one message from a guest connection (host side). */
 function acceptHostMessage(conn, data) {
   if (!data || typeof data !== 'object') return false;
@@ -8360,8 +8373,7 @@ function onHostData(conn, data) {
   }
   if (data.t === 'join') { hostHandleJoin(conn, data, entry); return; }
   if (!entry || entry.conn !== conn || !entry.player) return;
-  const handler = guestMessageHandler(data.t);
-  if (typeof handler === 'function') handler(conn, entry.player, data);
+  dispatchHostMessage(conn, entry.player, data);
 }
 
 function pvpRoomWord() {
@@ -8987,7 +8999,8 @@ function handleGuestData(data, conn) {
   if (!allowNetMessage(conn, GUEST_MSG_MAX)) return;
   net.lastHostSeenAt = performance.now();
   const handler = guestDataHandler(data.t);
-  if (typeof handler === 'function') handler(data, conn);
+  if (typeof handler !== 'function') return;
+  try { handler(data, conn); } catch (err) { /* malformed host message: ignore and stay playable */ }
 }
 
 function showGuestPause(show) {
@@ -9173,7 +9186,7 @@ function applySnapshotMeta(s) {
 /** Rebuild the guest player list, reusing player objects and the dashDir object. */
 function applySnapPlayerIdentity(p, o, cls, pal, myId) {
   const nm = cleanPlayerName(typeof o.nm === 'string' ? o.nm : '', 14);
-  p.classId = cls.id; p.slot = Math.max(0, Math.floor(finiteOr(o.sl, p.slot || 0)));
+  p.classId = cls.id; p.slot = safeSpawnSlot(finiteOr(o.sl, p.slot || 0));
   p.name = nm || cls.name; p.title = cls.role; p.color = pal.accent; p.palette = pal.art;
   p.weapon = WEAPONS[cls.weapon] || WEAPONS.unarmed;
   if (Array.isArray(o.bu)) p.boonUpgrades = Core.cleanBoonList(o.bu, UPGRADE_IDS);
@@ -9307,13 +9320,16 @@ function reusableSnapBoss(sb) {
   return makeBoss(idx, players.length, game.cycle, players, game.difficulty);
 }
 function applySnapshotBossFields(b, sb) {
-  b.x = sb.x; b.y = sb.y;
+  b.x = finiteOr(sb.x, b.x); b.y = finiteOr(sb.y, b.y);
   if (typeof clampObjToArena === 'function') clampObjToArena(b, typeof bossArenaMargin === 'function' ? bossArenaMargin(b) : 58);
-  b.maxHp = sb.mhp; b.hp = sb.hp; b.phase = sb.ph; b.transformOn = sb.tf == null ? true : !!sb.tf; b.tfImmune = sb.im === 1; b.state = sb.st;
-  b.introT = sb.it; b.castT = sb.ct; b.castDur = sb.cd; b.act = sb.ac; b.recover = sb.rc; b.timer = sb.tm;
-  b.dashT = sb.dsh; b.faceX = sb.f; b.flashT = sb.fl; b.dieT = sb.det;
-  b.breathT = sb.bt; b.breathDir = sb.bd; b.breathLen = sb.bl; b.breathHalf = sb.bh; b.moveT = sb.mt;
-  b.chargeDir = sb.cdv ? { x: sb.cdv[0] || 0, y: sb.cdv[1] || 0 } : null;
+  b.maxHp = Math.max(1, finiteOr(sb.mhp, b.maxHp)); b.hp = Math.max(0, finiteOr(sb.hp, b.hp));
+  b.phase = Math.max(1, Math.min(2, Math.floor(finiteOr(sb.ph, b.phase)))); b.transformOn = sb.tf == null ? true : !!sb.tf;
+  b.tfImmune = sb.im === 1; b.state = typeof sb.st === 'string' ? sb.st : 'idle';
+  b.introT = finiteOr(sb.it, 0); b.castT = finiteOr(sb.ct, 0); b.castDur = Math.max(.05, finiteOr(sb.cd, .05));
+  b.act = typeof sb.ac === 'string' ? sb.ac : ''; b.recover = Math.max(0, finiteOr(sb.rc, 0)); b.timer = finiteOr(sb.tm, 0);
+  b.dashT = Math.max(0, finiteOr(sb.dsh, 0)); b.faceX = finiteOr(sb.f, b.faceX) || 1; b.flashT = Math.max(0, finiteOr(sb.fl, 0)); b.dieT = Math.max(0, finiteOr(sb.det, 0));
+  b.breathT = Math.max(0, finiteOr(sb.bt, 0)); b.breathDir = finiteOr(sb.bd, 0); b.breathLen = Math.max(0, finiteOr(sb.bl, 0)); b.breathHalf = Math.max(0, finiteOr(sb.bh, 0)); b.moveT = finiteOr(sb.mt, 0);
+  b.chargeDir = Array.isArray(sb.cdv) ? { x: finiteOr(sb.cdv[0], 0), y: finiteOr(sb.cdv[1], 0) } : null;
   b.pendingRage = false;
   if (Array.isArray(b.events)) b.events.length = 0; else b.events = [];
 }
@@ -9336,14 +9352,16 @@ function findReusableSnapEnemy(list, id, kind) {
 
 /** Sync stage foes, reusing enemy objects by id and kind. */
 function applySnapEnemyFields(e, o) {
-  e.id = o.i; e.seed = o.sd || 0; e.x = o.x; e.y = o.y;
-  e.hp = o.hp; e.maxHp = o.mhp; e.faceX = o.fx || 1; e.state = o.st || 'idle'; e.stateT = o.stt || 0;
-  e.moving = !!o.mv; e.walkT = o.wt || 0; e.flashT = o.fl || 0;
-  e.spawnT = typeof o.sp === 'number' ? o.sp : ENEMY_SPAWN_T * Math.max(.05, tuneNum('spawn.timing', 1));
+  e.id = finiteOr(o.i, e.id); e.seed = finiteOr(o.sd, 0); e.x = finiteOr(o.x, e.x); e.y = finiteOr(o.y, e.y);
+  e.maxHp = Math.max(1, finiteOr(o.mhp, e.maxHp)); e.hp = Math.max(0, finiteOr(o.hp, e.hp));
+  e.faceX = finiteOr(o.fx, e.faceX) || 1; e.state = typeof o.st === 'string' ? o.st : 'idle'; e.stateT = Math.max(0, finiteOr(o.stt, 0));
+  e.moving = !!o.mv; e.walkT = finiteOr(o.wt, 0); e.flashT = Math.max(0, finiteOr(o.fl, 0));
+  e.spawnT = typeof o.sp === 'number' && isFinite(o.sp) ? o.sp : ENEMY_SPAWN_T * Math.max(.05, tuneNum('spawn.timing', 1));
 }
 function buildSnapEnemy(prevEnemies, o) {
   const kind = o.k === 'ranged' ? 'ranged' : 'melee';
-  const e = findReusableSnapEnemy(prevEnemies, o.i, kind) || createEnemyVisual(kind, o.x, o.y, o.sd || 0, game.roundIndex, game.stageWave || 0);
+  const x = finiteOr(o.x, ARENA.cx), y = finiteOr(o.y, ARENA.cy);
+  const e = findReusableSnapEnemy(prevEnemies, o.i, kind) || createEnemyVisual(kind, x, y, finiteOr(o.sd, 0), game.roundIndex, game.stageWave || 0);
   e.kind = kind;
   applySnapEnemyFields(e, o);
   return e;
@@ -9386,23 +9404,27 @@ function applySnapshotPickups(pk) {
     if (!o || typeof o !== 'object') continue;
     const k = takeSnapItem(prev, n, snapPickupFree);
     n++;
-    k.id = o.i; k.x = o.x; k.y = o.y; k.heal = PICKUP_HEAL; k.t = o.t || 0;
-    k.life = o.life; k.maxLife = PICKUP_LIFE; k.seed = o.sd || 0;
+    k.id = finiteOr(o.i, 0); k.x = finiteOr(o.x, 0); k.y = finiteOr(o.y, 0); k.heal = PICKUP_HEAL; k.t = Math.max(0, finiteOr(o.t, 0));
+    k.life = Math.max(0, finiteOr(o.life, PICKUP_LIFE)); k.maxLife = PICKUP_LIFE; k.seed = finiteOr(o.sd, 0);
     next.push(k);
   }
   releaseSnapTail(prev, n, snapPickupFree);
   pickups = next;
 }
 
+function snapColor(value, fallback) {
+  return typeof Core !== 'undefined' && Core && typeof Core.safeColor === 'function' ? Core.safeColor(value, fallback) : fallback;
+}
 function fillSnapshotTelegraphCore(t, g) {
-  t.shape = g.sh; t.x = g.x; t.y = g.y; t.r = g.r || 0;
-  t.dir = snapDirForTelegraph(t, g);
-  t.half = g.ha || 0; t.length = g.le || 0; t.width = g.w || 0;
+  t.shape = (g.sh === 'circle' || g.sh === 'line' || g.sh === 'cone') ? g.sh : 'circle';
+  t.x = finiteOr(g.x, 0); t.y = finiteOr(g.y, 0); t.r = Math.max(0, finiteOr(g.r, 0));
+  t.dir = snapDirForTelegraph(t, { sh: t.shape, dr: finiteOr(g.dr, 0) });
+  t.half = Math.max(0, finiteOr(g.ha, 0)); t.length = Math.max(0, finiteOr(g.le, 0)); t.width = Math.max(0, finiteOr(g.w, 0));
 }
 
 function fillSnapshotTelegraphFx(t, g) {
-  t.delay = g.dl || .05; t.t = g.t || 0; t.color = g.c || '#ff5a32';
-  t.fx = g.f || null; t.style = g.sk || 'foe'; t.dead = false; t.onHit = null;
+  t.delay = Math.max(.05, finiteOr(g.dl, .05)); t.t = Math.max(0, finiteOr(g.t, 0)); t.color = snapColor(g.c, '#ff5a32');
+  t.fx = typeof g.f === 'string' ? g.f : null; t.style = typeof g.sk === 'string' ? g.sk : 'foe'; t.dead = false; t.onHit = null;
 }
 
 function applySnapshotTelegraphs(tg) {
@@ -9427,8 +9449,8 @@ function clearHitIds(hitIds) {
 }
 
 function fillSnapshotRing(k, r) {
-  k.x = r.x; k.y = r.y; k.r = r.r; k.thickness = r.th; k.color = r.c || '#ff8a3a';
-  k.age = r.age; k.speed = r.sp || 0; k.damage = 0; k.maxR = r.mx || 1e9; k.style = r.sk || 'foe';
+  k.x = finiteOr(r.x, 0); k.y = finiteOr(r.y, 0); k.r = Math.max(0, finiteOr(r.r, 0)); k.thickness = Math.max(0, finiteOr(r.th, 0)); k.color = snapColor(r.c, '#ff8a3a');
+  k.age = Math.max(0, finiteOr(r.age, 0)); k.speed = finiteOr(r.sp, 0); k.damage = 0; k.maxR = Math.max(1, finiteOr(r.mx, 1e9)); k.style = typeof r.sk === 'string' ? r.sk : 'foe';
   if (!k.hitIds || typeof k.hitIds !== 'object') k.hitIds = {};
   else clearHitIds(k.hitIds);
 }
@@ -9455,7 +9477,7 @@ function copySnapshotTrail(p, out) {
   for (const q of snapList(p.tr, SNAP_TRAIL_MAX)) {
     if (!Array.isArray(q)) continue;
     const pt = trail[tn] || snapTrailPointFree.pop() || {};
-    pt.x = q[0]; pt.y = q[1]; trail[tn] = pt; tn++;
+    pt.x = finiteOr(q[0], 0); pt.y = finiteOr(q[1], 0); trail[tn] = pt; tn++;
   }
   for (let i = tn; i < trail.length; i++) snapTrailPointFree.push(trail[i]);
   trail.length = tn;
@@ -9472,8 +9494,8 @@ function applySnapshotProjectiles(pj) {
     if (!snapshotProjectileInArena(p)) continue;
     const k = takeSnapItem(prev, n, snapProjectileFree);
     n++;
-    k.kind = 'ember'; k.fx = p.f || 'fireball'; k.x = p.x; k.y = p.y; k.vx = p.vx; k.vy = p.vy;
-    k.r = p.r; k.color = p.c; k.dark = p.d; k.life = p.l; k.age = p.a; k.seed = p.sd; k.damage = 0;
+    k.kind = 'ember'; k.fx = typeof p.f === 'string' ? p.f : 'fireball'; k.x = finiteOr(p.x, 0); k.y = finiteOr(p.y, 0); k.vx = finiteOr(p.vx, 0); k.vy = finiteOr(p.vy, 0);
+    k.r = Math.max(1, finiteOr(p.r, 8)); k.color = snapColor(p.c, '#ff8a3a'); k.dark = !!p.d; k.life = Math.max(0, finiteOr(p.l, 0)); k.age = Math.max(0, finiteOr(p.a, 0)); k.seed = finiteOr(p.sd, 0); k.damage = 0;
     k.trail = copySnapshotTrail(p, k);
     next.push(k);
   }
@@ -9490,7 +9512,7 @@ function applySnapshotBursts(bs) {
     if (!b || typeof b !== 'object') continue;
     const k = takeSnapItem(prev, n, snapBurstFree);
     n++;
-    k.id = b.i; k.x = b.x; k.y = b.y; k.age = b.a; k.dur = b.d; k.scale = b.s; k.rot = b.r || 0; k.color = b.c || null;
+    k.id = finiteOr(b.i, 0); k.x = finiteOr(b.x, 0); k.y = finiteOr(b.y, 0); k.age = Math.max(0, finiteOr(b.a, 0)); k.dur = Math.max(.01, finiteOr(b.d, .3)); k.scale = Math.max(0, finiteOr(b.s, 1)); k.rot = finiteOr(b.r, 0); k.color = b.c ? snapColor(b.c, '#ff8a3a') : null;
     next.push(k);
   }
   releaseSnapTail(prev, n, snapBurstFree);
@@ -9506,8 +9528,8 @@ function applySnapshotTexts(tx) {
     if (!t || typeof t !== 'object') continue;
     const k = takeSnapItem(prev, n, snapTextFree);
     n++;
-    k.x = t.x; k.y = t.y; k.vx = t.vx; k.vy = t.vy; k.text = t.tx; k.color = t.c;
-    k.size = t.s; k.weight = t.w; k.life = t.l; k.maxLife = t.ml;
+    k.x = finiteOr(t.x, 0); k.y = finiteOr(t.y, 0); k.vx = finiteOr(t.vx, 0); k.vy = finiteOr(t.vy, 0); k.text = typeof t.tx === 'string' ? t.tx.slice(0, 80) : ''; k.color = snapColor(t.c, '#e8dcc0');
+    k.size = Math.max(1, finiteOr(t.s, 16)); k.weight = finiteOr(t.w, 600); k.life = Math.max(0, finiteOr(t.l, 0)); k.maxLife = Math.max(.01, finiteOr(t.ml, .6));
     next.push(k);
   }
   releaseSnapTail(prev, n, snapTextFree);

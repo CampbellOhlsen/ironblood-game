@@ -394,6 +394,10 @@ sent only on leaderboard POST requests.
 Browser object `IB.DiscordAuth` adds `signIn()` using the page origin. The
 game saves the verified user id as `discordId` beside `name` and passes the
 username through the same `cleanPlayerName`/`nameAllowed` rules as typed names.
+`applyDiscordSignIn` saves the session token with `writeDiscordToken` before it
+changes state; if storage fails it keeps the typed name, sets an error status
+(`Could not save the Discord session on this device. Free name entry still works.`)
+and returns `false` without writing `save.discordId`.
 Worker routes `/auth/discord/start`, `/auth/discord/callback` and
 `/auth/discord/session` are documented in `presence/README.md`; they use state,
 PKCE `S256`, scope `identify` only and D1 tables `discord_oauth_states` and
@@ -554,7 +558,7 @@ and browser checks rely on:
 | `sharedRuns`, `sharedBoardState`, `sharedBoardRows()`, `refreshSharedBoard()`, `recordRun(entry)` | Shared online leaderboard state and actions: boot/open fetch, merged local+shared rows, and finished-run save plus POST. |
 | `beginUpgradePhase()` | Opens the boon pick screen (used by tests). |
 | `net` | Online transport state: `{ peer, conn, conns, mode, code, status, welcome, myId, retryTimer, timeoutTimer, closeTimers, lastSnapAt, lastFullSnapAt, structSig, lastInputAt, lastInputSig, lastInputSentAt, pvp, modeId, lastHostSeenAt, hiddenAt, ackSupported, lastAckedInputSeq, lastInputSentSeq, inputUnackedSince, ... }`. `conns` is a `Map` keyed by peer id (entries also track `lastSeen` for the PvP and silent co-op guest timeouts and `guestHidden` for a hidden guest's cancel packet); `closeTimers` is a `Set` of pending delayed connection closes. `pvp` is true for every PvP mode; `modeId` is `'pve' | '1v1' | '2v2' | 'ffa'` and selects the mode rules and player count. |
-| `hostSendSnapshot()`, `guestSendInput(force, cancel)`, `applySnapshot(s)` | Online send/receive entry points; `applySnapshot` validates `s`, `s.st` against `SNAPSHOT_SCREENS` and sanitises roster/board/end data before it reaches state or HTML; `hostSendSnapshot` runs at most every `SNAP_MS` (50 ms), `guestSendInput` at most every `INPUT_MS` (50 ms) plus urgent taps/dashes. A second `cancel` argument adds `c: 1` to the input packet so the host clears the remote held charge without firing it. |
+| `hostSendSnapshot()`, `guestSendInput(force, cancel)`, `applySnapshot(s)`, `safeSpawnSlot(slot)` | Online send/receive entry points; `applySnapshot` validates `s`, `s.st` against `SNAPSHOT_SCREENS` and sanitises roster/board/end data before it reaches state or HTML; player slots go through `safeSpawnSlot` (0–3) in `createPlayer` and `applySnapPlayerIdentity`; snapshot numbers/colours/trails use `finiteOr`/`snapColor`, boss `chargeDir` requires an array and out-of-arena projectiles are dropped. `handleGuestData` and `dispatchHostMessage` catch handler errors so malformed packets fail quietly. `hostSendSnapshot` runs at most every `SNAP_MS` (50 ms), `guestSendInput` at most every `INPUT_MS` (50 ms) plus urgent taps/dashes. A second `cancel` argument adds `c: 1` to the input packet so the host clears the remote held charge without firing it. |
 | `PVP_MODES`, `PVP_MODE_IDS`, `normalizePvpMode(id)`, `pvpModeId()`, `pvpModeInfo()` | PvP mode table and lookups (`1v1`, `ffa` = 1v1v1v1, `2v2`), with required player counts (2, 4, 4). Unknown ids fall back to `1v1`. |
 | Mode screen status | `#modeStatus` (role `status`) shows join errors and missing-Peer host errors while `#multiplayer` is open (`setRoomOpenError` picks `#modeStatus` on the mode screen and `#menuStatus` only on the menu) and join errors focus `#modeJoinCode`; typing a room code clears the error. Opening Multiplayer focuses the first mode card, closing or Escape returns focus to `#multiplayerBtn`. Entering a lobby focuses Copy Link (host) or Leave (guest), and leaving the lobby returns focus to `#multiplayerBtn`. PvP disconnect/abandon text uses `duel` for 1v1 and `match` for 2v2/ffa. A guest leaving after a completed round keeps the result and disables REMATCH when the room is below its required count; active leaves send an abandoned snapshot to remaining guests. |
 | `pvpRequiredPlayers()`, `maxPlayers()`, `lobbyStartAllowed(isHost, count)`, `pvpLobbyStatus(n, guest)` | PvP count gate: host start needs `net.status === 'ready'` and `count >= pvpRequiredPlayers()`; PvE returns true for the host. `pvpLobbyStatus` builds the plain waiting (`Waiting for players: n / N. Need k more to start.`) or full-room line. |
@@ -709,8 +713,12 @@ Sending rates and omission rules:
   `lineDir` object across shape flips. Missing lists count as empty
   (`snapList`), a bad `dd` falls back to `[0, 0]`, a bad projectile `tr` to an
   empty trail, and a missing `uc` keeps the previous upgrade choices.
-  `SNAPSHOT_SCREENS` maps `st` to the lobby / playing / upgrade / paused /
-  ended handler.
+  Every reused snapshot record is overwritten only with sanitised values:
+  `finiteOr` for numbers, `snapColor` for colours (it falls back without
+  `Core`), finite trail points capped by the trail pool, boss `chargeDir`
+  only from an array, and players/enemies clamp spawn slots and seeds.
+  Projectiles outside the arena are dropped. `SNAPSHOT_SCREENS` maps `st` to
+  the lobby / playing / upgrade / paused / ended handler.
 - Delayed connection closes (160 ms for a full room, 220 ms for a refused
   name) are tracked in `net.closeTimers` via `closeConnSoon()` and cleared by
   `destroyPeer()` through `clearCloseTimers()`. Every send goes through

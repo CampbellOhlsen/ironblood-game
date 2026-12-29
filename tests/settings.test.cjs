@@ -405,7 +405,7 @@ test('boss transformations toggle defaults on, syncs host to guest and draws all
   assert.match(game, /function syncBossTransformFlag\(\) \{\n  if \(!boss \|\| net\.mode === 'guest'\) return;\n  boss\.transformOn = bossTransformSettingOn\(\);\n  boss\.tfImmune = bossTfImmune\(boss\);\n\}/);
   assert.match(game, /phase: 1, transformOn: bossTransformSettingOn\(\), tfImmune: false, tfBlockT: -10,/);
   assert.match(game, /ph: b\.phase, tf: b\.transformOn === false \? 0 : 1, im: bossTfImmune\(b\) \? 1 : 0, st: b\.state,/);
-  assert.match(game, /b\.phase = sb\.ph; b\.transformOn = sb\.tf == null \? true : !!sb\.tf; b\.tfImmune = sb\.im === 1; b\.state = sb\.st;/);
+  assert.match(game, /b\.phase = Math\.max\(1, Math\.min\(2, Math\.floor\(finiteOr\(sb\.ph, b\.phase\)\)\)\); b\.transformOn = sb\.tf == null \? true : !!sb\.tf;\n  b\.tfImmune = sb\.im === 1; b\.state = typeof sb\.st === 'string' \? sb\.st : 'idle';/);
   assert.match(game, /netTick\(\);\n  syncBossTransformFlag\(\);/);
   assert.match(game, /function bindBossTransformSync\(\) \{\n  if \(!IB\.Settings \|\| typeof IB\.Settings\.onChange !== 'function'\) return;\n  IB\.Settings\.onChange\(function \(key\) \{\n    if \(key !== 'boss\.transformations' && key != null\) return;\n    syncBossTransformFlag\(\);\n    if \(net\.mode === 'host'\) hostSendSnapshot\(\);/);
   assert.match(game, /bindBossTransformSync\(\);/);

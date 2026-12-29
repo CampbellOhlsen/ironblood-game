@@ -667,7 +667,7 @@ test('extra hard wave runs after wave 1, uses the boss enemy set and has no wave
   // Co-op snapshot carries the wave and the guest applies it.
   assert.match(game, /sg: \{ a: game\.stageActive \? 1 : 0, tot: game\.stageTotal, kil: game\.stageKilled, cl: r2\(game\.stageClearT\), wv: game\.stageWave \|\| 0 \},/);
   assert.match(game, /game\.stageWave = Math\.max\(0, Math\.min\(2, Math\.floor\(finiteOr\(sg\.wv, 0\)\)\)\);/);
-  assert.match(game, /createEnemyVisual\(kind, o\.x, o\.y, o\.sd \|\| 0, game\.roundIndex, game\.stageWave \|\| 0\)/);
+  assert.match(game, /createEnemyVisual\(kind, x, y, finiteOr\(o\.sd, 0\), game\.roundIndex, game\.stageWave \|\| 0\)/);
   // Pickup timer carries across both waves and resets for the boss; boons stay once per boss.
   assert.match(game, /game\.pickupT = rand\(10, 16\);/);
   assert.match(game, /game\.pickupT = rand\(20, 27\);/);
@@ -1031,7 +1031,7 @@ test('enemy orbs use the real Pixel Art Spells strips with the same colours, hit
   assert.match(fx, /spin: 2\.0/);
   // Network snapshots keep the new sprite id.
   assert.match(game, /x: r1\(p\.x\), y: r1\(p\.y\), vx: r1\(p\.vx\), vy: r1\(p\.vy\), r: p\.r, c: p\.color, d: p\.dark, f: p\.fx \|\| null,/);
-  assert.match(game, /k\.kind = 'ember'; k\.fx = p\.f \|\| 'fireball'; k\.x = p\.x;/);
+  assert.match(game, /k\.kind = 'ember'; k\.fx = typeof p\.f === 'string' \? p\.f : 'fireball'; k\.x = finiteOr\(p\.x, 0\);/);
   // Credits and licence files name the pack and every new strip.
   assert.match(credits, /DevWizard/);
   assert.match(credits, /Pixel Art Spells/);
@@ -1068,7 +1068,7 @@ test('airborne projectile rendering lifts sprites along the height axis with a s
   // Snapshot fields carry age and seed, so co-op guests derive the same height.
   const game = read('js/game.js');
   assert.match(game, /l: r2\(p\.life\), a: r2\(p\.age\), tr: tr, sd: r2\(p\.seed \|\| 0\)/);
-  assert.match(game, /k\.r = p\.r; k\.color = p\.c; k\.dark = p\.d; k\.life = p\.l; k\.age = p\.a; k\.seed = p\.sd; k\.damage = 0;/);
+  assert.match(game, /k\.r = Math\.max\(1, finiteOr\(p\.r, 8\)\); k\.color = snapColor\(p\.c, '#ff8a3a'\); k\.dark = !!p\.d; k\.life = Math\.max\(0, finiteOr\(p\.l, 0\)\); k\.age = Math\.max\(0, finiteOr\(p\.a, 0\)\); k\.seed = finiteOr\(p\.sd, 0\); k\.damage = 0;/);
   assert.match(game, /k\.trail = copySnapshotTrail\(p, k\);/);
 });
 
@@ -1474,7 +1474,7 @@ test('leaderboard and run-end screens show a visible Discord sign-in prompt with
   assert.match(game, /function onDiscordSignInClick\(\) \{\n  if \(discordPendingSignIn\) return;/);
   assert.equal(/function onDiscordSignInClick\(\) \{\n  if \(discordPendingSignIn \|\| discordLocked\(\)\)/.test(game), false, 'prompt button still works when the locked button is hidden');
   assert.match(game, /for \(const btn of PROMPT_SIGNIN_BTNS\) btn\.addEventListener\('click', onDiscordSignInClick\);/);
-  assert.match(game, /discordSessionRefused = false;\n  endRunSignInPrompt = false;\n  save\.discordId = info\.id;/);
+  assert.match(game, /discordSessionRefused = false;\n  endRunSignInPrompt = false;\n  if \(!writeDiscordToken\(info\.token\)\) \{\n    setDiscordStatus\('[^']+', 'err'\);\n    return false;\n  \}\n  save\.discordId = info\.id;/);
   assert.match(game, /discordSessionRefused = false;\n  endRunSignInPrompt = false;\n  save\.discordId = '';/);
 });
 

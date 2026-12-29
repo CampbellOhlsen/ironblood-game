@@ -3453,3 +3453,91 @@ instead of the old static `obstacles` misuse. Full suite: 367 pass / 0 fail.
 Complexity guard: pass. `npm run test:coverage`: 96.70% lines, 98.60% branches,
 91.67% functions in `js/core.js`. `docs/API.md` documents the `blockers`
 option and presence stop cleanup.
+
+## Part X — Audit round 2 (2026-12-29)
+
+### Scope
+
+Deeper pass over tests, error handling, OWASP top 10 checks, performance,
+memory, deployed size, complexity, naming, dead code and docs. No gameplay,
+balance, wire-format, save-format or visual change.
+
+### Findings and fixes
+
+1. **Malformed guest snapshot crashed the guest.** `applySnapPlayerIdentity`
+   copied an untrusted `sl` slot straight into `SPAWN_POINTS[slot][0]` inside
+   `createPlayer`; a fuzzer of 600 hostile snapshots hit 50 uncaught
+   `TypeError`s. Added `safeSpawnSlot(slot)` (integer clamp to
+   `0..SPAWN_POINTS.length - 1`, safe for NaN, strings and negatives) and used
+   it in `createPlayer` and `applySnapPlayerIdentity`. The same fuzzer now
+   reports 0 errors.
+2. **Untrusted snapshot fields reached simulation and rendering.** All
+   snapshot entity lists (boss, enemies, pickups, telegraphs, rings,
+   projectiles, bursts, texts) now use `finiteOr` for numbers and `snapColor`
+   for colours, with `snapColor` falling back safely in sandboxes without
+   `Core`. Boss phase is clamped 1–2, state is checked as a string, cast
+   duration has a 0.05 s floor, `chargeDir` is accepted only as an array of
+   two finite numbers, trails are bounded and out-of-arena projectiles are
+   dropped. `buildSnapEnemy` sanitises x/y/seed before `createEnemyVisual`.
+3. **A throwing packet handler could break the net callback.**
+   `handleGuestData` wraps its screen handler in `try/catch`, and the host
+   side extracted `dispatchHostMessage(conn, p, data)` with its own
+   `try/catch`, keeping `onHostData` under the complexity guard.
+4. **Discord sign-in could half-save when storage was full or blocked.**
+   `applyDiscordSignIn` now calls `writeDiscordToken(info.token)` before it
+   changes save state. If token storage fails it returns `false`, shows
+   `Could not save the Discord session on this device. Free name entry still
+   works.`, leaves the typed name in place and writes no `discordId`.
+
+### Error handling, security and missing assets
+
+- Snapshot fuzz: 0 errors in 600 hostile snapshots (before fix: 50).
+- Browser simulation with every sprite, enemy sheet, FX sheet and audio file
+  aborted (71 failed requests): 0 page errors, game reached `playing`, time
+  advanced, vector frames drew, 13 audio load errors were recorded and 0
+  decode errors occurred.
+- Existing XSS, Worker name sanitisation, OAuth popup/session, leaderboard
+  write, CSP, room-code and stored-name tests all pass; new regression tests
+  cover hostile snapshots and storage failure. No secret is printed or logged.
+
+### Performance, memory and size
+
+Headless Chromium local measurement over 5 s windows:
+
+| Scenario | Frames | Avg | p50 | p95 | Max | >33 ms | >50 ms |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Wave 2 (6 enemies) | 276 | 18.12 ms | 16.7 ms | 33.3 ms | 66.6 ms | 4 | 1 |
+| Skarn phase 2 (recover) | 276 | 18.11 ms | 16.7 ms | 33.3 ms | 33.4 ms | 2 | 0 |
+
+Long run: 100 stage spawn/fight cycles in 4 batches; heap after warmup was
+7.27–7.31 MB (+42 KB over the last 50 waves), entity arrays stayed at 0–2,
+no page errors. No stutter or growth fix was needed.
+
+Deployed tree: 214 files, 10,422,413 bytes = 9.94 MiB (assets 7.28 MB, scripts
+1.30 MB, docs 370 KB, tests 890 KB). Largest files are menu music (2.51 MB),
+fight music (1.69 MB), `assets/emblem-vikings.png` (0.65 MB), `js/game.js`
+(0.46 MB) and `js/art.js` (0.30 MB); `screenshots/` and `shots/` are skipped
+from the deploy. No change made: music and art are licensed gameplay assets.
+
+### Tests and checks
+
+- Added `tests/round2-audit.test.cjs` (4 tests): full-stage integration from
+  `showMenu()` through three waves, boons, Skarn, boss reward and next stage;
+  malformed snapshot clamping and sanitisation; missing sprite/FX/audio
+  fallback wiring; isolated `snapColor` fallback.
+- `tests/discord.test.cjs` extends the sign-in test with a throwing
+  `localStorage.setItem`; `tests/refactor.test.cjs`, `tests/round6.test.cjs`,
+  `tests/boss-phase2-balance.test.cjs`, `tests/settings.test.cjs`,
+  `tests/ui.test.cjs` and `tests/round17-audit.test.cjs` updated for the new
+  helpers and sanitised snapshot lines.
+- Full suite: 371 pass / 0 fail; complexity guard passes; full coverage:
+  `js/core.js` 100/98.33/100, `js/discord.js` 91.85/75.54/75.44,
+  `js/leaderboard.js` 99.12/80.18/95.65, `js/presence.js` 87.87/80.62/83.02,
+  all files 97.26/91.54/91.89 (lines/branches/functions).
+- `docs/API.md` documents `safeSpawnSlot`, snapshot sanitising, quiet packet
+  handling and the Discord storage-failure guard.
+
+### Still open
+
+Real Discord OAuth sign-in against the live Discord service remains an
+external check; it cannot be completed in the sandbox.

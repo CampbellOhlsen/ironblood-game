@@ -243,6 +243,7 @@ test('round 6: hostile snapshot player fields are sanitized', () => {
     WEAPONS: { unarmed: { id: 'unarmed' } },
     statsFor: () => ({}),
     clamp: Core.clamp,
+    SPAWN_POINTS: [[0, 0], [1, 1], [2, 2], [3, 3]],
     finiteOr: (v, fb) => (typeof v === 'number' && Number.isFinite(v) ? v : fb),
     W: 1280, H: 720,
     attackStats: () => ({ damage: 10, range: 100, arc: 1, width: 10, shape: 'cone', heavy: false, slow: 1, lunge: 0 }),
@@ -250,7 +251,7 @@ test('round 6: hostile snapshot player fields are sanitized', () => {
   };
   vm.createContext(ctx);
   vm.runInContext(
-    ['applySnapPlayerIdentity', 'snapFallback', 'applySnapPlayerMotion', 'applySnapPlayerDash', 'applySnapPlayerCharge', 'applySnapPlayerBlock', 'applySnapPlayerAttack', 'snapPlayerAttackStats', 'snapList'].map((name) => functionSource(name)).join('\n') +
+    ['safeSpawnSlot', 'applySnapPlayerIdentity', 'snapFallback', 'applySnapPlayerMotion', 'applySnapPlayerDash', 'applySnapPlayerCharge', 'applySnapPlayerBlock', 'applySnapPlayerAttack', 'snapPlayerAttackStats', 'snapList'].map((name) => functionSource(name)).join('\n') +
       '\nglobalThis.__snap = { applySnapPlayerIdentity, applySnapPlayerMotion, applySnapPlayerDash, applySnapPlayerCharge, applySnapPlayerBlock, applySnapPlayerAttack };',
     ctx
   );

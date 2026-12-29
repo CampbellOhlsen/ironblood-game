@@ -61,6 +61,7 @@ function loadBalance() {
     IB: { Settings: { get: (key) => (key === 'boss.transformations' ? settingOn : undefined) } },
     rand: () => 0,
     r1: (x) => x, r2: (x) => x,
+    finiteOr: (v, fb) => (typeof v === 'number' && Number.isFinite(v) ? v : fb),
     addFloating: (...a) => calls.floating.push(a),
     sparkBurst: (...a) => calls.sparks.push(a),
     fx: (t, d) => calls.fx.push({ t, d }),

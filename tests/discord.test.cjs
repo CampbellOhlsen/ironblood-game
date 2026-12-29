@@ -630,10 +630,11 @@ test('discord sign-in fills and locks both name fields, survives reload, and sig
   const store = new Map();
   const localStorage = {
     getItem: (k) => (store.has(k) ? store.get(k) : null),
-    setItem: (k, v) => { store.set(k, String(v)); },
+    setItem: (k, v) => { if (failStore) throw new Error('quota'); store.set(k, String(v)); },
     removeItem: (k) => { store.delete(k); }
   };
   let configured = true;
+  let failStore = false;
   let writes = 0;
   const appliedNames = [];
   const statuses = [];
@@ -747,6 +748,20 @@ test('discord sign-in fills and locks both name fields, survives reload, and sig
   assert.equal(writes, beforeBad);
   assert.equal(ctx.applyDiscordSignIn({ id: 'not-numeric', username: 'FREYA', token: SESSION_TOKEN }), false);
   assert.equal(ctx.applyDiscordSignIn({ id: '123456789012345678', username: 'ragnar' }), false, 'no session token means no lock');
+
+  // A session that cannot be stored is refused: no locked name and no half sign-in.
+  save.name = 'FREYA';
+  failStore = true;
+  const beforeStoreFail = writes;
+  assert.equal(ctx.applyDiscordSignIn({ id: '123456789012345678', username: 'ragnar', token: SESSION_TOKEN }), false);
+  assert.equal(save.discordId, '');
+  assert.equal(save.name, 'FREYA', 'name stays as the player left it when the session cannot be saved');
+  assert.equal(store.has('ironblood.discord.session'), false);
+  assert.equal(writes, beforeStoreFail, 'a refused session writes no save');
+  assert.equal(statuses[statuses.length - 1].kind, 'err');
+  assert.match(statuses[statuses.length - 1].text, /Could not save the Discord session/);
+  failStore = false;
+  assert.equal(menuNameEl.readOnly, false, 'free name entry still works after a refused session');
 
   // With no client id configured, buttons stay hidden but free name entry works.
   configured = false;

@@ -126,7 +126,7 @@ test('the six legacy functions and every extracted helper stay under 10 decision
 test('guest snapshot entity lists reuse objects and trail points and stay steady across count changes', () => {
   const region = sliceBetween(game, 'const snapPickupBufs = [[], []];', '/** Lobby roster echo and one-shot guest effects from a snapshot. */');
   const ctx = {
-    PICKUP_HEAL: 22, PICKUP_LIFE: 14,
+    Core, PICKUP_HEAL: 22, PICKUP_LIFE: 14,
     snapList: (v) => (Array.isArray(v) ? v : [])
   };
   const prefix = 'var pickups = [], telegraphs = [], rings = [], projectiles = [], bursts = [], texts = [];\n';

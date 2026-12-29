@@ -317,7 +317,7 @@ test('round 17: welcome and snapshots carry ack support, input seq and hidden-gu
     guestMessageHandler(type) { return type === 'in' ? hostEnv.hostHandleInput : null; },
     hostHandleInput(conn2, player, msg) { calls.push(msg.c ? 'cancel' : 'move'); }
   };
-  const host = loadFns(['onHostData'], hostEnv);
+  const host = loadFns(['dispatchHostMessage', 'onHostData'], hostEnv);
   host.onHostData(conn, { t: 'in', c: 1, sq: 1 });
   assert.equal(entry.guestHidden, true, 'a cancel packet marks the guest hidden');
   assert.equal(entry.lastSeen, 5000);
