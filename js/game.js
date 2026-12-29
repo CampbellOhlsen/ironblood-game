@@ -682,6 +682,11 @@ const lbEl = document.getElementById('leaderboard');
 const lbSyncEl = document.getElementById('lbSync');
 const lbVictoryEl = document.getElementById('lbVictory');
 const lbRowsEl = document.getElementById('lbRows');
+const lbScrollEl = document.querySelector('#leaderboard .board-scroll');
+const LB_ROW_CHUNK = 40;
+let lbRowsData = [];
+let lbRenderedRows = 0;
+let lbRowHighlight = null;
 const lbBackBtn = document.getElementById('lbBackBtn');
 const lbSummaryBtn = document.getElementById('lbSummaryBtn');
 const lbSignInPrompt = document.getElementById('lbSignInPrompt');
@@ -1069,7 +1074,11 @@ function updateLeaderboardSync() {
   } else lbSyncEl.textContent = 'SHARED LEDGER UNAVAILABLE — SHOWING SAVED RUNS ON THIS DEVICE';
 }
 function paintSharedBoard() {
-  if (game.boardOpen) renderRunBoard(game.boardHighlight);
+  if (game.boardOpen) {
+    const top = lbScrollEl ? lbScrollEl.scrollTop : 0;
+    renderRunBoard(game.boardHighlight, lbRenderedRows);
+    if (lbScrollEl) lbScrollEl.scrollTop = top;
+  }
   updateLeaderboardSync();
 }
 function sharedBoardOffline() {
@@ -5841,6 +5850,10 @@ function focusEl(el) {
   if (!el || typeof el.focus !== 'function') return;
   try { el.focus(); } catch (err) { /* ignore */ }
 }
+function focusQuietly(el) {
+  if (!el || typeof el.focus !== 'function') return;
+  try { el.focus({ preventScroll: true }); } catch (err) { /* ignore */ }
+}
 /** Copy for the persistent title-screen save alert (damaged, future or cleared). */
 function saveAlertCopy() {
   if (saveCleared) return { title: 'SAVED PROGRESS WAS CLEARED', text: 'Your saved saga was removed from this browser in another tab. The game has started a fresh saga.' };
@@ -6519,6 +6532,7 @@ function showLobby(roster, isHost) {
   lobbyKicker.textContent = lobbyKickerText();
   lobbyTitle.textContent = lobbyTitleText();
   renderLobby(roster, isHost);
+  focusEl(isHost ? copyLinkBtn : lobbyLeaveBtn);
 }
 function partyHpText(p) {
   const team = pvpTeamFor(p);
@@ -6918,15 +6932,37 @@ function runRowHtml(r, i, highlightId) {
     `<span class="lb-date">${escapeHtml(leaderboardDate(r.at))}</span>` +
     `</div>${partyHtml}</div>`;
 }
-function renderRunBoard(highlightId) {
+function runRowChunkHtml(rows, start, end, highlightId) {
+  return rows.slice(start, end).map((r, i) => runRowHtml(r, start + i, highlightId)).join('');
+}
+function renderRunBoard(highlightId, minRows) {
   if (!lbRowsEl) return [];
   const rows = sharedBoardRows();
   if (!rows.length) {
+    lbRowsData = []; lbRenderedRows = 0; lbRowHighlight = null;
     lbRowsEl.innerHTML = '<div class="lb-empty">NO RUNS YET. FINISH A RUN TO WRITE YOUR NAME IN THE LEDGER.</div>';
     return rows;
   }
-  lbRowsEl.innerHTML = rows.map((r, i) => runRowHtml(r, i, highlightId)).join('');
+  lbRowsData = rows;
+  lbRowHighlight = highlightId || null;
+  const keep = Math.min(rows.length, Math.max(LB_ROW_CHUNK, finiteOr(minRows, 0)));
+  lbRowsEl.innerHTML = runRowChunkHtml(rows, 0, keep, highlightId);
+  lbRenderedRows = keep;
   return rows;
+}
+function appendLeaderboardRows() {
+  if (!lbRowsEl || lbRenderedRows >= lbRowsData.length) return 0;
+  const start = lbRenderedRows;
+  const end = Math.min(lbRowsData.length, start + LB_ROW_CHUNK);
+  lbRowsEl.insertAdjacentHTML('beforeend', runRowChunkHtml(lbRowsData, start, end, lbRowHighlight));
+  lbRenderedRows = end;
+  return end - start;
+}
+function onLeaderboardScroll() {
+  if (!game.boardOpen || !lbScrollEl || lbRenderedRows >= lbRowsData.length) return;
+  if (lbScrollEl.scrollHeight - lbScrollEl.scrollTop - lbScrollEl.clientHeight <= lbScrollEl.clientHeight * 1.5) {
+    appendLeaderboardRows();
+  }
 }
 function victoryLedgerHtml(rows) {
   const info = game.endInfo || {};
@@ -6940,9 +6976,7 @@ function renderVictoryLedger(rows, victory) {
   lbVictoryEl.innerHTML = victory ? victoryLedgerHtml(rows) : '';
 }
 function resetLeaderboardScroll() {
-  if (lbRowsEl) lbRowsEl.scrollTop = 0;
-  const lbScroll = document.querySelector('#leaderboard .board-scroll');
-  if (lbScroll) lbScroll.scrollTop = 0;
+  if (lbScrollEl) lbScrollEl.scrollTop = 0;
 }
 function openLeaderboard(highlightId, mode) {
   hideAllOverlays();
@@ -6960,11 +6994,13 @@ function openLeaderboard(highlightId, mode) {
   // The victory ledger's main button is a clear quit option back to the menu.
   if (lbBackBtn) setBtnText(lbBackBtn, lbBackLabel, victory ? 'QUIT TO MAIN MENU' : 'BACK TO MAIN MENU');
   resetLeaderboardScroll();
+  focusQuietly(rows.length ? lbRowsEl : lbBackBtn);
   updateLeaderboardSync();
   refreshSharedBoard();
 }
 function closeLeaderboard() {
   goToMenu('', '');
+  focusEl(leaderboardBtn);
 }
 
 function fillEndScreenText(info) {
@@ -7300,10 +7336,14 @@ async function copyInvite() {
 }
 
 /* ---- hosting ---- */
+function setRoomOpenError(msg) {
+  if (game.state === 'modes') setModeStatus(msg, 'err');
+  else setMenuStatus(msg, 'err');
+}
 function pvpOpen(modeId) {
   if (game.state === 'playing' || game.state === 'paused' || game.state === 'connecting') return;
   if (namePickNeeded()) { promptForName(); return; }
-  if (typeof Peer === 'undefined') { setMenuStatus('Could not load the multiplayer library. Check your connection and reload.', 'err'); return; }
+  if (typeof Peer === 'undefined') { setRoomOpenError('Could not load the multiplayer library. Check your connection and reload.'); return; }
   goToMenu('', '');
   // Every PvP mode uses the same room flow and never resets the solo saga.
   net.pvp = true;
@@ -7324,7 +7364,7 @@ function pvpOpen(modeId) {
 function hostOpen() {
   if (game.state === 'playing' || game.state === 'paused' || game.state === 'connecting') return;
   if (namePickNeeded()) { promptForName(); return; }
-  if (typeof Peer === 'undefined') { setMenuStatus('Could not load the multiplayer library. Check your connection and reload.', 'err'); return; }
+  if (typeof Peer === 'undefined') { setRoomOpenError('Could not load the multiplayer library. Check your connection and reload.'); return; }
   goToMenu('', '');
   net.pvp = false; net.modeId = 'pve';
   // The lobby shows Cycle 1 and starts a fresh PvE saga without touching a
@@ -9700,6 +9740,7 @@ function bindKeyboardAndMouse() {
 }
 
 function onStartButtonClick() { if (game.state === 'menu' || game.state === 'ended') startGame(); }
+function onLobbyLeaveClick() { goToMenu('', ''); focusEl(multiplayerBtn); }
 function openLeaderboardFromMenu() { if (game.state === 'menu' && !game.boardOpen) openLeaderboard(null, 'menu'); }
 
 function onEndRunDialogClick(e) {
@@ -9723,7 +9764,10 @@ function syncJoinCodeInput(el) {
   if (el) el.value = el.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
 }
 function onJoinCodeInput() { syncJoinCodeInput(joinCodeEl); }
-function onModeJoinCodeInput() { syncJoinCodeInput(modeJoinCodeEl); }
+function onModeJoinCodeInput() {
+  syncJoinCodeInput(modeJoinCodeEl);
+  if (game.state === 'modes') setModeStatus('', '');
+}
 
 function bindPrimaryMenuButtons() {
   startBtn.addEventListener('click', onStartButtonClick);
@@ -9733,6 +9777,7 @@ function bindPrimaryMenuButtons() {
   if (modeJoinBtn) modeJoinBtn.addEventListener('click', () => openJoinPick(modeJoinCodeEl.value, true));
   if (modeJoinCodeEl) modeJoinCodeEl.addEventListener('input', onModeJoinCodeInput);
   if (leaderboardBtn) leaderboardBtn.addEventListener('click', openLeaderboardFromMenu);
+  if (lbScrollEl) lbScrollEl.addEventListener('scroll', onLeaderboardScroll, { passive: true });
   joinBtn.addEventListener('click', () => openJoinPick(joinCodeEl.value));
   if (diffButtonsEl) diffButtonsEl.addEventListener('click', onDiffButtonsClick);
   bindRadioGroupArrows(classCardsEl, selectClassCard);
@@ -9895,7 +9940,7 @@ function bindLobbyScreenButtons() {
   if (joinPickCancel) joinPickCancel.addEventListener('click', cancelJoinPick);
   joinCodeEl.addEventListener('input', onJoinCodeInput);
   lobbyStartBtn.addEventListener('click', onLobbyStartClick);
-  lobbyLeaveBtn.addEventListener('click', () => goToMenu('', ''));
+  lobbyLeaveBtn.addEventListener('click', onLobbyLeaveClick);
   copyLinkBtn.addEventListener('click', copyInvite);
   shareLinkEl.addEventListener('focus', onShareLinkFocus);
 }

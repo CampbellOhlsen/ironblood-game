@@ -361,7 +361,7 @@ test('party HUD cache uses the tested Core.partyKey key and the victory note use
   assert.ok(ledgerHtml, 'victoryLedgerHtml found');
   assert.match(ledgerHtml[1], /Core\.leaderboardRunNote\(rows, game\.boardHighlight, RUNS_MAX\)/);
   assert.equal(/YOUR RUN IS MARKED BELOW/.test(game), false, 'banner text comes from the helper');
-  const render = game.match(/function renderRunBoard\(highlightId\)\s*\{([\s\S]*?)\n\}/);
+  const render = game.match(/function renderRunBoard\(highlightId, minRows\)\s*\{([\s\S]*?)\n\}/);
   assert.ok(render, 'renderRunBoard found');
   assert.match(render[1], /return rows;/);
 });
@@ -1393,9 +1393,9 @@ test('Saga Complete and the victory ledger fit, scroll inside the card, and offe
   assert.equal(/endMenuBtn\.classList\.toggle\('hidden',[^;]*victory/.test(game), false);
   assert.match(game, /if \(lbBackBtn\) setBtnText\(lbBackBtn, lbBackLabel, victory \? 'QUIT TO MAIN MENU' : 'BACK TO MAIN MENU'\);/);
   assert.match(game, /const endScroll = document\.querySelector\('#end \.end-scroll'\);\n\s*if \(endScroll\) endScroll\.scrollTop = 0;/);
-  assert.match(game, /const lbScroll = document\.querySelector\('#leaderboard \.board-scroll'\);\n\s*if \(lbScroll\) lbScroll\.scrollTop = 0;/);
+  assert.match(game, /if \(lbScrollEl\) lbScrollEl\.scrollTop = 0;/);
   assert.match(game, /if \(lbBackBtn\) lbBackBtn\.addEventListener\('click', closeLeaderboard\);/);
-  assert.match(game, /function closeLeaderboard\(\) \{\n  goToMenu\('', ''\);\n\}/);
+  assert.match(game, /function closeLeaderboard\(\) \{\n  goToMenu\('', ''\);\n  focusEl\(leaderboardBtn\);\n\}/);
   assert.match(game, /if \(endMenuBtn\) endMenuBtn\.addEventListener\('click', onEndMenuButtonClick\);/);
   assert.match(game, /function onEndMenuButtonClick\(\) \{ if \(game\.state === 'ended'\) goToMenu\('', ''\); \}/);
   // Solo victory opens the ledger; SAGA SUMMARY leads to the scrollable end card with Quit.
@@ -1824,7 +1824,7 @@ test('online leaderboard merges shared runs, posts finished runs and shows every
   assert.match(game, /api\.fetchRuns\(\)/);
   assert.match(game, /api\.submitRun\(run, \{ token: readDiscordToken\(\) \}\)/);
   assert.match(game, /submitSharedRun\(run\);/);
-  assert.match(game, /function renderRunBoard\(highlightId\) \{\n  if \(!lbRowsEl\) return \[\];\n  const rows = sharedBoardRows\(\);/);
+  assert.match(game, /function renderRunBoard\(highlightId, minRows\) \{\n  if \(!lbRowsEl\) return \[\];\n  const rows = sharedBoardRows\(\);/);
   const open = game.match(/function openLeaderboard\(highlightId, mode\)\s*\{([\s\S]*?)\n\}/);
   assert.ok(open && /updateLeaderboardSync\(\);\n  refreshSharedBoard\(\);/.test(open[1]));
   assert.match(game, /function boot\(\) \{\n  refreshSharedBoard\(\);/);

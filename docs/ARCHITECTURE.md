@@ -149,7 +149,13 @@ Rules:
   rotation). `art.js`'s `spawnSkarn` draws those real sprites with a vector
   fallback. In `game.js`, `setBtnText` keeps button icons; `.end-scroll` +
   `.end-actions` and `.board-scroll` + `.lb-actions` keep end/ledger cards
-  scrollable with pinned buttons.
+  scrollable with pinned buttons. The leaderboard paints 40 rows at a time and
+  appends more as the scroll approaches the bottom (`LB_ROW_CHUNK`), keeping
+  loaded rows and scroll position across a shared-board refresh. `js/bosstransform.js`
+  caches every radial and linear gradient per canvas context (64-key bound)
+  and draws them under transforms with `globalAlpha`, so warm frames allocate
+  no gradients for any boss or for all ten overlays on one shared canvas; its
+  48-frame tint canvas cache is LRU.
 
 ## 3. Game loop
 
@@ -230,9 +236,14 @@ PvP deltas on this model:
   `normalizePvpMode()` falls back to `1v1`, `pvpRequiredPlayers()` returns 2
   or 4, and `maxPlayers()` returns it only in PvP (4 for PvE). `pvpOpen(modeId)`
   opens a PvP host room; `hostOpen()` opens the unchanged PvE raid room.
-  Opening the mode screen or a room never changes `save.class`, `save.name` or
-  the selected Viking; `armJoinClassPicker()` starts on `save.class` with the
-  confirm button enabled and the guest can still switch class before joining.
+  If `Peer` is missing, `setRoomOpenError()` puts the error in the visible
+  `#modeStatus` while the mode screen is open (or `#menuStatus` on the menu),
+  and typing a room code clears the mode error. Opening the mode screen or a
+  room never changes `save.class`, `save.name` or the selected Viking;
+  `armJoinClassPicker()` starts on `save.class` with the confirm button
+  enabled and the guest can still switch class before joining. Entering a
+  lobby focuses Copy Link (host) or Leave (guest); leaving the lobby returns
+  focus to the MULTIPLAYER button.
 - Lobby start is gated by `lobbyStartAllowed(isHost, count)`: the host needs
   `net.status === 'ready'` and every PvP mode needs `count >=
   pvpRequiredPlayers()`. `pvpLobbyStatus()` returns the plain `Waiting for
@@ -630,10 +641,15 @@ field sanitisation and the keyboard/focus/screen-reader/reduced-motion wiring;
 `tests/presence.test.cjs` adds the parallel same-IP atomic quota test, atomic
 name reservation, run ownership, stale presence-beat protection and the
 strict OAuth-origin/login-code binding checks shared with `tests/discord.test.cjs`.
-`tests/bosstransform-draw.test.cjs` exercises every calm phase-2 overlay on a
-mock canvas and checks the per-context radial-gradient cache and bounded tint
-cache; `tests/multiplayer-modes.test.cjs` covers mode join errors/focus, PvP
-reconnect and leave-result handling and the rematch room gate.
+`tests/bosstransform-draw.test.cjs` (9 tests) exercises every calm phase-2
+overlay on a mock canvas and checks zero warm-frame radial/linear gradient
+allocations on per-boss and shared all-ten canvas contexts plus the bounded
+LRU tint cache; `tests/round15-audit.test.cjs` (5 tests) covers 40-row
+leaderboard chunks and scroll append, scroll-preserving shared refresh,
+leaderboard focus handoff, visible mode-screen Peer errors, room-code error
+clearing and lobby focus. `tests/multiplayer-modes.test.cjs` covers mode join
+errors/focus, PvP reconnect and leave-result handling and the rematch room
+gate.
 `tests/presence.test.cjs` checks the count text, fallback words,
 heartbeat/leave/error handling, HTTP/JSON/network/timeout failures, in-flight
 refresh collapsing, late replies after stop, hidden-menu cadence, no repeat

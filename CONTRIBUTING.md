@@ -39,11 +39,12 @@ Both call Node's built-in test runner and need no network.
   quota and atomic name-reservation tests, run ownership, stale presence-beat
   protection, plus the token-guarded admin cleanup route). `tests/discord.test.cjs`
   (10 tests) also covers strict OAuth origins and login-code origin binding.
-  `tests/bosstransform-draw.test.cjs` (7 tests) draws all ten calm phase-2
+  `tests/bosstransform-draw.test.cjs` (9 tests) draws all ten calm phase-2
   overlays on a mock canvas, checks phase/dying/toggle-off gates,
-  reduced-motion freezing, zero-alpha tint, the 48-entry tint cache and
-  warm-frame radial gradient budgets, and asserts Fáfnir draws only soft glow
-  and embers while Vargr draws only aura, snow and breath. `tests/class-lock.test.cjs`
+  reduced-motion freezing, zero-alpha tint, the 48-entry LRU tint cache and
+  zero warm-frame radial/linear gradient allocations on per-boss and shared
+  all-ten contexts, and asserts Fáfnir draws only soft glow and embers while
+  Vargr draws only aura, snow and breath. `tests/class-lock.test.cjs`
   (2 tests) runs the menu in a VM with saved mid-run cycle-2 and stale
   `runActive:false` saves for all four classes and covers the lock and END
   CURRENT RUN unlock.
@@ -53,6 +54,8 @@ Both call Node's built-in test runner and need no network.
   `tests/round7.test.cjs` (8 tests) and `tests/round8.test.cjs` (3 tests).
   Round-9 save-migration, host-silence, pause-card, reconnect, rematch and
   pagehide regressions live in `tests/round9.test.cjs` (7 tests).
+  Round-15 leaderboard chunking/focus, mode-screen error and lobby focus
+  regressions live in `tests/round15-audit.test.cjs` (5 tests).
 - Split-helper tests live in `tests/art-splits.test.cjs`,
   `tests/boss-arena-splits.test.cjs`, `tests/game-splits.test.cjs`,
   `tests/small-splits.test.cjs` and `tests/sprite-fx-splits.test.cjs`.
@@ -70,13 +73,13 @@ Both call Node's built-in test runner and need no network.
   escaped leaderboard rows, no inline handlers, no external scripts, no
   `eval` / `new Function` / `document.write`, no webhook URLs). Keep them in
   sync when you move a helper or rename a constant.
-- The suite currently has 303 tests (core 80, leaderboard 5, leaderboard state
+- The suite currently has 310 tests (core 80, leaderboard 5, leaderboard state
   6, ready flash 3, perf 6, presence 24, discord 10, UI 52, refactor 8, spawn
-  safety 6, boss phase-2 balance 10, boss overlay drawing 7, class lock 2, settings 9, art
+  safety 6, boss phase-2 balance 10, boss overlay drawing 9, class lock 2, settings 9, art
   splits 6, boss/arena splits 4, game splits 7, multiplayer modes 14, small-module splits 3,
   sprite/fx splits 4, round-3 integration 4, round-6 7, round-7 failure and
   save warning 8, round-8 save/storage/focus 3, round-9 save/network/rematch 7,
-  round-10 visibility/sleep/save/race 7, complexity 1); `js/core.js` coverage is 100 % lines,
+  round-10 visibility/sleep/save/race 7, round-15 audit 5, complexity 1); `js/core.js` coverage is 100 % lines,
   99.36 % branches and 100 % functions. `tests/presence.test.cjs` exercises
   the Worker's presence, leaderboard and Discord OAuth routes against a fake D1
   database; `tests/discord.test.cjs` covers the config switch, client popup

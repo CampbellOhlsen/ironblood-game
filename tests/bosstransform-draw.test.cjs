@@ -2,7 +2,7 @@
 
 // Mock-canvas drawing tests for the calm 50% boss overlays:
 // no-throw coverage for all ten bosses, phase gating, reduced-motion freezing,
-// cached radial gradients, tint alpha and bounded tint-cache eviction.
+// zero warm-frame gradient allocations, tint alpha and LRU tint-cache eviction.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -29,6 +29,7 @@ function mockContext(log) {
       log.calls.push('restore');
     },
     setTransform() { log.calls.push('setTransform'); },
+    transform() { log.calls.push('transform'); },
     translate() { log.calls.push('translate'); },
     scale() { log.calls.push('scale'); },
     rotate() { log.calls.push('rotate'); },
@@ -87,24 +88,9 @@ function boss(key, over) {
   return Object.assign({ key, phase: 2, state: 'recover', transformOn: true, faceX: 1 }, over || {});
 }
 
-test('all ten boss overlays draw back and front without errors and stay on a tight per-frame gradient budget', () => {
+test('all ten boss overlays draw back and front without errors and allocate no gradients on warm frames', () => {
   const { api } = loadTransform(false);
-  // Second-frame creation after the per-context radial cache is warm. Only
-  // shape-specific direct gradients may remain (Syldr orbs, Ironblood core,
-  // ember columns, head, light shafts, veils, ribbons).
-  const budget = {
-    skarn: { radial: 0, linear: 3 },
-    syldr: { radial: 3, linear: 0 },
-    vargr: { radial: 0, linear: 0 },
-    fafnir: { radial: 0, linear: 0 },
-    mordred: { radial: 0, linear: 5 },
-    ran: { radial: 0, linear: 5 },
-    eirvig: { radial: 0, linear: 0 },
-    ironblood: { radial: 1, linear: 0 },
-    hrimgrim: { radial: 0, linear: 0 },
-    nidhogg: { radial: 0, linear: 0 }
-  };
-  let warmRadial = 0;
+  let firstGradients = 0;
   for (const key of BOSSES) {
     const log = newLog();
     const c = mockContext(log);
@@ -112,14 +98,15 @@ test('all ten boss overlays draw back and front without errors and stay on a tig
     api.drawBack(c, b, 2.7);
     api.drawFront(c, b, 2.7);
     assert.ok(log.fill + log.stroke > 0, key + ' draws something');
-    warmRadial += log.radial;
+    firstGradients += log.radial + log.linear;
     log.radial = 0; log.linear = 0; log.fill = 0; log.stroke = 0; log.calls.length = 0;
     api.drawBack(c, b, 2.9);
     api.drawFront(c, b, 2.9);
-    assert.ok(log.radial <= budget[key].radial, key + ' radial gradients per frame: ' + log.radial + ' <= ' + budget[key].radial);
-    assert.ok(log.linear <= budget[key].linear, key + ' linear gradients per frame: ' + log.linear + ' <= ' + budget[key].linear);
+    assert.equal(log.radial, 0, key + ' warm frame allocates no radial gradients');
+    assert.equal(log.linear, 0, key + ' warm frame allocates no linear gradients');
     assert.ok(log.fill + log.stroke > 0, key + ' still draws on a warm frame');
   }
+  assert.ok(firstGradients > 0, 'first frames build the shared gradient cache once');
   // Hrímgrim is the cloud-heavy worst case: first frame builds the cached
   // colour gradients, every later frame creates none.
   const hlog = newLog();
@@ -133,7 +120,24 @@ test('all ten boss overlays draw back and front without errors and stay on a tig
   assert.equal(hlog.radial, 0, 'warm Hrímgrim frames allocate no radial gradients');
   assert.equal(hlog.linear, 0, 'warm Hrímgrim frames allocate no linear gradients');
   assert.ok(hFirst > 0 && hFirst < 57, 'the cloud colours are shared instead of one gradient per puff');
-  assert.ok(warmRadial > 0);
+});
+
+test('all ten overlays share one canvas gradient cache without warm allocations', () => {
+  const { api } = loadTransform(false);
+  const log = newLog();
+  const c = mockContext(log);
+  for (const key of BOSSES) {
+    api.drawBack(c, boss(key), 2.7);
+    api.drawFront(c, boss(key), 2.7);
+  }
+  assert.ok(log.radial > 32, 'the full roster needs more than 32 shared radial gradients, got ' + log.radial);
+  log.radial = 0; log.linear = 0;
+  for (const key of BOSSES) {
+    api.drawBack(c, boss(key), 2.9);
+    api.drawFront(c, boss(key), 2.9);
+  }
+  assert.equal(log.radial, 0, 'a warm all-ten frame allocates no radial gradients');
+  assert.equal(log.linear, 0, 'a warm all-ten frame allocates no linear gradients');
 });
 
 test('phase 1, dying bosses and the F4 toggle-off state draw nothing', () => {
@@ -253,4 +257,20 @@ test('the tint cache is bounded, releases old canvases and reuses recent frames'
   assert.equal(created[55].width, 4);
   api.tintSprite(main, 'skarn', d, {}, 0, 'f55', boss('skarn'), 1);
   assert.equal(created.length, 56, 'a recent frame stays cached and is not remade');
+});
+
+test('the tint cache refreshes recently used frames before evicting them', () => {
+  const { api, created } = loadTransform(false);
+  const main = mockContext(newLog());
+  const d = { cw: 4, ch: 4, ax: 1, ay: 1, s: 1 };
+  for (let i = 0; i < 48; i++) {
+    api.tintSprite(main, 'skarn', d, {}, 0, 'g' + i, boss('skarn'), 1);
+  }
+  assert.equal(created.length, 48);
+  api.tintSprite(main, 'skarn', d, {}, 0, 'g0', boss('skarn'), 1);
+  assert.equal(created.length, 48, 'the oldest frame is reused without a new canvas');
+  api.tintSprite(main, 'skarn', d, {}, 0, 'g48', boss('skarn'), 1);
+  assert.equal(created.length, 49);
+  assert.equal(created[0].width, 4, 'the recently used g0 frame was refreshed and kept');
+  assert.equal(created[1].width, 0, 'g1 is now the least recently used and was released');
 });

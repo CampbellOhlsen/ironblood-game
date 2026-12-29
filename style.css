@@ -1348,21 +1348,24 @@ body.touch .touch-ui:not(.hidden) { display: block; }
   .menu-inner .controls { margin-top: calc(var(--s) * .55); padding-top: calc(var(--s) * .5); }
   .menu-inner .menu-best { margin-top: calc(var(--s) * .4); }
   #multiplayer .multi-card { width: min(93%, calc(var(--s) * 92)); padding: calc(var(--s) * .8) calc(var(--s) * 2.4) calc(var(--s) * .7); }
-  .multi-card .end-title.small { font-size: calc(var(--s) * 2.8); margin: calc(var(--s) * .08) 0 0; }
-  .multi-sub { margin-bottom: calc(var(--s) * .35); font-size: calc(var(--s) * .72); }
+  .multi-card .end-kicker { font-size: clamp(9px, calc(var(--s) * 1.0), 12px); }
+  .multi-card .end-title.small { font-size: clamp(19px, calc(var(--s) * 2.8), 30px); margin: calc(var(--s) * .08) 0 0; }
+  .multi-sub { margin-bottom: calc(var(--s) * .35); font-size: clamp(10px, calc(var(--s) * 1.0), 13px); line-height: 1.2; }
   .multi-group { margin-bottom: calc(var(--s) * .35); }
-  .multi-group-head { margin-bottom: calc(var(--s) * .18); gap: calc(var(--s) * .5); }
-  .multi-group-head h3 { font-size: calc(var(--s) * .95); }
-  .multi-group-head span { font-size: calc(var(--s) * .68); }
+  .multi-group-head { margin-bottom: calc(var(--s) * .2); gap: calc(var(--s) * .5); }
+  .multi-group-head h3 { font-size: clamp(11px, calc(var(--s) * 1.15), 15px); }
+  .multi-group-head span { font-size: clamp(9.5px, calc(var(--s) * .95), 12px); }
   .multi-modes { gap: calc(var(--s) * .35); }
-  .mode-card { gap: calc(var(--s) * .1); padding: calc(var(--s) * .34) calc(var(--s) * .45) calc(var(--s) * .3); }
-  .mode-name { font-size: calc(var(--s) * 1.55); }
-  .mode-count { font-size: calc(var(--s) * .7); padding: calc(var(--s) * .06) calc(var(--s) * .36) calc(var(--s) * .03); }
-  .mode-desc { font-size: calc(var(--s) * .68); line-height: 1.16; }
-  .mode-card-wide { padding: calc(var(--s) * .3) calc(var(--s) * .6) calc(var(--s) * .26); gap: calc(var(--s) * .16) calc(var(--s) * .5); }
-  .multi-join { margin-top: calc(var(--s) * .05); margin-bottom: calc(var(--s) * .3); font-size: calc(var(--s) * .76); }
-  #modeJoinCode { height: calc(var(--s) * 2.1); font-size: calc(var(--s) * 1.06); }
-  .multi-actions .btn-compact { font-size: calc(var(--s) * 1.15); padding: calc(var(--s) * .5) calc(var(--s) * 1.3) calc(var(--s) * .42); }
+  .mode-card { gap: calc(var(--s) * .14); min-height: calc(var(--s) * 6.0); padding: calc(var(--s) * .38) calc(var(--s) * .5) calc(var(--s) * .34); }
+  .mode-name { font-size: clamp(13px, calc(var(--s) * 1.85), 19px); }
+  .mode-count { font-size: clamp(9px, calc(var(--s) * .8), 11px); padding: calc(var(--s) * .06) calc(var(--s) * .36) calc(var(--s) * .03); }
+  .mode-desc { font-size: clamp(10px, calc(var(--s) * .95), 12.5px); line-height: 1.16; }
+  .mode-card-wide { min-height: calc(var(--s) * 5.0); padding: calc(var(--s) * .34) calc(var(--s) * .6) calc(var(--s) * .3); gap: calc(var(--s) * .16) calc(var(--s) * .5); }
+  .multi-join { margin-top: calc(var(--s) * .15); margin-bottom: calc(var(--s) * .3); font-size: clamp(10px, calc(var(--s) * .9), 12px); gap: calc(var(--s) * .5); }
+  #modeJoinCode { width: calc(var(--s) * 11.5); height: calc(var(--s) * 4.2); font-size: clamp(11px, calc(var(--s) * 1.25), 14px); }
+  .multi-join .btn-mini { min-height: calc(var(--s) * 4.2); font-size: clamp(11px, calc(var(--s) * 1.2), 14px); padding: calc(var(--s) * .45) calc(var(--s) * 1.1) calc(var(--s) * .4); }
+  #multiplayer .mode-status { font-size: clamp(10px, calc(var(--s) * .95), 12px); min-height: calc(var(--s) * 1.4); margin: calc(var(--s) * .1) auto calc(var(--s) * .35); }
+  .multi-actions .btn-compact { min-height: calc(var(--s) * 4.8); font-size: clamp(12px, calc(var(--s) * 1.55), 17px); padding: calc(var(--s) * .55) calc(var(--s) * 1.5) calc(var(--s) * .45); }
   .lobby-card { padding: calc(var(--s) * 1.0) calc(var(--s) * 3) calc(var(--s) * .9); }
   .lobby-card .end-title { font-size: calc(var(--s) * 3.2); }
   .lobby-code { font-size: calc(var(--s) * 3.2); }
@@ -1381,6 +1384,7 @@ body.touch .touch-ui:not(.hidden) { display: block; }
   #lobby .name-error { margin: 1px auto calc(var(--s) * .25); font-size: 10px; }
   .lobby-status { font-size: calc(var(--s) * .9); margin-bottom: calc(var(--s) * .3); }
   .btn-compact { font-size: calc(var(--s) * 1.25); padding: calc(var(--s) * .7) calc(var(--s) * 1.6) calc(var(--s) * .6); }
+  .lobby-actions .btn { min-height: calc(var(--s) * 4.8); font-size: clamp(12px, calc(var(--s) * 1.55), 17px); }
   .end-card .btn-ghost { margin-top: calc(var(--s) * .45); }
 }
 

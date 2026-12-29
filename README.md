@@ -112,7 +112,7 @@ render.yaml           Render Blueprint (static site named "ironblood")
 The test suite uses Node's built-in runner (Node 20+) and needs no install:
 
 ```sh
-npm test                # 303 tests: unit, edge, integration, leaderboard, ready flash, presence, Discord sign-in, spawn safety, boss phase-2 balance, boss overlay drawing, UI wiring/security, refactor, settings, split helpers, multiplayer modes, round-3/6/7/8/9/10 regressions, complexity and perf budgets
+npm test                # 310 tests: unit, edge, integration, leaderboard, ready flash, presence, Discord sign-in, spawn safety, boss phase-2 balance, boss overlay drawing, UI wiring/security, refactor, settings, split helpers, multiplayer modes, round-3/6/7/8/9/10/15 regressions, complexity and perf budgets
 npm run test:coverage   # line/branch coverage for js/core.js
 ```
 
@@ -164,11 +164,16 @@ GET/POST, run sanitising, size caps and origin rules), plus streamed request-bod
 and the 20 Hz co-op helpers inside generous time budgets. The round-2 split
 guards cover the extracted helpers and their behaviour: `tests/art-splits.test.cjs`
 (6 tests), `tests/boss-arena-splits.test.cjs` (4), `tests/game-splits.test.cjs`
-(4). `tests/bosstransform-draw.test.cjs` (7 tests) draws all ten calm phase-2
+(4). `tests/bosstransform-draw.test.cjs` (9 tests) draws all ten calm phase-2
 overlays back and front on a mock canvas, checks phase/dying/toggle-off gating,
-reduced-motion freezing, zero-alpha tint, the bounded 48-frame tint cache and
-warm-frame radial-gradient budgets, and adds soft-only shape checks for
-Fáfnir (glow and embers only) and Vargr (aura, snow and breath only).
+reduced-motion freezing, zero-alpha tint, the bounded 48-frame LRU tint cache
+and zero warm-frame radial/linear gradient allocations on both per-boss and
+shared all-ten canvas contexts, and adds soft-only shape checks for Fáfnir
+(glow and embers only) and Vargr (aura, snow and breath only).
+`tests/round15-audit.test.cjs` (5 tests) covers 40-row leaderboard chunks and
+scroll append, scroll-preserving shared refresh, leaderboard open/close focus,
+visible mode-screen Peer errors, clearing the mode error on room-code typing
+and lobby entry/leave focus.
 `tests/class-lock.test.cjs` (2 tests) runs the menu in a VM with saved mid-run
 cycle-2 and stale `runActive:false` saves for all four classes, checks the
 picker lock blocks class changes, and confirms END CURRENT RUN clears the
@@ -186,13 +191,16 @@ Part A heuristic (1 + `if`/`for`/`while`/`case`/`catch` + `&&`/`||`/`?`).
 
 The suite also covers the extra hard wave rules, unseen-boon weighting and saved history, floor-plane aim/hit/block helpers, the new 0.18 s charge hold delay, `inFloorLine`/`inFloorCone` floor-plane enemy markers, the stamina bar and pause-name rules, the ten-boss rotation/scaling/cycle and leaderboard counts, the two new lords and stages, the run-in-progress class lock and main-menu end-run confirm, and the PvP room, host-authoritative combat, HUD, rematch and disconnect wiring.
 
-Current result: 303 tests pass (core 80, leaderboard 5, leaderboard state 6,
-ready flash 3, perf 6, presence 24, discord 10, UI 52, refactor 8, spawn safety 6, boss phase-2 balance 10, boss overlay drawing 7, class lock 2, settings 9, art splits 6,
+Current result: 310 tests pass (core 80, leaderboard 5, leaderboard state 6,
+ready flash 3, perf 6, presence 24, discord 10, UI 52, refactor 8, spawn safety 6, boss phase-2 balance 10, boss overlay drawing 9, class lock 2, settings 9, art splits 6,
 boss/arena splits 4, game splits 7, multiplayer modes 14, small-module splits 3, sprite/fx splits 4,
 round-3 integration 4, round-6 abuse/accessibility 7, round-7 failure and save
 warning 8, round-8 save/storage/focus 3, round-9 save/network/rematch 7,
-round-10 visibility/sleep/save/race 7, complexity 1); `js/core.js` is at 100 % lines, 99.36 % branches and
-100 % functions. Round 6 added `tests/round6.test.cjs` for corrupt/oversize
+round-10 visibility/sleep/save/race 7, round-15 audit 5, complexity 1); `js/core.js` is at 100 % lines, 99.36 % branches and
+100 % functions. Round 15 added `tests/round15-audit.test.cjs` and grew
+`tests/bosstransform-draw.test.cjs` to 9 tests for zero warm-frame radial and
+linear gradients on a shared canvas, the LRU tint cache, chunked leaderboard
+rendering and focus, visible mode-screen Peer errors and lobby focus. Round 6 added `tests/round6.test.cjs` for corrupt/oversize
 saves, presence count caps, the 500-row shared board cap, best-score clamping,
 prototype-key/flood rejection, snapshot field sanitisation and
 keyboard/focus/reduced-motion wiring. Round 7 added

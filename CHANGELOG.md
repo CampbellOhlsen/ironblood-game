@@ -8,6 +8,32 @@ All notable changes to IRONBLOOD are listed here. The format follows
 
 ### Added
 
+- 2026-12-29: round-15 deep audit. `js/bosstransform.js` now caches every radial
+  and linear gradient per canvas context (64-key bound, LRU refresh only at
+  the cap): ember columns, light shafts, veils, wave ribbons, Syldr orbs and
+  the Ironblood core are drawn under transforms with `globalAlpha`, and Rán's
+  unit wave gradient is oriented along each ribbon's endpoints. Warm frames
+  allocate zero radial and linear gradients across all ten overlays, even on
+  one shared canvas (59.67 → 0 per combined frame; 17 → 0 per boss); the
+  48-frame tint cache is true LRU and a failed gradient build always restores
+  its saved canvas state. In `js/game.js`, the leaderboard renders 40 rows at
+  a time and appends the next chunk on scroll near the bottom so all 500 rows
+  stay reachable without one long task; shared-board refreshes keep loaded
+  rows and scroll position; opening focuses `#lbRows` quietly (or `#lbBackBtn`
+  when empty) and closing returns focus to `#leaderboardBtn`; host errors for
+  a missing Peer library show in visible `#modeStatus` while the mode screen
+  is open; editing the room code clears the error; lobby entry focuses Copy
+  Link/Leave and leaving returns focus to MULTIPLAYER. Phone max-height ≤470
+  mode screens use clamped readable type (10–19px) and larger touch targets
+  (PvP cards 45.8px, join row 29–30px, Back 36px, lobby actions 34–36px)
+  without overflow at 844×390. **Checks:** 310 tests pass (303 existing +
+  7 new: 5 in `tests/round15-audit.test.cjs`, 2 in
+  `tests/bosstransform-draw.test.cjs`); Chromium pixel compare against the
+  round-14 renderer showed max channel diff ≤2/255 and zero pixels over 2;
+  combined all-ten overlay command time fell from ~9.53ms to ~7.64ms per
+  frame with identical draw calls (344 fill, 79 stroke); leaderboard open
+  fell from 91.9ms sync + 63ms layout (5537 nodes) to 18–20ms sync with no
+  long tasks and 40 rows/477–917 nodes; all 500 rows remained reachable.
 - 2026-12-29: round-15 overlay and menu polish. Fáfnir's phase-2 overlay now
   draws only a soft red aura glow and small drifting red embers; the twin
   neck/head, smoke plumes and every code-drawn vector shape are removed, and

@@ -14,6 +14,11 @@
   const GLOW_CACHE = new WeakMap();
   const MIST_CACHE = new WeakMap();
   const HALO_CACHE = new WeakMap();
+  const ORB_CACHE = new WeakMap();
+  const LINE_CACHE = new WeakMap();
+  // One canvas context sees every boss during a run; 64 entries hold the
+  // whole roster's shared gradient set without warm-frame misses.
+  const GRADIENT_CACHE_MAX = 64;
   let calmQuery = null;
   let calmQueryReady = false;
 
@@ -46,21 +51,33 @@
   function scaleAlpha(c, factor) {
     c.globalAlpha = baseAlpha(c) * clamp(factor, 0, 1);
   }
-  // Radial gradients only depend on their shape profile and colour. They are
-  // built once per canvas context and then drawn with a translate/scale and
-  // globalAlpha, so no gradient objects or stop strings are made per frame.
-  function radialGradient(c, store, key, build) {
+  // Gradients only depend on their shape profile, colour and fixed endpoints.
+  // They are built once per canvas context and then drawn under a transform
+  // with globalAlpha, so no gradient objects or stop strings are made per
+  // frame. Recent hits are refreshed so a shared store never evicts a hot one.
+  function cachedGradient(c, store, key, build) {
     let byKey = store.get(c);
     if (!byKey) { byKey = new Map(); store.set(c, byKey); }
     const hit = byKey.get(key);
-    if (hit) return hit;
+    if (hit) {
+      if (byKey.size >= GRADIENT_CACHE_MAX) { byKey.delete(key); byKey.set(key, hit); }
+      return hit;
+    }
     c.save();
-    try { c.setTransform(1, 0, 0, 1, 0, 0); } catch (err) { /* minimal test canvas */ }
-    const g = build(c);
-    c.restore();
-    if (byKey.size >= 32) byKey.clear();
+    let g;
+    try {
+      try { c.setTransform(1, 0, 0, 1, 0, 0); } catch (err) { /* minimal test canvas */ }
+      g = build(c);
+    } finally { c.restore(); }
+    if (byKey.size >= GRADIENT_CACHE_MAX) byKey.delete(byKey.keys().next().value);
     byKey.set(key, g);
     return g;
+  }
+  function radialGradient(c, store, key, build) {
+    return cachedGradient(c, store, key, build);
+  }
+  function linearGradient(c, store, key, build) {
+    return cachedGradient(c, store, key, build);
   }
   function glowGradient(c, col) {
     return radialGradient(c, GLOW_CACHE, col, function (ctx) {
@@ -86,6 +103,61 @@
       g.addColorStop(0, 'rgba(8,5,4,.34)');
       g.addColorStop(.55, 'rgba(8,4,3,.26)');
       g.addColorStop(1, 'rgba(8,4,3,0)');
+      return g;
+    });
+  }
+  function orbGradient(c, col, hot, edge) {
+    return radialGradient(c, ORB_CACHE, col + '|' + hot + '|' + edge, function (ctx) {
+      const g = ctx.createRadialGradient(-.3, -.35, .1, 0, 0, 1);
+      g.addColorStop(0, hot); g.addColorStop(.5, col); g.addColorStop(1, edge);
+      return g;
+    });
+  }
+  function ironCoreGradient(c) {
+    return radialGradient(c, ORB_CACHE, 'iron-core', function (ctx) {
+      const g = ctx.createRadialGradient(0, 0, 2 / 22, 0, 0, 1);
+      g.addColorStop(0, 'rgba(255,225,170,.62)');
+      g.addColorStop(.55, 'rgba(255,130,60,.24)');
+      g.addColorStop(1, 'rgba(255,90,40,0)');
+      return g;
+    });
+  }
+  function emberColumnGradient(c, y0, y1, col, hot) {
+    return linearGradient(c, LINE_CACHE, 'ember|' + y0 + '|' + y1 + '|' + col + '|' + hot, function (ctx) {
+      const g = ctx.createLinearGradient(0, y0, 0, y1);
+      g.addColorStop(0, rgba(col, 0));
+      g.addColorStop(.25, rgba(col, .16));
+      g.addColorStop(.65, rgba(hot, .10));
+      g.addColorStop(1, rgba(col, 0));
+      return g;
+    });
+  }
+  function lightShaftGradient(c, topY, botY, col) {
+    return linearGradient(c, LINE_CACHE, 'shaft|' + topY + '|' + botY + '|' + col, function (ctx) {
+      const g = ctx.createLinearGradient(0, topY, 0, botY);
+      g.addColorStop(0, rgba(col, 0));
+      g.addColorStop(.22, rgba(col, .13));
+      g.addColorStop(.72, rgba(col, .08));
+      g.addColorStop(1, rgba(col, 0));
+      return g;
+    });
+  }
+  function dripVeilGradient(c, topY, len, col) {
+    return linearGradient(c, LINE_CACHE, 'veil|' + topY + '|' + len + '|' + col, function (ctx) {
+      const g = ctx.createLinearGradient(0, topY, 0, topY + len);
+      g.addColorStop(0, rgba(col, .22));
+      g.addColorStop(.55, rgba(col, .12));
+      g.addColorStop(1, rgba(col, 0));
+      return g;
+    });
+  }
+  function waveGradient(c, col, hot) {
+    return linearGradient(c, LINE_CACHE, 'wave|' + col + '|' + hot, function (ctx) {
+      const g = ctx.createLinearGradient(0, 0, 1, 0);
+      g.addColorStop(0, rgba(col, .04));
+      g.addColorStop(.35, rgba(col, .27));
+      g.addColorStop(.65, rgba(hot, .19));
+      g.addColorStop(1, rgba(col, .03));
       return g;
     });
   }
@@ -147,12 +219,12 @@
     if (!(a > 0)) return;
     glow(c, x, y, r * 3.1, col, .46 * a);
     c.save(); c.globalAlpha *= clamp(a, 0, 1);
-    const g = c.createRadialGradient(x - r * .3, y - r * .35, r * .1, x, y, r);
-    g.addColorStop(0, hot); g.addColorStop(.5, col); g.addColorStop(1, edge);
-    c.fillStyle = g; c.strokeStyle = edge; c.lineWidth = 2;
-    c.beginPath(); c.arc(x, y, r, 0, TAU); c.fill(); c.stroke();
+    c.translate(x, y); c.scale(r, r);
+    c.fillStyle = orbGradient(c, col, hot, edge);
+    c.strokeStyle = edge; c.lineWidth = 2 / r;
+    c.beginPath(); c.arc(0, 0, 1, 0, TAU); c.fill(); c.stroke();
     c.fillStyle = 'rgba(255,255,255,.78)';
-    c.beginPath(); c.arc(x - r * .32, y - r * .34, r * .26, 0, TAU); c.fill();
+    c.beginPath(); c.arc(-.32, -.34, .26, 0, TAU); c.fill();
     c.restore();
   }
   function star(c, x, y, r, col, a) {
@@ -182,13 +254,8 @@
     if (!(k > 0)) return;
     const sway = Math.sin(T * .9 + seed) * 6;
     const mid = (y0 + y1) / 2;
-    c.save(); c.globalCompositeOperation = 'lighter';
-    const g = c.createLinearGradient(0, y0, 0, y1);
-    g.addColorStop(0, rgba(col, 0));
-    g.addColorStop(.25, rgba(col, .16 * k));
-    g.addColorStop(.65, rgba(hot, .10 * k));
-    g.addColorStop(1, rgba(col, 0));
-    c.fillStyle = g;
+    c.save(); c.globalCompositeOperation = 'lighter'; c.globalAlpha *= k;
+    c.fillStyle = emberColumnGradient(c, y0, y1, col, hot);
     c.beginPath();
     c.moveTo(x - w * .35, y0);
     c.quadraticCurveTo(x - w * .65 + sway, mid, x - w * .25 + sway * .4, y1);
@@ -201,13 +268,8 @@
   function lightShaft(c, x, topY, botY, w, T, k, seed, col) {
     if (!(k > 0)) return;
     const sway = Math.sin(T * .5 + seed) * 7;
-    c.save(); c.globalCompositeOperation = 'lighter';
-    const g = c.createLinearGradient(0, topY, 0, botY);
-    g.addColorStop(0, rgba(col, 0));
-    g.addColorStop(.22, rgba(col, .13 * k));
-    g.addColorStop(.72, rgba(col, .08 * k));
-    g.addColorStop(1, rgba(col, 0));
-    c.fillStyle = g;
+    c.save(); c.globalCompositeOperation = 'lighter'; c.globalAlpha *= k;
+    c.fillStyle = lightShaftGradient(c, topY, botY, col);
     c.beginPath();
     c.moveTo(x - w * .28, topY);
     c.quadraticCurveTo(x - w * .55 + sway, (topY + botY) / 2, x - w * .75 + sway, botY);
@@ -220,11 +282,8 @@
   function dripVeil(c, x, topY, len, w, T, k, seed, col) {
     if (!(k > 0)) return;
     const sway = Math.sin(T * .8 + seed) * 5;
-    const g = c.createLinearGradient(0, topY, 0, topY + len);
-    g.addColorStop(0, rgba(col, .22 * k));
-    g.addColorStop(.55, rgba(col, .12 * k));
-    g.addColorStop(1, rgba(col, 0));
-    c.save(); c.fillStyle = g;
+    c.save(); c.globalAlpha *= k;
+    c.fillStyle = dripVeilGradient(c, topY, len, col);
     c.beginPath();
     c.moveTo(x - w / 2, topY);
     c.quadraticCurveTo(x - w / 2 - 4 + sway, topY + len * .55, x - w * .36 + sway, topY + len);
@@ -233,24 +292,31 @@
     c.closePath(); c.fill();
     c.restore();
   }
-  // Wide flowing ribbon used for Rán's tide.
+  // Wide flowing ribbon used for Rán's tide. The cached unit gradient is
+  // oriented by a local transform along each ribbon's moving endpoints.
+  function ribbonU(rx, ry, dx, dy, l2) { return (rx * dx + ry * dy) / l2; }
+  function ribbonV(rx, ry, dx, dy, l2) { return (ry * dx - rx * dy) / l2; }
   function waveRibbon(c, x0, y0, x1, y1, amp, thick, T, phase, k, col, hot) {
     if (!(k > 0)) return;
-    const dx = x1 - x0;
+    const dx = x1 - x0, dy = y1 - y0;
+    const l2 = dx * dx + dy * dy || 1;
     const wob = Math.sin(T * .9 + phase) * amp * .45;
-    const c1x = x0 + dx * .33, c2x = x0 + dx * .67;
-    c.save(); c.globalCompositeOperation = 'lighter';
-    const g = c.createLinearGradient(x0, y0, x1, y1);
-    g.addColorStop(0, rgba(col, .04 * k));
-    g.addColorStop(.35, rgba(col, .27 * k));
-    g.addColorStop(.65, rgba(hot, .19 * k));
-    g.addColorStop(1, rgba(col, .03 * k));
-    c.fillStyle = g;
+    const c1x = dx * .33, c2x = dx * .67;
+    const top = -amp + wob, bot = dy + amp - wob;
+    c.save(); c.globalCompositeOperation = 'lighter'; c.globalAlpha *= k;
+    c.transform(dx, dy, -dy, dx, x0, y0);
+    c.fillStyle = waveGradient(c, col, hot);
     c.beginPath();
-    c.moveTo(x0, y0 - thick * .5);
-    c.bezierCurveTo(c1x, y0 - amp + wob, c2x, y1 + amp - wob, x1, y1 - thick * .35);
-    c.lineTo(x1, y1 + thick * .35);
-    c.bezierCurveTo(c2x, y1 + amp + thick - wob, c1x, y0 - amp + wob + thick, x0, y0 + thick * .5);
+    c.moveTo(ribbonU(0, -thick * .5, dx, dy, l2), ribbonV(0, -thick * .5, dx, dy, l2));
+    c.bezierCurveTo(
+      ribbonU(c1x, top, dx, dy, l2), ribbonV(c1x, top, dx, dy, l2),
+      ribbonU(c2x, bot, dx, dy, l2), ribbonV(c2x, bot, dx, dy, l2),
+      ribbonU(dx, dy - thick * .35, dx, dy, l2), ribbonV(dx, dy - thick * .35, dx, dy, l2));
+    c.lineTo(ribbonU(dx, dy + thick * .35, dx, dy, l2), ribbonV(dx, dy + thick * .35, dx, dy, l2));
+    c.bezierCurveTo(
+      ribbonU(c2x, bot + thick, dx, dy, l2), ribbonV(c2x, bot + thick, dx, dy, l2),
+      ribbonU(c1x, top + thick, dx, dy, l2), ribbonV(c1x, top + thick, dx, dy, l2),
+      ribbonU(0, thick * .5, dx, dy, l2), ribbonV(0, thick * .5, dx, dy, l2));
     c.closePath(); c.fill();
     c.restore();
   }
@@ -343,8 +409,16 @@
     if (!cv || cv.tagName !== 'CANVAS') return;
     try { cv.width = 0; cv.height = 0; } catch (err) { /* ignore */ }
   }
+  function getTint(key) {
+    const hit = tintCache.get(key);
+    if (!hit) return null;
+    tintCache.delete(key);
+    tintCache.set(key, hit);
+    return hit;
+  }
   function cacheTint(key, cv) {
-    if (tintCache.has(key)) return tintCache.get(key);
+    const hit = getTint(key);
+    if (hit) return hit;
     if (tintCache.size >= TINT_CACHE_MAX) {
       const oldest = tintCache.keys().next().value;
       releaseTintCanvas(tintCache.get(oldest));
@@ -364,7 +438,8 @@
     return 1;
   }
   function tintCanvas(cfg, d, src, sy, key) {
-    if (tintCache.has(key)) return tintCache.get(key);
+    const hit = getTint(key);
+    if (hit) return hit;
     try {
       const cv = document.createElement('canvas');
       cv.width = d.cw; cv.height = d.ch;
@@ -691,11 +766,9 @@
     glow(c, 68, -142, 40, '#ff6a2e', .22 * k * pulse);
     glow(c, 0, -88, 46, '#ff5a22', .18 * k * pulse);
     c.save(); c.globalCompositeOperation = 'lighter'; c.globalAlpha *= k * pulse;
-    const g = c.createRadialGradient(2, -150, 2, 2, -150, 22);
-    g.addColorStop(0, 'rgba(255,225,170,.62)');
-    g.addColorStop(.55, 'rgba(255,130,60,.24)');
-    g.addColorStop(1, 'rgba(255,90,40,0)');
-    c.fillStyle = g; c.beginPath(); c.ellipse(2, -150, 22, 27, 0, 0, TAU); c.fill();
+    c.translate(2, -150); c.scale(22, 22);
+    c.fillStyle = ironCoreGradient(c);
+    c.beginPath(); c.ellipse(0, 0, 1, 27 / 22, 0, 0, TAU); c.fill();
     c.restore();
     // a few drifting sparks around the sides
     embers(c, T, 10, 0, -36, 126, 196, '#ff8a3c', '#fff0c0', k, 71);

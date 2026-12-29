@@ -551,9 +551,9 @@ and browser checks rely on:
 | `net` | Online transport state: `{ peer, conn, conns, mode, code, status, welcome, myId, retryTimer, timeoutTimer, closeTimers, lastSnapAt, lastFullSnapAt, structSig, lastInputAt, lastInputSig, lastInputSentAt, pvp, modeId, lastHostSeenAt, hiddenAt, ... }`. `conns` is a `Map` keyed by peer id (entries also track `lastSeen` for the PvP drop timeout); `closeTimers` is a `Set` of pending delayed connection closes. `pvp` is true for every PvP mode; `modeId` is `'pve' | '1v1' | '2v2' | 'ffa'` and selects the mode rules and player count. |
 | `hostSendSnapshot()`, `guestSendInput(force, cancel)`, `applySnapshot(s)` | Online send/receive entry points; `applySnapshot` validates `s`, `s.st` against `SNAPSHOT_SCREENS` and sanitises roster/board/end data before it reaches state or HTML; `hostSendSnapshot` runs at most every `SNAP_MS` (50 ms), `guestSendInput` at most every `INPUT_MS` (50 ms) plus urgent taps/dashes. A second `cancel` argument adds `c: 1` to the input packet so the host clears the remote held charge without firing it. |
 | `PVP_MODES`, `PVP_MODE_IDS`, `normalizePvpMode(id)`, `pvpModeId()`, `pvpModeInfo()` | PvP mode table and lookups (`1v1`, `ffa` = 1v1v1v1, `2v2`), with required player counts (2, 4, 4). Unknown ids fall back to `1v1`. |
-| Mode screen status | `#modeStatus` (role `status`) shows join errors while `#multiplayer` is open and focuses `#modeJoinCode`; opening Multiplayer focuses the first mode card, closing or Escape returns focus to `#multiplayerBtn`. PvP disconnect/abandon text uses `duel` for 1v1 and `match` for 2v2/ffa. A guest leaving after a completed round keeps the result and disables REMATCH when the room is below its required count; active leaves send an abandoned snapshot to remaining guests. |
+| Mode screen status | `#modeStatus` (role `status`) shows join errors and missing-Peer host errors while `#multiplayer` is open (`setRoomOpenError` picks `#modeStatus` on the mode screen and `#menuStatus` only on the menu) and join errors focus `#modeJoinCode`; typing a room code clears the error. Opening Multiplayer focuses the first mode card, closing or Escape returns focus to `#multiplayerBtn`. Entering a lobby focuses Copy Link (host) or Leave (guest), and leaving the lobby returns focus to `#multiplayerBtn`. PvP disconnect/abandon text uses `duel` for 1v1 and `match` for 2v2/ffa. A guest leaving after a completed round keeps the result and disables REMATCH when the room is below its required count; active leaves send an abandoned snapshot to remaining guests. |
 | `pvpRequiredPlayers()`, `maxPlayers()`, `lobbyStartAllowed(isHost, count)`, `pvpLobbyStatus(n, guest)` | PvP count gate: host start needs `net.status === 'ready'` and `count >= pvpRequiredPlayers()`; PvE returns true for the host. `pvpLobbyStatus` builds the plain waiting (`Waiting for players: n / N. Need k more to start.`) or full-room line. |
-| `pvpOpen(modeId)`, `hostOpen()`, `openMultiplayer()`, `closeMultiplayer()` | Multiplayer mode-screen and room creation. `pvpOpen` sets `net.modeId` and `net.pvp = true`; `hostOpen` opens the PvE raid room (`modeId: 'pve'`).   None of these reset `save.class`, `save.name` or the skin; `armJoinClassPicker()` presets `save.class` and enables confirm immediately. |
+| `pvpOpen(modeId)`, `hostOpen()`, `openMultiplayer()`, `closeMultiplayer()` | Multiplayer mode-screen and room creation. `pvpOpen` sets `net.modeId` and `net.pvp = true`; `hostOpen` opens the PvE raid room (`modeId: 'pve'`). If `Peer` is missing, `setRoomOpenError()` reports to `#modeStatus` on the mode screen or `#menuStatus` on the menu without leaving the screen. None of these reset `save.class`, `save.name` or the skin; `armJoinClassPicker()` presets `save.class` and enables confirm immediately. |
 | `pvpTeamFor(p)`, `pvpSameTeam(a, b)`, `pvpValidTargets(p)`, `pvpMeleeHit(p, a)`, `pvpCheckRoundEnd(p, fallen)` | 2v2 teams are slots 0/1 (TEAM A) and 2/3 (TEAM B); `pvpValidTargets` and `pvpMeleeHit` exclude teammates (no friendly fire), and ffa makes every other living player a rival. `pvpCheckRoundEnd` ends ffa/1v1 on the last Viking standing and 2v2 when no enemy-team Viking is alive. |
 | `startPvpMatch()`, `duelRematch()`, `showDuelEnd(info, guest)` | Host PvP round start (repeats the count gate), rematch request/start and the duel result overlay (`#duelEnd`). `showDuelEnd` never records runs or touches the save saga; `pvpLocalWon()` handles 2v2 team wins. |
 
@@ -565,7 +565,13 @@ End/UI helpers: `refreshPresence()` refreshes the main-menu online count;
 pinned `.end-actions` footer (`againBtn`, `endMenuBtn`, `endHint`,
 `leaveEndBtn`); `#leaderboard .board-card` holds `.board-scroll` plus pinned
 `.lb-actions` (`lbBackBtn`, `lbSummaryBtn`). Both scroll areas reset to the top
-when opened. `showEndScreen(info, guest)` keeps `endMenuBtn` visible for every
+when opened. `renderRunBoard()` paints the first 40 rows and
+`onLeaderboardScroll()` appends the next 40 rows when the board is within 1.5
+viewports of the bottom, so all up to 500 rows stay reachable without one
+long task; `paintSharedBoard()` keeps the loaded row count and scroll position
+on refresh. Opening the board focuses `#lbRows` with `preventScroll` (or
+`#lbBackBtn` when empty), and `closeLeaderboard()` restores focus to
+`#leaderboardBtn`. `showEndScreen(info, guest)` keeps `endMenuBtn` visible for every
 non-guest, hides it for guests and shows `leaveEndBtn` (`LEAVE THE RAID` or
 `CLOSE THE LONGHOUSE`). `IB.Art` / `IB.Draw` also export `chargeStateFor`;
 `art.js`'s `spawnSkarn` uses `skarn_skeleton` and `skarn_bone` with the old
@@ -738,7 +744,16 @@ not dying and `transformOn` is not false. The overlays use soft glows, mist,
 smoke, bubbles, ribbons, feathers and drifting motes; no `hotLine` cracks,
 `lightning()` bolts, chain links or crystal spikes are drawn. Each of the
 ten bosses has its own thematic calm design, and the overlays never change hit
-areas, timing or ground markers.
+areas, timing or ground markers. Every radial and linear gradient is built
+once per canvas context in a 64-key bounded cache (`cachedGradient`, shared by
+the glow, mist, halo, orb/core and ember/shaft/veil/wave stores) and reused
+under translate/scale/transform with `globalAlpha`; Rán's cached unit wave
+gradient is rotated and scaled along each ribbon's moving endpoints. Warm
+frames therefore allocate zero radial and linear gradients for every boss and
+for all ten overlays drawn on one shared canvas context. The 48-frame tint
+canvas cache (`tintCache`) refreshes hits to true LRU order and zeroes evicted
+canvases. Gradient caches refresh hits only when full, and a failed gradient
+build restores the saved canvas state in `finally`.
 
 50% transformation balance constants live together near the boss tuning in
 `js/game.js`: `BOSS_TRANSFORM_TAKEN_MUL = 0.75` (damage the transformed boss

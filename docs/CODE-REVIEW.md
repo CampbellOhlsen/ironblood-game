@@ -3080,3 +3080,99 @@ and data structures, then UX/quality, tests and docs.
   1280×720, desktop 2560×1440 and phone 844×390 checks are completed in the
   round-14 release verification; the only remaining external item is a real
   Discord sign-in/sign-out round-trip with the owner's account.
+
+## Part T — Round 15 deep audit (2026-12-29)
+
+Scope: the files changed in the previous turns — `js/bosstransform.js`
+soft-overlay drawing, gradient and tint caches and per-boss draw cost; the
+leaderboard scaling, scrolling and rendering; the main-menu class lock; and
+the Multiplayer mode screens.
+
+### Problems found and fixed
+
+1. **Warm overlay frames still allocated 17 gradients per boss.** Only the
+   radial glow/mist/halo gradients were shared; Syldr's three orbs, the
+   Ironblood core, Skarn's three ember columns, Mordred's two shafts and three
+   veils, and Rán's five wave ribbons still called
+   `createRadialGradient`/`createLinearGradient` every frame (4 radial + 13
+   linear). All of them now use a per-context bounded gradient cache
+   (`GRADIENT_CACHE_MAX = 64`) and draw under transforms with `globalAlpha`;
+   Rán's cached unit wave gradient is oriented with a local transform along
+   each ribbon's endpoints, and the orb and core gradients are reused under
+   translate/scale. A failed gradient build restores canvas state in
+   `finally`, and eviction is oldest-first instead of clearing the whole map.
+   **Evidence:** mock tests assert zero radial and zero linear gradients on
+   warm frames for every boss and for all ten bosses on one shared context.
+   Real Chromium across all ten overlays on one 1280×720 canvas: old
+   46.67 radial + 13 linear per combined frame → new 0 + 0; command time
+   9.55/9.52 ms → 7.61/7.67 ms per combined frame with identical draw calls
+   (344 fill, 79 stroke). Pixel comparison against the round-14 renderer at
+   T=2.7, 6.2, rage-half and flipped: max channel diff ≤2/255, zero pixels
+   over 2 (Syldr 1 pixel by 1; six bosses exact).
+2. **Tint cache was FIFO, not LRU.** `cacheTint` returned a hit without
+   refreshing insertion order, so a frame used every animation loop could be
+   evicted while older untouched frames stayed. `getTint` now refreshes hits
+   and releases evicted canvases (`width = height = 0`). **Evidence:** new
+   test touches frame 0 in a full 48-entry cache, adds frame 48 and asserts
+   frame 0 is kept while frame 1 is released.
+3. **Leaderboard blocked the main thread for 500 rows and lost focus.**
+   Opening with 500 merged rows took 91.9 ms synchronously plus a 63 ms layout
+   task and built 5,537 DOM nodes; focus fell to `body` on open and again on
+   close. The board now renders 40-row chunks and appends the next chunk with
+   `insertAdjacentHTML` when the scroll comes within 1.5 viewports of the
+   bottom; shared refreshes preserve loaded rows and scroll position; the dead
+   `lbRowsEl.scrollTop` reset was removed. Opening focuses `#lbRows` with
+   `preventScroll` (or `#lbBackBtn` when empty); `closeLeaderboard` returns
+   focus to `#leaderboardBtn`. **Evidence:** local desktop open 19.6 ms sync
+   with no long tasks, 40 rows / 477 DOM nodes (after shared refresh still 40
+   rows); phone 844×390 open 18.3 ms sync, 27.9 ms to two frames, 2.5 ms per
+   chunk append, no long tasks, 40 → 80 rows; scripting scroll to the bottom
+   reached all 500 rows and the last row was visible. Focus checks return
+   `lbRows` on open, `leaderboardBtn` on Escape.
+4. **Missing-Peer host error was written to the hidden menu.** While
+   `#multiplayer` was open (`game.state === 'modes'`), `pvpOpen()` and
+   `hostOpen()` called `setMenuStatus()`, so the visible `#modeStatus` stayed
+   empty. `setRoomOpenError()` now writes `#modeStatus` on the mode screen and
+   `#menuStatus` only on the menu. Typing in `#modeJoinCode` also clears the
+   stale mode error. **Evidence:** live/local browser probe with `Peer`
+   undefined: `#modeStatus` shows "Could not load the multiplayer library…"
+   while `#menuStatus` stays empty and the mode screen stays open; VM tests
+   cover both host flows, menu fallback and input clearing.
+5. **Lobby entry/leave dropped keyboard focus.** Selecting a mode card hid
+   the focused card and left focus on `body`. `showLobby()` now focuses Copy
+   Link for the host and Leave for a guest; leaving via the lobby Leave button
+   runs `onLobbyLeaveClick()` and returns focus to `#multiplayerBtn`.
+   **Evidence:** local browser focus checks returned `copyLinkBtn` in the 2v2
+   lobby and `multiplayerBtn` after leaving; VM test covers both host/guest
+   focus targets.
+6. **Phone 844×390 mode screen had sub-5px text and 15–24px tap targets.**
+   The max-height 470px rules scaled all mode type by `--s` (~6.9px on a
+   390px-high stage): description text rendered at 4.7px, room-code input was
+   14.5px high, Join Room 17.7px, Back 21.1px, PvP cards 31.2px. Clamped
+   minimum type and minimum heights in the same media query now render
+   readable labels (10–19px), PvP cards at 45.8px, PvE at 34.7px, room code
+   and Join Room at 29–30px, Back at 36.1px, and lobby actions at 34.6–36.2px,
+   all inside the 390px stage with no overflow. **Evidence:** local Chromium
+   844×390 metrics and screenshots; card 637.9×256 at y=67 (bottom 323),
+   lobby card bottom 340.
+
+### Checks
+
+- `node --test tests/*.test.cjs` → **310 tests, 310 pass, 0 fail** (303
+  existing + 7 new: 5 in `tests/round15-audit.test.cjs`, 2 in
+  `tests/bosstransform-draw.test.cjs`). `npm run test:coverage` →
+  `js/core.js` 100 % lines, 99.36 % branches, 100 % functions (80 tests).
+  Complexity guard passed.
+- Local real-browser checks (desktop 1280×720, phone 844×390): chunked
+  leaderboard open/scroll/refresh/focus; missing-Peer error, join error clear,
+  lobby entry/leave focus; overlay pixel comparison; combined all-ten overlay
+  benchmark; per-boss draw counts, memory, frame times and long-task cycling
+  (no long tasks); phone mode/lobby layout and screenshots. A temporary
+  comparison page flagged only its own `/favicon.ico` 404, not the game.
+- Live release checks after deployment: recorded in the release report
+  (cache-busted hash match, 1280×720, 2560×1440 and 844×390 touch checks for
+  all classes, arenas, ten phase-2 bosses, co-op, PvP, F4 `_king_pigeon_`,
+  saves, leaderboard, charged-attack ready light-up, console and network).
+- Remaining external check: a real Discord sign-in/sign-out round-trip and
+  signed score post still need the owner's Discord account; the Worker paths
+  are covered by tests and curl.
