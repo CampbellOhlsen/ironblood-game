@@ -129,12 +129,14 @@ test('menu asks for mode first, then class and difficulty for solo and multiplay
   const els = {
     menuSetupEl: fakeEl(true), soloModeBtn: fakeEl(), multiModeBtn: fakeEl(), startBtn: fakeEl(),
     multiplayerBtn: fakeEl(true), replayBoxEl: fakeEl(true), menuModeHintEl: fakeEl(), pressHintEl: fakeEl(),
+    menuEl: fakeEl(), menuSetupKickerEl: fakeEl(), menuSetupTitleEl: fakeEl(), startBtnLabel: fakeEl(),
     save, game: { state: 'menu' }, BOSS_COUNT: 10, setMenuStatus() {}
   };
   const ctx = { console, Math };
   vm.createContext(ctx);
   vm.runInContext('var menuMode = "";\n' + [
-    'setModeBtn', 'menuModeHintText', 'menuPressHintText', 'replayBoxVisible', 'syncMenuModeUi', 'onMenuModeClick'
+    'setModeBtn', 'menuModeHintText', 'menuPressHintText', 'replayBoxVisible', 'menuSetupCopy', 'applyMenuSetupCopy',
+    'applyMenuModeClass', 'syncMenuModeUi', 'onMenuModeClick'
   ].map(n => functionSource(n)).join('\n'), ctx);
   Object.assign(ctx, els);
   // The declarations read the element bindings from the shared context.
@@ -291,14 +293,19 @@ test('boss replay is its own PLAY SOLO option, lists only beaten bosses and chan
 test('enemy waves carry extra respawns with a cap and safe placement', () => {
   const spec0 = Core.stageWaveSpec(1, 1, 0);
   const spec1 = Core.stageWaveSpec(1, 1, 1);
+  const spec2 = Core.stageWaveSpec(1, 1, 2);
   const r0 = Core.stageWaveRespawns(1, 1, 0);
   const r1 = Core.stageWaveRespawns(1, 1, 1);
+  const r2 = Core.stageWaveRespawns(1, 1, 2);
+  assert.equal(Core.STAGE_WAVES, 3);
   assert.ok(r0 >= 3 && r1 > r0, 'several replacements per wave, hard wave has more');
+  assert.ok(r2 >= r1 && r2 > r0, 'final wave keeps at least as many replacements');
   assert.ok(spec0.count + r0 > spec0.count, 'wave total is larger than its opening group');
   assert.ok(spec1.count + r1 > spec0.count + r0);
+  assert.ok(spec2.count + r2 > spec0.count + r0, 'third wave adds another capped group and respawns');
   for (let cycle = 1; cycle <= 8; cycle++) {
     for (let party = 1; party <= 4; party++) {
-      for (let wave = 0; wave <= 1; wave++) {
+      for (let wave = 0; wave <= 2; wave++) {
         const n = Core.stageWaveRespawns(cycle, party, wave);
         assert.ok(n >= 3 && n <= 6, 'respawns stay capped at 6');
         const spec = Core.stageWaveSpec(cycle, party, wave);
@@ -307,6 +314,13 @@ test('enemy waves carry extra respawns with a cap and safe placement', () => {
     }
   }
   assert.equal(Core.stageWaveRespawns(3, 4, 1), 6, 'highest bonuses hit the cap');
+  assert.equal(Core.stageWaveRespawns(3, 4, 2), 6, 'final wave respawns hit the same cap');
+  let previous = 0;
+  for (let wave = 0; wave <= 2; wave++) {
+    const count = Core.stageWaveSpec(4, 2, wave).count;
+    assert.ok(count >= previous, 'later cycles keep all three waves at or above the previous count');
+    previous = count;
+  }
 
   const reject = /WAVE (\d+) CLEAR/;
   assert.ok(!reject.test(html + css + game), 'no legacy wave-clear copy');
@@ -354,6 +368,10 @@ test('enemy waves carry extra respawns with a cap and safe placement', () => {
   mk.spawnStageEnemies(0, 1);
   assert.equal(mk.enemies.length, spec1.count);
   assert.equal(mk.game.stageRespawnsLeft, r1);
+  mk.spawnStageEnemies(0, 2);
+  assert.equal(mk.enemies.length, spec2.count);
+  assert.equal(mk.game.stageTotal, spec2.count);
+  assert.equal(mk.game.stageRespawnsLeft, r2);
 
   // Replacement planning avoids every player, stays inside the ellipse and does not overlap blockers.
   const lcg = (() => { let s = 7; return () => ((s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296); })();
@@ -371,11 +389,12 @@ test('enemy waves carry extra respawns with a cap and safe placement', () => {
   // Replacement triggers only during a live wave with budget left.
   const spawns = [];
   const mr = load(['stageRespawnKind', 'stageWaveIdNow', 'maybeRespawnStageFoe'], {
-    game: { state: 'playing', stageActive: true, stageRespawnsLeft: 2, roundIndex: 1, stageWave: 1 },
+    Core,
+    game: { state: 'playing', stageActive: true, stageRespawnsLeft: 2, roundIndex: 1, stageWave: 2 },
     net: { pvp: false }, spawnStageReplacement: (index, wv, kind) => spawns.push([index, wv, kind])
   });
   mr.maybeRespawnStageFoe({ kind: 'ranged' });
-  assert.deepEqual(spawns, [[1, 1, 'ranged']]);
+  assert.deepEqual(spawns, [[1, 2, 'ranged']]);
   mr.game.stageRespawnsLeft = 0;
   mr.maybeRespawnStageFoe({ kind: 'melee' });
   mr.game.state = 'upgrade'; mr.game.stageActive = true; mr.game.stageRespawnsLeft = 2;
@@ -390,7 +409,7 @@ test('enemy waves carry extra respawns with a cap and safe placement', () => {
   assert.match(game, /if \(typeof maybeRespawnStageFoe === 'function'\) maybeRespawnStageFoe\(e\);/);
 });
 
-test('wave clear opens a boon choice and resumes into the hard wave or the boss', () => {
+test('wave clear opens a boon choice and resumes into the next wave or the boss after three waves', () => {
   assert.match(game, /beginWaveUpgradePhase\(\);/);
   assert.match(game, /function beginWaveUpgradePhase\(\) \{\s*game\.upgradeKind = 'wave';\s*beginUpgradePhase\(\);/);
   assert.match(game, /function finishUpgradePhase\(\) \{[\s\S]*?if \(game\.upgradeKind === 'wave'\) \{ finishWaveUpgrade\(keptPick\); return; \}/);
@@ -434,19 +453,20 @@ test('wave clear opens a boon choice and resumes into the hard wave or the boss'
   assert.equal(ctx2.game.stageActive, false);
   assert.equal(offers2.length, 2, 'boss reward offers upgrades to every player');
 
-  let writes = 0, hard = 0, bossAt = -1;
+  let writes = 0, bossAt = -1;
+  const nextWaves = [];
   const upEl = fakeEl();
   const ctx3 = load(['saveSoloWavePick', 'resumeAfterWaveUpgrade', 'finishWaveUpgrade'], {
     Core, net: { mode: 'solo' },
     game: { state: 'upgrade', upgradeKind: 'wave', stageWave: 0, stageActive: false, roundIndex: 2, practice: null, upgradeChoices: ['a'] },
     save: { upgrades: [], boonUpgrades: [], highestBoss: 2 }, UPGRADE_BY_ID: { vigor: {}, wind: {}, fury: {} },
     writeSave() { writes++; }, upgradeEl: upEl,
-    beginHardWave() { hard++; }, beginBossFight(i) { bossAt = i; }
+    beginStageWave(w) { nextWaves.push(w); }, beginBossFight(i) { bossAt = i; }
   });
   ctx3.finishWaveUpgrade('vigor');
   assert.equal(ctx3.game.state, 'playing');
   assert.equal(ctx3.game.stageActive, true);
-  assert.equal(hard, 1);
+  assert.deepEqual(nextWaves, [1], 'first pick starts wave 2');
   assert.equal(bossAt, -1);
   assert.deepEqual(ctx3.save.upgrades, ['vigor']);
   assert.equal(ctx3.save.highestBoss, 2, 'wave boons do not advance boss progress');
@@ -457,14 +477,22 @@ test('wave clear opens a boon choice and resumes into the hard wave or the boss'
   ctx3.game.state = 'upgrade'; ctx3.game.upgradeKind = 'wave'; ctx3.game.stageWave = 1;
   ctx3.finishWaveUpgrade('wind');
   assert.equal(ctx3.game.state, 'playing');
-  assert.equal(bossAt, 2, 'second wave clear moves on to the boss fight');
+  assert.deepEqual(nextWaves, [1, 2], 'second pick starts wave 3');
+  assert.equal(bossAt, -1, 'boss stays asleep until wave 3 is cleared');
   assert.deepEqual(ctx3.save.upgrades, ['vigor', 'wind']);
 
-  ctx3.game.state = 'upgrade'; ctx3.game.upgradeKind = 'wave'; ctx3.game.stageWave = 1;
+  ctx3.game.state = 'upgrade'; ctx3.game.upgradeKind = 'wave'; ctx3.game.stageWave = 2;
+  ctx3.finishWaveUpgrade('fury');
+  assert.equal(ctx3.game.state, 'playing');
+  assert.equal(bossAt, 2, 'last pick wakes the boss fight');
+  assert.deepEqual(nextWaves, [1, 2], 'no fourth wave starts');
+  assert.deepEqual(ctx3.save.upgrades, ['vigor', 'wind', 'fury']);
+
+  ctx3.game.state = 'upgrade'; ctx3.game.upgradeKind = 'wave'; ctx3.game.stageWave = 2;
   ctx3.game.practice = 0;
   ctx3.finishWaveUpgrade('fury');
-  assert.deepEqual(ctx3.save.upgrades, ['vigor', 'wind'], 'practice wave picks never touch the saga');
-  assert.equal(writes, 2);
+  assert.deepEqual(ctx3.save.upgrades, ['vigor', 'wind', 'fury'], 'practice wave picks never touch the saga');
+  assert.equal(writes, 3);
 
   // Boss reward upgrade pick saves to boonUpgrades and advances the saga.
   let writes2 = 0;

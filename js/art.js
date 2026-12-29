@@ -4097,12 +4097,27 @@
 
   }
 
+  // Keep a boss-attached orb centre inside the arena floor ellipse. Used for
+  // Syldr's staff head so the orb never hangs outside the arena rim.
+  function clampDrawPointToArena(x, y, inset) {
+    const pad = Math.max(0, Number(inset) || 0);
+    const rx = Math.max(1, ARENA.rx - pad), ry = Math.max(1, ARENA.ry - pad * .72);
+    const nx = (x - ARENA.cx) / rx, ny = (y - ARENA.cy) / ry;
+    const l = Math.hypot(nx, ny);
+    if (l <= 1) return { x, y };
+    return { x: ARENA.cx + nx / l * rx, y: ARENA.cy + ny / l * ry };
+  }
+
   function drawSyldr(c, b, t) {
     const pose = syldrPose(b, t);
     const fx = pose.fx, bob = pose.bob, wind = pose.wind, staffAng = pose.staffAng;
     const sw = Math.sin(t * 2.7);
     const hx = -26, hy = -92;
-    const tx = hx + Math.cos(staffAng) * 78, ty = hy + Math.sin(staffAng) * 78;
+    let tx = hx + Math.cos(staffAng) * 78, ty = hy + Math.sin(staffAng) * 78;
+    // The staff head (and its orb) follows the arena edge instead of poking
+    // through the ring when Syldr stands near the rim or winds up a cast.
+    const head = clampDrawPointToArena(b.x + fx * tx, b.y + bob + ty, 30);
+    tx = (head.x - b.x) * fx; ty = head.y - (b.y + bob);
     c.save();
     c.translate(0, bob);
     c.scale(fx, 1); c.lineJoin = 'round'; c.lineCap = 'round';
@@ -5531,7 +5546,7 @@
     build() { buildBackground(); buildGrunge(); if (IB.ArenaArt && IB.ArenaArt.buildAll) IB.ArenaArt.buildAll(); buildGrungeOverlays(); },
     drawBackdrop, drawWeather, drawGroundFx, drawTelegraph, drawRing, drawGhost,
     drawMarkerRim, drawMarkerRingRim, drawBossSpawnFx,
-    drawPlayer, drawBoss, drawBreath, drawProjectile, drawParticle, drawParticles, drawBlood, drawFloatingTexts, drawBanner,
+    drawPlayer, drawBoss, drawBreath, drawProjectile, drawParticle, drawParticles, drawBlood, drawFloatingTexts, drawBanner, clampDrawPointToArena,
     drawPlayerAttack
   };
 })();

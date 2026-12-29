@@ -1182,8 +1182,8 @@ test('fxPrewarmPlan lists unique tint keys for every boss marker and projectile'
   assert.deepEqual(C.fxPrewarmPlan('bad', 'bad'), empty);
 });
 
-test('stageWaveSpec keeps the normal wave and makes the hard wave a fair step up', () => {
-  assert.equal(C.STAGE_WAVES, 2);
+test('stageWaveSpec keeps the normal wave and makes the hard and final waves fair steps up', () => {
+  assert.equal(C.STAGE_WAVES, 3);
   assert.equal(C.stageWaveSpec(1, 1, 0).count, 3);
   assert.equal(C.stageWaveSpec(1, 2, 0).count, 4);
   assert.equal(C.stageWaveSpec(1, 4, 0).count, 5);
@@ -1194,26 +1194,45 @@ test('stageWaveSpec keeps the normal wave and makes the hard wave a fair step up
     for (const party of [1, 2, 3, 4]) {
       const normal = C.stageWaveSpec(cyc, party, 0);
       const hard = C.stageWaveSpec(cyc, party, 1);
+      const final = C.stageWaveSpec(cyc, party, 2);
       assert.equal(normal.wave, 0);
       assert.equal(hard.wave, 1);
+      assert.equal(final.wave, 2);
       assert.ok(hard.count >= normal.count && hard.count <= 6, 'hard wave fits the six spawn spots');
       assert.equal(hard.count, Math.min(6, normal.count + 1));
       if (normal.count < 6) assert.ok(hard.count > normal.count, 'hard wave adds a foe when a spot is free');
+      assert.equal(final.count, Math.min(6, normal.count + 2));
+      assert.ok(final.count >= hard.count && final.count <= 6, 'final wave fits the six spawn spots');
       assert.ok(hard.rangedCount >= 1 && hard.rangedCount <= hard.count - 1);
+      assert.ok(final.rangedCount >= 1 && final.rangedCount <= final.count - 1);
       assert.ok(hard.hpMul > 1.15 && hard.hpMul <= 1.3, 'hard wave health is a small step up');
       assert.ok(hard.dmgMul > 1 && hard.dmgMul <= 1.2);
       assert.ok(hard.speedMul > 1 && hard.speedMul <= 1.15);
       assert.ok(hard.windupMul < 1 && hard.recoverMul < 1 && hard.gapMul < 1, 'hard wave attacks faster');
+      assert.ok(final.hpMul > hard.hpMul && final.hpMul <= 1.6, 'final wave is another fair health step');
+      assert.ok(final.dmgMul > hard.dmgMul && final.dmgMul <= 1.35);
+      assert.ok(final.speedMul > hard.speedMul && final.speedMul <= 1.25);
+      assert.ok(final.windupMul < hard.windupMul && final.recoverMul < hard.recoverMul && final.gapMul < hard.gapMul, 'final wave attacks faster still');
     }
   }
-  for (const spec of [C.stageWaveSpec(1, 1, 0), C.stageWaveSpec(1, 1, 1), C.stageWaveSpec(1, 1, 3)]) {
-    assert.equal(spec.hpMul, spec.wave ? 1.24 : 1);
-    assert.equal(spec.windupMul, spec.wave ? 0.88 : 1);
-  }
-  // Odd or missing inputs fall back to a safe wave 0 or hard wave.
+  assert.equal(C.stageWaveSpec(1, 1, 0).hpMul, 1);
+  assert.equal(C.stageWaveSpec(1, 1, 1).hpMul, 1.24);
+  assert.equal(C.stageWaveSpec(1, 1, 2).hpMul, 1.46);
+  assert.equal(C.stageWaveSpec(1, 1, 3).wave, 2, 'wave 3 clamps to the final wave');
+  assert.equal(C.stageWaveSpec(1, 1, 3).hpMul, 1.46);
+  assert.equal(C.stageWaveSpec(1, 1, 0).windupMul, 1);
+  assert.equal(C.stageWaveSpec(1, 1, 1).windupMul, 0.88);
+  assert.equal(C.stageWaveSpec(1, 1, 2).windupMul, 0.8);
+  // Odd or missing inputs fall back to a safe wave 0 or final wave.
   assert.equal(C.stageWaveSpec(null, null, null).count, 3);
   assert.equal(C.stageWaveSpec(0, 0, -1).wave, 0);
   assert.equal(C.stageWaveSpec(-2, 99, 1).count, 6);
+  assert.equal(C.stageWaveIndex(0), 0);
+  assert.equal(C.stageWaveIndex(1), 1);
+  assert.equal(C.stageWaveIndex(2), 2);
+  assert.equal(C.stageWaveIndex(99), 2);
+  assert.equal(C.stageWaveIndex(-5), 0);
+  assert.equal(C.stageWaveIndex('bad'), 0);
 });
 
 test('fxFightPlan warms only the current round tints, including dash bursts, hazards and stage foes', () => {

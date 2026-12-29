@@ -556,12 +556,24 @@
   }
   function syldrFront(c, b, T, k) {
     glow(c, -8, -136, 38, '#d6b3ff', .28 * k);
-    // Three orbiting ash wisps
+    // Three orbiting ash wisps. Each wisp is clamped to the arena floor so a
+    // boss at the rim cannot orbit an orb outside the ring.
+    const arena = (IB && IB.ARENA) || { cx: 640, cy: 462, rx: 560, ry: 224 };
+    const fx = (b && b.faceX) || 1;
     for (let i = 0; i < SYLDR_ORBS.length; i++) {
       const o = SYLDR_ORBS[i];
       const dy = Math.sin(T * 2 + i * 1.8) * 4;
       const dx = Math.cos(T * 1.5 + i * 2.2) * 3;
-      const x = o[0] + dx, y = o[1] + dy;
+      let x = o[0] + dx, y = o[1] + dy;
+      if (b) {
+        const rx = Math.max(1, arena.rx - 20), ry = Math.max(1, arena.ry - 14);
+        const nx = (b.x + fx * x - arena.cx) / rx, ny = (b.y + y - arena.cy) / ry;
+        const l = Math.hypot(nx, ny);
+        if (l > 1) {
+          const cxw = arena.cx + nx / l * rx, cyw = arena.cy + ny / l * ry;
+          x = (cxw - b.x) * fx; y = cyw - b.y;
+        }
+      }
       glow(c, x, y + 10, 18, '#a55cff', .36 * k);
       c.save(); scaleAlpha(c, k);
       c.strokeStyle = rgba('#b67aff', .7); c.lineWidth = 3; c.lineCap = 'round';

@@ -145,7 +145,7 @@ test('END CURRENT RUN unlocks the picker; completed cycles and fresh saves stay 
   assert.equal(t.calls.resets, 1, 'END CURRENT RUN clears the saved run');
   assert.equal(t.endRunBtn.classList.contains('hidden'), true, 'END CURRENT RUN hides after ending');
   assert.equal(t.classPickEl.classList.contains('locked'), false, 'picker unlocks');
-  assert.equal(t.classPickLabel.textContent, 'CHOOSE YOUR VIKING');
+  assert.equal(t.classPickLabel.textContent, '1 · CHOOSE YOUR CLASS');
   for (const card of t.cards) {
     assert.equal(card.disabled, false, card.getAttribute('data-class') + ' unlocked');
     assert.equal(card.getAttribute('aria-disabled'), 'false');

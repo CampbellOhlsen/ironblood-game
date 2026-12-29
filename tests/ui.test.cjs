@@ -643,22 +643,27 @@ test('extra hard wave runs after wave 1, uses the boss enemy set and has no wave
   assert.match(game, /windup: base\.windup \* pace \* spec\.windupMul, recover: base\.recover \* pace \* spec\.recoverMul,/);
   assert.match(game, /function spawnStageEnemies\(index, wave\) \{/);
   assert.match(game, /const spec = Core\.stageWaveSpec\(game\.cycle \|\| 1, players\.length \|\| 1, wv\);/);
+  assert.match(game, /const wv = Core\.stageWaveIndex\(wave\);/);
   assert.match(game, /function spawnStageEnemies\(index, wave\) \{[\s\S]*?const spot = stageEnemySpot\(i\);[\s\S]*?const e = createEnemy\(kind, spot\.x, spot\.y, index, null, wv\);/);
   assert.match(game, /e\.gapMul = spec\.gapMul;/);
-  // Wave 1 -> hard wave -> boss, with a snapshot for co-op and no wave banner.
-  assert.match(game, /if \(\(game\.stageWave \|\| 0\) === 0\) beginHardWave\(\);\s*\n\s*else beginBossFight\(game\.roundIndex\);/);
+  // Three waves -> boss: wave 0 -> 1 -> 2 -> boss, with a snapshot for co-op and no wave banner.
+  assert.match(game, /if \(cur \+ 1 < Core\.STAGE_WAVES\) beginStageWave\(cur \+ 1\);\s*\n\s*else beginBossFight\(game\.roundIndex\);/);
+  const stageWave = game.match(/function beginStageWave\(wave\)\s*\{([\s\S]*?)\n\}/);
+  assert.ok(stageWave, 'beginStageWave found');
+  assert.match(stageWave[1], /spawnStageEnemies\(index, wv\)/);
+  assert.equal(/game\.banner = \{/.test(stageWave[1]), false, 'pre-boss waves have no intro banner');
+  assert.match(stageWave[1], /game\.banner = null; game\.bannerQueue = \[\];/);
+  assert.match(stageWave[1], /if \(net\.mode === 'host'\) hostSendSnapshot\(\);/);
   const hard = game.match(/function beginHardWave\(\)\s*\{([\s\S]*?)\n\}/);
-  assert.ok(hard, 'beginHardWave found');
-  assert.match(hard[1], /spawnStageEnemies\(index, 1\)/);
-  assert.equal(/game\.banner = \{/.test(hard[1]), false, 'hard wave has no intro banner');
-  assert.match(hard[1], /game\.banner = null; game\.bannerQueue = \[\];/);
-  assert.match(hard[1], /if \(net\.mode === 'host'\) hostSendSnapshot\(\);/);
+  assert.ok(hard, 'beginHardWave wrapper found');
+  assert.match(hard[1], /beginStageWave\(1\)/);
+  assert.match(game, /function nextStagePhase\(\) \{\s*const cur = Core\.stageWaveIndex\(game\.stageWave\);/);
   assert.match(game, /spawnStageEnemies\(index, 0\);/);
   assert.match(game, /game\.stageWave = 0;\n\s*spawnStageEnemies\(index, 0\);/);
   assert.match(game, /function startRound\(index, fromDeath\) \{[\s\S]*?game\.bannerQueue = \[\]; game\.banner = null;/);
   // Co-op snapshot carries the wave and the guest applies it.
   assert.match(game, /sg: \{ a: game\.stageActive \? 1 : 0, tot: game\.stageTotal, kil: game\.stageKilled, cl: r2\(game\.stageClearT\), wv: game\.stageWave \|\| 0 \},/);
-  assert.match(game, /game\.stageWave = Math\.max\(0, Math\.floor\(finiteOr\(sg\.wv, 0\)\)\);/);
+  assert.match(game, /game\.stageWave = Math\.max\(0, Math\.min\(2, Math\.floor\(finiteOr\(sg\.wv, 0\)\)\)\);/);
   assert.match(game, /createEnemyVisual\(kind, o\.x, o\.y, o\.sd \|\| 0, game\.roundIndex, game\.stageWave \|\| 0\)/);
   // Pickup timer carries across both waves and resets for the boss; boons stay once per boss.
   assert.match(game, /game\.pickupT = rand\(10, 16\);/);
@@ -1224,7 +1229,7 @@ test('a saved solo run locks the Viking picker until death, Saga Complete or an 
   // Core rule: a locked run refuses every class change, in every state.
   assert.match(core, /function canChangeClass\(state, runInProgress\) \{\n\s*return !runInProgress && state !== 'paused'/);
   // Title picker: locked label, disabled cards, chosen card marked LOCKED IN, event guard.
-  assert.match(html, /<div class="class-pick-label" id="classPickLabel">CHOOSE YOUR VIKING<\/div>/);
+  assert.match(html, /<div class="class-pick-label" id="classPickLabel">1 · CHOOSE YOUR CLASS<\/div>/);
   assert.match(game, /function syncClassLock\(\) \{/);
   assert.match(game, /classPickEl\.classList\.toggle\('locked', locked\);/);
   assert.match(game, /VIKING LOCKED FOR THIS RUN · END THE RUN TO CHANGE/);

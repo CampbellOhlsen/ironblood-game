@@ -77,8 +77,8 @@
   function parseAuthMessage(event, nonce, workerBase) {
     if (!event || event.origin !== workerOrigin(workerBase)) return null;
     const data = event.data;
-    if (!data || data.type !== MSG_TYPE) return null;
-    if (!nonce || data.nonce !== nonce) return null;
+    if (!data || typeof data !== 'object' || data.type !== MSG_TYPE) return null;
+    if (typeof nonce !== 'string' || !nonce || data.nonce !== nonce) return null;
     return parseAuthPayload(data);
   }
 
@@ -86,10 +86,18 @@
     return typeof token === 'string' && token.length <= 1200 && TOKEN_RE.test(token);
   }
 
+  function cleanDiscordUsername(raw) {
+    return String(raw == null ? '' : raw)
+      .replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029<>]/g, '')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 64);
+  }
+
   function validUser(user, token) {
     if (!user || typeof user !== 'object') return null;
     const id = typeof user.id === 'string' ? user.id : '';
-    const username = typeof user.username === 'string' ? user.username.trim() : '';
+    const username = typeof user.username === 'string' ? cleanDiscordUsername(user.username) : '';
     if (!ID_RE.test(id) || !username || !validSessionToken(token)) return null;
     return { id, username, token };
   }
@@ -200,9 +208,17 @@
     p.closeTimer = auth.cfg.setTimeout(function () { discordCloseExpired(auth); }, auth.cfg.pollMs);
   }
 
+  function fromSignInPopup(p, event) {
+    if (!p.popup || !event || !event.source) return true;
+    return event.source === p.popup;
+  }
+
   function discordHandleMessage(auth, event) {
     const p = auth.pending;
     if (!p) return;
+    // Only the sign-in popup this flow opened may answer. Some test harnesses
+    // dispatch synthetic events without a source, so check when present.
+    if (!fromSignInPopup(p, event)) return;
     const parsed = parseAuthMessage(event, p.nonce, auth.cfg.workerBase);
     if (!parsed) return;
     if (!parsed.ok) { discordSettle(auth, { ok: false, error: parsed.error }); return; }
@@ -242,7 +258,7 @@
     if (!popup) return Promise.resolve({ ok: false, error: 'popup_blocked' });
     return new Promise(function (resolve) {
       const listener = function (event) { discordHandleMessage(auth, event); };
-      auth.pending = { nonce, resolve, redeeming: false, timer: 0, poll: 0, closeTimer: 0, listener };
+      auth.pending = { nonce, resolve, redeeming: false, timer: 0, poll: 0, closeTimer: 0, listener, popup };
       attachDiscordListener(cfg, listener);
       discordStartTimers(auth, popup);
     });
@@ -285,6 +301,7 @@
     workerOrigin: workerOrigin,
     startUrl: startUrl,
     parseAuthMessage: parseAuthMessage,
+    cleanDiscordUsername: cleanDiscordUsername,
     redeemCode: redeemCode,
     createDiscordAuth: createDiscordAuth
   };

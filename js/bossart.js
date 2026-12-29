@@ -684,20 +684,33 @@
 
   }
 
-  function ranFarArm(c, t, ph2) {
+  function ranArenaPoint(x, y, inset) {
+    const arena = IB.ARENA || { cx: 640, cy: 462, rx: 560, ry: 224 };
+    const pad = Math.max(0, Number(inset) || 0);
+    const rx = Math.max(1, arena.rx - pad), ry = Math.max(1, arena.ry - pad * .72);
+    const nx = (x - arena.cx) / rx, ny = (y - arena.cy) / ry;
+    const l = Math.hypot(nx, ny);
+    if (l <= 1) return { x, y };
+    return { x: arena.cx + nx / l * rx, y: arena.cy + ny / l * ry };
+  }
+
+  function ranFarArm(c, t, ph2, ox, oy) {
     // far arm holding the swirling water orb
-    ink(c, 15); smooth(c, [[-18, -128], [-34, -110], [-46, -113]]); c.stroke();
-    c.strokeStyle = lgrad(c, -20, -130, -46, -110, R_SKIN, .2, -.3); c.lineWidth = 10; smooth(c, [[-18, -128], [-34, -110], [-46, -113]]); c.stroke();
-    c.strokeStyle = R_CORAL; c.lineWidth = 3.4; line(c, -41, -107, -35, -116);
-    glow(c, -50, -120, 34 + Math.sin(t * 3) * 3, R_GLOW, ph2 ? .6 : .45);
-    ell(c, -50, -120, 15, 15, rgrad(c, -54, -125, 2, 18, '#4fa8c8', .45, -.35), OUT, 3.6);
-    c.save(); c.beginPath(); c.arc(-50, -120, 13, 0, TAU); c.clip();
+    const px = typeof ox === 'number' ? ox : -50, py = typeof oy === 'number' ? oy : -120;
+    const dx = px + 50, dy = py + 120;
+    const handX = -46 + dx, handY = -113 + dy;
+    ink(c, 15); smooth(c, [[-18, -128], [-34 + dx * .7, -110 + dy * .7], [handX, handY]]); c.stroke();
+    c.strokeStyle = lgrad(c, -20, -130, -46 + dx, -110 + dy, R_SKIN, .2, -.3); c.lineWidth = 10; smooth(c, [[-18, -128], [-34 + dx * .7, -110 + dy * .7], [handX, handY]]); c.stroke();
+    c.strokeStyle = R_CORAL; c.lineWidth = 3.4; line(c, -41 + dx, -107 + dy, -35 + dx, -116 + dy);
+    glow(c, px, py, 34 + Math.sin(t * 3) * 3, R_GLOW, ph2 ? .6 : .45);
+    ell(c, px, py, 15, 15, rgrad(c, px - 4, py - 5, 2, 18, '#4fa8c8', .45, -.35), OUT, 3.6);
+    c.save(); c.beginPath(); c.arc(px, py, 13, 0, TAU); c.clip();
     c.strokeStyle = 'rgba(230,252,255,.7)'; c.lineWidth = 2.4;
-    c.beginPath(); c.arc(-50 + Math.cos(t * 2.2) * 4, -120, 8, t * 3, t * 3 + 3.4); c.stroke();
-    c.beginPath(); c.arc(-50 - Math.cos(t * 2.2) * 4, -120, 11, t * 2 + 1, t * 2 + 4); c.stroke();
+    c.beginPath(); c.arc(px + Math.cos(t * 2.2) * 4, py, 8, t * 3, t * 3 + 3.4); c.stroke();
+    c.beginPath(); c.arc(px - Math.cos(t * 2.2) * 4, py, 11, t * 2 + 1, t * 2 + 4); c.stroke();
     c.restore();
-    ell(c, -55, -126, 4.4, 2.8, 'rgba(255,255,255,.55)', null, 0, -.5);
-    ell(c, -43, -113, 7, 6, lgrad(c, -50, -118, -38, -108, R_SKIN, .25, -.3), OUT, 2.8);
+    ell(c, px - 5, py - 6, 4.4, 2.8, 'rgba(255,255,255,.55)', null, 0, -.5);
+    ell(c, px + 7, py + 7, 7, 6, lgrad(c, px, py + 2, px + 12, py + 12, R_SKIN, .25, -.3), OUT, 2.8);
 
   }
 
@@ -797,7 +810,13 @@
     ranTentacles(c, t, ph2);
     ranHair(c, t);
     ranTorso(c);
-    ranFarArm(c, t, ph2);
+    // Keep the held water orb inside the arena rim even at the edge.
+    if (Number.isFinite(b.x) && Number.isFinite(b.y)) {
+      const orbW = ranArenaPoint(b.x + fx * -50, b.y - hover - 120, 18);
+      ranFarArm(c, t, ph2, (orbW.x - b.x) * fx, orbW.y - b.y + hover);
+    } else {
+      ranFarArm(c, t, ph2);
+    }
     ranTrident(c, ph2, lift);
     ranNearArm(c);
     ranHead(c, t, ph2);

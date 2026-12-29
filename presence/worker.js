@@ -41,6 +41,7 @@ const DISCORD_NONCE_RE = /^[A-Za-z0-9_-]{8,64}$/;
 const DISCORD_ID_RE = /^\d{1,25}$/;
 const DISCORD_USER_AGENT = 'IRONBLOOD (https://campbellohlsen.github.io/ironblood-game/, 1.0)';
 const DISCORD_MSG_TYPE = 'ironblood-discord-auth';
+const CONTROL_ANGLE_RE = /[\u0000-\u001f\u007f-\u009f\u2028\u2029<>]/g;
 const DISCORD_STATE_ERROR = 'Sign-in link is invalid or expired. Close this window and try again.';
 const PURGE_UNSIGNED_RUNS_SQL = "DELETE FROM runs WHERE discord_id IS NULL OR TRIM(discord_id) = ''";
 const LIST_SIGNED_RUNS_SQL = "SELECT id, name, cls, cycle, diff, score, bosses, party, at, discord_id FROM runs WHERE discord_id IS NOT NULL AND TRIM(discord_id) <> '' ORDER BY score DESC, at DESC, id ASC LIMIT ?";
@@ -223,7 +224,7 @@ function parsePresenceBody(raw) {
 
 function cleanRunName(raw) {
   return String(raw == null ? '' : raw)
-    .replace(/[\u0000-\u001f\u007f<>]/g, '')
+    .replace(CONTROL_ANGLE_RE, '')
     .replace(/\s+/g, ' ')
     .trim()
     .slice(0, 14) || 'VIKING';
@@ -512,7 +513,12 @@ function redirectResponse(location) {
   });
 }
 
-function htmlResponse(body, status) {
+function htmlNonce() {
+  return randomToken(18);
+}
+
+function htmlResponse(body, status, nonce) {
+  const scriptNonce = nonce || htmlNonce();
   return new Response(body, {
     status: status || 200,
     headers: {
@@ -520,7 +526,7 @@ function htmlResponse(body, status) {
       'cache-control': 'no-store',
       'x-content-type-options': 'nosniff',
       'referrer-policy': 'no-referrer',
-      'content-security-policy': "default-src 'none'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+      'content-security-policy': "default-src 'none'; script-src 'nonce-" + scriptNonce + "'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
     }
   });
 }
@@ -529,32 +535,71 @@ function escapeHtmlText(raw) {
   return String(raw).replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 }
 
-/** Popup page that hands the one-time login code to the opener game window. */
+const POPUP_SCRIPT = "try{var r=document.getElementById('ib-auth-result');if(r){var d=JSON.parse(r.getAttribute('data-payload')||'{}');var t=r.getAttribute('data-origin')||'';if(window.opener&&t)window.opener.postMessage(d,t);}}catch(e){}window.close();";
+const ERROR_SCRIPT = 'setTimeout(function(){try{window.close();}catch(e){}},2500);';
+
+/** Strict allowlist for the auth popup payload: known fields and regex-safe values only. */
+function cleanPopupNonce(raw) {
+  return typeof raw === 'string' && DISCORD_NONCE_RE.test(raw) ? raw : '';
+}
+function cleanPopupCode(raw) {
+  return typeof raw === 'string' && DISCORD_CODE_RE.test(raw) ? raw : '';
+}
+function cleanPopupPayload(payload) {
+  const src = payload && typeof payload === 'object' ? payload : {};
+  const out = { type: DISCORD_MSG_TYPE, ok: src.ok === true };
+  const nonce = cleanPopupNonce(src.nonce);
+  if (nonce) out.nonce = nonce;
+  if (!out.ok) { out.error = src.error === 'cancelled' ? 'cancelled' : 'failed'; return out; }
+  const code = cleanPopupCode(src.code);
+  if (code) { out.code = code; return out; }
+  out.ok = false; out.error = 'failed';
+  return out;
+}
+
+/** Escape text for a single-quoted HTML attribute (JSON keeps raw double quotes). */
+function escapeAttrSingle(raw) {
+  return String(raw).replace(/[&<>']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;' }[ch]));
+}
+/** Escape text for a double-quoted HTML attribute. */
+function escapeAttrDouble(raw) {
+  return String(raw).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
+}
+
+/**
+ * Popup page that hands the one-time login code to the opener game window.
+ * The inline script is constant: the sanitized payload and validated origin
+ * travel in HTML-escaped data attributes, never as script source text.
+ */
 function popupResultPage(origin, payload) {
-  const message = JSON.stringify(payload).replace(/</g, '\\u003c');
-  const target = JSON.stringify(origin).replace(/</g, '\\u003c');
-  const script = 'try{if(window.opener){window.opener.postMessage(' + message + ',' + target + ');}}catch(e){}window.close();';
+  if (!oauthOriginAllowed(origin)) return authErrorPage(400, DISCORD_STATE_ERROR);
+  const safe = cleanPopupPayload(payload);
+  const nonce = htmlNonce();
+  const dataPayload = escapeAttrSingle(JSON.stringify(safe));
+  const dataOrigin = escapeAttrDouble(origin);
   return htmlResponse(
     '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
     '<title>IRONBLOOD sign-in</title><style>body{margin:0;padding:24px;background:#0b0c0c;color:#eadcc0;font:700 16px/1.5 Arial,sans-serif;text-align:center}' +
-    '</style></head><body><p>' + (payload.ok ? 'Signed in with Discord. You can close this window.' : 'Discord sign-in did not finish. You can close this window.') + '</p>' +
-    '<script>' + script + '</script></body></html>'
+    '</style></head><body><p>' + (safe.ok ? 'Signed in with Discord. You can close this window.' : 'Discord sign-in did not finish. You can close this window.') + '</p>' +
+    "<div id='ib-auth-result' data-payload='" + dataPayload + "' data-origin=\"" + dataOrigin + "\" hidden></div>" +
+    '<script nonce="' + nonce + '">' + POPUP_SCRIPT + '</script></body></html>',
+    200, nonce
   );
 }
 
 function authErrorPage(status, message) {
-  const script = 'setTimeout(function(){try{window.close();}catch(e){}},2500);';
+  const nonce = htmlNonce();
   return htmlResponse(
     '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
     '<title>IRONBLOOD sign-in</title><style>body{margin:0;padding:24px;background:#0b0c0c;color:#eadcc0;font:700 16px/1.5 Arial,sans-serif;text-align:center}' +
-    '</style></head><body><p>' + escapeHtmlText(message) + '</p><script>' + script + '</script></body></html>',
-    status
+    '</style></head><body><p>' + escapeHtmlText(message) + '</p><script nonce="' + nonce + '">' + ERROR_SCRIPT + '</script></body></html>',
+    status, nonce
   );
 }
 
 function cleanDiscordUsername(raw) {
   return String(raw == null ? '' : raw)
-    .replace(/[\u0000-\u001f\u007f<>]/g, '')
+    .replace(CONTROL_ANGLE_RE, '')
     .replace(/\s+/g, ' ')
     .trim()
     .slice(0, 64);
@@ -925,7 +970,7 @@ export const __test = {
   constantTimeEqual, cleanupAuthorized, cleanupIdsList, parseCleanupBody, deleteRunsByIds, handleLeaderboardCleanup,
   LEADERBOARD_MAX, RUN_BODY_MAX, CLEANUP_BODY_MAX, CLEANUP_IDS_MAX, CLEANUP_CHUNK,
   IP_LIMIT, IP_WINDOW_MS, NAME_COOLDOWN_MS, RATE_CLEANUP_MS,
-  discordConfigured, discordRedirectUri, pkceChallenge, popupResultPage, parseDiscordSessionBody,
+  discordConfigured, discordRedirectUri, pkceChallenge, popupResultPage, authErrorPage, cleanPopupPayload, cleanPopupNonce, cleanPopupCode, cleanRunName, parseDiscordSessionBody,
   cleanDiscordUsername, handleDiscordStart, handleDiscordCallback, handleDiscordSession,
   signDiscordSession, verifyDiscordSession, bearerToken,
   DISCORD_SCOPE, DISCORD_STATE_TTL_MS, DISCORD_CODE_TTL_MS, DISCORD_SESSION_TTL_MS, DISCORD_BODY_MAX

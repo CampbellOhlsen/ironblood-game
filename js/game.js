@@ -782,6 +782,10 @@ const soloModeBtn = document.getElementById('soloModeBtn');
 const multiModeBtn = document.getElementById('multiModeBtn');
 const menuSetupEl = document.getElementById('menuSetup');
 const menuModeHintEl = document.getElementById('menuModeHint');
+const menuBackBtn = document.getElementById('menuBackBtn');
+const howToFightBtn = document.getElementById('howToFightBtn');
+const menuSetupKickerEl = document.getElementById('menuSetupKicker');
+const menuSetupTitleEl = document.getElementById('menuSetupTitle');
 const replayBoxEl = document.getElementById('replayBox');
 const pressHintEl = document.querySelector('#menu .press-hint');
 const controlsIntroEl = document.getElementById('controlsIntro');
@@ -1682,9 +1686,14 @@ function planStageSpawns(count, rangedCount, extraObstacles) {
     obstacles: stageSpawnObstacles().concat(extraObstacles || []), minPlayerDist: 150, gap: 24, tries: 48, random: Math.random
   });
 }
+function normalizeStageWave(wave) {
+  if (typeof Core.stageWaveIndex === 'function') return Core.stageWaveIndex(wave);
+  const max = (Core.STAGE_WAVES || 3) - 1;
+  return Math.max(0, Math.min(max, Math.floor(Number(wave) || 0)));
+}
 function spawnStageEnemies(index, wave) {
   enemies = [];
-  const wv = wave ? 1 : 0;
+  const wv = Core.stageWaveIndex(wave);
   game.stageWave = wv;
   const spec = Core.stageWaveSpec(game.cycle || 1, players.length || 1, wv);
   const count = spec.count;
@@ -1717,7 +1726,7 @@ function spawnStageReplacement(index, wv, kind) {
   return e;
 }
 function stageRespawnKind(e) { return e && e.kind === 'ranged' ? 'ranged' : 'melee'; }
-function stageWaveIdNow() { return game.stageWave ? 1 : 0; }
+function stageWaveIdNow() { return Core.stageWaveIndex(game.stageWave); }
 function maybeRespawnStageFoe(e) {
   if (!e || game.state !== 'playing' || !game.stageActive || (game.stageRespawnsLeft || 0) <= 0) return;
   if (typeof net !== 'undefined' && net.pvp) return;
@@ -1881,7 +1890,8 @@ function clearStageForWave() {
   if (net.mode === 'host') hostSendSnapshot();
 }
 function nextStagePhase() {
-  if ((game.stageWave || 0) === 0) beginHardWave();
+  const cur = Core.stageWaveIndex(game.stageWave);
+  if (cur + 1 < Core.STAGE_WAVES) beginStageWave(cur + 1);
   else beginBossFight(game.roundIndex);
 }
 function updateStage(dt) {
@@ -1893,20 +1903,23 @@ function updateStage(dt) {
   beginWaveUpgradePhase();
 }
 
-/* The extra hard wave between the normal stage wave and the boss. It uses
-   the next boss's own enemy set, adds one foe and runs the slightly tougher
-   stats from Core.stageWaveSpec. The host runs it once for the whole party. */
-function beginHardWave() {
+/* Start one pre-boss wave (0 = normal, 1 = hard, 2 = final). Every wave uses
+   the next boss's own enemy set and the tuning from Core.stageWaveSpec. The
+   host runs each wave once for the whole party. */
+function beginStageWave(wave) {
   const index = game.roundIndex;
+  const wv = Core.stageWaveIndex(wave);
   game.stageClearT = 0;
   game.stageActive = true;
   // Pre-boss waves have no popup title; the boss keeps its own intro banner.
   game.banner = null; game.bannerQueue = [];
-  spawnStageEnemies(index, 1);
+  spawnStageEnemies(index, wv);
   hudCache.bossName = ''; hudCache.trial = '';
   syncHud();
   if (net.mode === 'host') hostSendSnapshot();
 }
+/* Compatibility wrapper used by older callers and tests. */
+function beginHardWave() { beginStageWave(1); }
 function spawnPickup(x, y) {
   const k = { id: nextPickupId++, x, y, heal: PICKUP_HEAL, t: 0, life: PICKUP_LIFE, maxLife: PICKUP_LIFE, seed: rand(0, 6) };
   pickups.push(k);
@@ -3312,6 +3325,12 @@ function emitProjectileTrail(p, dt, phgt) {
 function projectileOutOfBounds(p) {
   return p.age > p.life || p.x < -70 || p.x > W + 70 || p.y < -90 || p.y > H + 70;
 }
+function projectileArenaOut(p) {
+  return !Core.inArenaFloor(p.x, p.y, Math.max(0, Number(p.r) || 0), ARENA);
+}
+function projectileEdgePoint(p) {
+  return Core.clampToArenaFloor(p.x, p.y, Math.max(0, Number(p.r) || 0), ARENA);
+}
 function projectileHitsPlayer(p, pl) {
   if (!inGroundCircle(pl.x, pl.y, p.x, p.y, p.r + 22)) return false;
   if (pl.dashT > 0) {
@@ -3342,9 +3361,14 @@ function updateProjectiles(dt) {
     p.x += p.vx * pspeed * dt; p.y += p.vy * pspeed * dt;
     updateProjectileTrail(p);
     emitProjectileTrail(p, dt, phgt);
-    const gone = projectileOutOfBounds(p) || projectileHitAnyPlayer(p);
+    const edgeOut = projectileArenaOut(p);
+    const gone = edgeOut || projectileOutOfBounds(p) || projectileHitAnyPlayer(p);
     if (gone) {
       const a = Math.atan2(p.vy, p.vx);
+      // Projectiles stop at the arena rim: clamp the burst to the edge so no
+      // orb sprite or its impact ever sits or travels outside the floor.
+      const at = edgeOut ? projectileEdgePoint(p) : p;
+      p.x = at.x; p.y = at.y;
       emberBurst(p.x, p.y, p.color, 5, 200, 1.4, a);
       continue;
     }
@@ -3666,13 +3690,19 @@ function upgradeRenderStateKey(lp, choices, weapon, cls, fbRows) {
 }
 
 function upgradeHeaderKicker() {
-  if (game.upgradeKind === 'wave') return `${(game.stageWave || 0) === 0 ? 'WAVE I' : 'WAVE II'} FELLED · CHOOSE A BOON` + (game.practice != null ? ' · PRACTICE' : '');
+  if (game.upgradeKind === 'wave') {
+    const labels = ['WAVE I', 'WAVE II', 'WAVE III'];
+    const wv = Core.stageWaveIndex(game.stageWave);
+    return `${labels[wv] || 'WAVE III'} FELLED · CHOOSE A BOON` + (game.practice != null ? ' · PRACTICE' : '');
+  }
   const next = Math.min(BOSSES.length - 1, game.roundIndex + 1);
   return `BOSS ${game.roundIndex + 1} OF ${BOSSES.length} SLAIN · BOSS ${next + 1} OF ${BOSSES.length} AWAITS` + (game.practice != null ? ' · PRACTICE' : '');
 }
 function upgradeHeaderSub() {
   if (game.upgradeKind === 'wave') {
-    return players.length > 1 ? 'Every Viking picks one boon. The next wave begins when all have chosen.' : 'Pick one boon. It stays in your saga for every later run.';
+    const last = Core.stageWaveIndex(game.stageWave) + 1 >= Core.STAGE_WAVES;
+    if (players.length > 1) return last ? 'Every Viking picks one boon. The boss wakes when all have chosen.' : 'Every Viking picks one boon. The next wave begins when all have chosen.';
+    return last ? 'Pick one boon. It stays in your saga. The boss wakes.' : 'Pick one boon. It stays in your saga for every later run.';
   }
   const next = Math.min(BOSSES.length - 1, game.roundIndex + 1);
   const nextFoes = enemySetForIndex(next);
@@ -3920,7 +3950,8 @@ function saveSoloWavePick(keptPick) {
 function resumeAfterWaveUpgrade() {
   game.state = 'playing';
   game.stageActive = true;
-  if ((game.stageWave || 0) === 0) beginHardWave();
+  const cur = Core.stageWaveIndex(game.stageWave);
+  if (cur + 1 < Core.STAGE_WAVES) beginStageWave(cur + 1);
   else beginBossFight(game.roundIndex);
 }
 function finishWaveUpgrade(keptPick) {
@@ -3995,13 +4026,13 @@ function startRound(index, fromDeath) {
   }
   boardEnsure(game.damage, 'enemies', 'stage', 'STAGE FOES', '#c65a3a');
   boardEnsure(game.fightDamage, 'enemies', 'stage', 'STAGE FOES', '#c65a3a');
-  // Every boss is preceded by two waves of smaller foes: the normal wave,
-  // then the harder wave. The pickup timer carries across both waves and
-  // resets when the boss arrives, so the extra wave does not change boon pacing.
+  // Every boss is preceded by three waves of smaller foes: normal, hard and
+  // final. The pickup timer carries across all three waves and resets when
+  // the boss arrives, so the extra waves do not change boon pacing.
   game.stageActive = true; game.stageClearT = 0; game.stageKilled = 0; game.stageTotal = 0; game.stageWave = 0;
   spawnStageEnemies(index, 0);
   game.pickupT = rand(10, 16);
-  // The two pre-boss waves start without a popup title; the first boss keeps
+  // The three pre-boss waves start without a popup title; the first boss keeps
   // its arena and boss intro cards when it arrives.
   game.bannerQueue = []; game.banner = null;
   game.state = 'playing';
@@ -4035,6 +4066,7 @@ function beginBossFight(index) {
   game.stageActive = false; game.stageClearT = 0;
   enemies = []; pickups = []; telegraphs = []; projectiles = []; rings = [];
   boss = makeBoss(index, players.length, game.cycle, players, game.difficulty);
+  clampObjToArena(boss, bossArenaMargin(boss));
   Sound.sfx('bossSpawn');
   const boonScale = boss.boonScale || boonScaleFor(players);
   const boonPct = boonScalePct(boonScale);
@@ -4441,7 +4473,7 @@ function updateSkarnDash(b, dt) {
   // Damage only inside the exact line indicator drawn at the start of the charge.
   const ln = b.dashLine;
   if (ln) for (const p of players) skarnDashHitsPlayer(b, p, ln);
-  const hitEdge = clampObjToArena(b, 58);
+  const hitEdge = clampObjToArena(b, bossArenaMargin(b));
   const reachedEnd = ln && b.dashDist >= ln.length;
   if (hitEdge || reachedEnd || b.dashT >= b.dashDur) finishSkarnDash(b);
 }
@@ -4504,6 +4536,7 @@ function teleportBoss(b) {
   smokePuff(old.x, old.y - 64, SYL.smoke, 8, 42);
   emberBurst(old.x, old.y - 74, SYL.color, 12, 260);
   b.x = best.x; b.y = best.y;
+  clampObjToArena(b, bossArenaMargin(b));
   spawnBurst('portal', b.x, b.y - 46, { scale: 2.1, color: SYL.mid });
   smokePuff(b.x, b.y - 64, SYL.color, 5, 38);
   emberBurst(b.x, b.y - 74, SYL.hot, 14, 280);
@@ -5638,6 +5671,13 @@ function nidhoggWorldroot(b) {
 /* ------------------------------------------------------------
    BOSS LOOP
    ------------------------------------------------------------ */
+function bossArenaMargin(b) {
+  const key = b && b.key;
+  // Syldr's staff orb and Rán's water orb are held well away from their feet;
+  // keep those bosses far enough from the rim that the orb stays on the floor.
+  if (key === 'syldr' || key === 'ran') return 160;
+  return 58;
+}
 function idleBossSpeed(b) {
   return b.speed * BOSS_SPEED_TUNE * (b.diffMoveMul || 1) * (b.phase === 2 ? 1.22 : 1) * (bossTfActive(b) ? BOSS_TRANSFORM_SPEED_MUL : 1) * (b.moveMul || 1);
 }
@@ -5670,7 +5710,7 @@ function idleBoss(b, dt) {
   const mx = mv.mx, my = mv.my, sp = mv.sp;
   if (mx !== 0 || my !== 0) {
     b.x += mx * sp * dt; b.y += my * sp * dt;
-    clampObjToArena(b, b.key === 'syldr' ? 46 : 58);
+    clampObjToArena(b, bossArenaMargin(b));
     if (b.key !== 'syldr') b.moveT += dt;
   }
 }
@@ -6636,6 +6676,26 @@ function signOutDiscord() {
 
 /* ---- class pickers: title screen, pause menu, lobby and join picker ---- */
 let pendingJoinCode = null, pendingJoinClass = null, pendingJoinFromModes = false;
+const MENU_CLASS_ORDER = [
+  { id: 'halvar', role: 'SWORD', note: 'Balanced blade, wide sweep' },
+  { id: 'astrid', role: 'SPEAR', note: 'Long reach, piercing thrust' },
+  { id: 'sigrun', role: 'DOUBLE AXE', note: 'Heavy arcs, staggers foes' },
+  { id: 'bjorn', role: 'FISTS', note: 'Fast jabs, counter blows' }
+];
+function menuClassCardsHtml(onId) {
+  return MENU_CLASS_ORDER.map(entry => {
+    const c = CLASS_BY_ID[entry.id];
+    if (!c) return '';
+    const on = c.id === onId;
+    return `<button class="class-card menu-class-card${on ? ' on' : ''}" type="button" role="radio" aria-checked="${on ? 'true' : 'false'}" data-class="${c.id}" title="${escapeHtml(entry.role + ' · ' + entry.note)}">` +
+      `<span class="class-portrait"><img src="assets/classes/${c.id}.png" alt="" draggable="false"></span>` +
+      `<span class="class-info">` +
+      `<span class="class-name">${escapeHtml(c.name)}</span>` +
+      `<span class="class-role">${escapeHtml(entry.role)}</span>` +
+      `<span class="class-desc">${escapeHtml(entry.note)}</span>` +
+      `</span></button>`;
+  }).join('');
+}
 function classCardsHtml(onId) {
   return CLASSES.map(c => {
     const w = WEAPONS[c.weapon] || WEAPONS.unarmed;
@@ -6651,6 +6711,7 @@ function classCardsHtml(onId) {
 }
 function fillClassCards(el, onId) {
   if (!el) return;
+  if (typeof classCardsEl !== 'undefined' && el === classCardsEl) { el.innerHTML = menuClassCardsHtml(onId); return; }
   el.innerHTML = classCardsHtml(onId);
 }
 function syncClassCardsIn(el, onId) {
@@ -6662,7 +6723,7 @@ function syncClassCardsIn(el, onId) {
   }
 }
 function classLockLabel(locked) {
-  return locked ? 'VIKING LOCKED FOR THIS RUN · END THE RUN TO CHANGE' : 'CHOOSE YOUR VIKING';
+  return locked ? 'VIKING LOCKED FOR THIS RUN · END THE RUN TO CHANGE' : '1 · CHOOSE YOUR CLASS';
 }
 function classCardLockTitle(cls, locked) {
   if (locked) return (cls ? cls.desc + ' ' : '') + 'Locked for this run. End the run to change Viking.';
@@ -6844,6 +6905,18 @@ function showControlsIntroIfNeeded() {
   return true;
 }
 function onControlsDismissClick() { hideControlsIntro(true); }
+function openHowToFight() {
+  if (!controlsIntroEl) return;
+  controlsIntroEl.classList.remove('hidden');
+  if (controlsDismissBtn) { try { controlsDismissBtn.focus(); } catch (err) { /* ignore */ } }
+}
+function onMenuBackClick() {
+  if (game.state !== 'menu' || !menuMode) return;
+  menuMode = '';
+  syncMenuModeUi();
+  setMenuStatus('', '');
+  focusEl(soloModeBtn);
+}
 function onMenuModeClick(e) {
   const card = e.target && e.target.closest ? e.target.closest('[data-menu-mode]') : null;
   if (!card || game.state !== 'menu') return;
@@ -6864,9 +6937,21 @@ function menuModeHintText(mode) {
   return 'Choose SOLO SAGA or MULTIPLAYER first.';
 }
 function menuPressHintText(mode) {
-  if (mode === 'multiplayer') return 'PRESS MULTIPLAYER TO CONTINUE';
-  if (mode === 'solo') return 'PRESS ENTER TO START';
+  if (mode) return 'ESC TO GO BACK · CLASS AND DIFFICULTY ARE SAVED ON THIS DEVICE';
   return 'CHOOSE A MODE TO BEGIN';
+}
+function menuSetupCopy(mode) {
+  return mode === 'multiplayer' ? ['MULTIPLAYER', 'CHOOSE YOUR VIKING'] : ['SOLO SAGA', 'FORGE YOUR VIKING'];
+}
+function applyMenuSetupCopy(mode) {
+  const copy = menuSetupCopy(mode);
+  if (menuSetupKickerEl) menuSetupKickerEl.textContent = copy[0];
+  if (menuSetupTitleEl) menuSetupTitleEl.textContent = copy[1];
+  if (typeof startBtnLabel !== 'undefined' && startBtnLabel && startBtnLabel.textContent === 'PLAY SOLO') startBtnLabel.textContent = 'BEGIN THE SAGA';
+}
+function applyMenuModeClass(mode) {
+  if (typeof menuEl === 'undefined' || !menuEl) return;
+  menuEl.classList.toggle('menu-mode-on', !!mode);
 }
 function replayBoxVisible(mode) {
   return mode === 'solo' && Math.min(save.highestBoss || 0, BOSS_COUNT) > 0;
@@ -6881,8 +6966,11 @@ function syncMenuModeUi() {
   if (replayBoxEl) replayBoxEl.classList.toggle('hidden', !replayBoxVisible(mode));
   if (menuModeHintEl) menuModeHintEl.textContent = menuModeHintText(mode);
   if (pressHintEl) pressHintEl.textContent = menuPressHintText(mode);
+  applyMenuModeClass(mode);
+  applyMenuSetupCopy(mode);
 }
 function showMenu() {
+  menuMode = '';
   game.boardOpen = null; game.boardHighlight = null;
   hideAllOverlays();
   menuEl.classList.remove('hidden');
@@ -8936,6 +9024,14 @@ const SNAP_PLAYERS_MAX = 4, SNAP_ENEMIES_MAX = 64, SNAP_PICKUPS_MAX = 24,
   SNAP_TELEGRAPHS_MAX = 64, SNAP_RINGS_MAX = 48, SNAP_PROJECTILES_MAX = 160,
   SNAP_BURSTS_MAX = 96, SNAP_TEXTS_MAX = 96, SNAP_FX_MAX = 32, SNAP_TRAIL_MAX = 12;
 /** Treat a missing or non-array snapshot list as empty and cap its length. */
+function snapshotProjectileInArena(p) {
+  if (typeof ARENA !== 'object' || !ARENA) return true;
+  const arena = ARENA;
+  const pad = Math.max(0, Number(p.r)) || 0;
+  const rx = Math.max(1, arena.rx - pad), ry = Math.max(1, arena.ry - pad * .72);
+  const nx = ((Number(p.x) || 0) - arena.cx) / rx, ny = ((Number(p.y) || 0) - arena.cy) / ry;
+  return nx * nx + ny * ny <= 1;
+}
 function snapList(v, cap) {
   if (!Array.isArray(v)) return [];
   if (cap == null) return v;
@@ -8955,7 +9051,7 @@ function sanitizeBoardRow(r) {
   const share = Math.max(0, Math.min(1, finiteOr(r.share, 0)));
   return {
     kind,
-    name: typeof r.name === 'string' ? r.name.slice(0, 80) : '',
+    name: typeof r.name === 'string' ? r.name.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029<>]/g, '').trim().slice(0, 80) : '',
     color: r.color == null ? null : Core.safeColor(r.color, '#c65a3a'),
     amount: Math.max(0, Math.round(finiteOr(r.amount, 0))),
     share
@@ -9001,7 +9097,7 @@ function sanitizeRoster(ro) {
 }
 
 function endCopyText(raw, max, fallback) {
-  return typeof raw === 'string' ? raw.slice(0, max) : fallback;
+  return typeof raw === 'string' ? raw.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029<>]/g, '').slice(0, max) : fallback;
 }
 function endRunId(raw) {
   return typeof raw === 'string' ? raw.replace(/[^a-z0-9-]/gi, '').slice(0, 32) : null;
@@ -9066,7 +9162,7 @@ function applySnapshotMeta(s) {
   game.upgradeKind = typeof s.uk === 'string' ? s.uk : '';
   const sg = (s.sg && typeof s.sg === 'object') ? s.sg : {};
   game.stageActive = !!sg.a; game.stageTotal = Math.max(0, finiteOr(sg.tot, 0)); game.stageKilled = Math.max(0, finiteOr(sg.kil, 0));
-  game.stageClearT = Math.max(0, finiteOr(sg.cl, 0)); game.stageWave = Math.max(0, Math.floor(finiteOr(sg.wv, 0)));
+  game.stageClearT = Math.max(0, finiteOr(sg.cl, 0)); game.stageWave = Math.max(0, Math.min(2, Math.floor(finiteOr(sg.wv, 0))));
   game.endInfo = sanitizeEndInfo(s.en);
   game.fightBoard = sanitizeBoard(s.fb);
 }
@@ -9208,7 +9304,9 @@ function reusableSnapBoss(sb) {
   return makeBoss(idx, players.length, game.cycle, players, game.difficulty);
 }
 function applySnapshotBossFields(b, sb) {
-  b.x = sb.x; b.y = sb.y; b.maxHp = sb.mhp; b.hp = sb.hp; b.phase = sb.ph; b.transformOn = sb.tf == null ? true : !!sb.tf; b.tfImmune = sb.im === 1; b.state = sb.st;
+  b.x = sb.x; b.y = sb.y;
+  if (typeof clampObjToArena === 'function') clampObjToArena(b, typeof bossArenaMargin === 'function' ? bossArenaMargin(b) : 58);
+  b.maxHp = sb.mhp; b.hp = sb.hp; b.phase = sb.ph; b.transformOn = sb.tf == null ? true : !!sb.tf; b.tfImmune = sb.im === 1; b.state = sb.st;
   b.introT = sb.it; b.castT = sb.ct; b.castDur = sb.cd; b.act = sb.ac; b.recover = sb.rc; b.timer = sb.tm;
   b.dashT = sb.dsh; b.faceX = sb.f; b.flashT = sb.fl; b.dieT = sb.det;
   b.breathT = sb.bt; b.breathDir = sb.bd; b.breathLen = sb.bl; b.breathHalf = sb.bh; b.moveT = sb.mt;
@@ -9368,6 +9466,7 @@ function applySnapshotProjectiles(pj) {
   let n = 0;
   for (const p of snapList(pj, SNAP_PROJECTILES_MAX)) {
     if (!p || typeof p !== 'object') continue;
+    if (!snapshotProjectileInArena(p)) continue;
     const k = takeSnapItem(prev, n, snapProjectileFree);
     n++;
     k.kind = 'ember'; k.fx = p.f || 'fireball'; k.x = p.x; k.y = p.y; k.vx = p.vx; k.vy = p.vy;
@@ -10094,6 +10193,7 @@ function clickRoomJoinOnEnter(e, field, btn) {
 }
 function handleTextFieldEscape(e) {
   if (e.code !== 'Escape') return false;
+  if (game.state === 'menu' && menuMode) { e.preventDefault(); onMenuBackClick(); return true; }
   if (game.state === 'modes') { e.preventDefault(); closeMultiplayer(); return true; }
   if (game.state === 'joining') { e.preventDefault(); cancelJoinPick(); return true; }
   return false;
@@ -10413,21 +10513,36 @@ function onModeJoinCodeInput() {
 function bindMenuModeButtons() {
   if (modeCardsEl) modeCardsEl.addEventListener('click', onMenuModeClick);
 }
-function bindPrimaryMenuButtons() {
-  startBtn.addEventListener('click', onStartButtonClick);
-  multiplayerBtn.addEventListener('click', openMultiplayer);
-  if (multiplayerEl) multiplayerEl.addEventListener('click', onMultiplayerModeClick);
-  if (multiBackBtn) multiBackBtn.addEventListener('click', closeMultiplayer);
-  if (modeJoinBtn) modeJoinBtn.addEventListener('click', () => openJoinPick(modeJoinCodeEl.value, true));
-  if (modeJoinCodeEl) modeJoinCodeEl.addEventListener('input', onModeJoinCodeInput);
-  if (leaderboardBtn) leaderboardBtn.addEventListener('click', openLeaderboardFromMenu);
-  if (lbScrollEl) lbScrollEl.addEventListener('scroll', onLeaderboardScroll, { passive: true });
-  joinBtn.addEventListener('click', () => openJoinPick(joinCodeEl.value));
+function bindMenuEvent(el, ev, fn, opts) { if (el) el.addEventListener(ev, fn, opts); }
+function onMenuOverlayKeydown(e) {
+  if (isTextFieldTag(activeKeyTag(e)) || e.repeat || e.code !== 'Escape') return;
+  if (controlsIntroOpen()) { e.preventDefault(); hideControlsIntro(true); return; }
+  if (game.state === 'menu' && menuMode) { e.preventDefault(); onMenuBackClick(); }
+}
+function bindMenuOverlayButtons() {
+  bindMenuEvent(multiplayerEl, 'click', onMultiplayerModeClick);
+  bindMenuEvent(multiBackBtn, 'click', closeMultiplayer);
+  bindMenuEvent(modeJoinBtn, 'click', () => openJoinPick(modeJoinCodeEl.value, true));
+  bindMenuEvent(modeJoinCodeEl, 'input', onModeJoinCodeInput);
+  bindMenuEvent(leaderboardBtn, 'click', openLeaderboardFromMenu);
+  bindMenuEvent(howToFightBtn, 'click', openHowToFight);
+  bindMenuEvent(menuBackBtn, 'click', onMenuBackClick);
+  bindMenuEvent(lbScrollEl, 'scroll', onLeaderboardScroll, { passive: true });
+  window.addEventListener('keydown', onMenuOverlayKeydown);
+}
+function bindMenuSetupControls() {
   if (diffButtonsEl) diffButtonsEl.addEventListener('click', onDiffButtonsClick);
   bindRadioGroupArrows(classCardsEl, selectClassCard);
   bindRadioGroupArrows(diffButtonsEl, selectDiffCard);
   if (practiceChipsEl) practiceChipsEl.addEventListener('click', onPracticeChipsClick);
   bindMenuModeButtons();
+}
+function bindPrimaryMenuButtons() {
+  startBtn.addEventListener('click', onStartButtonClick);
+  multiplayerBtn.addEventListener('click', openMultiplayer);
+  joinBtn.addEventListener('click', () => openJoinPick(joinCodeEl.value));
+  bindMenuOverlayButtons();
+  bindMenuSetupControls();
 }
 
 function bindDuelResultButtons() {
@@ -10832,7 +10947,7 @@ function reflectBloodToggle() {
   // Keep the toggle label stable; aria-pressed carries the on/off state.
   btn.title = on ? 'Blood on' : 'Blood off';
   const lab = btn.querySelector('.audio-toggle-label');
-  if (lab) lab.textContent = on ? 'BLOOD ON' : 'BLOOD OFF';
+  if (lab) lab.textContent = on ? 'BLOOD: ON' : 'BLOOD: OFF';
 }
 function initBloodToggle() {
   const btn = document.getElementById('bloodToggle');

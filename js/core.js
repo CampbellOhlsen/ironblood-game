@@ -116,7 +116,7 @@
     // A huge stored/wire string is scanned only up to a bounded prefix so a
     // malformed name cannot burn the main thread in regex passes.
     const scan = cap > 0 && s.length > cap * 16 + 64 ? s.slice(0, cap * 16 + 64) : s;
-    return scan.replace(/[\u0000-\u001f\u007f<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, cap);
+    return scan.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, cap);
   }
 
   /**
@@ -362,18 +362,27 @@
   /** @param {number} c cycle number (1-based) @returns {number} boss speed multiplier (capped) */
   function cycleSpeedMul(c) { return Math.min(1.45, 1 + 0.08 * (c - 1)); }
 
-  /** Number of stage waves before every boss: the normal wave and the hard wave. */
-  const STAGE_WAVES = 2;
+  /** Number of stage waves before every boss: the normal wave, the hard wave and the final wave. */
+  const STAGE_WAVES = 3;
 
   /**
-   * Enemies and tuning for one stage wave. Wave 0 is the existing stage;
-   * wave 1 is the extra hard wave before the boss. Counts and ranged limits
-   * match the old stage for wave 0. The hard wave adds one foe (never more
-   * than the six spawn spots), makes every foe a little tougher and shortens
-   * its attack wind-up, recovery and rest.
+   * Clamp a wave number to a valid pre-boss wave index (0, 1 or 2). Anything
+   * out of range or malformed falls back to the nearest valid wave.
+   * @param {*} wave candidate wave index
+   * @returns {number}
+   */
+  function stageWaveIndex(wave) {
+    return Math.max(0, Math.min(STAGE_WAVES - 1, Math.floor(Number(wave) || 0)));
+  }
+
+  /**
+   * Enemies and tuning for one stage wave. Wave 0 is the normal stage; wave 1
+   * is the hard wave and wave 2 is the final wave before the boss. Every wave
+   * adds one foe up to the six spawn spots and steps up health, damage, speed
+   * and attack pace. Later cycles keep scaling through the same spec.
    * @param {number} cycle cycle number (1-based)
    * @param {number} partySize number of players
-   * @param {number} [wave=0] 0 = normal wave, 1 = hard wave
+   * @param {number} [wave=0] 0 = normal, 1 = hard, 2 = final wave
    * @returns {{wave: number, count: number, rangedCount: number, hpMul: number, dmgMul: number, speedMul: number, windupMul: number, recoverMul: number, gapMul: number}}
    */
   function stageInputCount(value) {
@@ -389,16 +398,19 @@
     const cyc = stageInputCount(cycle);
     const nP = stageInputCount(partySize);
     const base = stageWaveBase(cyc, nP);
-    if (!(Number(wave) >= 1)) {
+    const idx = stageWaveIndex(wave);
+    if (idx === 0) {
       return {
         wave: 0, count: base, rangedCount: stageRangedCount(base, cyc, nP),
         hpMul: 1, dmgMul: 1, speedMul: 1, windupMul: 1, recoverMul: 1, gapMul: 1
       };
     }
-    const count = Math.min(6, base + 1);
+    const count = Math.min(6, base + idx);
+    const hard = idx === 1;
     return {
-      wave: 1, count, rangedCount: stageRangedCount(count, cyc, nP),
-      hpMul: 1.24, dmgMul: 1.12, speedMul: 1.08, windupMul: 0.88, recoverMul: 0.92, gapMul: 0.85
+      wave: idx, count, rangedCount: stageRangedCount(count, cyc, nP),
+      hpMul: hard ? 1.24 : 1.46, dmgMul: hard ? 1.12 : 1.22, speedMul: hard ? 1.08 : 1.14,
+      windupMul: hard ? 0.88 : 0.8, recoverMul: hard ? 0.92 : 0.86, gapMul: hard ? 0.85 : 0.74
     };
   }
 
@@ -407,15 +419,15 @@
    * spawning until this many replacements have been used, then ends cleanly.
    * @param {number} cycle cycle number (1-based)
    * @param {number} partySize number of players
-   * @param {number} [wave=0] 0 = normal wave, 1 = hard wave
+   * @param {number} [wave=0] 0 = normal, 1 = hard, 2 = final wave
    * @returns {number} replacement count (capped at 6 per wave)
    */
   function stageWaveRespawns(cycle, partySize, wave) {
     const cyc = stageInputCount(cycle);
     const nP = stageInputCount(partySize);
-    const hard = Number(wave) >= 1 ? 1 : 0;
-    const extra = (nP >= 2 ? 1 : 0) + (cyc >= 3 ? 1 : 0);
-    return Math.min(6, 3 + hard + extra);
+    const step = stageWaveIndex(wave);
+    const extra = (step >= 1 ? 1 : 0) + (step >= 2 ? 1 : 0) + (nP >= 2 ? 1 : 0) + (cyc >= 3 ? 1 : 0);
+    return Math.min(6, 3 + extra);
   }
 
   /**
@@ -1012,6 +1024,43 @@
      STAGE SPAWN PLACEMENT
      ------------------------------------------------------------ */
 
+  /* Arena floor ellipse (same geometry as IB.ARENA) used to keep boss
+     projectiles and attached effects inside the fighting floor. */
+  const ARENA_FLOOR_DEFAULT = { cx: 640, cy: 462, rx: 560, ry: 224 };
+  function arenaFloorSpec(arena) {
+    const a = arena && typeof arena === 'object' ? arena : ARENA_FLOOR_DEFAULT;
+    return {
+      cx: Number.isFinite(a.cx) ? a.cx : ARENA_FLOOR_DEFAULT.cx,
+      cy: Number.isFinite(a.cy) ? a.cy : ARENA_FLOOR_DEFAULT.cy,
+      rx: Number.isFinite(a.rx) && a.rx > 0 ? a.rx : ARENA_FLOOR_DEFAULT.rx,
+      ry: Number.isFinite(a.ry) && a.ry > 0 ? a.ry : ARENA_FLOOR_DEFAULT.ry
+    };
+  }
+  /**
+   * Squared, normalized distance from the arena centre. Values above 1 are
+   * outside the floor ellipse.
+   */
+  function arenaFloorNorm(x, y, inset, arena) {
+    const a = arenaFloorSpec(arena);
+    const pad = Math.max(0, Number(inset) || 0);
+    const rx = Math.max(1, a.rx - pad), ry = Math.max(1, a.ry - pad * .72);
+    const nx = ((Number(x) || 0) - a.cx) / rx, ny = ((Number(y) || 0) - a.cy) / ry;
+    return nx * nx + ny * ny;
+  }
+  function inArenaFloor(x, y, inset, arena) {
+    return arenaFloorNorm(x, y, inset, arena) <= 1;
+  }
+  /** Clamp a point to the arena floor ellipse (inset keeps a sprite radius inside). */
+  function clampToArenaFloor(x, y, inset, arena) {
+    const a = arenaFloorSpec(arena);
+    const pad = Math.max(0, Number(inset) || 0);
+    const rx = Math.max(1, a.rx - pad), ry = Math.max(1, a.ry - pad * .72);
+    const nx = ((Number(x) || 0) - a.cx) / rx, ny = ((Number(y) || 0) - a.cy) / ry;
+    const l = Math.hypot(nx, ny);
+    if (l > 1) return { x: a.cx + nx / l * rx, y: a.cy + ny / l * ry, hit: true };
+    return { x: Number(x) || 0, y: Number(y) || 0, hit: false };
+  }
+
   const SPAWN_ARENA_DEFAULT = { cx: 640, cy: 462, rx: 560, ry: 224 };
   const SPAWN_PLAYER_CLEAR = 150;
   const SPAWN_ENEMY_GAP = 24;
@@ -1547,11 +1596,12 @@
   }
 
   return {
-    GYS, NAME_MAX, CHARGE_HOLD_DELAY, CHARGE_READY_WINDOW, CHARGE_WARN_TIME, BOON_SCALE, BOON_POOLS, BOON_UNSEEN_MULT, SAVE_VERSION, VOLUME_DEFAULT, STAGE_WAVES,
+    GYS, NAME_MAX, CHARGE_HOLD_DELAY, CHARGE_READY_WINDOW, CHARGE_WARN_TIME, BOON_SCALE, BOON_POOLS, BOON_UNSEEN_MULT, SAVE_VERSION, VOLUME_DEFAULT, STAGE_WAVES, stageWaveIndex,
     clamp, lerp, angDiff, formatScore, formatTime, escapeHtml, cleanPlayerName, cleanDiscordId, safeColor, normalizeRoomCode,
     resolvePlayerName, cleanParty, partyFromRun, freshSaga, canChangeClass, volumePanelKey,
     partyKey, leaderboardRunNote, inputSignature, needsFullSnapshot,
     cycleHpMul, cycleDmgMul, cycleSpeedMul, cycleUpText, coopVictoryCopy, stageWaveSpec, stageWaveRespawns,
+    ARENA_FLOOR_DEFAULT, arenaFloorNorm, inArenaFloor, clampToArenaFloor,
     fxFightPlan, fxPrewarmPlan,
     boonPowerOf, boonScaleFor, boonScalePct, hasBoonScale,
     BOON_SYNERGIES, activeSynergies, synergyById, synergiesFinishedBy, synergyPowerOf,

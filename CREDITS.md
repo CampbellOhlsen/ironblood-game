@@ -7,6 +7,15 @@
   "Sign in with Discord" button, following Discord's brand guidelines.
   Discord and the Discord logo are trademarks of Discord Inc.
 
+## Menu emblem and pixel font
+
+- `assets/emblem-vikings.png`: pixel-art Viking emblem (horned helmet,
+  crossed axes and blood-red flames on a transparent background) created for
+  the IRONBLOOD pixel menu restyle.
+- `assets/fonts/VT323-Regular.ttf`: VT323 by Peter Hull, distributed under the
+  SIL Open Font License 1.1; bundled locally so the pixel menu font loads
+  without a network request.
+
 The characters, small stage foes and boss attack effects in IRONBLOOD use
 free pixel-art sprite packs from these sources. All packs are CC0 or CC BY
 4.0 (commercial use allowed). Arena backdrops, hazards, particles, UI,

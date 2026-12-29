@@ -82,7 +82,7 @@
     // Keep the toggle label stable; aria-pressed carries the on/off state.
     toggleBtn.setAttribute('aria-label', 'Mute sound');
     toggleBtn.title = muted ? 'Sound off' : 'Sound on';
-    if (labelEl) labelEl.textContent = muted ? 'SOUND OFF' : 'SOUND ON';
+    if (labelEl) labelEl.textContent = muted ? 'SOUND: OFF' : 'SOUND: ON';
   }
 
   function applyMuteGain() {

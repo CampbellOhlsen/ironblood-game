@@ -68,98 +68,118 @@
       <div class="menu-presence" id="menuPresence" role="status" aria-live="polite" data-state="checking" title="Players with the game open right now">
         <span class="presence-dot" aria-hidden="true"></span><span class="presence-text" id="menuPresenceText">checking players...</span>
       </div>
-      <div class="menu-inner">
-        <div class="menu-kicker">THE SAGA OF THE DAMNED</div>
-        <h1 class="logo">IRONBLOOD</h1>
-        <div class="tagline"><span></span>A GRIM VIKING BOSS RUSH<span></span></div>
-        <p class="lede">Ten cursed lords guard the fjord.<br>Take up your weapon. Break them all. Or bring your warband.</p>
-
-        <div class="name-row menu-name-row">
-          <label class="name-label" for="menuName">VIKING NAME</label>
-          <input id="menuName" class="name-input" type="text" maxlength="14" placeholder="BJORN" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Your Viking name">
-          <button class="discord-btn hidden" id="menuDiscordBtn" type="button"><img class="discord-logo" src="assets/discord-logo.svg" alt="" width="22" height="17"><span>Sign in with Discord</span></button>
-        </div>
-        <div class="discord-locked hidden" id="menuDiscordLock"><span class="discord-lock-text"><img class="discord-logo" src="assets/discord-logo.svg" alt="" width="16" height="12">NAME FROM DISCORD · LOCKED</span><button class="discord-signout" id="menuDiscordSignout" type="button">Sign out</button></div>
-        <div class="discord-status" id="menuDiscordStatus" role="status" aria-live="polite"></div>
-        <div class="name-error" id="menuNameError" role="alert" aria-live="assertive"></div>
-
-        <div class="mode-pick" id="modePick" aria-label="Choose game mode">
-          <div class="class-pick-label">CHOOSE YOUR MODE</div>
-          <div class="mode-pick-cards" id="modeCards" role="radiogroup" aria-label="Game mode">
-            <button class="mode-card menu-mode-card" id="soloModeBtn" type="button" role="radio" aria-checked="false" data-menu-mode="solo">
-              <span class="mode-name">SOLO SAGA</span>
-              <span class="mode-count">1 PLAYER</span>
-              <span class="mode-desc">Ten cursed lords. One Viking. Full saga save and leaderboard.</span>
-            </button>
-            <button class="mode-card menu-mode-card" id="multiModeBtn" type="button" role="radio" aria-checked="false" data-menu-mode="multiplayer">
-              <span class="mode-name">MULTIPLAYER</span>
-              <span class="mode-count">1-4 PLAYERS</span>
-              <span class="mode-desc">PvP duels or a PvE raid. Choose class and raid difficulty next.</span>
-            </button>
-          </div>
-        </div>
-
-        <div class="menu-setup hidden" id="menuSetup">
-          <div class="class-pick" id="classPick" aria-label="Choose your class">
-            <div class="class-pick-label" id="classPickLabel">CHOOSE YOUR VIKING</div>
-            <div class="class-cards" id="classCards" role="radiogroup" aria-label="Class"></div>
-          </div>
-
-          <div class="diff-pick" id="diffPick" aria-label="Choose difficulty">
-            <div class="class-pick-label">DIFFICULTY</div>
-            <div class="diff-buttons" id="diffButtons" role="radiogroup" aria-label="Difficulty">
-              <button class="diff-btn" type="button" role="radio" aria-checked="false" data-diff="easy">EASY</button>
-              <button class="diff-btn" type="button" role="radio" aria-checked="false" data-diff="normal">NORMAL</button>
-              <button class="diff-btn" type="button" role="radio" aria-checked="false" data-diff="hard">HARD</button>
+      <div class="menu-shell">
+        <div class="menu-brand">
+          <img class="menu-emblem" src="assets/emblem-vikings.png" alt="Ironblood Viking emblem" width="540" height="540" draggable="false">
+          <h1 class="logo">IRONBLOOD</h1>
+          <div class="tagline">A GRIM VIKING BOSS RUSH</div>
+          <div class="menu-rule" aria-hidden="true"></div>
+          <div class="menu-facts">10 LORDS · 5 ARENAS · 4 VIKINGS</div>
+          <div class="menu-save" aria-live="polite">
+            <div class="menu-cycle-row">
+              <span class="menu-cycle" id="menuCycle">CYCLE 1</span>
+              <span class="menu-best" id="menuBest">HIGHEST SAGA: 0</span>
+              <button class="btn-mini menu-end-run hidden" id="endRunBtn" type="button" aria-haspopup="dialog" aria-controls="endRunConfirm" title="Clear the saved run so you can pick a new Viking and start fresh."><svg class="btn-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"/></svg><span class="btn-label">END CURRENT RUN</span></button>
+              <span class="menu-end-note hidden" id="menuEndNote">CLEARS SAVED PROGRESS SO YOU CAN PICK A NEW VIKING</span>
             </div>
-            <div class="diff-desc" id="diffDesc">The intended saga. Bosses fight at full strength.</div>
-            <div class="menu-mode-hint" id="menuModeHint"></div>
+            <div class="menu-progress" id="menuProgress">NEXT: BOSS 1 OF 10</div>
+            <div class="menu-boons" id="menuBoons">NO BOONS CARRIED YET</div>
           </div>
         </div>
 
-        <div class="menu-actions">
-          <button class="btn btn-primary" id="startBtn" type="button"><svg class="btn-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20 4l-9.5 9.5M20 4h-5M20 4v5M7.5 11.5l5 5M8.8 15.2L4.5 19.5"/><circle cx="4.2" cy="19.8" r="1.1" fill="currentColor" stroke="none"/></svg><span class="btn-label" id="startBtnLabel">PLAY SOLO</span></button>
-          <button class="btn btn-secondary" id="multiplayerBtn" type="button"><svg class="btn-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 4l10.5 10.5M12.5 16.5l4-4M15.5 15.5l4 4M4 4h3.2M4 4v3.2M20 4L9.5 14.5M11.5 16.5l-4-4M8.5 15.5l-4 4M20 4h-3.2M20 4v3.2"/></svg><span class="btn-label">MULTIPLAYER</span></button>
-          <button class="btn btn-secondary" id="leaderboardBtn" type="button"><svg class="btn-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M8 4h8v5a4 4 0 0 1-8 0V4zM8 6H5v1.6A2.4 2.4 0 0 0 7.4 10M16 6h3v1.6A2.4 2.4 0 0 1 16.6 10M12 13v4M8 20h8M9.5 17h5"/></svg><span class="btn-label">LEADERBOARD</span></button>
-        </div>
+        <div class="menu-right">
+          <div class="menu-panel">
+            <div class="menu-home" id="menuHome">
+              <div class="menu-panel-head">
+                <div class="menu-panel-kicker">MAIN MENU</div>
+                <h2 class="menu-panel-title">CHOOSE YOUR PATH</h2>
+              </div>
 
-        <div class="join-row">
-          <span class="join-label">HAVE A CODE?</span>
-          <input id="joinCode" type="text" maxlength="6" placeholder="ABC123" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Room code">
-          <button class="btn-mini" id="joinBtn" type="button"><svg class="btn-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M13 4H5v16h8M10 12h10M16 8l4 4-4 4"/></svg><span class="btn-label">JOIN ROOM</span></button>
-        </div>
-        <div class="menu-status" id="menuStatus" role="status"></div>
-        <div class="save-warning hidden" id="saveWarning" role="alert">
-          <b id="saveWarningTitle">SAVED PROGRESS WAS DAMAGED</b>
-          <span id="saveWarningText">Your saved saga could not be read and was reset. Old progress was lost, so the game has started a fresh saga.</span>
-        </div>
+              <div class="mode-pick" id="modePick" aria-label="Choose game mode">
+                <div class="mode-pick-cards" id="modeCards" role="radiogroup" aria-label="Game mode">
+                  <button class="mode-card menu-mode-card menu-mode-solo" id="soloModeBtn" type="button" role="radio" aria-checked="false" data-menu-mode="solo">
+                    <span class="mode-name">SOLO SAGA</span>
+                    <span class="mode-note">THE FULL RUN</span>
+                  </button>
+                  <button class="mode-card menu-mode-card menu-mode-multi" id="multiModeBtn" type="button" role="radio" aria-checked="false" data-menu-mode="multiplayer">
+                    <span class="mode-name">MULTIPLAYER</span>
+                    <span class="mode-note">PVP · CO-OP</span>
+                  </button>
+                </div>
+              </div>
 
-        <div class="replay-box hidden" id="replayBox" aria-label="Replay a defeated boss">
-          <div class="replay-head"><span class="replay-title">REPLAY A DEFEATED BOSS</span><span class="replay-tag">SEPARATE FROM PLAY SOLO</span></div>
-          <div class="practice-row hidden" id="practiceRow">
-            <span class="practice-chips" id="practiceChips"></span>
+              <div class="menu-util-row">
+                <button class="btn btn-outline btn-util" id="leaderboardBtn" type="button"><svg class="btn-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M8 4h8v5a4 4 0 0 1-8 0V4zM8 6H5v1.6A2.4 2.4 0 0 0 7.4 10M16 6h3v1.6A2.4 2.4 0 0 1 16.6 10M12 13v4M8 20h8M9.5 17h5"/></svg><span class="btn-label">LEADERBOARD</span></button>
+                <button class="btn btn-outline btn-util" id="howToFightBtn" type="button"><svg class="btn-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 4h14v16H5zM9 8h6M9 12h6M9 16h4"/></svg><span class="btn-label">HOW TO FIGHT</span></button>
+              </div>
+
+              <div class="menu-name-block">
+                <label class="name-label" for="menuName">YOUR VIKING NAME</label>
+                <div class="name-row menu-name-row">
+                  <input id="menuName" class="name-input" type="text" maxlength="14" placeholder="BJORN" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Your Viking name">
+                  <button class="discord-btn hidden" id="menuDiscordBtn" type="button"><img class="discord-logo" src="assets/discord-logo.svg" alt="" width="22" height="17"><span>Sign in with Discord</span></button>
+                </div>
+                <div class="discord-locked hidden" id="menuDiscordLock"><span class="discord-lock-text"><img class="discord-logo" src="assets/discord-logo.svg" alt="" width="16" height="12">NAME FROM DISCORD · LOCKED</span><button class="discord-signout" id="menuDiscordSignout" type="button">Sign out</button></div>
+                <div class="discord-status" id="menuDiscordStatus" role="status" aria-live="polite"></div>
+                <div class="name-error" id="menuNameError" role="alert" aria-live="assertive"></div>
+              </div>
+
+              <div class="join-row menu-join-row">
+                <span class="join-label">HAVE A ROOM CODE?</span>
+                <input id="joinCode" type="text" maxlength="6" placeholder="ABC123" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Room code">
+                <button class="btn-mini" id="joinBtn" type="button"><svg class="btn-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M13 4H5v16h8M10 12h10M16 8l4 4-4 4"/></svg><span class="btn-label">JOIN ROOM</span></button>
+              </div>
+              <div class="menu-status" id="menuStatus" role="status"></div>
+              <div class="save-warning hidden" id="saveWarning" role="alert">
+                <b id="saveWarningTitle">SAVED PROGRESS WAS DAMAGED</b>
+                <span id="saveWarningText">Your saved saga could not be read and was reset. Old progress was lost, so the game has started a fresh saga.</span>
+              </div>
+            </div>
+
+            <div class="menu-setup hidden" id="menuSetup">
+              <div class="menu-setup-head">
+                <div class="menu-setup-titles">
+                  <div class="menu-panel-kicker" id="menuSetupKicker">SOLO SAGA</div>
+                  <h2 class="menu-setup-title" id="menuSetupTitle">FORGE YOUR VIKING</h2>
+                </div>
+                <button class="btn btn-outline btn-back" id="menuBackBtn" type="button"><svg class="btn-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M10 4H5v16h5M14 8l4 4-4 4M8 12h10"/></svg><span class="btn-label">BACK</span></button>
+              </div>
+
+              <div class="class-pick" id="classPick" aria-label="Choose your class">
+                <div class="class-pick-label" id="classPickLabel">1 · CHOOSE YOUR CLASS</div>
+                <div class="class-cards" id="classCards" role="radiogroup" aria-label="Class"></div>
+              </div>
+
+              <div class="diff-pick" id="diffPick" aria-label="Choose difficulty">
+                <div class="class-pick-label" id="diffPickLabel">2 · CHOOSE YOUR DIFFICULTY</div>
+                <div class="diff-buttons" id="diffButtons" role="radiogroup" aria-label="Difficulty">
+                  <button class="diff-btn" type="button" role="radio" aria-checked="false" data-diff="easy">EASY</button>
+                  <button class="diff-btn" type="button" role="radio" aria-checked="false" data-diff="normal">NORMAL</button>
+                  <button class="diff-btn" type="button" role="radio" aria-checked="false" data-diff="hard">HARD</button>
+                </div>
+                <div class="diff-desc" id="diffDesc">The intended saga. Bosses fight at full strength.</div>
+                <div class="menu-mode-hint" id="menuModeHint"></div>
+              </div>
+
+              <div class="menu-actions">
+                <button class="btn btn-primary btn-begin" id="startBtn" type="button"><svg class="btn-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20 4l-9.5 9.5M20 4h-5M20 4v5M7.5 11.5l5 5M8.8 15.2L4.5 19.5"/><circle cx="4.2" cy="19.8" r="1.1" fill="currentColor" stroke="none"/></svg><span class="btn-label" id="startBtnLabel">BEGIN THE SAGA</span></button>
+                <button class="btn btn-secondary" id="multiplayerBtn" type="button"><svg class="btn-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 4l10.5 10.5M12.5 16.5l4-4M15.5 15.5l4 4M4 4h3.2M4 4v3.2M20 4L9.5 14.5M11.5 16.5l-4-4M8.5 15.5l-4 4M20 4h-3.2M20 4v3.2"/></svg><span class="btn-label">MULTIPLAYER</span></button>
+              </div>
+            </div>
           </div>
-          <div class="replay-note">NO SAVE CHANGES · NO LEADERBOARD ENTRY</div>
-        </div>
 
-        <div class="press-hint">PRESS ENTER TO START</div>
-        <div class="controls">
-          <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><span>MOVE</span></div>
-          <div><kbd>J</kbd><span>or</span><kbd>LMB</kbd><span>STRIKE · HOLD TO CHARGE</span></div>
-          <div><kbd>B</kbd><span>or</span><kbd>RMB</kbd><span>BLOCK · HOLD TO GUARD THE FRONT</span></div>
-          <div><kbd>SHIFT</kbd><span>DASH</span></div>
-        </div>
-        <div class="menu-save" aria-live="polite">
-          <div class="menu-cycle-row">
-            <span class="menu-cycle" id="menuCycle">CYCLE 1</span>
-            <span class="menu-best" id="menuBest">HIGHEST SAGA: 0</span>
-            <button class="btn-mini menu-end-run hidden" id="endRunBtn" type="button" aria-haspopup="dialog" aria-controls="endRunConfirm" title="Clear the saved run so you can pick a new Viking and start fresh."><svg class="btn-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"/></svg><span class="btn-label">END CURRENT RUN</span></button>
-            <span class="menu-end-note hidden" id="menuEndNote">CLEARS SAVED PROGRESS SO YOU CAN PICK A NEW VIKING</span>
+          <div class="replay-box hidden" id="replayBox" aria-label="Replay a defeated boss">
+            <div class="replay-head"><span class="replay-title">REPLAY A DEFEATED BOSS</span><span class="replay-tag">SEPARATE FROM PLAY SOLO</span></div>
+            <div class="practice-row hidden" id="practiceRow">
+              <span class="practice-chips" id="practiceChips"></span>
+            </div>
+            <div class="replay-note">NO SAVE CHANGES · NO LEADERBOARD ENTRY</div>
           </div>
-          <div class="menu-progress" id="menuProgress">NEXT: BOSS 1 OF 10</div>
-          <div class="menu-boons" id="menuBoons">NO BOONS CARRIED YET</div>
+
+          <div class="press-hint">ESC TO GO BACK · CLASS AND DIFFICULTY ARE SAVED ON THIS DEVICE</div>
         </div>
       </div>
+
       <div class="run-end-overlay hidden" id="endRunConfirm">
         <div class="run-end-card" role="alertdialog" aria-modal="true" aria-labelledby="endRunTitle" aria-describedby="endRunText">
           <div class="quit-title" id="endRunTitle">END CURRENT RUN?</div>
@@ -448,13 +468,13 @@
     <button class="audio-toggle" id="audioToggle" type="button" aria-label="Mute sound" title="Sound on" aria-pressed="false">
       <svg class="audio-on" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.3 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
       <svg class="audio-off" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor"/><path d="M16 9.5l5 5M21 9.5l-5 5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
-      <span class="audio-toggle-label">SOUND ON</span>
+      <span class="audio-toggle-label">SOUND: ON</span>
     </button>
 
     <button class="audio-toggle blood-toggle" id="bloodToggle" type="button" aria-label="Blood effects" title="Blood on" aria-pressed="true">
       <svg class="blood-on" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3c3.6 4.2 6.2 7.5 6.2 10.6A6.2 6.2 0 0 1 12 20a6.2 6.2 0 0 1-6.2-6.4C5.8 10.5 8.4 7.2 12 3z" fill="currentColor"/><path d="M9.6 13.6c.2 1.9 1.1 3 2.8 3.3" fill="none" stroke="rgba(255,255,255,.55)" stroke-width="1.6" stroke-linecap="round"/></svg>
       <svg class="blood-off" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3c3.6 4.2 6.2 7.5 6.2 10.6A6.2 6.2 0 0 1 12 20a6.2 6.2 0 0 1-6.2-6.4C5.8 10.5 8.4 7.2 12 3z" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M5.5 5.5l13 13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
-      <span class="audio-toggle-label">BLOOD ON</span>
+      <span class="audio-toggle-label">BLOOD: ON</span>
     </button>
 
     <!-- Music and effects volume; shown on the title screen and the pause screen while SOUND is on -->
