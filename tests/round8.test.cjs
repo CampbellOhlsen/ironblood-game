@@ -214,7 +214,7 @@ test('round 8: storage cleared while open resets the menu save with a clear aler
 
 test('round 8: focus loss pauses solo/host fights and resets input; guest keeps playing; audio resumes', () => {
   const calls = [];
-  const sandbox = loadFns(['pauseOnFocusLoss', 'onWindowBlur', 'onVisibilityChange', 'detailDocHidden'], {
+  const sandbox = loadFns(['pauseOnFocusLoss', 'onWindowBlur', 'onVisibilityChange', 'detailDocHidden', 'flushGuestNeutralInput', 'noteVisibleWake'], {
     game: { state: 'playing' }, net: { mode: 'solo' }, devPanelOpen: () => false,
     document: { visibilityState: 'hidden' },
     resetInput() { calls.push('reset'); }, pauseHostGame() { calls.push('pause'); }

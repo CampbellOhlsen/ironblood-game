@@ -1935,6 +1935,23 @@ function resetInput() {
   if (blk) blk.classList.remove('down');
 }
 
+/* A host pause also stops guest inputs: clear every fighter's held charge and
+   block and the remote input flags, so a guest charge held at the pause is not
+   auto-released on the first frame after the host resumes. */
+function clearPlayerHeldInput(p) {
+  if (!p) return;
+  p.tapQueued = 0;
+  p.charging = false; p.chargeT = 0; p.chargeHoldT = 0; p.chargeReadyT = 0; p.chargeExpiredHold = false;
+  p.blocking = false; p.blockT = 0;
+  if (p.netIsRemote) {
+    p.netAtk = false; p.netPrevAtk = false; p.netBlk = false; p.netDash = false;
+    if (p.netMove) { p.netMove.x = 0; p.netMove.y = 0; }
+  }
+}
+function clearPartyHeldInput() {
+  for (const p of players) clearPlayerHeldInput(p);
+}
+
 // A very short press can start and end between two simulation frames, so the
 // release queues a light tap instead of a charge.
 function queueLocalTap() {
@@ -3004,7 +3021,7 @@ function killBoss() {
 }
 
 function finishBossDeath(b) {
-  if (b !== boss || b.state !== 'dying') return;
+  if (b !== boss || b.state !== 'dying' || game.state !== 'playing') return;
   if (game.practice != null || game.roundIndex >= BOSSES.length - 1) {
     endGame(true);
   } else {
@@ -5513,7 +5530,10 @@ function updateFieldFrame(dt) {
   updateBursts(dt);
 }
 function updateAllDownState(dt) {
-  if (game.state === 'playing' && players.length > 0 && !anyAlive()) {
+  // A boss already in its death animation has been killed: the pending kill
+  // must resolve to the upgrade/victory screen even if every player is down or
+  // the last teammate quits during the animation.
+  if (game.state === 'playing' && players.length > 0 && !anyAlive() && !(boss && boss.state === 'dying')) {
     game.allDownT += dt;
     if (game.allDownT >= 1.25) endGame(false);
   } else {
@@ -6771,7 +6791,7 @@ function resetNetToSolo() {
   net.mode = 'solo'; net.code = null; net.hostId = null; net.welcome = false; net.status = 'offline'; net.myId = 0; net.joinAttempts = 0; net.hostTries = 0;
   net.structSig = ''; net.lastFullSnapAt = 0; net.lastInputSig = ''; net.lastInputSentAt = 0;
   net.snapSeq = 0; net.lastSnapSeq = 0; net.inputSeq = 0;
-  net.pvp = false; net.lastHostSeenAt = 0;
+  net.pvp = false; net.lastHostSeenAt = 0; net.hiddenAt = 0;
   nextNetId = 1;
 }
 function shouldResetSagaOnLeave(wasHost, wasGuest, wasPvp, coopUnstarted) {
@@ -7077,6 +7097,12 @@ function moveNum(v) {
 }
 function hostHandleInput(conn, p, data) {
   if (inputSeqStale(p, data)) return;
+  if (data.c) {
+    // Hidden or blurred guest: drop its held charge without firing it.
+    p.netMove.x = 0; p.netMove.y = 0;
+    clearPlayerHeldInput(p);
+    return;
+  }
   let nx = clamp(moveNum(data.x), -1, 1), ny = clamp(moveNum(data.y), -1, 1);
   const l = Math.hypot(nx, ny);
   if (l > 1) { nx /= l; ny /= l; }
@@ -8378,9 +8404,9 @@ function guestUpdateAim(lp, now) {
   setPlayerAim(lp, ang);
 }
 /** Build the guest input packet; booleans are normalised by Core.inputSignature. */
-function buildGuestInput(lp, mv, tap, dash) {
+function buildGuestInput(lp, mv, tap, dash, cancel) {
   const alive = game.state === 'playing' && !!lp && !lp.dead;
-  return {
+  const msg = {
     t: 'in', x: Math.round(mv.x * 100) / 100, y: Math.round(mv.y * 100) / 100,
     a: Math.round((lp ? lp.aimAngle : -Math.PI / 2) * 100) / 100,
     atk: alive && attackHeldLocal(),
@@ -8388,6 +8414,8 @@ function buildGuestInput(lp, mv, tap, dash) {
     tap: tap,
     d: !!dash
   };
+  if (cancel) msg.c = 1;
+  return msg;
 }
 /** Urgent packets always go; held input goes on a 200 ms heartbeat or change. */
 function guestInputDue(urgent, now, sig) {
@@ -8399,7 +8427,7 @@ function guestInputDue(urgent, now, sig) {
 function guestInputUrgent(force, tap) {
   return !!force || tap > 0 || !!net.dashRequest;
 }
-function guestSendInput(force) {
+function guestSendInput(force, cancel) {
   if (!guestCanSend()) return;
   const now = performance.now();
   const tap = input.tapQueued || 0;
@@ -8409,7 +8437,7 @@ function guestSendInput(force) {
   if (lp && !lp.dead) guestUpdateAim(lp, now);
   const dash = net.dashRequest;
   net.dashRequest = false;
-  const msg = buildGuestInput(lp, getMoveInput(), tap, dash);
+  const msg = buildGuestInput(lp, getMoveInput(), tap, dash, cancel);
   msg.sq = ++net.inputSeq;
   input.tapQueued = 0;
   // Held input is sent only when it changes, with a 5 Hz heartbeat so a lost
@@ -8568,7 +8596,7 @@ function checkSilentPvpRivals(now) {
   }
 }
 function hostNetTick(now) {
-  if (game.state === 'upgrade' && now - game.upgradeAt > 30000) hostAutoPick();
+  if (game.state === 'upgrade' && !detailDocHidden() && now - game.upgradeAt > 30000) hostAutoPick();
   if (net.pvp) checkSilentPvpRivals(now);
   if (net.conns.size > 0 && now - net.lastSnapAt >= SNAP_MS) hostSendSnapshot();
 }
@@ -8673,6 +8701,7 @@ function pauseHostGame() {
   if (card) card.classList.remove('guest', 'local-pause');
   pauseEl.classList.remove('hidden');
   showQuitConfirm(false);
+  clearPartyHeldInput();
   if (quitBtn) setBtnText(quitBtn, quitBtnLabel, 'QUIT RUN');
   syncNameInputs();
   setTouchVisible(false);
@@ -9081,12 +9110,38 @@ function pauseOnFocusLoss() {
   if (game.state !== 'playing' || net.mode === 'guest' || devPanelOpen()) return;
   pauseHostGame();
 }
+function flushGuestNeutralInput() {
+  // A hidden guest stops sending frames at once; send one neutral packet now
+  // so the host does not keep walking or charging the guest while it sleeps.
+  if (net.mode === 'guest' && game.state === 'playing' && typeof guestSendInput === 'function') guestSendInput(true, true);
+}
 function onWindowBlur() {
   resetInput();
+  flushGuestNeutralInput();
   pauseOnFocusLoss();
 }
+function noteVisibleWake() {
+  const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+  // Give a waking guest the full 7 s silence window to receive fresh snapshots
+  // instead of kicking the raid because the sleep outlasted lastHostSeenAt.
+  if (net.mode === 'guest' && net.welcome) net.lastHostSeenAt = now;
+  // Hidden time must not count toward the host's 30 s upgrade auto-pick.
+  if (net.hiddenAt) {
+    if (game.state === 'upgrade' && net.mode === 'host') game.upgradeAt += now - net.hiddenAt;
+    net.hiddenAt = 0;
+  }
+}
+function onWindowFocus() { noteVisibleWake(); }
 function onVisibilityChange() {
-  if (detailDocHidden()) { resetInput(); pauseOnFocusLoss(); }
+  if (detailDocHidden()) {
+    const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    if (!net.hiddenAt) net.hiddenAt = now;
+    resetInput();
+    flushGuestNeutralInput();
+    pauseOnFocusLoss();
+    return;
+  }
+  noteVisibleWake();
 }
 function detailDocHidden() {
   return typeof document !== 'undefined' && document.visibilityState === 'hidden';
@@ -9124,6 +9179,7 @@ function bindKeyboardAndMouse() {
   window.addEventListener('keydown', onKeyDown);
   window.addEventListener('keyup', onKeyUp);
   window.addEventListener('blur', onWindowBlur);
+  window.addEventListener('focus', onWindowFocus);
   window.addEventListener('mousemove', onWindowMouseMove, { passive: true });
   window.addEventListener('mousedown', onWindowMouseDown);
   window.addEventListener('mouseup', onWindowMouseUp);
@@ -9314,16 +9370,39 @@ function bindDocumentClickBlur() {
   document.addEventListener('click', onDocumentClick);
 }
 
+/* Save a valid name that is still focused when the tab closes; normal name
+   saves only run on blur/Enter, so closing a tab right after typing could
+   otherwise lose the name. */
+function flushPendingNameSave() {
+  const field = document.activeElement;
+  const naming = field === menuNameEl || field === lobbyNameEl;
+  if (!naming || !nameDraftAllowed(field.value)) return false;
+  const nm = cleanPlayerName(field.value);
+  if (nm === save.name) return false;
+  nameMustPick = false;
+  save.name = nm;
+  syncNameFields(nm, field);
+  return true;
+}
 function onPageHide() {
   // Tell the host this guest is leaving, then run the full teardown so no
   // timers, listeners or peer handles stay alive while the page unloads.
   if (net.mode === 'guest' && net.conn && net.conn.open) sendGuest({ t: 'bye' });
   if (copyLinkTimer) { clearTimeout(copyLinkTimer); copyLinkTimer = 0; }
+  if (typeof flushPendingNameSave === 'function' && flushPendingNameSave() && typeof writeSave === 'function') writeSave();
   destroyPeer();
+}
+function onPageShow(e) {
+  if (!e || !e.persisted) return;
+  resetInput();
+  // A page restored from the back/forward cache has no live peer link; return
+  // online modes to a clean menu instead of leaving a frozen raid behind.
+  if (net.mode === 'host' || net.mode === 'guest') goToMenu('The online session ended while the page was away.', '');
 }
 
 function bindPageHide() {
   window.addEventListener('pagehide', onPageHide);
+  window.addEventListener('pageshow', onPageShow);
 }
 
 const joyState = { id: null, baseX: 0, baseY: 0, r: 48, zone: null, knob: null };
