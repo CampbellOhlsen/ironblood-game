@@ -657,8 +657,13 @@ ends ffa/1v1 on the last Viking standing and 2v2 when a whole team falls;
 `endPvpRound()` sends `en` with `{ pvp: true, winnerId, winnerName, loserId,
 loserName, winnerTeam }` (`winnerTeam` only in 2v2). A dropped rival triggers
 the `abandoned` form of `en` on the host or the `THE HOST LEFT` overlay on
-the guest. PvP results never call `recordEndRun`, `saveBest`,
-`resetSagaProgress` or `applyFreshSaga`.
+the guest. The guest sanitizer keeps exactly the duel fields `{ pvp,
+abandoned, silent, title, text, winnerId, loserId, winnerName, loserName,
+winnerTeam }` (empty `title` unless the host sent one, so the abandoned
+fallback stays `DUEL ENDED`), and no raid end fields (`victory`, `board`,
+`party`, `runId`, `score`) enter a duel result; raid results are sanitized
+separately with `pvp: false` and no duel fields. PvP results never call
+`recordEndRun`, `saveBest`, `resetSagaProgress` or `applyFreshSaga`.
 
 Sending rates and omission rules:
 

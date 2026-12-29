@@ -471,6 +471,50 @@ test('discord worker OAuth start, callback and session use state, PKCE, identify
   }
 });
 
+test('discord worker consumes concurrent callbacks and logins exactly once', async () => {
+  const mod = await loadWorker();
+  const worker = mod.default;
+  const db = makeOAuthD1();
+  const env = Object.assign({ PRESENCE_DB: db, PRESENCE_CLEANUP_MS: 60000 }, DISCORD_ENV);
+  const origin = 'https://campbellohlsen.github.io';
+  const nonce = 'q'.repeat(24);
+  const start = await worker.fetch(new Request('https://presence.test/auth/discord/start?origin=' + encodeURIComponent(origin) + '&nonce=' + nonce), env);
+  const state = new URL(start.headers.get('location')).searchParams.get('state');
+  const originalFetch = globalThis.fetch;
+  let tokenCalls = 0;
+  globalThis.fetch = async (url) => {
+    if (String(url) === 'https://discord.com/api/oauth2/token') {
+      tokenCalls++;
+      return new Response(JSON.stringify({ access_token: 'test-access-token', token_type: 'Bearer', scope: 'identify' }), { status: 200, headers: { 'content-type': 'application/json' } });
+    }
+    if (String(url) === 'https://discord.com/api/users/@me') {
+      return new Response(JSON.stringify({ id: '123456789012345678', username: 'ragnar' }), { status: 200, headers: { 'content-type': 'application/json' } });
+    }
+    throw new Error('unexpected fetch: ' + url);
+  };
+  try {
+    const callback = () => worker.fetch(new Request('https://presence.test/auth/discord/callback?code=auth-code-123&state=' + encodeURIComponent(state)), env);
+    const callbacks = await Promise.all([callback(), callback()]);
+    assert.deepEqual(callbacks.map(r => r.status).sort(), [200, 400], 'one concurrent callback wins, one is refused');
+    assert.equal(tokenCalls, 1, 'Discord token endpoint is called once for a reused state');
+    assert.equal(db.states.size, 0);
+    assert.equal(db.codes.size, 1);
+    const loginCode = Array.from(db.codes.keys())[0];
+    const redeem = () => worker.fetch(new Request('https://presence.test/auth/discord/session', {
+      method: 'POST', headers: { 'content-type': 'text/plain;charset=UTF-8', origin }, body: JSON.stringify({ code: loginCode })
+    }), env);
+    const exchanges = await Promise.all([redeem(), redeem()]);
+    assert.deepEqual(exchanges.map(r => r.status).sort(), [200, 400], 'one concurrent login redeem wins, one is refused');
+    const refused = exchanges.find(r => r.status === 400);
+    assert.equal((await refused.json()).error, 'invalid_code');
+    const accepted = exchanges.find(r => r.status === 200);
+    assert.equal((await accepted.json()).ok, true);
+    assert.equal(db.codes.size, 0, 'the login code is consumed once');
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test('discord worker callback and session reject errors, expired records and bad requests', async () => {
   const mod = await loadWorker();
   const worker = mod.default;

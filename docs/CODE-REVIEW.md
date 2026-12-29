@@ -3176,3 +3176,109 @@ the Multiplayer mode screens.
 - Remaining external check: a real Discord sign-in/sign-out round-trip and
   signed score post still need the owner's Discord account; the Worker paths
   are covered by tests and curl.
+
+## Part U — Round 16 deep audit (2026-12-29)
+
+Scope: real-tab co-op and PvP matches to their result screens, mid-fight
+reconnect, production Worker OAuth reject paths, a 30+ minute memory soak
+across all ten phase-2 overlays, multi-touch/touch-only phone play, and the
+full desktop/phone sweep.
+
+### Findings and fixes
+
+1. **Guest duel result payload mixed raid fields into PvP results.**
+   Observed live in the 1v1, 2v2 and free-for-all guest tabs: `game.endInfo`
+   carried the correct duel winner fields plus `victory:false`,
+   `practice:false`, `newBest:false`, `cycle:1`, `roundIndex:0`,
+   `title:"DUEL ENDED"`, `kicker:""`, `text:""`, `next:""`, zeroed raid score
+   fields, `board:null`, `party:[]` and a `runId`; the host's payload had only
+   the PvP fields. The result screen rendered correctly, but the guest shape
+   could feed raid-only logic and gave normal duels a title meant for an
+   abandoned result. `sanitizeEndInfo` now dispatches to a dedicated
+   `sanitizeDuelEndInfo` with exactly `{ pvp, abandoned, silent, title, text,
+   winnerId, loserId, winnerName, loserName, winnerTeam }` (title stays empty
+   unless the host sent one, so `duelEndTitleText` keeps its `DUEL ENDED`
+   fallback for an untitled abandoned result); raid results use
+   `sanitizeEndCore` with `pvp:false` and no duel fields. The now-unused
+   `addDuelEndFields` and `clearDuelEndFields` helpers were removed.
+   **Evidence:** `tests/round16-audit.test.cjs` asserts the exact key sets for
+   normal duel, abandoned duel and raid payloads, plus clamping of title,
+   text, names, winner id and winner team; live guest tabs after the release
+   deploy are checked below.
+2. **One-time OAuth callback and login-code redemption had no concurrency
+   test.** Sequential replay was already covered (reused state 400, reused
+   login code 400 `invalid_code`) and production curl verified the reject
+   paths, but simultaneous requests were untested. Added a Worker test that
+   launches two callbacks with the same state (statuses `[200, 400]`, one
+   Discord token exchange, state removed, one login code stored) and two
+   session redeems with the same login code (statuses `[200, 400]`, the
+   losing reply `invalid_code`, the winning reply `ok:true`, code removed).
+   **Evidence:** `tests/discord.test.cjs` now has 11 tests, all passing.
+
+### Verified live before the release deploy
+
+- **PvE co-op round (Easy, two real tabs, real keyboard):** both players
+  cleared stage wave 0 and hard wave 1, Skarn spawned and died, both reached
+  the upgrade screen for round 0 with three cards, both picked card 1 and
+  entered round 1 as `playing` with their boons; closing the guest mid-round
+  left the host playing.
+- **1v1 (room `389TKR`, 1280×720):** both players started, the fight ended
+  with host DEFEAT and guest VICTORY, both tabs held the same
+  `winnerId:1 winnerName:HALVAR loserId:0 loserName:BJORN`, rematch was
+  visible and enabled, and a guest rematch click reset both to `playing`.
+  Closing the guest mid-fight produced `OPPONENT LEFT` / `HALVAR left the
+  duel.` on the host with rematch hidden and disabled. Zero errors, bad
+  responses or failed requests.
+- **2v2 (room `PHW3ZZ`, four tabs):** Bjorn + Astrið vs Halvar + Sigrun;
+  team A VICTORY, team B DEFEAT, all four tabs held the same `winnerTeam:0`
+  and winner fields; host rematch reset all four to `playing`. Zero errors.
+- **Free-for-all (room `U2GY2V`, four tabs):** lobby kicker `FOUR VIKINGS ·
+  ONE SURVIVOR`, 4/4 players; guest Bjorn won, the other three saw DEFEAT
+  with the same `winnerId:1`; a guest rematch reset all four. Zero errors.
+- **Mid-fight PvE rejoin (room `GS8V3E`):** guest closed during stage wave 0
+  (host stayed `playing` with one player); a new guest tab joined the same
+  room as Halvar and resumed `playing` with `welcome:true`, 2 players, one
+  connection, the correct slot/class and lobby/touch hidden. Zero errors.
+- **Production Worker `https://ironblood-presence-qga9kt.freebuff.site`:**
+  `/health` 200; `POST /leaderboard` with no auth 401
+  `discord_sign_in_required` and with `Bearer bad.token` 401; `POST
+  /presence` and `POST /leaderboard` from `https://evil.example` 403
+  `origin_not_allowed`; `/auth/discord/start` wrong origin 400 and allowed
+  origin 302 to Discord with state/PKCE/identify; `/auth/discord/session`
+  wrong origin 403 and unknown code 400 `invalid_code`; a fresh allowed
+  state with a fake Discord code returned the popup `ok:false,error:"failed"`
+  and a second callback with the same state returned 400 expired-link.
+- **30.4-minute soak (`?r16soak`, 1,826 s, 184 samples):** all ten phase-2
+  overlays cycled (281 boss changes, overlay on for every sample), nine full
+  modes/PvE lobby/leaderboard/2v2 lobby/1v1 lobby cycles (27 Peer sockets
+  created, 27 closed, 0 active, 0 errored), page listener total 103 for every
+  sample, one pending timeout and one RAF throughout, zero page or console
+  errors, three long tasks only at startup and the t≈381–383 s mode churn
+  (max 75 ms). Heap sawtoothed 10.4–29.19 MB with buckets 13.09 → 15.38 →
+  15.71 → 17.97 → 20.56 → 19.63 MB; after CDP `HeapProfiler.collectGarbage`
+  the heap was 9.46 MB (runtime) / 9.22 MB (performance metric), below the
+  16.5 MB first sample, so no leak or monotonic drift.
+- **Multi-touch and touch-only boss (phone 844×390, touch, CDP touch
+  events):** joystick + held STRIKE with two fingers produced
+  `touchMoveX:-0.94`, `touchAttack:true`, `charging:true`, axe down; a third
+  finger during charge started DASH (`dashT:0.067`, joystick still
+  `-0.94`), and holding STRIKE resumed charging after the dash; block +
+  movement worked with two fingers. A solo touch-only Easy run cleared both
+  waves and Skarn in 35.45 s, reached the upgrade screen with three cards,
+  tapped a card, started round 2 with one boon and the touch controls still
+  visible; zero errors.
+
+### Sweep and live release checks
+
+After the release deploy the full sweep is repeated on the final live commit
+in the release report: every class, every arena, all ten transformed bosses,
+saves, leaderboard, charged-attack ready light-up, console errors and failed
+requests at 1280×720, 2560×1440 and phone 844×390 touch, plus a live PvP guest
+check of the slimmed duel `endInfo` and a cache-busted hash match.
+
+### Remaining external check
+
+A real Discord OAuth sign-in, signed score post and sign-out still need the
+owner's own Discord account. The Worker's reject paths, one-time state/code
+handling (including concurrency) and production endpoints are verified; no
+valid Discord login code can be created without that account.

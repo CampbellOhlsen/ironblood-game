@@ -8,6 +8,39 @@ All notable changes to IRONBLOOD are listed here. The format follows
 
 ### Added
 
+- 2026-12-29: round-16 deep audit. Guest PvP duel end results now use a
+  dedicated sanitizer: only the duel fields `{ pvp, abandoned, silent, title,
+  text, winnerId, loserId, winnerName, loserName, winnerTeam }` cross the
+  wire, with an empty title unless the host sent one, so raid fields
+  (`victory`, `practice`, `cycle`, `roundIndex`, score fields, `board`,
+  `party`, `runId`) and the placeholder `DUEL ENDED` title no longer leak into
+  a guest's duel result; raid results are sanitized separately with
+  `pvp:false` and no duel fields. The unused `addDuelEndFields` and
+  `clearDuelEndFields` helpers were removed. Added
+  `tests/round16-audit.test.cjs` (1 test) and a concurrent one-time OAuth
+  consumption test in `tests/discord.test.cjs` (two parallel callbacks with
+  the same state yield one 200 and one 400 and one Discord token exchange;
+  two parallel logins with the same code yield one 200 and one 400).
+  **Checks:** 312 tests pass (310 existing + 2 new); `js/core.js` coverage
+  remains 100 % lines, 99.36 % branches and 100 % functions; complexity guard
+  passed. Live round-16 audit before the release: PvE co-op round completed by
+  two players through both stage waves and Skarn to the upgrade screen, boon
+  pick and round 2; 1v1, 2v2 and free-for-all played to their result screens
+  with matching winner fields on every tab, rematch from host and guest, and
+  an abandoned `OPPONENT LEFT` screen on mid-fight disconnect; mid-fight PvE
+  disconnect and rejoin resumed playing with the new guest; production Worker
+  reject paths returned 401 (no/bad session), 403 (wrong origin), 400
+  (reused OAuth state, invalid login code) without using the owner's Discord
+  account; a 30.4-minute live soak (1,826 s, 184 samples) cycled all ten
+  phase-2 overlays (281 boss changes), nine full mode-screen/lobby/leaderboard
+  cycles (27 Peer sockets created, 27 closed, 0 active/errored) with 103
+  listeners throughout, one timeout and one RAF throughout, zero console or
+  page errors, only three startup/navigation long tasks (max 75 ms) and a
+  post-GC heap of 9.46 MB (below the 16.5 MB first sample); touch-only phone
+  play killed Skarn through both waves and the upgrade screen with two-finger
+  joystick + held STRIKE, a third-finger dash during charge, and block +
+  movement. Full live sweep after the release deploy is recorded in
+  `docs/CODE-REVIEW.md` Part U.
 - 2026-12-29: round-15 deep audit. `js/bosstransform.js` now caches every radial
   and linear gradient per canvas context (64-key bound, LRU refresh only at
   the cap): ember columns, light shafts, veils, wave ribbons, Syldr orbs and

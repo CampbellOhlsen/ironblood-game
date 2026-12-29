@@ -8405,7 +8405,7 @@ function sanitizeEndCore(en) {
     victory: !!en.victory,
     practice: !!en.practice,
     newBest: !!en.newBest,
-    pvp: !!en.pvp,
+    pvp: false,
     cycle: Math.max(1, Math.floor(finiteOr(en.cycle, 1))),
     roundIndex: Math.max(0, Math.floor(finiteOr(en.roundIndex, 0))),
     title: endCopyText(en.title, 120, ''),
@@ -8423,28 +8423,24 @@ function sanitizeEndCore(en) {
     runId: endRunId(en.runId)
   };
 }
-function addDuelEndFields(info, en) {
-  info.abandoned = !!en.abandoned;
-  info.silent = !!en.silent;
-  info.title = endCopyText(en.title, 120, 'DUEL ENDED');
-  info.text = endCopyText(en.text, 300, '');
-  info.winnerId = en.winnerId == null ? null : finiteOr(en.winnerId, null);
-  info.loserId = en.loserId == null ? null : finiteOr(en.loserId, null);
-  info.winnerName = endCopyText(en.winnerName, 32, '');
-  info.loserName = endCopyText(en.loserName, 32, '');
-  info.winnerTeam = en.winnerTeam == null ? null : finiteOr(en.winnerTeam, null);
-}
-function clearDuelEndFields(info) {
-  info.abandoned = false; info.silent = false;
-  info.winnerId = null; info.loserId = null; info.winnerName = ''; info.loserName = ''; info.winnerTeam = null;
+function sanitizeDuelEndInfo(en) {
+  return {
+    pvp: true,
+    abandoned: !!en.abandoned,
+    silent: !!en.silent,
+    title: endCopyText(en.title, 120, ''),
+    text: endCopyText(en.text, 300, ''),
+    winnerId: en.winnerId == null ? null : finiteOr(en.winnerId, null),
+    loserId: en.loserId == null ? null : finiteOr(en.loserId, null),
+    winnerName: endCopyText(en.winnerName, 32, ''),
+    loserName: endCopyText(en.loserName, 32, ''),
+    winnerTeam: en.winnerTeam == null ? null : finiteOr(en.winnerTeam, null)
+  };
 }
 /** Validate the end/duel result payload a host sends to its guests. */
 function sanitizeEndInfo(en) {
   if (!en || typeof en !== 'object') return null;
-  const info = sanitizeEndCore(en);
-  if (info.pvp) addDuelEndFields(info, en);
-  else clearDuelEndFields(info);
-  return info;
+  return en.pvp ? sanitizeDuelEndInfo(en) : sanitizeEndCore(en);
 }
 
 /** Apply the scalar game fields of a guest snapshot. */
