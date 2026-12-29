@@ -83,9 +83,9 @@ function makeOAuthD1() {
   const states = new Map(), codes = new Map(), log = [];
   function statement(sql, args) {
     return {
-      bind(...values) { return statement(sql, values); },
+      bind(...values) { return statement(sql, values);     },
       async run() {
-        if (/^CREATE (TABLE|INDEX)/.test(sql)) return {};
+        if (/^CREATE (TABLE|INDEX)/.test(sql) || /^ALTER TABLE/.test(sql)) return {};
         if (sql === 'DELETE FROM discord_oauth_states WHERE expires_at < ?') {
           let changes = 0;
           for (const [k, v] of states) if (v.expires_at < args[0]) { states.delete(k); changes++; }
@@ -149,19 +149,20 @@ async function loadWorker() {
 
 const DISCORD_ENV = {
   DISCORD_CLIENT_ID: '123456789012345678',
-  DISCORD_CLIENT_SECRET: 'test-client-secret-value'
+  DISCORD_OAUTH2: 'test-oauth2-secret-value'
 };
+const SESSION_TOKEN = 'c'.repeat(32) + '.' + 's'.repeat(32);
 
 test('discord config is hidden by default, uses the approved wording and official logo colour', () => {
-  assert.equal(D.CLIENT_ID, '');
-  assert.equal(D.isConfigured(), false);
+  assert.equal(D.CLIENT_ID, '1587314860222324758');
+  assert.equal(D.isConfigured(), true);
   assert.equal(D.isConfigured(''), false);
   assert.equal(D.isConfigured('not-a-snowflake'), false);
   assert.equal(D.isConfigured(' 123456789012345678'), false);
   assert.equal(D.isConfigured('123456789012345678'), true);
   assert.equal(D.START_PATH, '/auth/discord/start');
   assert.equal(D.SESSION_PATH, '/auth/discord/session');
-  assert.match(D.WORKER_BASE, /^https:\/\/ironblood-presence-[a-z0-9-]+\.freebuff\.site$/);
+  assert.equal(D.WORKER_BASE, 'https://ironblood-presence-qga9kt.freebuff.site');
 
   const menu = html.slice(html.indexOf('<section class="screen" id="menu"'), html.indexOf('</section>', html.indexOf('<section class="screen" id="menu"')));
   const lobby = html.slice(html.indexOf('<section class="screen hidden" id="lobby"'), html.indexOf('</section>', html.indexOf('<section class="screen hidden" id="lobby"')));
@@ -186,7 +187,7 @@ test('discord config is hidden by default, uses the approved wording and officia
   assert.match(css, /\.name-input\.discord-locked-input/);
   assert.ok(html.indexOf('js/discord.js') > 0 && html.indexOf('js/discord.js') < html.indexOf('js/game.js'), 'discord client loads before the game');
   assert.match(fs.readFileSync(path.join(root, 'CREDITS.md'), 'utf8'), /assets\/discord-logo\.svg/);
-  assert.equal(/DISCORD_CLIENT_SECRET|client_secret|access_token/.test(fs.readFileSync(path.join(root, 'js/discord.js'), 'utf8')), false, 'no secret or token in the client');
+  assert.equal(/DISCORD_OAUTH2|DISCORD_CLIENT_SECRET|client_secret|access_token/.test(fs.readFileSync(path.join(root, 'js/discord.js'), 'utf8')), false, 'no secret or Discord access token in the client');
 });
 
 test('discord OAuth source uses identify only, state, PKCE and no bot token', () => {
@@ -194,7 +195,8 @@ test('discord OAuth source uses identify only, state, PKCE and no bot token', ()
   assert.match(workerSrc, /code_challenge_method: 'S256'/);
   assert.match(workerSrc, /scope: DISCORD_SCOPE/);
   assert.match(workerSrc, /discord_oauth_states/);
-  assert.match(workerSrc, /DISCORD_CLIENT_SECRET/);
+  assert.match(workerSrc, /DISCORD_OAUTH2/);
+  assert.equal(/DISCORD_CLIENT_SECRET/.test(workerSrc), false, 'Worker uses the DISCORD_OAUTH2 secret name');
   assert.equal(/DISCORD_BOT_TOKEN|bot_token|\bscope:\s*['"][^'"]*\bbot\b/i.test(workerSrc), false);
   assert.equal(/scope:.*identify.*\s/.test(''), false);
   assert.equal((workerSrc.match(/scope:/g) || []).length, 1, 'only one scope field in the Worker');
@@ -259,10 +261,10 @@ test('discord client builds the start URL, checks origin/nonce and redeems one-t
   const calls = [];
   const fakeFetch = async (u, init) => {
     calls.push({ url: u, init });
-    return { ok: true, json: async () => ({ ok: true, user: { id: '123456789012345678', username: 'ragnar' } }) };
+    return { ok: true, json: async () => ({ ok: true, user: { id: '123456789012345678', username: 'ragnar' }, token: SESSION_TOKEN }) };
   };
   const user = await D.redeemCode(D.WORKER_BASE, 'c'.repeat(40), fakeFetch);
-  assert.deepEqual(user, { id: '123456789012345678', username: 'ragnar' });
+  assert.deepEqual(user, { id: '123456789012345678', username: 'ragnar', token: SESSION_TOKEN });
   assert.equal(calls.length, 1);
   assert.equal(calls[0].url, D.WORKER_BASE + '/auth/discord/session');
   assert.equal(calls[0].init.method, 'POST');
@@ -271,8 +273,9 @@ test('discord client builds the start URL, checks origin/nonce and redeems one-t
   assert.equal(calls[0].init.credentials, 'omit');
   assert.equal(await D.redeemCode(D.WORKER_BASE, 'bad code', fakeFetch), null);
   assert.equal(await D.redeemCode(D.WORKER_BASE, 'c'.repeat(40), async () => ({ ok: false, status: 400 })), null);
-  assert.equal(await D.redeemCode(D.WORKER_BASE, 'c'.repeat(40), async () => ({ ok: true, json: async () => ({ ok: true, user: { id: 'abc', username: 'ragnar' } }) })), null);
-  assert.equal(await D.redeemCode(D.WORKER_BASE, 'c'.repeat(40), async () => ({ ok: true, json: async () => ({ ok: true, user: { id: '123', username: '  ' } }) })), null);
+  assert.equal(await D.redeemCode(D.WORKER_BASE, 'c'.repeat(40), async () => ({ ok: true, json: async () => ({ ok: true, user: { id: 'abc', username: 'ragnar' }, token: SESSION_TOKEN }) })), null);
+  assert.equal(await D.redeemCode(D.WORKER_BASE, 'c'.repeat(40), async () => ({ ok: true, json: async () => ({ ok: true, user: { id: '123', username: '  ' }, token: SESSION_TOKEN }) })), null);
+  assert.equal(await D.redeemCode(D.WORKER_BASE, 'c'.repeat(40), async () => ({ ok: true, json: async () => ({ ok: true, user: { id: '123', username: 'ragnar' } }) })), null, 'missing session token is refused');
   assert.equal(await D.redeemCode(D.WORKER_BASE, 'c'.repeat(40), async () => { throw new Error('down'); }), null);
 });
 
@@ -286,7 +289,7 @@ test('discord client popup flow waits for matching nonce, redeems the code and h
   const popup = { closed: false };
   const openPopup = (url) => { opened = url; return popup; };
   let fetchCount = 0;
-  const fetchFn = async () => { fetchCount++; return { ok: true, json: async () => ({ ok: true, user: { id: '123456789012345678', username: 'ragnar' } }) }; };
+  const fetchFn = async () => { fetchCount++; return { ok: true, json: async () => ({ ok: true, user: { id: '123456789012345678', username: 'ragnar' }, token: SESSION_TOKEN }) }; };
 
   const disabled = D.createDiscordAuth({ clientId: '', openPopup });
   assert.deepEqual(await disabled.signIn(origin), { ok: false, error: 'disabled' });
@@ -310,7 +313,7 @@ test('discord client popup flow waits for matching nonce, redeems the code and h
   listeners[0]({ origin: workerOrigin, data: { type: D.MSG_TYPE, nonce: 'x'.repeat(24), ok: true, code: 'c'.repeat(40) } });
   assert.equal(fetchCount, 0);
   listeners[0]({ origin: workerOrigin, data: { type: D.MSG_TYPE, nonce, ok: true, code: 'c'.repeat(40) } });
-  assert.deepEqual(await pending, { ok: true, user: { id: '123456789012345678', username: 'ragnar' } });
+  assert.deepEqual(await pending, { ok: true, user: { id: '123456789012345678', username: 'ragnar', token: SESSION_TOKEN } });
   assert.equal(fetchCount, 1);
   assert.equal(listeners.length, 0, 'listener removed after success');
   assert.equal(auth.isPending(), false);
@@ -356,7 +359,7 @@ test('discord worker OAuth start, callback and session use state, PKCE, identify
   const nonce = 'n'.repeat(24);
 
   // Disabled until both Worker secrets exist.
-  for (const missing of [{ PRESENCE_DB: db }, { PRESENCE_DB: db, DISCORD_CLIENT_ID: DISCORD_ENV.DISCORD_CLIENT_ID }, { PRESENCE_DB: db, DISCORD_CLIENT_SECRET: DISCORD_ENV.DISCORD_CLIENT_SECRET }, { PRESENCE_DB: db, DISCORD_CLIENT_ID: 'nope', DISCORD_CLIENT_SECRET: 'x' }]) {
+  for (const missing of [{ PRESENCE_DB: db }, { PRESENCE_DB: db, DISCORD_CLIENT_ID: DISCORD_ENV.DISCORD_CLIENT_ID }, { PRESENCE_DB: db, DISCORD_OAUTH2: DISCORD_ENV.DISCORD_OAUTH2 }, { PRESENCE_DB: db, DISCORD_CLIENT_ID: 'nope', DISCORD_OAUTH2: 'x' }, { PRESENCE_DB: db, DISCORD_CLIENT_ID: DISCORD_ENV.DISCORD_CLIENT_ID, DISCORD_CLIENT_SECRET: 'wrong-name' }]) {
     const res = await worker.fetch(new Request('https://presence.test/auth/discord/start?origin=' + encodeURIComponent(origin) + '&nonce=' + nonce), missing);
     assert.equal(res.status, 503);
     assert.equal((await res.json()).error, 'discord_disabled');
@@ -413,7 +416,7 @@ test('discord worker OAuth start, callback and session use state, PKCE, identify
     assert.ok(page.indexOf(JSON.stringify(origin)) > 0);
     assert.ok(page.indexOf(nonce) > 0);
     assert.equal(page.indexOf('test-access-token'), -1, 'access token never reaches the browser page');
-    assert.equal(page.indexOf(DISCORD_ENV.DISCORD_CLIENT_SECRET), -1, 'client secret never reaches the browser page');
+    assert.equal(page.indexOf(DISCORD_ENV.DISCORD_OAUTH2), -1, 'client secret never reaches the browser page');
     assert.equal(db.states.has(state), false, 'state is one-time and deleted');
     assert.equal(db.codes.size, 1);
     const loginCode = Array.from(db.codes.keys())[0];
@@ -429,7 +432,7 @@ test('discord worker OAuth start, callback and session use state, PKCE, identify
     assert.equal(tokenBody.get('grant_type'), 'authorization_code');
     assert.equal(tokenBody.get('code'), 'auth-code-123');
     assert.equal(tokenBody.get('client_id'), DISCORD_ENV.DISCORD_CLIENT_ID);
-    assert.equal(tokenBody.get('client_secret'), DISCORD_ENV.DISCORD_CLIENT_SECRET);
+    assert.equal(tokenBody.get('client_secret'), DISCORD_ENV.DISCORD_OAUTH2);
     assert.equal(tokenBody.get('redirect_uri'), 'https://presence.test/auth/discord/callback');
     assert.equal(tokenBody.get('code_verifier'), row.verifier);
     assert.equal(tokenBody.has('scope'), false, 'token exchange does not add scopes');
@@ -447,8 +450,15 @@ test('discord worker OAuth start, callback and session use state, PKCE, identify
     }), env);
     assert.equal(exchange.status, 200);
     const exchanged = await exchange.json();
-    assert.deepEqual(exchanged, { ok: true, user: { id: '123456789012345678', username: 'ragnar' } });
-    assert.equal(JSON.stringify(exchanged).indexOf('test-access-token'), -1, 'no token in session reply');
+    assert.equal(exchanged.ok, true);
+    assert.deepEqual(exchanged.user, { id: '123456789012345678', username: 'ragnar' });
+    assert.match(exchanged.token, /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/);
+    assert.equal(exchanged.token.indexOf('test-oauth2-secret-value'), -1, 'secret never appears in the session token');
+    const verified = await T.verifyDiscordSession(env, exchanged.token, Date.now());
+    assert.deepEqual(verified, { id: '123456789012345678', username: 'ragnar' });
+    assert.equal(await T.verifyDiscordSession(env, exchanged.token + 'x', Date.now()), null);
+    assert.equal(await T.verifyDiscordSession(env, exchanged.token, Date.now() + T.DISCORD_SESSION_TTL_MS + 1), null);
+    assert.equal(JSON.stringify(exchanged).indexOf('test-access-token'), -1, 'no Discord access token in session reply');
     const again = await worker.fetch(new Request('https://presence.test/auth/discord/session', {
       method: 'POST', headers: { 'content-type': 'text/plain;charset=UTF-8', origin }, body: JSON.stringify({ code: loginCode })
     }), env);
@@ -571,12 +581,20 @@ test('discord sign-in fills and locks both name fields, survives reload, and sig
   const menuDiscordStatus = makeEl('menuDiscordStatus'), lobbyDiscordStatus = makeEl('lobbyDiscordStatus');
   const menuEl = makeEl('menu');
   const save = { name: '', discordId: '', class: 'bjorn' };
+  const store = new Map();
+  const localStorage = {
+    getItem: (k) => (store.has(k) ? store.get(k) : null),
+    setItem: (k, v) => { store.set(k, String(v)); },
+    removeItem: (k) => { store.delete(k); }
+  };
   let configured = true;
   let writes = 0;
   const appliedNames = [];
   const statuses = [];
   const env = {
-    Core, save, menuEl, menuNameEl, lobbyNameEl,
+    Core, save, menuEl, menuNameEl, lobbyNameEl, localStorage,
+    DISCORD_TOKEN_RE: /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/,
+    DISCORD_SESSION_KEY: 'ironblood.discord.session',
     NAME_FIELDS: [menuNameEl, lobbyNameEl],
     DISCORD_SIGNIN_BTNS: [menuDiscordBtn, lobbyDiscordBtn],
     DISCORD_LOCK_ELS: [menuDiscordLock, lobbyDiscordLock],
@@ -598,6 +616,7 @@ test('discord sign-in fills and locks both name fields, survives reload, and sig
   const ctx = loadFns([
     'defaultSave', 'applyParsedSave', 'discordLocked', 'discordDisplayName', 'discordConfigured',
     'syncDiscordButton', 'syncDiscordField', 'syncDiscordUi', 'validDiscordUser', 'applyLinkedNameLocal',
+    'writeDiscordToken', 'readDiscordToken',
     'applyDiscordSignIn', 'signOutDiscord', 'nameDraftAllowed', 'checkNameInput',
     'setSavedName', 'flushPendingNameSave'
   ], env);
@@ -612,9 +631,11 @@ test('discord sign-in fills and locks both name fields, survives reload, and sig
   assert.equal(save.name, 'RUNE');
 
   // Sign-in fills the username and locks both fields and both screens.
-  assert.equal(ctx.applyDiscordSignIn({ id: '123456789012345678', username: 'ragnar' }), true);
+  const firstToken = SESSION_TOKEN;
+  assert.equal(ctx.applyDiscordSignIn({ id: '123456789012345678', username: 'ragnar', token: firstToken }), true);
   assert.equal(save.name, 'ragnar');
   assert.equal(save.discordId, '123456789012345678');
+  assert.equal(store.get('ironblood.discord.session'), firstToken, 'posting token is stored for the signed-in session');
   assert.equal(writes, 2);
   assert.deepEqual(appliedNames, ['RUNE', 'ragnar']);
   assert.equal(menuNameEl.value, 'ragnar');
@@ -658,6 +679,7 @@ test('discord sign-in fills and locks both name fields, survives reload, and sig
   while (statuses.length) statuses.pop();
   assert.equal(ctx.signOutDiscord(), true);
   assert.equal(save.discordId, '');
+  assert.equal(store.has('ironblood.discord.session'), false, 'sign-out removes the posting token');
   assert.equal(save.name, 'ragnar', 'the current name stays as a starting point for free entry');
   assert.equal(menuNameEl.readOnly, false);
   assert.equal(lobbyNameEl.readOnly, false);
@@ -673,11 +695,12 @@ test('discord sign-in fills and locks both name fields, survives reload, and sig
   // A Discord username that fails the game filter is refused, not locked in.
   save.name = ''; save.discordId = '';
   const beforeBad = writes;
-  assert.equal(ctx.applyDiscordSignIn({ id: '987654321098765432', username: 'BADNAME' }), false);
+  assert.equal(ctx.applyDiscordSignIn({ id: '987654321098765432', username: 'BADNAME', token: SESSION_TOKEN }), false);
   assert.equal(save.discordId, '');
   assert.equal(save.name, '');
   assert.equal(writes, beforeBad);
-  assert.equal(ctx.applyDiscordSignIn({ id: 'not-numeric', username: 'FREYA' }), false);
+  assert.equal(ctx.applyDiscordSignIn({ id: 'not-numeric', username: 'FREYA', token: SESSION_TOKEN }), false);
+  assert.equal(ctx.applyDiscordSignIn({ id: '123456789012345678', username: 'ragnar' }), false, 'no session token means no lock');
 
   // With no client id configured, buttons stay hidden but free name entry works.
   configured = false;

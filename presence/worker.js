@@ -32,6 +32,8 @@ const DISCORD_ME_URL = 'https://discord.com/api/users/@me';
 const DISCORD_SCOPE = 'identify';
 const DISCORD_STATE_TTL_MS = 600000;
 const DISCORD_CODE_TTL_MS = 120000;
+const DISCORD_SESSION_TTL_MS = 2592000000;
+const DISCORD_SESSION_MAX = 1200;
 const DISCORD_BODY_MAX = 512;
 const DISCORD_STATE_RE = /^[A-Za-z0-9_-]{32,128}$/;
 const DISCORD_CODE_RE = /^[A-Za-z0-9_-]{32,128}$/;
@@ -68,8 +70,11 @@ async function ensureSchema(env) {
     'CREATE INDEX IF NOT EXISTS idx_presence_last_seen ON presence(last_seen)'
   ).run();
   await db.prepare(
-    'CREATE TABLE IF NOT EXISTS runs (id TEXT PRIMARY KEY, name TEXT NOT NULL, cls TEXT NOT NULL, cycle INTEGER NOT NULL, diff TEXT NOT NULL, score INTEGER NOT NULL, bosses INTEGER NOT NULL, party TEXT NOT NULL, at INTEGER NOT NULL)'
+    'CREATE TABLE IF NOT EXISTS runs (id TEXT PRIMARY KEY, name TEXT NOT NULL, cls TEXT NOT NULL, cycle INTEGER NOT NULL, diff TEXT NOT NULL, score INTEGER NOT NULL, bosses INTEGER NOT NULL, party TEXT NOT NULL, at INTEGER NOT NULL, discord_id TEXT NOT NULL DEFAULT \'\')'
   ).run();
+  try {
+    await db.prepare("ALTER TABLE runs ADD COLUMN discord_id TEXT NOT NULL DEFAULT ''").run();
+  } catch (err) { /* older tables gain the column once; new tables already have it */ }
   await db.prepare(
     'CREATE INDEX IF NOT EXISTS idx_runs_board ON runs(score DESC, at DESC, id ASC)'
   ).run();
@@ -375,12 +380,33 @@ async function leaderboardLimitError(request, env, run, now) {
   return null;
 }
 
-async function upsertRun(env, run) {
+async function upsertRun(env, run, discordId) {
   await env.PRESENCE_DB.prepare(
-    'INSERT INTO runs (id, name, cls, cycle, diff, score, bosses, party, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ' +
+    'INSERT INTO runs (id, name, cls, cycle, diff, score, bosses, party, at, discord_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ' +
     'ON CONFLICT(id) DO UPDATE SET name = excluded.name, cls = excluded.cls, cycle = excluded.cycle, diff = excluded.diff, ' +
-    'score = excluded.score, bosses = excluded.bosses, party = excluded.party, at = excluded.at'
-  ).bind(run.id, run.name, run.cls, run.cycle, run.diff, run.score, run.bosses, JSON.stringify(run.party), run.at).run();
+    'score = excluded.score, bosses = excluded.bosses, party = excluded.party, at = excluded.at, discord_id = excluded.discord_id'
+  ).bind(run.id, run.name, run.cls, run.cycle, run.diff, run.score, run.bosses, JSON.stringify(run.party), run.at, discordId || '').run();
+}
+
+function bearerToken(request) {
+  const header = request.headers.get('authorization') || '';
+  const match = /^Bearer\s+(.+)$/i.exec(header);
+  return match ? match[1].trim() : '';
+}
+
+async function handleLeaderboardPost(request, env, now, author) {
+  if (declaredTooLarge(request, RUN_BODY_MAX)) return json({ error: 'too_large' }, 413);
+  const read = await readBodyLimited(request, RUN_BODY_MAX);
+  if (read.error) return json({ error: read.error }, read.status);
+  const parsed = parseRunBody(read.raw, now);
+  if (parsed.error) return json({ error: parsed.error }, parsed.status);
+  const run = parsed.run;
+  const limited = await leaderboardLimitError(request, env, run, now);
+  if (limited) return json({ error: limited.error }, limited.status);
+  await upsertRun(env, run, author.id);
+  await markNameSubmitted(env, nameCooldownKey(run.name), now);
+  await cleanupRateTables(env, now);
+  return json({ ok: true, run, count: await countRuns(env) });
 }
 
 async function handleLeaderboard(request, env) {
@@ -391,19 +417,12 @@ async function handleLeaderboard(request, env) {
   if (!originAllowed(request.headers.get('origin') || '')) {
     return json({ error: 'origin_not_allowed' }, 403);
   }
-  if (declaredTooLarge(request, RUN_BODY_MAX)) return json({ error: 'too_large' }, 413);
-  const read = await readBodyLimited(request, RUN_BODY_MAX);
-  if (read.error) return json({ error: read.error }, read.status);
   const now = Date.now();
-  const parsed = parseRunBody(read.raw, now);
-  if (parsed.error) return json({ error: parsed.error }, parsed.status);
-  const run = parsed.run;
-  const limited = await leaderboardLimitError(request, env, run, now);
-  if (limited) return json({ error: limited.error }, limited.status);
-  await upsertRun(env, run);
-  await markNameSubmitted(env, nameCooldownKey(run.name), now);
-  await cleanupRateTables(env, now);
-  return json({ ok: true, run, count: await countRuns(env) });
+  const author = await verifyDiscordSession(env, bearerToken(request), now);
+  if (!author) {
+    return json({ error: 'discord_sign_in_required', message: 'Sign in with Discord to post a score.' }, 401);
+  }
+  return await handleLeaderboardPost(request, env, now, author);
 }
 
 /* ---- Discord sign-in: OAuth2 authorization code flow with state + PKCE ---- */
@@ -414,7 +433,7 @@ function discordClientId(env) {
 }
 
 function discordClientSecret(env) {
-  return env && typeof env.DISCORD_CLIENT_SECRET === 'string' ? env.DISCORD_CLIENT_SECRET : '';
+  return env && typeof env.DISCORD_OAUTH2 === 'string' ? env.DISCORD_OAUTH2 : '';
 }
 
 function discordConfigured(env) {
@@ -680,9 +699,76 @@ async function handleDiscordSession(request, env) {
   if (!originAllowed(request.headers.get('origin') || '')) return json({ error: 'origin_not_allowed' }, 403);
   const parsed = await readDiscordSessionCode(request);
   if (parsed.error) return json({ error: parsed.error }, parsed.status);
-  const user = await consumeDiscordLoginCode(env, parsed.code, Date.now());
+  const now = Date.now();
+  const user = await consumeDiscordLoginCode(env, parsed.code, now);
   if (!user) return json({ error: 'invalid_code' }, 400);
-  return json({ ok: true, user });
+  const token = await signDiscordSession(env, user, now);
+  if (!token) return json({ error: 'discord_disabled' }, 503);
+  return json({ ok: true, user, token });
+}
+
+function base64UrlToBytes(segment) {
+  if (typeof segment !== 'string' || !/^[A-Za-z0-9_-]+$/.test(segment)) return null;
+  let text = segment.replace(/-/g, '+').replace(/_/g, '/');
+  while (text.length % 4) text += '=';
+  try {
+    const bin = atob(text);
+    const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  } catch (err) { return null; }
+}
+
+async function discordSessionKey(env) {
+  const secret = discordClientSecret(env);
+  if (!secret) return null;
+  try {
+    return await crypto.subtle.importKey(
+      'raw', new TextEncoder().encode('ironblood-discord-session:' + secret),
+      { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']
+    );
+  } catch (err) { return null; }
+}
+
+async function signDiscordSession(env, user, now) {
+  if (!user || !DISCORD_ID_RE.test(user.id || '') || !user.username) return '';
+  const key = await discordSessionKey(env);
+  if (!key) return '';
+  const iat = Number.isFinite(now) ? now : Date.now();
+  const payload = base64UrlBytes(new TextEncoder().encode(JSON.stringify({
+    sub: user.id, name: user.username, iat, exp: iat + DISCORD_SESSION_TTL_MS
+  })));
+  const sig = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(payload));
+  return payload + '.' + base64UrlBytes(new Uint8Array(sig));
+}
+
+function sessionTokenParts(token) {
+  if (typeof token !== 'string' || !token || token.length > DISCORD_SESSION_MAX) return null;
+  const parts = token.split('.');
+  return parts.length === 2 ? parts : null;
+}
+
+function sessionPayload(data, clock) {
+  if (!data || !DISCORD_ID_RE.test(data.sub || '')) return null;
+  if (!Number.isFinite(data.exp) || data.exp <= clock) return null;
+  const username = cleanDiscordUsername(data.name);
+  return username ? { id: data.sub, username } : null;
+}
+
+async function verifyDiscordSession(env, token, now) {
+  const parts = sessionTokenParts(token);
+  if (!parts) return null;
+  const key = await discordSessionKey(env);
+  if (!key) return null;
+  const expected = base64UrlBytes(new Uint8Array(
+    await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(parts[0]))
+  ));
+  if (!constantTimeEqual(parts[1], expected)) return null;
+  const raw = base64UrlToBytes(parts[0]);
+  if (!raw) return null;
+  let data = null;
+  try { data = JSON.parse(new TextDecoder().decode(raw)); } catch (err) { return null; }
+  return sessionPayload(data, Number.isFinite(now) ? now : Date.now());
 }
 
 /* ---- guarded admin cleanup for known test/audit runs ---- */
@@ -791,7 +877,8 @@ export const __test = {
   IP_LIMIT, IP_WINDOW_MS, NAME_COOLDOWN_MS, RATE_CLEANUP_MS,
   discordConfigured, discordRedirectUri, pkceChallenge, popupResultPage, parseDiscordSessionBody,
   cleanDiscordUsername, handleDiscordStart, handleDiscordCallback, handleDiscordSession,
-  DISCORD_SCOPE, DISCORD_STATE_TTL_MS, DISCORD_CODE_TTL_MS, DISCORD_BODY_MAX
+  signDiscordSession, verifyDiscordSession, bearerToken,
+  DISCORD_SCOPE, DISCORD_STATE_TTL_MS, DISCORD_CODE_TTL_MS, DISCORD_SESSION_TTL_MS, DISCORD_BODY_MAX
 };
 
 export default {

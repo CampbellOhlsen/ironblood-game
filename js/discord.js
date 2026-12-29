@@ -12,14 +12,15 @@
   // Set the Discord application Client ID here to switch the button on.
   // Leave empty until the Discord app exists: the button stays hidden and
   // free name entry works exactly as before.
-  const CLIENT_ID = '';
-  const WORKER_BASE = 'https://ironblood-presence-qga9kt-preview.freebuff.site';
+  const CLIENT_ID = '1587314860222324758';
+  const WORKER_BASE = 'https://ironblood-presence-qga9kt.freebuff.site';
   const START_PATH = '/auth/discord/start';
   const SESSION_PATH = '/auth/discord/session';
   const MSG_TYPE = 'ironblood-discord-auth';
   const ID_RE = /^\d{1,25}$/;
   const NONCE_RE = /^[A-Za-z0-9_-]{16,64}$/;
   const CODE_RE = /^[A-Za-z0-9_-]{16,128}$/;
+  const TOKEN_RE = /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/;
   const AUTH_TIMEOUT_MS = 180000;
 
   function validClientId(value) {
@@ -81,12 +82,16 @@
     return parseAuthPayload(data);
   }
 
-  function validUser(user) {
+  function validSessionToken(token) {
+    return typeof token === 'string' && token.length <= 1200 && TOKEN_RE.test(token);
+  }
+
+  function validUser(user, token) {
     if (!user || typeof user !== 'object') return null;
     const id = typeof user.id === 'string' ? user.id : '';
     const username = typeof user.username === 'string' ? user.username.trim() : '';
-    if (!ID_RE.test(id) || !username) return null;
-    return { id, username };
+    if (!ID_RE.test(id) || !username || !validSessionToken(token)) return null;
+    return { id, username, token };
   }
 
   async function redeemCode(workerBase, code, fetchFn) {
@@ -102,7 +107,7 @@
       if (!res || !res.ok) return null;
       const data = await res.json();
       if (!data || data.ok !== true) return null;
-      return validUser(data.user);
+      return validUser(data.user, data.token);
     } catch (err) { return null; }
   }
 

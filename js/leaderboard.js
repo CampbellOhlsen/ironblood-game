@@ -9,7 +9,7 @@
 (function (root) {
   'use strict';
 
-  const ENDPOINT = 'https://ironblood-presence-qga9kt-preview.freebuff.site/leaderboard';
+  const ENDPOINT = 'https://ironblood-presence-qga9kt.freebuff.site/leaderboard';
   const TIMEOUT_MS = 7000;
   const BOARD_MODE_KEY = 'ironblood.boardMode';
   const LOCAL_STATUS = 'LOCAL BOARD · AUDIT MODE — NOT SHARED';
@@ -125,6 +125,18 @@
     return typeof AbortController !== 'undefined' ? new AbortController() : null;
   }
 
+  async function badStatusError(res) {
+    let code = '';
+    try {
+      const bad = await res.json();
+      if (bad && typeof bad.error === 'string') code = bad.error;
+    } catch (err) { code = ''; }
+    const error = new Error(code === 'discord_sign_in_required' ? 'discord sign-in required' : 'bad status');
+    error.code = code;
+    error.status = res && res.status;
+    return error;
+  }
+
   async function requestJson(url, init, opts) {
     const o = opts || {};
     const fetchFn = typeof o.fetch === 'function' ? o.fetch : defaultFetch();
@@ -134,7 +146,7 @@
     const timer = controller ? setTimeout(function () { controller.abort(); }, timeoutMs) : 0;
     try {
       const res = await fetchFn(url, requestInit(init, controller));
-      if (!res || !res.ok) throw new Error('bad status');
+      if (!res || !res.ok) throw await badStatusError(res);
       return await res.json();
     } finally {
       if (timer) clearTimeout(timer);
@@ -168,10 +180,12 @@
    * @param {{endpoint?: string, fetch?: Function, timeoutMs?: number}} [opts]
    * @returns {Promise<object>} the accepted run
    */
-  function submitInit(run) {
+  function submitInit(run, token) {
+    const headers = { 'Content-Type': 'text/plain;charset=UTF-8' };
+    if (typeof token === 'string' && token) headers.Authorization = 'Bearer ' + token;
     return {
       method: 'POST',
-      headers: { 'Content-Type': 'text/plain;charset=UTF-8' },
+      headers,
       body: JSON.stringify(run),
       cache: 'no-store',
       credentials: 'omit'
@@ -187,7 +201,7 @@
     const o = opts || {};
     if (isLocalMode(o)) return run;
     const url = o.endpoint || ENDPOINT;
-    const data = await requestJson(url, submitInit(run), o);
+    const data = await requestJson(url, submitInit(run, o.token), o);
     if (!validSubmitReply(data)) throw new Error('bad submit reply');
     return data.run;
   }

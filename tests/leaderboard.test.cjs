@@ -44,7 +44,7 @@ test('parseRunsResponse accepts only a runs array', () => {
 });
 
 test('fetchRuns reads the shared board without credentials and rejects bad replies', async () => {
-  assert.equal(L.ENDPOINT, 'https://ironblood-presence-qga9kt-preview.freebuff.site/leaderboard');
+  assert.equal(L.ENDPOINT, 'https://ironblood-presence-qga9kt.freebuff.site/leaderboard');
   assert.equal(L.TIMEOUT_MS, 7000);
   const calls = [];
   const runs = [{ id: 'r-1', name: 'RUNE', score: 100 }, { id: 'r-2', name: 'SIGNE', score: 50 }];
@@ -138,9 +138,15 @@ test('submitRun posts a finished run as text/plain JSON and accepts only an ok r
   assert.equal(calls[0].url, 'https://example.test/leaderboard');
   assert.equal(calls[0].init.method, 'POST');
   assert.equal(calls[0].init.headers['Content-Type'], 'text/plain;charset=UTF-8');
+  assert.equal(calls[0].init.headers.Authorization, undefined, 'no auth header without a token');
   assert.equal(calls[0].init.cache, 'no-store');
   assert.equal(calls[0].init.credentials, 'omit');
   assert.deepEqual(JSON.parse(calls[0].init.body), run);
+
+  const token = 'c'.repeat(32) + '.' + 's'.repeat(32);
+  await L.submitRun(run, { endpoint: 'https://example.test/leaderboard', fetch: fakeFetch, token });
+  assert.equal(calls[1].init.headers.Authorization, 'Bearer ' + token);
+  assert.equal(calls[1].init.headers['Content-Type'], 'text/plain;charset=UTF-8');
 
   let touched = 0;
   const never = async () => { touched++; return { ok: true, json: async () => ({ ok: true, run }) }; };
@@ -151,4 +157,8 @@ test('submitRun posts a finished run as text/plain JSON and accepts only an ok r
   await assert.rejects(L.submitRun(run, { endpoint: 'https://example.test/leaderboard', fetch: async () => ({ ok: true, json: async () => ({ ok: false }) }) }), /bad submit reply/);
   await assert.rejects(L.submitRun(run, { endpoint: 'https://example.test/leaderboard', fetch: async () => ({ ok: true, json: async () => ({ ok: true }) }) }), /bad submit reply/);
   await assert.rejects(L.submitRun(run, { endpoint: 'https://example.test/leaderboard', fetch: async () => ({ ok: false, status: 403, json: async () => ({ error: 'origin_not_allowed' }) }) }), /bad status/);
+  await assert.rejects(
+    L.submitRun(run, { endpoint: 'https://example.test/leaderboard', fetch: async () => ({ ok: false, status: 401, json: async () => ({ error: 'discord_sign_in_required', message: 'Sign in with Discord to post a score.' }) }) }),
+    (err) => /discord sign-in required/.test(err.message) && err.code === 'discord_sign_in_required' && err.status === 401
+  );
 });

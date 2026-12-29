@@ -555,7 +555,7 @@ function makeFakeBoardD1() {
   const ips = new Map();
   const names = new Map();
   const log = [];
-  const cols = ['id', 'name', 'cls', 'cycle', 'diff', 'score', 'bosses', 'party', 'at'];
+  const cols = ['id', 'name', 'cls', 'cycle', 'diff', 'score', 'bosses', 'party', 'at', 'discord_id'];
   const db = {
     rows, ips, names, log,
     prepare(sql) {
@@ -564,8 +564,8 @@ function makeFakeBoardD1() {
       const stmt = {
         bind(...values) { args = values; return stmt; },
         async run() {
-          if (/^CREATE (TABLE|INDEX)/.test(sql)) return {};
-          if (/^INSERT INTO runs \(id, name, cls, cycle, diff, score, bosses, party, at\)/.test(sql)) {
+          if (/^CREATE (TABLE|INDEX)/.test(sql) || /^ALTER TABLE/.test(sql)) return {};
+          if (/^INSERT INTO runs \(id, name, cls, cycle, diff, score, bosses, party, at, discord_id\)/.test(sql)) {
             const row = {};
             for (let i = 0; i < cols.length; i++) row[cols[i]] = args[i];
             rows.set(row.id, row);
@@ -645,11 +645,14 @@ function makeFakeBoardD1() {
 test('leaderboard worker stores shared runs from allowed origins and returns every player run', async () => {
   const mod = await loadWorker();
   const worker = mod.default;
+  const T = mod.__test;
   const db = makeFakeBoardD1();
-  const env = { PRESENCE_DB: db, PRESENCE_CLEANUP_MS: 60000 };
-  const call = async (method, route, body, origin) => {
+  const env = { PRESENCE_DB: db, PRESENCE_CLEANUP_MS: 60000, DISCORD_OAUTH2: 'test-oauth2-secret-value' };
+  const token = await T.signDiscordSession(env, { id: '123456789012345678', username: 'RAGNAR' }, Date.now());
+  const call = async (method, route, body, origin, auth) => {
     const headers = { 'content-type': 'text/plain;charset=UTF-8' };
     if (origin !== null) headers.origin = origin || 'https://campbellohlsen.github.io';
+    if (auth !== null) headers.authorization = 'Bearer ' + (auth || token);
     const init = { method, headers };
     if (body !== undefined) init.body = typeof body === 'string' ? body : JSON.stringify(body);
     const res = await worker.fetch(new Request('https://presence.test' + route, init), env);
@@ -663,10 +666,19 @@ test('leaderboard worker stores shared runs from allowed origins and returns eve
   assert.equal(empty.headers.get('access-control-allow-origin'), '*');
   assert.equal(empty.headers.get('cache-control'), 'no-store');
 
-  // POST must come from an allowed game origin.
+  // POST must come from an allowed game origin and carry a verified Discord session.
   assert.equal((await call('POST', '/leaderboard', { id: 'run-aaa-111' }, 'https://evil.example')).status, 403);
   assert.equal((await call('POST', '/leaderboard', { id: 'run-aaa-111' }, null)).status, 403);
-  assert.equal(db.rows.size, 0, 'refused origins write nothing');
+  const noAuth = await call('POST', '/leaderboard', { id: 'run-aaa-111' }, undefined, null);
+  assert.equal(noAuth.status, 401);
+  assert.equal(noAuth.data.error, 'discord_sign_in_required');
+  assert.match(noAuth.data.message, /Sign in with Discord/);
+  for (const badAuth of ['not-a-token', 'a.b', token + 'x']) {
+    const refused = await call('POST', '/leaderboard', { id: 'run-aaa-111' }, undefined, badAuth);
+    assert.equal(refused.status, 401, badAuth);
+    assert.equal(refused.data.error, 'discord_sign_in_required');
+  }
+  assert.equal(db.rows.size, 0, 'refused origins and unverified posts write nothing');
 
   const run = {
     id: 'run-aaa-111', name: '<b>RUNE</b>  ', cls: 'astrid', cycle: 2, diff: 'hard',
@@ -684,6 +696,8 @@ test('leaderboard worker stores shared runs from allowed origins and returns eve
   assert.equal(posted.data.run.party[0].name, 'A');
   assert.equal(posted.data.run.party[1].cls, 'bjorn', 'bad party class falls back');
   assert.equal(posted.data.run.party[1].dmg, 0, 'negative party damage clamps to 0');
+  assert.equal(posted.data.run.discordId, undefined, 'the verified id is not echoed in public replies');
+  assert.equal(db.rows.get('run-aaa-111').discord_id, '123456789012345678', 'the verified id is stored server-side');
 
   // Odd values are clamped and cleaned rather than trusted.
   const wild = {
@@ -706,6 +720,7 @@ test('leaderboard worker stores shared runs from allowed origins and returns eve
   assert.equal(list.data.runs.length, 2);
   assert.equal(list.data.runs[0].id, 'run-aaa-111', 'highest score first');
   assert.equal(list.data.runs[1].id, 'run-bbb-222');
+  assert.equal(list.data.runs[0].discordId, undefined, 'reading the board stays open and never exposes Discord ids');
 
   // Posting the same run id updates that run instead of duplicating it.
   const updated = await call('POST', '/leaderboard', Object.assign({}, run, { score: 99999 }), 'https://pv-demo.freebuff.site');
@@ -733,9 +748,10 @@ test('leaderboard worker caps posts per IP and enforces a per-name cooldown with
   assert.equal(T.IP_WINDOW_MS, 600000);
   assert.equal(T.NAME_COOLDOWN_MS, 30000);
   const db = makeFakeBoardD1();
-  const env = { PRESENCE_DB: db, PRESENCE_CLEANUP_MS: 60000 };
+  const env = { PRESENCE_DB: db, PRESENCE_CLEANUP_MS: 60000, DISCORD_OAUTH2: 'test-oauth2-secret-value' };
+  const token = await T.signDiscordSession(env, { id: '123456789012345678', username: 'RAGNAR' }, Date.now());
   const call = async (method, route, body, origin, ip) => {
-    const headers = { 'content-type': 'text/plain;charset=UTF-8' };
+    const headers = { 'content-type': 'text/plain;charset=UTF-8', authorization: 'Bearer ' + token };
     const originValue = origin === undefined ? 'https://campbellohlsen.github.io' : origin;
     if (originValue !== null) headers.origin = originValue;
     if (ip) headers['cf-connecting-ip'] = ip;
@@ -792,9 +808,11 @@ test('leaderboard IP quota is atomic under parallel posts from the same IP', asy
   const worker = mod.default;
   const T = mod.__test;
   const db = makeFakeBoardD1();
-  const env = { PRESENCE_DB: db, PRESENCE_CLEANUP_MS: 60000 };
+  const env = { PRESENCE_DB: db, PRESENCE_CLEANUP_MS: 60000, DISCORD_OAUTH2: 'test-oauth2-secret-value' };
+  const token = await T.signDiscordSession(env, { id: '123456789012345678', username: 'RAGNAR' }, Date.now());
   const headers = (ip) => ({
-    'content-type': 'text/plain;charset=UTF-8', origin: 'https://campbellohlsen.github.io', 'cf-connecting-ip': ip
+    'content-type': 'text/plain;charset=UTF-8', origin: 'https://campbellohlsen.github.io', 'cf-connecting-ip': ip,
+    authorization: 'Bearer ' + token
   });
   const post = async (id, name) => {
     const body = JSON.stringify({ id, name, cls: 'bjorn', cycle: 1, diff: 'normal', score: 100, bosses: 1, party: [], at: Date.now() });
@@ -830,11 +848,12 @@ test('leaderboard admin cleanup deletes only listed runs behind a token and is i
   const T = mod.__test;
   const db = makeFakeBoardD1();
   const token = 'cleanup-test-token';
-  const baseEnv = { PRESENCE_DB: db, PRESENCE_CLEANUP_MS: 60000, LEADERBOARD_ADMIN_TOKEN: token };
+  const baseEnv = { PRESENCE_DB: db, PRESENCE_CLEANUP_MS: 60000, LEADERBOARD_ADMIN_TOKEN: token, DISCORD_OAUTH2: 'test-oauth2-secret-value' };
+  const session = await T.signDiscordSession(baseEnv, { id: '123456789012345678', username: 'RAGNAR' }, Date.now());
   const postRun = async (id, name) => {
     const body = JSON.stringify({ id, name, cls: 'bjorn', cycle: 1, diff: 'normal', score: 100, bosses: 1, party: [], at: Date.now() });
     const res = await worker.fetch(new Request('https://presence.test/leaderboard', {
-      method: 'POST', headers: { 'content-type': 'text/plain;charset=UTF-8', origin: 'https://campbellohlsen.github.io' }, body
+      method: 'POST', headers: { 'content-type': 'text/plain;charset=UTF-8', origin: 'https://campbellohlsen.github.io', authorization: 'Bearer ' + session }, body
     }), baseEnv);
     return res.status;
   };
@@ -886,10 +905,12 @@ test('leaderboard admin cleanup deletes only listed runs behind a token and is i
 test('leaderboard origin, size and shape checks run before limits and stale limit rows are cleaned', async () => {
   const mod = await loadWorker();
   const worker = mod.default;
+  const T = mod.__test;
   const db = makeFakeBoardD1();
-  const env = { PRESENCE_DB: db, PRESENCE_CLEANUP_MS: 60000 };
+  const env = { PRESENCE_DB: db, PRESENCE_CLEANUP_MS: 60000, DISCORD_OAUTH2: 'test-oauth2-secret-value' };
+  const token = await T.signDiscordSession(env, { id: '123456789012345678', username: 'RAGNAR' }, Date.now());
   const call = async (method, route, body, origin, ip) => {
-    const headers = { 'content-type': 'text/plain;charset=UTF-8' };
+    const headers = { 'content-type': 'text/plain;charset=UTF-8', authorization: 'Bearer ' + token };
     const originValue = origin === undefined ? 'https://campbellohlsen.github.io' : origin;
     if (originValue !== null) headers.origin = originValue;
     if (ip) headers['cf-connecting-ip'] = ip;
@@ -943,7 +964,8 @@ test('worker streams request bodies with a hard byte cap and cancels oversized u
   const worker = mod.default;
   const T = mod.__test;
   const db = makeFakeBoardD1();
-  const env = { PRESENCE_DB: db, PRESENCE_CLEANUP_MS: 60000 };
+  const env = { PRESENCE_DB: db, PRESENCE_CLEANUP_MS: 60000, DISCORD_OAUTH2: 'test-oauth2-secret-value' };
+  const token = await T.signDiscordSession(env, { id: '123456789012345678', username: 'RAGNAR' }, Date.now());
 
   // Presence: a stream that could keep producing forever is cut off at the cap.
   let pulls = 0, cancelled = 0, released = 0;
@@ -973,7 +995,7 @@ test('worker streams request bodies with a hard byte cap and cancels oversized u
   let boardPulls = 0, boardCancelled = 0;
   const bigBoard = {
     method: 'POST', url: 'https://presence.test/leaderboard',
-    headers: new Headers({ origin: 'https://campbellohlsen.github.io' }),
+    headers: new Headers({ origin: 'https://campbellohlsen.github.io', authorization: 'Bearer ' + token }),
     body: {
       getReader() {
         return {
@@ -1001,7 +1023,7 @@ test('worker streams request bodies with a hard byte cap and cancels oversized u
   let offset = 0;
   const chunked = {
     method: 'POST', url: 'https://presence.test/leaderboard',
-    headers: new Headers({ origin: 'https://campbellohlsen.github.io' }),
+    headers: new Headers({ origin: 'https://campbellohlsen.github.io', authorization: 'Bearer ' + token }),
     body: {
       getReader() {
         return {

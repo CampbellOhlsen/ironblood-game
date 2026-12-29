@@ -16,7 +16,8 @@ CREATE TABLE IF NOT EXISTS runs (
   score INTEGER NOT NULL,
   bosses INTEGER NOT NULL,
   party TEXT NOT NULL,
-  at INTEGER NOT NULL
+  at INTEGER NOT NULL,
+  discord_id TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS idx_runs_board ON runs(score DESC, at DESC, id ASC);
 

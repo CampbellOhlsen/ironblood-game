@@ -8,7 +8,7 @@
 (function (root) {
   'use strict';
 
-  const ENDPOINT = 'https://ironblood-presence-qga9kt-preview.freebuff.site/presence';
+  const ENDPOINT = 'https://ironblood-presence-qga9kt.freebuff.site/presence';
   const HEARTBEAT_MS = 5000;
   const HIDDEN_HEARTBEAT_MS = 15000;
   const REQUEST_TIMEOUT_MS = 7000;

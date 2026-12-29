@@ -383,6 +383,8 @@ test('round 7: failed shared-run submit tells the player the run is still saved 
       submitRun: async () => { throw new Error('timeout'); }
     } },
     SHARED_RUNS_MAX: 500,
+    save: { discordId: '123456789012345678', name: 'RUNE' },
+    localStorage: { getItem: (k) => (k === 'ironblood.discord.session' ? 'c'.repeat(32) + '.' + 's'.repeat(32) : null) },
     game: { boardOpen: null, boardHighlight: null }, lbSyncEl: { textContent: '' },
     loadRuns: () => [], cleanRun: (r) => r,
     flashGameNotice: (msg, kind) => notices.push([msg, kind])

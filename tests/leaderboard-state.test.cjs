@@ -18,6 +18,8 @@ function loadBoard(api) {
   const ctx = {
     IB: { Leaderboard: api },
     SHARED_RUNS_MAX: 500,
+    save: { discordId: '123456789012345678', name: 'RUNE' },
+    localStorage: { getItem: (k) => (k === 'ironblood.discord.session' ? 'c'.repeat(32) + '.' + 's'.repeat(32) : null) },
     game: { boardOpen: null, boardHighlight: null },
     lbSyncEl: { textContent: '' },
     loadRuns: () => [],

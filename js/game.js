@@ -1080,16 +1080,35 @@ function submitLocalRun(run) {
   const clean = cleanRun(run);
   if (clean) addSharedRun(clean);
 }
+const DISCORD_SESSION_KEY = 'ironblood.discord.session';
+const DISCORD_TOKEN_RE = /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/;
+function readDiscordToken() {
+  try {
+    const token = localStorage.getItem(DISCORD_SESSION_KEY) || '';
+    return token.length <= 1200 && DISCORD_TOKEN_RE.test(token) ? token : '';
+  } catch (err) { return ''; }
+}
+function writeDiscordToken(token) {
+  try {
+    if (token) localStorage.setItem(DISCORD_SESSION_KEY, token);
+    else localStorage.removeItem(DISCORD_SESSION_KEY);
+    return true;
+  } catch (err) { return false; }
+}
+function leaderboardSignInNotice() {
+  if (typeof flashGameNotice === 'function') flashGameNotice('SIGN IN WITH DISCORD TO POST A SCORE TO THE SHARED LEDGER.');
+}
 function submitRemoteRun(run, api) {
   let pending;
-  try { pending = api.submitRun(run); } catch (err) { return; }
+  try { pending = api.submitRun(run, { token: readDiscordToken() }); } catch (err) { return; }
   if (!pending || typeof pending.then !== 'function') return;
   pending.then(function (saved) {
     addSharedRun(saved || run);
     // Reload the full board so a run posted while offline (or after a failed
     // boot fetch) brings the other shared runs and the real count back too.
     refreshSharedBoard();
-  }).catch(function () {
+  }).catch(function (err) {
+    if (err && err.code === 'discord_sign_in_required') { leaderboardSignInNotice(); return; }
     if (typeof flashGameNotice === 'function') flashGameNotice('SHARED LEDGER UNAVAILABLE — THIS RUN IS SAVED ON THIS DEVICE.');
   });
 }
@@ -1097,6 +1116,7 @@ function submitSharedRun(run) {
   const api = IB.Leaderboard;
   if (!api || typeof api.submitRun !== 'function') return;
   if (isLocalBoardMode()) { submitLocalRun(run); return; }
+  if (!save.discordId || !readDiscordToken()) { leaderboardSignInNotice(); return; }
   submitRemoteRun(run, api);
 }
 
@@ -5843,8 +5863,9 @@ function validDiscordUser(user) {
   if (!user || typeof user !== 'object') return null;
   const id = Core.cleanDiscordId(user.id);
   const nm = discordDisplayName(user.username);
-  if (!id || !nm) return null;
-  return { id, nm };
+  const token = typeof user.token === 'string' ? user.token : '';
+  if (!id || !nm || token.length > 1200 || !DISCORD_TOKEN_RE.test(token)) return null;
+  return { id, nm, token };
 }
 function applyLinkedNameLocal(nm) {
   const lp = getLocalPlayer();
@@ -5855,6 +5876,7 @@ function applyDiscordSignIn(user) {
   if (!info) return false;
   save.discordId = info.id;
   save.name = info.nm;
+  writeDiscordToken(info.token);
   nameMustPick = false;
   if (menuEl) menuEl.classList.remove('name-err');
   for (const field of NAME_FIELDS) setNameError(field, false);
@@ -5867,6 +5889,7 @@ function applyDiscordSignIn(user) {
 function signOutDiscord() {
   if (!save || !save.discordId) return false;
   save.discordId = '';
+  writeDiscordToken('');
   if (typeof writeSave === 'function') writeSave();
   syncNameInputs();
   syncDiscordUi();
