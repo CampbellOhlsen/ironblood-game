@@ -145,13 +145,15 @@ All coordinates are arena units. Shapes use the squashed ground ellipse
 | `resolvePlayerName(raw, fallback, isAllowed)` | `{ name, rejected }` | Lobby name rule. Cleans `raw`; an empty field returns the cleaned `fallback` (or `'VIKING'`). If `isAllowed` is given and refuses the raw or cleaned name, returns the fallback with `rejected: true`. |
 | `cleanParty(list, classIds, maxPlayers = 4)` | array | Copies co-op party members as `{ name, cls, dmg }` with a clean name (`'VIKING'` fallback), a valid class id (first id or `'bjorn'`) and whole damage ≥ 0 (non-finite damage becomes 0). Non-arrays give `[]`. A cap of `0`, a negative number or `NaN` gives `[]`; fractional caps round down; `Infinity` means no cap. |
 | `partyFromRun(playerList, board)` | array | Party list for a finished run from the players and the damage board. Fewer than two players gives `[]` (solo). A missing or malformed `board.players` (non-object) counts as zero damage for everyone; non-object player entries are skipped. Names are cleaned by `cleanParty()` when stored. |
-| `inputSignature(msg)` | string | Signature of a guest input packet: `x`, `y`, `a`, `atk`, `blk`, `tap`, `d`. Booleans normalise to `0`/`1`, a missing `tap` counts as `0`, and non-object input gives `''`. The round-3 sequence field `sq` is not part of the signature, so a pure sequence change does not count as changed held input. Used by `guestSendInput()` to detect changed held input. |
+| `inputSignature(msg)` | string | Signature of a guest input packet: `x`, `y`, `a`, `atk`, `blk`, `tap`, `d`. Booleans normalise to `0`/`1`, a missing `tap` counts as `0`, and non-object input gives `''`. The round-3 sequence field `sq` and the round-10 optional `c` cancel flag are not part of the signature, so a pure sequence or cancel change does not count as changed held input. Used by `guestSendInput()` to detect changed held input. |
 | `needsFullSnapshot(sig, lastSig, now, lastFullAt, refreshMs = 1000)` | boolean | Full-snapshot rule for the host: true when `sig !== lastSig`, or when `now - lastFullAt >= refreshMs` (calls with no `refreshMs` use 1000 ms; a non-positive or non-finite refresh never forces a refresh on an unchanged signature). `now`/`lastFullAt` are milliseconds. |
 | `freshSaga()` | object | Fresh saga progress: `{ cycle: 1, upgrades: [], highestBoss: 0 }` with new arrays. Used after a lost or quit run and on co-op start, restart, new cycle and rejoin. |
 | `canChangeClass(state, runInProgress)` | boolean | False when `runInProgress` is true; otherwise false for `'paused'`, `'playing'` and `'upgrade'`, and true for `'menu'`, `'lobby'` and `'joining'`. A saved solo run in progress (`save.runActive`) locks the title picker through this rule; the pause screen has no class picker, `setSavedClass()` checks this rule, and the co-op host ignores guest `class` messages outside the lobby. `pickLobbyClass` and `confirmJoinPick` keep the locked `save.class` during a PvP lobby or join. |
 | `volumePanelKey(state, muted, menuOpen, pauseOpen)` | `'menu'`, `'pause'` or `''` | Which volume panel to show. `muted` (SOUND off) always gives `''`. Otherwise a visible pause screen gives `'pause'`, a visible title screen in state `'menu'` gives `'menu'`, and a fight or lobby gives `''`. Hidden sliders keep their saved levels. |
 
 The round-3 co-op wire additions are monotonic counters: every guest input packet carries `sq` (`net.inputSeq`) and every host snapshot carries `q` (`net.snapSeq`). The host drops an input with `sq` at or below the last accepted value for that player, and the guest drops a snapshot with `q` at or below `net.lastSnapSeq`. Packets without `sq`/`q` (an older peer) are still accepted. The host and guest reset these counters on welcome, new peer, restart and rejoin. `writeSave()` returns false and the title screen keeps `SAVE UNAVAILABLE — STORAGE IS FULL OR BLOCKED. PROGRESS IS NOT SAVED ON THIS DEVICE.` when a save write fails; a later successful save clears the note, and a `storage` event for `ironblood.save.v2` applies another tab's save without a reload.
+
+Round-10 visibility, sleep and save layer: `onVisibilityChange()` records the first hidden time in `net.hiddenAt`; on wake `noteVisibleWake()` (also called from the window `focus` listener) refreshes `net.lastHostSeenAt` for a guest with `net.welcome`, so the 7 s host-silence check gives a sleeping guest fresh snapshots instead of kicking the raid, and shifts `game.upgradeAt` by the hidden time for a host in the upgrade phase. `hostNetTick()` skips the 30 s upgrade auto-pick while `detailDocHidden()` is true. Hidden or blurred inputs call `resetInput()`, then `flushGuestNeutralInput()` sends `guestSendInput(true, true)`, whose packet carries `c: 1`; `hostHandleInput()` treats a non-stale cancel packet as neutral movement plus `clearPlayerHeldInput()`, clearing charge, block, taps and remote flags without releasing a charged attack. `pauseHostGame()` calls `clearPartyHeldInput()` for the whole party. `pagehide` sends `bye`, flushes a valid focused `menuNameEl`/`lobbyNameEl` through `flushPendingNameSave()` and calls `writeSave()` only when the name changed, then destroys the peer; a persisted `pageshow` (`onPageShow`) resets input and sends host/guest sessions to the menu with `The online session ended while the page was away.`. `finishBossDeath()` only resolves while `game.state === 'playing'`, and `updateAllDownState()` defers defeat while `boss.state === 'dying'`, so a killed boss resolves even if every player is down or quits during the animation.
 
 Round-9 save and network layer: `Core.parseSaveState` treats an explicit null or unparseable version field as damaged while a missing version still migrates. Cross-tab `storage` events use `handleExternalParseFailure`/`applyExternalDamagedSave`: a corrupt save from another tab resets the menu to a fresh saga with `SAVED PROGRESS WAS DAMAGED` and removes the bad key, while a live run keeps its state. In a duel, `isPvpHostSilent()` only fires while the guest is `playing`, so hiding the host tab during the guest's pause does not end the duel; resuming the host calls `refreshHostPeerSeen()` to restart both peers' silence clocks. In a co-op raid, `isCoopHostSilent()`/`handleCoopHostLost()` return a guest to the menu with `The host connection was lost.` after 7 seconds without host snapshots while playing. `showGuestPause(false)` and `hideAllOverlays()` clear stale `guest`/`local-pause` classes and reset the quit label so the next guest pause opens cleanly. `registerHostConn()` replaces a closing stale link from the same peer through `replaceStaleConn()`.
 
@@ -492,8 +494,8 @@ and browser checks rely on:
 | `save`, `writeSave()`, `loadSave()` | Save data (keys: `ironblood.save.v2`, `ironblood.best`, `ironblood.runs.v1`). `loadSave()` sets `saveDamaged` (or `saveFuture` / `saveFutureProtected` for a newer version) and shows `#saveWarning`; `writeSave()` writes `version: Core.SAVE_VERSION`, sets `saveWriteFailed` and updates `#menuStatus`/`#gameNotice`. Storage cleared in another tab is handled by `freshSaveAfterClear`/`handleExternalSaveCleared` with `saveCleared`; a corrupt save from another tab is handled by `handleExternalParseFailure`/`applyExternalDamagedSave`. |
 | `sharedRuns`, `sharedBoardState`, `sharedBoardRows()`, `refreshSharedBoard()`, `recordRun(entry)` | Shared online leaderboard state and actions: boot/open fetch, merged local+shared rows, and finished-run save plus POST. |
 | `beginUpgradePhase()` | Opens the boon pick screen (used by tests). |
-| `net` | Online transport state: `{ peer, conn, conns, mode, code, status, welcome, myId, retryTimer, timeoutTimer, closeTimers, lastSnapAt, lastFullSnapAt, structSig, lastInputAt, lastInputSig, lastInputSentAt, pvp, lastHostSeenAt, ... }`. `conns` is a `Map` keyed by peer id (entries also track `lastSeen` for the PvP drop timeout); `closeTimers` is a `Set` of pending delayed connection closes. `pvp` selects the 2-fighter duel room and match rules. |
-| `hostSendSnapshot()`, `guestSendInput(force)`, `applySnapshot(s)` | Online send/receive entry points; `applySnapshot` validates `s`, `s.st` against `SNAPSHOT_SCREENS` and sanitises roster/board/end data before it reaches state or HTML; `hostSendSnapshot` runs at most every `SNAP_MS` (50 ms), `guestSendInput` at most every `INPUT_MS` (50 ms) plus urgent taps/dashes. |
+| `net` | Online transport state: `{ peer, conn, conns, mode, code, status, welcome, myId, retryTimer, timeoutTimer, closeTimers, lastSnapAt, lastFullSnapAt, structSig, lastInputAt, lastInputSig, lastInputSentAt, pvp, lastHostSeenAt, hiddenAt, ... }`. `conns` is a `Map` keyed by peer id (entries also track `lastSeen` for the PvP drop timeout); `closeTimers` is a `Set` of pending delayed connection closes. `pvp` selects the 2-fighter duel room and match rules. |
+| `hostSendSnapshot()`, `guestSendInput(force, cancel)`, `applySnapshot(s)` | Online send/receive entry points; `applySnapshot` validates `s`, `s.st` against `SNAPSHOT_SCREENS` and sanitises roster/board/end data before it reaches state or HTML; `hostSendSnapshot` runs at most every `SNAP_MS` (50 ms), `guestSendInput` at most every `INPUT_MS` (50 ms) plus urgent taps/dashes. A second `cancel` argument adds `c: 1` to the input packet so the host clears the remote held charge without firing it. |
 | `pvpOpen()`, `startPvpMatch()`, `duelRematch()`, `showDuelEnd(info, guest)` | PvP room creation, host round start, rematch request/start and the duel result overlay (`#duelEnd`). `showDuelEnd` never records runs or touches the save saga. |
 
 End/UI helpers: `refreshPresence()` refreshes the main-menu online count;
@@ -534,6 +536,11 @@ Round-9 helpers: `isPvpHostSilent()`, `isCoopHostSilent()`,
 `hideAllOverlays()`, `applyExternalDamagedSave()` and
 `handleExternalParseFailure()`; `registerHostConn()` now hands a same-peer
 closing link to `replaceStaleConn()` and installs the fresh entry.
+Round-10 helpers: `clearPlayerHeldInput()`, `clearPartyHeldInput()`,
+`flushGuestNeutralInput()`, `noteVisibleWake()`, `onWindowFocus()`,
+`flushPendingNameSave()` and `onPageShow()`; `guestSendInput()` accepts the
+`cancel` flag and `hostHandleInput()` clears a cancelled guest without
+attacking.
 Each has a one-line JSDoc block. The 2026-12-28 audit round 2 split the
 remaining high-decision functions into named internal helpers (for example
 `endScreenCopy` / `victoryEndCopy` / `defeatEndCopy`, `applySnapPlayerBoons`,
@@ -566,7 +573,8 @@ player so the same tint, warning flash, expiry and normal-stance return show in
 co-op and PvP.
 
 Guest → host messages: `join` (name, class, boon history `bs`/`bp`), input packets
-(movement, aim, attack/charge/block, dash), `pick`, `name`, `class`, `bye`
+(movement, aim, attack/charge/block, dash, and the optional round-10 `c: 1`
+cancel flag), `pick`, `name`, `class`, `bye`
 and PvP `rematch`, plus one-shot effects. The host clamps and validates every
 value. Host → guest control messages: `welcome` (`id`, `slot`, `code`, `name`,
 `cl`, `df`, `pv` where `pv: 1` marks a duel), `full` (`pv`), `busy` (duel in
@@ -597,12 +605,13 @@ Sending rates and omission rules:
   snapshots at most once per `SNAP_MS` (50 ms, 20 Hz) and never from the
   draw loop. `hostSendSnapshot()` calls `hasOpenGuest()` first and skips the
   build when no guest connection is open.
-- `guestSendInput()` sends urgent taps and dashes at once. Changed held
+- `guestSendInput()` sends urgent taps and dashes at once. Hidden/blurred
+  guests also force one neutral cancel packet (`c: 1`) at once. Changed held
   input is capped at one packet per `INPUT_MS` (50 ms, 20 Hz), with a 5 Hz
   heartbeat (200 ms) so the host does not drift. A repeated unchanged input
   is not sent: `Core.inputSignature(msg)` decides whether the held packet
   changed. `guestUpdateAim()` handles mouse / auto aim and `buildGuestInput()`
-  builds the packet.
+  builds the packet; `c` is added only for a cancel packet.
 - Guest snapshots reuse memory without changing the wire format:
   `applySnapshotPlayers()` swaps two buffers (`snapPlayerBufs`) and reuses
   player objects and their `dashDir`; `applySnapshotBoss()` reuses the boss

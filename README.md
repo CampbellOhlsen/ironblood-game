@@ -108,7 +108,7 @@ render.yaml           Render Blueprint (static site named "ironblood")
 The test suite uses Node's built-in runner (Node 20+) and needs no install:
 
 ```sh
-npm test                # 235 tests: unit, edge, integration, leaderboard, ready flash, presence, UI wiring/security, refactor, settings, split helpers, round-3/6/7/8/9 regressions, complexity and perf budgets
+npm test                # 242 tests: unit, edge, integration, leaderboard, ready flash, presence, UI wiring/security, refactor, settings, split helpers, round-3/6/7/8/9/10 regressions, complexity and perf budgets
 npm run test:coverage   # line/branch coverage for js/core.js
 ```
 
@@ -152,7 +152,7 @@ cadence, no repeat announcements for an unchanged count, and the real
 `presence/worker.js` logic against a fake D1 database (heartbeats, leave,
 stale-row expiry, bad ids, origin checks, CORS, per-database schema/cleanup
 state, malformed bodies/headers/count rows, 413/405/503, shared leaderboard
-GET/POST, run sanitising, size caps and origin rules), plus streamed request-body caps that cancel oversized uploads mid-stream, UTF-8 chunks split across reads, and the aggregate `COUNT(*)` reply on POST. `tests/presence.test.cjs` (20 tests) also covers the atomic per-IP fixed-window quota (20 parallel posts accept exactly 10), per-name cooldown limits, the same-id update exemption, limit-table cleanup and throttling, malformed stored limit rows, and origin/size/shape checks running before the limit tables, plus the token-guarded `POST /leaderboard/cleanup` admin route (503 when no token is set, 403 for a bad token, 400/413 bad bodies, 405 for other methods, only listed ids deleted and idempotent re-runs). `tests/round8.test.cjs` (3 tests) covers old-save migration with versioned writes, future-save backup/protection, storage cleared while open in the menu and mid-run, focus-loss pause/reset rules and audio resume wiring. `tests/round9.test.cjs` (7 tests) covers save v1/v2 to v3 migration chains, explicit null version, corrupt mid-migration, quota failure and recovery, two-tab valid/damaged storage sync, PvP and co-op host-silence rules, guest pause-card cleanup, duplicate/out-of-order packets and same-peer reconnect, rematch/restart/menu and pagehide timer cleanup, and the host resume rival-silence clock. `tests/perf.test.cjs` (6 tests) keeps the hot pure helpers, projectile flight
+GET/POST, run sanitising, size caps and origin rules), plus streamed request-body caps that cancel oversized uploads mid-stream, UTF-8 chunks split across reads, and the aggregate `COUNT(*)` reply on POST. `tests/presence.test.cjs` (20 tests) also covers the atomic per-IP fixed-window quota (20 parallel posts accept exactly 10), per-name cooldown limits, the same-id update exemption, limit-table cleanup and throttling, malformed stored limit rows, and origin/size/shape checks running before the limit tables, plus the token-guarded `POST /leaderboard/cleanup` admin route (503 when no token is set, 403 for a bad token, 400/413 bad bodies, 405 for other methods, only listed ids deleted and idempotent re-runs). `tests/round8.test.cjs` (3 tests) covers old-save migration with versioned writes, future-save backup/protection, storage cleared while open in the menu and mid-run, focus-loss pause/reset rules and audio resume wiring. `tests/round9.test.cjs` (7 tests) covers save v1/v2 to v3 migration chains, explicit null version, corrupt mid-migration, quota failure and recovery, two-tab valid/damaged storage sync, PvP and co-op host-silence rules, guest pause-card cleanup, duplicate/out-of-order packets and same-peer reconnect, rematch/restart/menu and pagehide timer cleanup, and the host resume rival-silence clock. `tests/round10.test.cjs` (7 tests) covers hidden/blurred guest neutral cancel input, waking guest host-silence grace, host pause clearing remote charges and input flags, hidden upgrade auto-pick guard and deadline shift, focused-name flush on pagehide, bfcache pageshow online reset, double boss-kill and all-down races during the death animation, and game-over summary/menu handlers. `tests/perf.test.cjs` (6 tests) keeps the hot pure helpers, projectile flight
 and the 20 Hz co-op helpers inside generous time budgets. The round-2 split
 guards cover the extracted helpers and their behaviour: `tests/art-splits.test.cjs`
 (6 tests), `tests/boss-arena-splits.test.cjs` (3), `tests/game-splits.test.cjs`
@@ -164,12 +164,12 @@ Part A heuristic (1 + `if`/`for`/`while`/`case`/`catch` + `&&`/`||`/`?`).
 
 The suite also covers the extra hard wave rules, unseen-boon weighting and saved history, floor-plane aim/hit/block helpers, the new 0.18 s charge hold delay, `inFloorLine`/`inFloorCone` floor-plane enemy markers, the stamina bar and pause-name rules, the ten-boss rotation/scaling/cycle and leaderboard counts, the two new lords and stages, the run-in-progress class lock and main-menu end-run confirm, and the PvP room, host-authoritative combat, HUD, rematch and disconnect wiring.
 
-Current result: 235 tests pass (core 78, leaderboard 5, leaderboard state 3,
+Current result: 242 tests pass (core 78, leaderboard 5, leaderboard state 3,
 ready flash 3, perf 6, presence 20, UI 50, refactor 8, settings 8, art splits 6,
 boss/arena splits 4, game splits 7, small-module splits 3, sprite/fx splits 4,
 round-3 integration 4, round-6 abuse/accessibility 7, round-7 failure and save
 warning 8, round-8 save/storage/focus 3, round-9 save/network/rematch 7,
-complexity 1); `js/core.js` is at 100 % lines, 99.46 % branches and
+round-10 visibility/sleep/save/race 7, complexity 1); `js/core.js` is at 100 % lines, 99.46 % branches and
 100 % functions. Round 6 added `tests/round6.test.cjs` for corrupt/oversize
 saves, presence count caps, the 500-row shared board cap, best-score clamping,
 prototype-key/flood rejection, snapshot field sanitisation and
@@ -185,7 +185,8 @@ published to the live service. Round 8 added `tests/round8.test.cjs` and
 updated the core, leaderboard, presence and integration tests. Round 9 added
 `tests/round9.test.cjs` and updated `tests/round3-integration.test.cjs` so a
 corrupt other-tab save on the menu now resets to a fresh saga instead of being
-ignored.
+ignored. Round 10 added `tests/round10.test.cjs` and updated the round-8
+focus/visibility sandbox for the new hidden-input and wake helpers.
 
 The browser-only code (loop, canvas, audio, PeerJS, DOM) is checked in a real
 browser at 1280×720 and 844×390 (touch) with the console open. The 2026-12-28
@@ -199,7 +200,7 @@ host + guest co-op smoke test, a two-context PvP duel through the public
 PeerJS broker (create room, join by code and invite link, fight to a win,
 rematch, pause sync, and both disconnect directions), and a live player-count
 check with two and three open pages going up and back down, zero and dropped
-connection fallback text, and the count badge at desktop and phone widths. Audit round 4 repeated the live browser checks with a real-input 20+ minute solo session, a real-input ten-boss clear under the Halvar class (rank #1 on the live board at the time of the round-4 check), 4× and 6× CPU throttling, Slow 3G asset loading, flaky co-op join/drop recovery, a ~3-minute title/paused idle run, and a cache-busted check of the arena gradient cache. Audit round 5 added the arena 0 live gradient cache (0 gradients per later frame), a 20-minute real-input Long Tasks timeline, a 75-frame pixel diff of all five arenas against the stored baseline, relay-only co-op with 20 % data-channel loss and a 9 s blackout, a PvP duel smoke check, and live perf, desktop, 2560×1440 and phone touch checks. Audit rounds 6, 7 and 8 added the save/wire abuse pass, corrupt-save warning and play-time failure handling, and the round-8 update: guarded Worker cleanup source, opt-in local board and client test filter, save versioning, storage-cleared/future-save handling, focus-loss pause and audio resume. Audit round 9 added live co-op/PvP stress (third player, pause/resume, silent host, rematch), save migration/quota/two-tab checks, a 50 s two-player raid soak, and a real-fight frame-time, draw-call, heap, long-task and input-latency sample. See `docs/CODE-REVIEW.md` Parts J, K, L, M, N and O. `tools/browser-perf.js` adds an
+connection fallback text, and the count badge at desktop and phone widths. Audit round 4 repeated the live browser checks with a real-input 20+ minute solo session, a real-input ten-boss clear under the Halvar class (rank #1 on the live board at the time of the round-4 check), 4× and 6× CPU throttling, Slow 3G asset loading, flaky co-op join/drop recovery, a ~3-minute title/paused idle run, and a cache-busted check of the arena gradient cache. Audit round 5 added the arena 0 live gradient cache (0 gradients per later frame), a 20-minute real-input Long Tasks timeline, a 75-frame pixel diff of all five arenas against the stored baseline, relay-only co-op with 20 % data-channel loss and a 9 s blackout, a PvP duel smoke check, and live perf, desktop, 2560×1440 and phone touch checks. Audit rounds 6, 7 and 8 added the save/wire abuse pass, corrupt-save warning and play-time failure handling, and the round-8 update: guarded Worker cleanup source, opt-in local board and client test filter, save versioning, storage-cleared/future-save handling, focus-loss pause and audio resume. Audit round 9 added live co-op/PvP stress (third player, pause/resume, silent host, rematch), save migration/quota/two-tab checks, a 50 s two-player raid soak, and a real-fight frame-time, draw-call, heap, long-task and input-latency sample. Audit round 10 added a full 30-minute two-player co-op raid soak with a host-hidden recovery test, edge-case checks for rematches/menus, quitting during boss death, double boss kills, tab-close name saves, sleep/wake visibility changes and held charges, and per-arena real-fight frame-time, draw-call, heap, long-task and input-latency measurements across all five arenas. See `docs/CODE-REVIEW.md` Parts J, K, L, M, N, O and P. `tools/browser-perf.js` adds an
 `IRONBLOOD_PERF(ms)` frame-time probe to the page for the update/draw loop:
 
 ```js

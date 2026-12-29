@@ -6,7 +6,7 @@ sprites, head-first sky rain, dash attack rule, button icons, Skarn spawn
 sprites, scrollable Saga Complete/ledger cards with Quit, guest snapshot list
 pooling, six legacy function rewrites, the presence Worker tests, and Part E:
 charge glow rework, Sigrún double-bit axe, block ring and F4 developer panel).
-Part O at the end of this file records the latest state (audit round 9);
+Part P at the end of this file records the latest state (audit round 10);
 earlier Part A/B/C tables and inventory counts are kept as their original
 baselines. Later splits added `js/core.js`, `js/settings.js` and
 `js/devpanel.js` after the baseline snapshot.
@@ -2669,3 +2669,199 @@ client filter hides the known audit entries.
 - Bosses under 50 % and physical phone hardware were left untouched as
   instructed.
 - No new functional defect remained in the Chromium live checks.
+
+---
+
+## Part P. 2026-12-29 audit round 10: 30-minute co-op soak, visibility/sleep input, tab-close saves, boss-death races and all-arena performance
+
+Round 10 went past round 9 with a full 30-minute two-player co-op raid soak,
+edge cases around pausing, sleeping tabs, tab close, boss death animation and
+game-over rematch/menu paths, plus real-fight measurements on all five arenas.
+It found and fixed six real bugs plus two boss-death races. Fixes followed the
+quality order: concurrency/input state first, then resources/lifecycle, then
+save edges and end-state guards. No rebalance or feature change was made.
+
+### Problems found and fixed
+
+1. **Hidden or blurred guest left stale input and could fire a held charge on
+   the host.** A phone that slept while holding a direction or attack stopped
+   sending frames, so the host kept moving or charging the remote fighter; a
+   later neutral packet could release that stale charge as an unrequested
+   attack. Hidden/blur now calls `resetInput()` then `flushGuestNeutralInput()`,
+   which sends `guestSendInput(true, true)` with a `c: 1` cancel flag.
+   `hostHandleInput()` handles a non-stale `c` packet as neutral movement plus
+   `clearPlayerHeldInput()`, clearing charge, block, taps, dash and remote flags
+   without starting an attack. Live evidence (co-op room `UK837G`): guest held
+   `KeyJ`, host remote guest showed `charging: true, netAtk: true`; guest
+   `visibilityState` hidden + `visibilitychange` gave host remote guest
+   `charging: false, netAtk: false, blocking: false, attack: false, mvx: 0,
+   mvy: 0`, guest local charging false and `net.hiddenAt > 0`; waking refreshed
+   host-seen (`performance.now() - net.lastHostSeenAt < 2000`) and no attack
+   fired. Host pause while the guest held a charge showed the same clean clear
+   (`charging: false, netAtk: false, attack: false`), and resume put both back
+   in `playing` with no attack.
+2. **Host pause kept a remote guest charge that was released on resume.**
+   `resetInput()` deliberately clears only the local fighter, so the host's
+   remote guest kept `charging`/`netAtk` across a pause and fired on the first
+   resumed frame when the guest sent neutral input. `pauseHostGame()` now calls
+   `clearPartyHeldInput()` (built on `clearPlayerHeldInput()`), clearing every
+   fighter's held charge/block/taps and remote input flags. Covered by unit and
+   live room `UK837G`.
+3. **Hidden host upgrade auto-picked on wake.** The 30 s upgrade auto-pick
+   clock kept running while the page was hidden. `onVisibilityChange()` records
+   `net.hiddenAt`; `hostNetTick()` skips auto-pick while `detailDocHidden()`, and
+   `noteVisibleWake()` (visible plus window `focus`) adds the hidden time to
+   `game.upgradeAt`. Live evidence (co-op room `QBEBAX`): with a deadline expired
+   29 s earlier, 800 ms hidden kept `game.state === 'upgrade'` and
+   `picks: [null, null]`; after wake `upgradeAt` shifted by 973.1 ms
+   (`hiddenAt 0`) and the state stayed `upgrade` without an auto-pick.
+4. **A waking guest could be kicked as a silent-host loss.** `lastHostSeenAt`
+   aged during a long sleep, so the first wake frame could run the 7 s silence
+   check before fresh snapshots arrived. `noteVisibleWake()` (called from
+   `onVisibilityChange()` and the new `focus` listener `onWindowFocus()`) now
+   sets `net.lastHostSeenAt = now` for a welcomed guest. Live evidence: room
+   `UK837G` guest stayed `playing` after wake with a fresh host-seen delta.
+5. **A valid name focused when the tab closed was lost.** Names saved only on
+   change/blur/Enter. `pagehide` now runs `flushPendingNameSave()`: a focused
+   `menuNameEl` or `lobbyNameEl` with an allowed, cleaned name that differs from
+   `save.name` sets `nameMustPick = false`, updates `save.name`, syncs the other
+   field and calls `writeSave()` once before `destroyPeer()`. Invalid, unchanged
+   or non-name focus skips the write; `tests/round9.test.cjs` still sees its
+   pagehide call list unchanged. Live evidence: focused `#menuName` typed `RUNE`
+   then reloaded without blurring; after reload the save was `{name: 'RUNE',
+   version: 3}` and the field showed `RUNE`. Unit covers invalid, unchanged,
+   lobby-field and non-name focus cases.
+6. **A bfcache restore of an online page left a frozen session.** `pagehide`
+   destroys the peer; a persisted `pageshow` restored the old host/guest state
+   with no live link. `onPageShow(e)` now resets input for solo and calls
+   `goToMenu('The online session ended while the page was away.', '')` for host
+   or guest when `e.persisted` is true. Covered by the round-10 unit test and
+   pageshow binding check. (No real bfcache round-trip was forced in the live
+   browser; the handler and binding are unit-tested.)
+7. **Boss-death races.** Two `killBoss()` calls in one frame are idempotent
+   (the second returns while `dying`), and `finishBossDeath()` now also requires
+   `game.state === 'playing'` so a second resolve cannot reopen the upgrade or
+   end screen. `updateAllDownState()` defers defeat while `boss.state ===
+   'dying'`, so a killed boss still resolves if every player is down or the
+   last teammate quits during the death animation. Live evidence (room
+   `UK837G`): `killBoss(); killBoss();` gave `scoreDelta: 1500, killsDelta: 1,
+   bossState: 'dying', slainTexts: 1`; with host dead and the guest quitting
+   during the animation the host reached `game.state === 'upgrade'` (not
+   `ended`) with 1 player.
+
+### Live checks (Chromium, 2026-12-29, local board mode for audit actions)
+
+- **Desktop 1280×720:** menu loaded, all four class cards; all four classes
+  reached `CHARGE READY · RELEASE` with ready pulse fired (Bjorn 135 HP,
+  Astrið 100, Halvar 125, Sigrún 100); F4 gate panel opened 54 inputs + 4
+  buttons + 1 textarea = 59 controls, fit 720 px and closed; leaderboard opened
+  and closed; name save `RUNE`/version 3 survived focused reload; zero console
+  errors/failed requests.
+- **Desktop 2560×1440:** no scroll overflow (2560×1440); all 10 practice chips
+  present mapping arena indexes 0–4 as rounds 0,2,4,6,8; all four classes ready
+  at 135/100/125/100 HP; F4 59 controls fit 1440 px; leaderboard showed `LOCAL
+  BOARD · AUDIT MODE — NOT SHARED`; save `RUNE`/version 3; zero errors.
+- **Phone 844×390 touch:** `.touch` active, scroll size 844×390, start button
+  inside viewport, four classes, touch UI visible; CDP touch hold on AXE gave
+  `charging: true`, `readyT: 0.917`, `chargeReadyFired: true`, `.down`,
+  `touchAttack: true`, status `CHARGE READY · RELEASE`; release started an
+  attack. Screenshot `shots/r10-phone-ready.png` viewed. Zero errors.
+- **Co-op live rooms:** `UK837G` covered guest hidden/held charge cancel, wake
+  host-seen refresh, host pause clear/resume, double boss kill and dead-host /
+  guest-quit during boss dying; `SR9RHJ` defeat end screen (`TRY AGAIN` / `LEAVE
+  THE RAID`), host `againBtn` rematch returned both to `playing` with 2 players,
+  guest `leaveEndBtn` + host `endMenuBtn` returned both to `menu`; `YWTKSD`
+  victory auto-opened the host ledger (`lbSummaryBtn` visible), summary showed
+  `SAGA COMPLETE` / `NEW CYCLE`, host `againBtn` rematch returned both to
+  `playing`, guest leave + host menu both reached `menu`; `QBEBAX` covered hidden
+  upgrade auto-pick grace. Zero game errors.
+- **PvP live rooms:** `PGKM5V` host win showed guest `DEFEAT` with rematch
+  visible; guest REMATCH returned both to `playing` at HP 100/125; host win
+  again and host REMATCH returned both to `playing`; host `duelMenuBtn` returned
+  both to `menu` with guest status `The host left the duel.`; `AKZCFF` guest quit
+  mid-fight gave host `OPPONENT LEFT`, rematch hidden/disabled, host menu clean;
+  `F44QM8` host quit mid-fight gave guest `THE HOST LEFT` / `PVP DUEL ·
+  ABANDONED`, rematch hidden, guest menu clean. Zero errors.
+- **Solo game-over and visibility:** defeat screen `VALHALLA WAITS` / `TRY
+  AGAIN`, rematch returned to `playing` with a fresh run (`runActive true`), menu
+  button returned to `menu`; victory auto-opened ledger, summary showed `SAGA
+  COMPLETE` / `NEW CYCLE`, rematch started `cycle: 2` with `highestBoss: 0`, menu
+  returned clean; holding `KeyJ` to charge then hiding paused the game and
+  cleared the charge/keys (`charging: false, keys: 0`) with no auto-attack on
+  wake or resume; zero errors.
+- **Per-arena real fights (1280×720, real movement/tap input, boss fight active
+  on each arena; draw calls counted separately in a 700 ms wrapped pass):**
+
+  | Arena / boss | Frames | Avg rAF | p95 / max | Long tasks | Draw calls/frame | Heap start→end | Move latency worst | Attack latency worst |
+  |---|---|---|---|---|---|---|---|---|
+  | 0 Skarn | 160 | 16.67 ms | 16.8 / 16.8 ms | 0 | 1,102 | 28.7→30.7 MB | 21.4 ms | 10.8 ms |
+  | 1 Vargr | 163 | 16.87 ms | 16.8 / 33.4 ms | 0 | 1,542 | 40.1→28.8 MB | 8.5 ms | 9.0 ms |
+  | 2 Mordred | 159 | 16.67 ms | 16.8 / 16.8 ms | 0 | 1,553 | 31.1→34.0 MB | 10.1 ms | 9.9 ms |
+  | 3 Eirvíg | 164 | 16.67 ms | 16.8 / 16.8 ms | 0 | 1,170 | 43.2→34.5 MB | 6.7 ms | 8.3 ms |
+  | 4 Hrímgrim | 177 | 16.95 ms | 16.8 / 33.4 ms | 0 | 1,150 | 44.2→31.2 MB | 7.1 ms | 8.8 ms |
+
+  Worst arena average 16.95 ms (arena 4), worst single frame 33.4 ms
+  (arenas 1 and 4), worst draw calls 1,553/frame (arena 2), worst tracked
+  movement latency 21.4 ms and tap-release-to-attack 10.8 ms (both arena 0).
+  Each arena recorded 2 tracked KeyD movement samples (the loop alternated
+  `KeyA`/`KeyD` and only `KeyD` was instrumented) and 4 tap-attack samples;
+  this is a small latency sample per arena, not a full distribution.
+- **Two-player co-op raid soak (full 1800 s, room `N5F795`, two same-origin
+  game iframes in one tab with real PeerJS host/guest and real key events,
+  60 s samples, 31 samples; host `visibilityState` hidden for 20 s at elapsed
+  540 s then restored and resumed with `KeyP`):** both pages stayed `playing`
+  with 2 players and boss HP 952/952 intact across the run (guest paused only
+  during the hidden test); host and guest each recorded 100,403 / 100,398 rAF
+  frames, weighted average 17.93 ms, worst p95 33.3 ms, max 66.7 ms, 7,431
+  frames over 33.3 ms (~7.4%), 31 over 50 ms, 0 long tasks, 0 errors; shared
+  JS heap 16,182,745–45,565,623 bytes (16.2–45.6 MB), pending timers 0–3,
+  listener adds/removes 2/0 (final sample 0/0), host `net.conns` 1, guest 0,
+  `closeTimers` 0, guest `snapSeq` 31,301, guest `lastHostSeenAgo` 37 ms at the
+  end. Hidden test: before both `playing`; after hide host `paused`, guest
+  `paused`; after show both `playing`, `recovered: true`, `recoverMs: 20,424`,
+  after-recover boss 952/952, 2 players, snapSeq 9,762, errors `[]`. **Caveat:**
+  the two iframes share one renderer, so `performance.memory` heap and rAF
+  timing are identical per side and cannot be attributed separately to host or
+  guest; listener/timer/state/network counters are per iframe. A separate
+  device or separate renderer process was not available in this VM.
+- **Tests:** `npm test` → **242 tests, 242 pass, 0 fail**; `npm run
+  test:coverage` → `js/core.js` **100 % lines, 99.46 % branches, 100 %
+  functions**; `node --check js/game.js` passed; all named functions stay under
+  10 decisions. Added `tests/round10.test.cjs` (7 tests) and updated
+  `tests/round8.test.cjs` to load the new visibility helpers in its sandbox;
+  `tests/round9.test.cjs` needed no change.
+- **Deploy:** code commit
+  `ebb7f5b6e967c95b7361cf59462c366992d4230e` pushed to `main`; GitHub Pages
+  build for that commit reached `built`; cache-busted live `js/game.js` matched
+  the local file (`406,617` bytes, SHA-256 `e978b53d32028c192c1b670d...`).
+  Docs are published in a separate follow-up commit.
+
+### Worker publish payload (not sent, left for approval)
+
+The live Worker still runs its earlier source; the round-6 atomic quota fix
+and round-8 guarded cleanup route remain source-only. Round 10 did not change
+`presence/worker.js` (20,406 bytes, SHA-256
+`41102abb9bc4fdc84cc52b652093f8dd41b83d00bd4f263572200659bec4f9fa`). See Part
+N for the exact manifest, schema, `LEADERBOARD_ADMIN_TOKEN` secret and cleanup
+payload (`presence/cleanup-round8.json`). Until approval and publish, the
+client filter hides the known audit entries.
+
+### What is left after round 10
+
+- The Worker/D1 production publish still waits for an explicit yes; until then
+  the live service runs the pre-round-6 quota SQL and has no cleanup route.
+  Round 10 did not publish it.
+- Firefox and WebKit live runs remain unverified (missing OS shared libraries
+  in this VM).
+- The 30-minute soak ran two iframes in one renderer, so host/guest heap and
+  frame timing are shared; a two-device / two-renderer soak and a real phone
+  OS sleep test remain unverified. `onPageShow` bfcache reset is unit-tested
+  only, not forced with a real bfcache round-trip; the phone sleep/wake and
+  hidden-upgrade tests used visibility overrides.
+- Per-arena latency samples were small (2 tracked movement + 4 attack samples
+  per arena); a larger sample and both movement directions would tighten the
+  worst-case figures.
+- Bosses under 50 % and physical phone hardware were left untouched as
+  instructed.
+- No new functional defect remained in the Chromium live checks of the changed
+  paths.

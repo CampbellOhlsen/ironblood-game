@@ -8,6 +8,46 @@ All notable changes to IRONBLOOD are listed here. The format follows
 
 ### Added
 
+- 2026-12-29: audit round 10: 30-minute two-player co-op soak, visibility/sleep
+  and pause input fixes, tab-close name flush, bfcache online reset, boss-death
+  races and all-five-arena real-fight performance.
+  **Network and visibility:** hidden or blurred guests now send one neutral
+  `c: 1` cancel packet (`guestSendInput(true, true)`, `flushGuestNeutralInput`)
+  and `hostHandleInput()` clears their remote movement, block, taps and charge
+  through `clearPlayerHeldInput()` without firing a charged attack; a waking
+  guest refreshes `net.lastHostSeenAt` through `noteVisibleWake()` (visible and
+  window focus) so the 7 s host-silence check does not kick a sleeping phone,
+  and a hidden host upgrade no longer auto-picks on wake (`hostNetTick()` skips
+  while hidden; `net.hiddenAt` time shifts `game.upgradeAt` on wake).
+  **Pause and end states:** `pauseHostGame()` calls `clearPartyHeldInput()` so a
+  guest charge held at the pause is not released on resume. `pagehide` flushes
+  a valid focused name through `flushPendingNameSave()` and writes only when
+  the name changed; a persisted `pageshow` (`onPageShow`) returns host/guest
+  sessions to a clean menu with `The online session ended while the page was
+  away.`. `finishBossDeath()` requires `playing` and `updateAllDownState()`
+  defers defeat while the boss is dying, so a killed boss resolves even if a
+  teammate quits or every player is down during the death animation; two lethal
+  `killBoss()` calls in one frame score once. **Checks:** 242 tests pass;
+  `js/core.js` coverage 100 % lines, 99.46 % branches, 100 % functions. Live
+  Chromium 1280×720, 2560×1440 and 844×390 touch: every class, all 10 practice
+  chips/5 arenas, charge-ready light-up (desktop and touch), F4 59 controls,
+  saves (RUNE v3 survives a focused tab reload), local leaderboard, co-op
+  rooms `UK837G`/`SR9RHJ`/`YWTKSD`/`QBEBAX`, PvP rooms
+  `PGKM5V`/`AKZCFF`/`F44QM8`, solo defeat/victory rematch and menu, zero game
+  console errors or failed requests. A full 1800 s two-player co-op raid soak
+  (31 samples, room `N5F795`) stayed in play with 2 players and boss HP 952,
+  zero errors and zero long tasks; weighted rAF average 17.93 ms, p95 worst
+  33.3 ms, max 66.7 ms (two games in one renderer), shared JS heap 16.2–45.6 MB,
+  pending timers 0–3, listener adds/removes 2/0; host hidden for 20 s at 540 s
+  paused both screens and recovered to `playing` in 20,424 ms. All-five-arena
+  real fights: worst rAF average 16.95 ms (arena 4), max frame 33.4 ms, 0 long
+  tasks, draw calls 1,102–1,553/frame, worst tracked movement latency 21.4 ms
+  and tap-release-to-attack 10.8 ms. Code commit
+  `ebb7f5b6e967c95b7361cf59462c366992d4230e`; docs follow-up commit separate.
+  Worker publish still waits (20,406-byte source, SHA-256
+  `41102abb9bc4fdc84cc52b652093f8dd41b83d00bd4f263572200659bec4f9fa`);
+  Firefox 1589 and WebKit 2413 remain unverifiable here. Full notes in
+  `docs/CODE-REVIEW.md` Part P.
 - 2026-12-29: audit round 9: host silence, pause-card, reconnect and save
   edge fixes, live co-op/PvP stress and real-fight performance.
   **Network and pause:** `isPvpHostSilent()` now fires only while the guest is

@@ -59,12 +59,12 @@ Both call Node's built-in test runner and need no network.
   escaped leaderboard rows, no inline handlers, no external scripts, no
   `eval` / `new Function` / `document.write`, no webhook URLs). Keep them in
   sync when you move a helper or rename a constant.
-- The suite currently has 235 tests (core 78, leaderboard 5, leaderboard state
+- The suite currently has 242 tests (core 78, leaderboard 5, leaderboard state
   3, ready flash 3, perf 6, presence 20, UI 50, refactor 8, settings 8, art
   splits 6, boss/arena splits 4, game splits 7, small-module splits 3,
   sprite/fx splits 4, round-3 integration 4, round-6 7, round-7 failure and
   save warning 8, round-8 save/storage/focus 3, round-9 save/network/rematch 7,
-  complexity 1); `js/core.js` coverage is 100 % lines,
+  round-10 visibility/sleep/save/race 7, complexity 1); `js/core.js` coverage is 100 % lines,
   99.46 % branches and 100 % functions. `tests/presence.test.cjs` exercises
   the Worker's presence and leaderboard routes (including the per-IP and
   per-name limits and limit-table cleanup) against a fake D1 database, and the
@@ -82,7 +82,12 @@ Both call Node's built-in test runner and need no network.
   quota failure and recovery, two-tab valid/damaged storage sync, PvP and co-op
   host-silence rules, guest pause-card cleanup, duplicate/out-of-order packets
   and same-peer reconnect, rematch/restart/menu and pagehide timer cleanup, and
-  the host resume rival-silence clock; `tests/round3-integration.test.cjs` now
+  the host resume rival-silence clock. `tests/round10.test.cjs` covers hidden
+  and blurred guest neutral cancel input, waking guest host-silence grace, host
+  pause clearing remote charges and input flags, hidden upgrade auto-pick grace,
+  tab-close focused-name flush, bfcache pageshow online reset, double
+  boss-kill/all-down races and game-over summary/menu handlers;
+  `tests/round3-integration.test.cjs` now
   expects a corrupt other-tab save on the menu to reset to a fresh saga.
   `tests/leaderboard.test.cjs` covers
   the known-test filter and opt-in local board mode.

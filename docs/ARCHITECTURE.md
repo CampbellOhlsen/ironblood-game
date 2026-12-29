@@ -287,8 +287,20 @@ Timeline and teardown rules:
 - Timers live in named fields: `net.retryTimer`, `net.timeoutTimer`,
   `copyLinkTimer` and `net.closeTimers` (a `Set` of 160 / 220 ms hot-join
   closes added by `closeConnSoon()` and cleared by `clearCloseTimers()`, which
-  `clearPeerTimers()` calls from `destroyPeer()`). `pagehide` sends `bye` through `safeSend()` and calls
-  `destroyPeer()`.
+  `clearPeerTimers()` calls from `destroyPeer()`). `pagehide` sends `bye` through `safeSend()`, flushes a
+  valid focused name through `flushPendingNameSave()` and `writeSave()`, then calls
+  `destroyPeer()`. A persisted `pageshow` (`onPageShow`) resets input and returns
+  host/guest sessions to a clean menu with `The online session ended while the
+  page was away.` because a bfcache restore has no live peer link. Hidden host
+  upgrades pause the 30 s auto-pick deadline (`net.hiddenAt` shifted into
+  `game.upgradeAt` on wake); a waking guest refreshes `net.lastHostSeenAt`.
+- Input and pause rules: blur/hidden calls `resetInput()`, then a guest sends one
+  neutral `c: 1` cancel packet (`guestSendInput(true, true)`) so the host drops
+  its remote movement, block, taps and held charge without releasing an attack
+  (`hostHandleInput` calls `clearPlayerHeldInput`). `pauseHostGame()` calls
+  `clearPartyHeldInput()` for the same reason. `finishBossDeath()` requires
+  `game.state === 'playing'`, and `updateAllDownState()` waits while the boss is
+  dying so a kill resolves even if the last player quits during the animation.
 - Every network send goes through `safeSend(conn, msg)` or `sendGuest(msg)`;
   a null, closed or throwing connection is ignored instead of throwing. Host
   validates guest names with `IB.Core.resolvePlayerName(..., nameAllowed)` in
@@ -546,7 +558,7 @@ free of browser globals so Node can test them with no dependencies.
 Everything that needs a DOM, canvas, audio context or RTCPeerConnection is
 verified in the browser.
 
-Current suite: 235 tests pass; `js/core.js` coverage is 100 % lines, 99.46 %
+Current suite: 242 tests pass; `js/core.js` coverage is 100 % lines, 99.46 %
 branches and 100 % functions (`tests/core.test.cjs` 78, `tests/ui.test.cjs`
 50, `tests/presence.test.cjs` 20, `tests/perf.test.cjs` 6,
 `tests/refactor.test.cjs` 8, `tests/settings.test.cjs` 8,
@@ -556,7 +568,7 @@ branches and 100 % functions (`tests/core.test.cjs` 78, `tests/ui.test.cjs`
 `tests/small-splits.test.cjs` 3, `tests/sprite-fx-splits.test.cjs` 4,
 `tests/round3-integration.test.cjs` 4, `tests/round6.test.cjs` 7,
 `tests/round7.test.cjs` 8, `tests/round8.test.cjs` 3, `tests/round9.test.cjs` 7,
-`tests/complexity.test.cjs` 1).
+`tests/round10.test.cjs` 7, `tests/complexity.test.cjs` 1).
 `tests/round3-integration.test.cjs` covers save failure and recovery, cross-tab
 save syncing, stale guest input and snapshot rejection, and touch pointer
 ownership/release including window blur. `tests/round7.test.cjs` covers
@@ -570,8 +582,13 @@ migration chains, explicit null version, corrupt mid-migration, quota failure
 and recovery, two-tab valid/damaged storage sync, PvP and co-op host-silence
 rules, guest pause-card cleanup, duplicate/out-of-order packets and same-peer
 reconnect, rematch/restart/menu and pagehide timer cleanup, and the host
-resume rival-silence clock; `tests/round3-integration.test.cjs` expects a
-corrupt other-tab save on the menu to reset. `tests/leaderboard.test.cjs` covers the
+resume rival-silence clock. `tests/round10.test.cjs` covers hidden/blurred guest
+neutral cancel packets and waking host-silence grace, host pause clearing
+remote charges, hidden upgrade auto-pick grace, focused-name save flushing on
+pagehide, bfcache pageshow online reset, double boss-kill and all-down races
+during the death animation, and game-over summary/menu handlers;
+`tests/round3-integration.test.cjs` expects a corrupt other-tab save on the
+menu to reset. `tests/leaderboard.test.cjs` covers the
 known-test run filter and opt-in local board mode. `tests/round6.test.cjs` covers
 corrupt/oversized/type-swapped saves, presence count caps, the 500-row shared
 board cap, best-score clamping, prototype-key and flood rejection, snapshot
@@ -618,8 +635,11 @@ Part M for round 7 (corrupt-save warning, play-time failure handling,
 8-hour soak and clean-profile first-run check), Part N for round 8
 (guarded Worker cleanup source, opt-in local board and test filter, save
 versioning, storage-cleared handling, focus-loss pause, audio resume and the
-docs/code sweep) and Part O for round 9 (host silence, pause-card, reconnect
+docs/code sweep), Part O for round 9 (host silence, pause-card, reconnect
 and save edge fixes, live co-op/PvP stress, save migration checks and
+real-fight performance) and Part P for round 10 (30-minute two-player co-op
+soak with host-hidden recovery, visibility/sleep and pause input fixes,
+tab-close name flush, bfcache reset, boss-death races and all-five-arena
 real-fight performance).
 
 ## 9. Where to make common changes
