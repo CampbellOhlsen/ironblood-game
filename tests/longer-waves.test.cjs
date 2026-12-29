@@ -163,7 +163,7 @@ test('full six-foe waves and replacement spawns stay inside the arena, away from
   const live = Core.placeStageSpawns({ arena: ARENA, players, radii: [22, 22, 22, 22, 22], obstacles: [], minPlayerDist: 150, gap: 24, tries: 64, random });
   assert.equal(live.length, 5);
   const blockers = live.map((p) => ({ x: p.x, y: p.y, r: 22 }));
-  const rep = Core.placeStageSpawns({ arena: ARENA, players, radii: [22], obstacles: blockers, minPlayerDist: 150, gap: 24, tries: 64, random });
+  const rep = Core.placeStageSpawns({ arena: ARENA, players, radii: [22], blockers: blockers, minPlayerDist: 150, gap: 24, tries: 64, random });
   assert.equal(rep.length, 1);
   check(rep, [22], blockers);
 });

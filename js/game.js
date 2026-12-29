@@ -1679,17 +1679,12 @@ function stageSpawnObstacles() {
   const slabs = [[468, 566], [806, 592], [612, 620]].map((p) => ({ x: p[0], y: p[1], r: 18 }));
   return stones.concat(slabs);
 }
-/** Plan the whole wave once at spawn time, away from every player and obstacle. */
-function planStageSpawns(count, rangedCount, extraObstacles) {
+/** Plan the whole wave once at spawn time, away from every player, obstacle and live blocker. */
+function planStageSpawns(count, rangedCount, blockers) {
   return Core.placeStageSpawns({
     arena: ARENA, players, radii: stageSpawnRadii(count, rangedCount),
-    obstacles: stageSpawnObstacles().concat(extraObstacles || []), minPlayerDist: 150, gap: 24, tries: 48, random: Math.random
+    obstacles: stageSpawnObstacles(), blockers: blockers || [], minPlayerDist: 150, gap: 24, tries: 48, random: Math.random
   });
-}
-function normalizeStageWave(wave) {
-  if (typeof Core.stageWaveIndex === 'function') return Core.stageWaveIndex(wave);
-  const max = (Core.STAGE_WAVES || 3) - 1;
-  return Math.max(0, Math.min(max, Math.floor(Number(wave) || 0)));
 }
 function spawnStageEnemies(index, wave) {
   enemies = [];

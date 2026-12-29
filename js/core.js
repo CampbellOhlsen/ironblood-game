@@ -378,7 +378,7 @@
   /**
    * Enemies and tuning for one stage wave. Wave 0 is the normal stage; wave 1
    * is the hard wave and wave 2 is the final wave before the boss. Every wave
-   * adds one foe up to the six spawn spots and steps up health, damage, speed
+   * adds one foe up to the six-foe cap and steps up health, damage, speed
    * and attack pace. Later cycles keep scaling through the same spec.
    * @param {number} cycle cycle number (1-based)
    * @param {number} partySize number of players
@@ -1096,6 +1096,7 @@
       players: spawnList(o.players),
       radii: spawnList(o.radii),
       obstacles: spawnList(o.obstacles),
+      blockers: spawnList(o.blockers),
       placed: [],
       minPlayerDist: spawnNumber(o.minPlayerDist, SPAWN_PLAYER_CLEAR),
       gap: spawnNumber(o.gap, SPAWN_ENEMY_GAP),
@@ -1144,6 +1145,7 @@
   function spawnSpotOpen(x, y, r, ctx) {
     if (!spawnInsideArena(x, y, r, ctx.arena)) return false;
     if (!spawnClearOfObstacles(x, y, r, ctx.obstacles)) return false;
+    if (!spawnClearOfPlaced(x, y, r, ctx.blockers, ctx.gap)) return false;
     if (!spawnClearOfPlaced(x, y, r, ctx.placed, ctx.gap)) return false;
     return spawnNearestPlayerDist(x, y, ctx.players) >= ctx.minPlayerDist;
   }
@@ -1194,9 +1196,10 @@
    * @param {{cx:number, cy:number, rx:number, ry:number}} opts.arena floor ellipse
    * @param {Array<{x:number, y:number}>} opts.players every player's live position
    * @param {number[]} opts.radii body radius for each enemy in spawn order
-   * @param {Array<{x:number, y:number, r:number}>} [opts.obstacles] floor obstacles
+   * @param {Array<{x:number, y:number, r:number}>} [opts.obstacles] static floor obstacles (no extra gap)
+   * @param {Array<{x:number, y:number, r:number}>} [opts.blockers] live enemies to keep the gap away from
    * @param {number} [opts.minPlayerDist=150] clear distance from every player
-   * @param {number} [opts.gap=24] clear gap beyond both enemy body radii
+   * @param {number} [opts.gap=24] clear gap beyond both enemy body radii for spawns and blockers
    * @param {number} [opts.tries=48] bounded random attempts per enemy
    * @param {() => number} [opts.random] random source returning 0..1
    * @returns {Array<{x:number, y:number}>} spawn points in spawn order

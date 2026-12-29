@@ -104,6 +104,7 @@
       count: null,
       timer: 0,
       inFlight: false,
+      activeRequest: null,
       pending: false,
       stopped: true,
       gen: 0,
@@ -135,11 +136,23 @@
     emitPresence(c);
   }
 
-  async function sendPresence(c, payload, keepalive) {
-    const cfg = c.cfg;
-    if (!cfg.fetchFn) throw new Error('fetch unavailable');
+  function newPresenceRequest(cfg) {
     const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
     const timeout = controller ? setTimeout(function () { controller.abort(); }, cfg.timeoutMs) : 0;
+    return { controller: controller, timeout: timeout };
+  }
+
+  function finishPresenceRequest(c, request, tracked) {
+    if (request.timeout) clearTimeout(request.timeout);
+    if (tracked && c.activeRequest === request) c.activeRequest = null;
+  }
+
+  async function sendPresence(c, payload, keepalive, tracked) {
+    const cfg = c.cfg;
+    if (!cfg.fetchFn) throw new Error('fetch unavailable');
+    const request = newPresenceRequest(cfg);
+    if (tracked) c.activeRequest = request;
+    const controller = request.controller;
     try {
       const res = await cfg.fetchFn(cfg.endpoint, {
         method: 'POST',
@@ -153,7 +166,17 @@
       if (!res || !res.ok) throw new Error('bad status');
       return await res.json();
     } finally {
-      if (timeout) clearTimeout(timeout);
+      finishPresenceRequest(c, request, tracked);
+    }
+  }
+
+  function cancelActiveRequest(c) {
+    const request = c.activeRequest;
+    c.activeRequest = null;
+    if (!request) return;
+    if (request.timeout) clearTimeout(request.timeout);
+    if (request.controller) {
+      try { request.controller.abort(); } catch (err) { /* ignore */ }
     }
   }
 
@@ -179,7 +202,7 @@
     c.inFlight = true; c.timer = 0;
     const gen = c.gen;
     const sessionId = c.sessionId;
-    const send = function (payload, keepalive) { return sendPresence(c, payload, keepalive); };
+    const send = function (payload, keepalive) { return sendPresence(c, payload, keepalive, true); };
     const setOffline = function () { setPresenceOffline(c); };
     const setOnline = function (n) { setPresenceOnline(c, n); };
     try {
@@ -244,6 +267,7 @@
     c.gen++;
     c.stopped = true;
     c.inFlight = false;
+    cancelActiveRequest(c);
     if (c.timer) { clearTimeout(c.timer); c.timer = 0; }
     c.pending = false;
     for (const item of c.listeners) {

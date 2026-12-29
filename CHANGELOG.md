@@ -1050,6 +1050,7 @@ All notable changes to IRONBLOOD are listed here. The format follows
 
 ### Fixed
 
+- 2026-12-29: audit round 1 code health. Wave replacement spawns now keep the full 24 px gap from every live enemy: `Core.placeStageSpawns` accepts a separate `blockers` list checked with both body radii plus `gap`, while static `obstacles` keep only the no-overlap check; `planStageSpawns` passes live blockers through that option (same placement, no balance change). `IB.Presence` now aborts an in-flight heartbeat fetch and clears its timeout when `stop()` runs, keeping the best-effort keepalive leave request separate so a later `start()` is not cleared by the old beat's cleanup. Removed the unused `normalizeStageWave` duplicate in `js/game.js` (all callers use `Core.stageWaveIndex`). Added `tests/audit-r1.test.cjs` (5 tests); 367 tests pass, the complexity guard passes and `Core` coverage is 96.70% lines / 98.60% branches / 91.67% functions.
 - 2026-12-29: PvP room edge cases. Replacing a stale connection removes the old map entry and routes by mode, so a reconnect cannot be treated as a raid removal; a guest leaving after a completed round keeps the finished result, and REMATCH is hidden/disabled with a main-menu hint when the room is below its start count; an abandoned active leave sends an abandoned snapshot to remaining guests; guests leaving after a result refresh host rematch availability.
 - 2026-12-28: Skarn the Bonecrusher's death plays where he was killed. The
   death frames in `assets/sprites/skarn.png` were sitting low in the 74×160

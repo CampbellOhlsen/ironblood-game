@@ -3410,3 +3410,46 @@ valid Discord login code can be created without that account.
 
 A real Discord OAuth sign-in, signed score post and sign-out still need the
 owner's own Discord account.
+
+## Part W — Audit round 1 (code health, 2026-12-29)
+
+Scope: algorithms, memory, concurrency, resources, data structures, then code
+quality (complexity, names, dead code, DRY, formatting). No look, balance or
+feature change.
+
+### Findings and fixes
+
+1. **Wave replacements ignored the spawn gap against live enemies.**
+   `spawnStageReplacement` passed live enemies into `planStageSpawns`, which
+   concatenated them into `Core.placeStageSpawns`'s static `obstacles` list.
+   Static obstacles are only checked by the two body radii, so a replacement
+   could spawn almost touching an existing enemy even though `gap` is 24 px;
+   the longer-waves test asserted the 24 px gap and passed only by random
+   placement. `Core.placeStageSpawns` now takes a separate `blockers` option
+   checked with `r + blocker.r + gap` in both random tries and the grid
+   fallback; `planStageSpawns` passes `blockers` through the new option while
+   ward stones and grave slabs stay static `obstacles`.
+2. **Presence stop left the heartbeat request and its timeout open.**
+   `stopPresence` bumped the generation and cleared the schedule timer, but an
+   in-flight `sendPresence` kept its fetch and 7 s abort timer until it timed
+   out. The active heartbeat request is now tracked on the client state;
+   `stopPresence` clears its timer and aborts its controller before sending the
+   keepalive leave request. A request identity check keeps a late aborted beat's
+   cleanup from touching a new request after `start()`, and the leave request
+   stays untracked and best-effort.
+3. **Dead duplicate wave normalizer.** `normalizeStageWave` in `js/game.js` had
+   no callers; every caller uses `Core.stageWaveIndex`. Removed it.
+   `sendPresence` was split with `newPresenceRequest` / `finishPresenceRequest`
+   helpers to stay under the 10-decision complexity guard after the fix, and an
+   outdated "six spawn spots" comment in `js/core.js` now says the six-foe cap.
+
+### Tests and checks
+
+`tests/audit-r1.test.cjs` adds 5 tests: deterministic blocker-gap placement,
+the planner's blockers wiring, stop aborting the in-flight heartbeat and
+clearing its timer, stop/restart isolation, and absence of the dead normalizer.
+`tests/longer-waves.test.cjs` now passes live enemies through `blockers`
+instead of the old static `obstacles` misuse. Full suite: 367 pass / 0 fail.
+Complexity guard: pass. `npm run test:coverage`: 96.70% lines, 98.60% branches,
+91.67% functions in `js/core.js`. `docs/API.md` documents the `blockers`
+option and presence stop cleanup.
