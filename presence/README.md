@@ -48,3 +48,17 @@ presence rows had a heartbeat in the last 20 seconds.
 Published from `presence/` with Freebuff Sites (preview environment, D1 binding
 `PRESENCE_DB`). The client endpoints are the `ENDPOINT` constants in
 `js/presence.js` and `js/leaderboard.js`.
+
+**Publish status (round 7):** the live service still runs the earlier Worker
+source. The atomic quota fix in this folder is tested but was not published,
+as instructed. To make it live, the existing Freebuff Sites project for
+`presence/` (site id `b5db6ba3-9c9f-4993-959d-98a89a08cfba`) must receive the
+exact `presence/worker.js` bytes (17,050 bytes, SHA-256
+`f7581f07458d77a39fd1739d7424ed6c73e21730234af880145588f91129602f`) with
+`presence/manifest.json` (153 bytes, SHA-256
+`fe16b247f5c4312c34f4d4acf85fbb2629332a7bf76d7a8bba38b50b1375607d`;
+entrypoint `worker.js`, compatibility date `2026-12-01`, ESM module), keeping
+the D1 binding `PRESENCE_DB`. `presence/schema.sql` (SHA-256
+`6a57f4d0372bfb5624f7c8065eea0e6afa9b2d84d79fd8866bc5aaf6c8c9b46f`) matches
+the tables and indexes the Worker ensures on first request; no client files
+change.

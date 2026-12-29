@@ -2187,3 +2187,158 @@ cache-busted live SHA-256 for `js/game.js` matched local
 - The next deeper pass could add a corrupt-save warning UX, a safe settings
   import format if one is ever added, and real-device Worker/radio testing
   when the environment permits.
+
+## Part M. 2026-12-29 audit round 7: corrupt-save warning, play-time failure handling, 8-hour soak and clean-profile first run
+
+### Findings and fixes
+
+1. **A damaged save recovered silently.** `Core.parseSaveState(raw, opts)`
+   now returns `{ value, damaged }`; `parseSave` uses it so arrays are rejected
+   and wrong field types are flagged while healthy saves (including numeric
+   strings) stay clean. `loadSave()` resets a damaged save to defaults, removes
+   the bad `ironblood.save.v2` key, sets `saveDamaged` and shows `#saveWarning`
+   (`role="alert"`) with `SAVED PROGRESS WAS DAMAGED` and: `Your saved saga
+   could not be read and was reset. Old progress was lost, so the game has
+   started a fresh saga.` A missing key or empty object stays quiet. Live at
+   1280×720 and 844×390: corrupt JSON, truncated JSON, an array, a string root
+   and type-swapped fields each reset, removed the key and showed the complete
+   warning text that fit the viewport; pressing PLAY SOLO started a normal run
+   with zero console errors or failed requests. Screenshots
+   `shots/r7-save-warning.png` and `shots/r7-save-warning-phone.png` (both
+   viewed).
+2. **A storage quota failure was only visible on the title screen.** The new
+   `#gameNotice` toast (`role="status"`, prefixed `game-notice`) carries one
+   priority notice (save failure > offline > transient flash) above the active
+   screen. During a run, `writeSave()` failure shows `SAVE UNAVAILABLE —
+   STORAGE IS FULL OR BLOCKED. PROGRESS IS NOT SAVED ON THIS DEVICE.` inside
+   the fight and clears after the next successful write; the title note stays
+   in `#menuStatus` with no duplicate. Live with a patched `setItem` quota
+   throw: the notice appeared during play, the player still moved 118 px,
+   the notice cleared after restoring storage, and there were zero errors.
+   Screenshot `shots/r7-save-fail-notice.png`.
+3. **Offline mid-run and mid-co-op had no handling.** `onBrowserOffline()`
+   and `onBrowserOnline()` now keep a solo or host run playable with `OFFLINE
+   — NO CONNECTION. PROGRESS SAVES ON THIS DEVICE.`, close an offline host
+   lobby to the menu, and return an offline co-op or duel guest to a playable
+   menu with `OFFLINE — THE RAID ENDED. YOU CAN PLAY SOLO UNTIL YOU RECONNECT.`
+   or `OFFLINE — THE DUEL ENDED. YOUR SOLO SAGA IS UNCHANGED.`; reconnecting
+   flashes `BACK ONLINE.` and refreshes presence and the board. Live solo
+   offline: player moved 92 px and stayed `playing`; real co-op room `7WUK9L`
+   (real PeerJS broker): guest offline exited to the menu message while the
+   host stayed `playing` with 1 player and kept moving; guest back online
+   started a solo run. Real PvP: guest offline showed the duel message, host
+   showed `OPPONENT LEFT`, the duel ended without touching the solo saga.
+   Screenshots `shots/r7-offline-solo.png`, `shots/r7-coop-live.png`,
+   `shots/r7-coop-host-continues.png`, `shots/r7-pvp-live.png`,
+   `shots/r7-pvp-host-after-offline.png`.
+4. **Presence, leaderboard and submit failures needed clearer paths.** Live
+   presence 503 showed `player count unavailable`; a leaderboard GET delayed
+   7.8 s timed out to `SHARED LEDGER UNAVAILABLE — SHOWING SAVED RUNS ON THIS
+   DEVICE` while the local row stayed visible and PLAY SOLO still started;
+   `submitSharedRun` failures now flash `SHARED LEDGER UNAVAILABLE — THIS RUN
+   IS SAVED ON THIS DEVICE.`. Online, the real board showed `SHARED ONLINE ·
+   30 RUNS` with 30 rows. Screenshot `shots/r7-leaderboard-offline.png`.
+5. **A dead PeerJS broker could hang host setup.** Host setup now has an
+   8-second `onHostOpenTimeout` watchdog (`clearHostOpenTimer`,
+   `hostOpenFailed`, `failHostPeer`), unavailable-id exhaustion fails instead
+   of hanging, guest broker errors use `BROKER_FAIL_NOTE` (`Could not reach
+   the online service. Check your connection and leave to try again.`) and
+   exit to a playable menu, and temporary timers are cleared on teardown. Live
+   with the PeerJS script blocked: `Could not load the co-op library. Check
+   your connection and reload.`; with a silent Peer stub: after 8 s the
+   failure message appeared, the start button was disabled, the peer was
+   destroyed, leaving returned to the menu and PLAY SOLO worked; a guest
+   server-error stub returned to the menu with the failure message. Zero page
+   errors. Screenshot `shots/r7-broker-failure.png`.
+6. **Long soak (live deployed code).** Instrumentation wrapped
+   `EventTarget` add/remove, timer functions and `requestAnimationFrame`, with
+   CDP GC + `Runtime.getHeapUsage` and DOM node counts. Total simulated
+   **28,920 s (8.03 h)** across **661 runs** covering all 4 classes, all 3
+   difficulties, all 10 boss start indexes and all 5 arenas, 568+ boons,
+   40+ victories and 396+ defeats, with **zero page errors**. Listener count
+   was 81 at baseline and stable at 83 during play; active timers were 1 in
+   the menu and 1–15 transient in play; DOM nodes were 496 at baseline, about
+   550 in play and about 2,200 after the fixed 100-row hidden leaderboard
+   rendered once, then stayed bounded (about 2,261–2,307 at the menu). Heap
+   after GC climbed from about 4.0 MB baseline to a warm 8.5–11.6 MB (JIT and
+   engine caches) and then plateaued across three 600 s blocks:
+   **11,588,628 → 11,626,916 → 11,631,272 bytes used** with total heap stable
+   at about 12.78 MB. No unbounded listener, timer, DOM or heap growth was
+   found, so no leak fix was made. The hidden `#lbRows` keeps up to 500 shared
+   and 50 local rendered entries, which is bounded; the soak page intercepted
+   `/leaderboard` with a fixed 100-run reply after an early local-soak posting
+   touched the real board.
+7. **Clean-profile first run.** A fresh browser context with no save, best or
+   run data (only the empty `ironblood.devSettings` object written by
+   `beginSession`) loaded the live site, started with the first real click on
+   PLAY SOLO, moved and struck with real input, and finished on defeat in
+   **27.4 s** with `VALHALLA WAITS`, the reset copy, the saga reset (`runActive
+   false`, cycle 1, no boons), one local run record, `SHARED ONLINE · 30 RUNS`
+   and zero console errors or failed requests. Nothing depended on old state.
+   Screenshot `shots/r7-fresh-end.png`.
+
+### Live checks and test evidence
+
+- **Classes (1280×720):** real card clicks and starts produced BJORN unarmed
+  135 HP, ASTRIÐ spear 100 HP, HALVAR sword 125 HP and SIGRÚN axe 100 HP, each
+  leaving cleanly through pause/quit. **Arenas/bosses:** all 10 practice chips
+  started `playing` with the matching `roundIndex` and the five `ARENAS`
+  names (Ashen Pit ×2, Frozen Pass ×2, Drowned Hall ×2, Doomspire ×2,
+  Storm-Howe ×2); five arena screenshots `shots/r7-arena-0.png` to
+  `shots/r7-arena-4.png`. **Charge ready:** holding J on Bjorn gave
+  `CHARGE READY · RELEASE`, `charging:true`, `chargeReadyT 0.65` and the
+  ready mark; release fired the attack (`attacking:true`); screenshots
+  `shots/r7-charge-ready.png`. **F4:** with the configured developer gate
+  name, F4 opened the panel with 58 controls and the read-only `#devJson`
+  box; no new import path exists. **Saves:** name RUNE, class sigrun and
+  difficulty hard survived a reload. **Leaderboard:** real online board
+  showed `SHARED ONLINE · 30 RUNS`, 30 rows; unavailable timeout and submit
+  failure behaved as above.
+- **Viewports:** 2560×1440 had no scroll overflow (2560×1440 page and stage),
+  start and save rows visible, and played Astrið with the HUD shown
+  (`shots/r7-2560-menu.png`, `shots/r7-2560-run.png`, viewed). Phone 844×390
+  touch: no overflow, menu start button inside the viewport, touch UI shown
+  with BLOCK/DASH/STRIKE in play, and holding STRIKE reached `CHARGE READY ·
+  RELEASE` with `readyT 0.63` (`shots/r7-phone-play.png`,
+  `shots/r7-phone-ready.png`, viewed). Zero console errors and failed
+  requests in all clean checks.
+- **Tests:** full suite **221 tests, 221 pass, 0 fail**; `npm run
+  test:coverage`: `js/core.js` **100 % lines, 99.63 % branches, 100 %
+  functions**; `node --check` passed for `js/core.js`, `js/game.js`,
+  `js/presence.js`, `js/leaderboard.js` and `presence/worker.js`; the
+  complexity guard passes. New `tests/round7.test.cjs` has 8 tests; updated
+  `tests/core.test.cjs` (array save rejected, parse damage flags) and
+  `tests/round3-integration.test.cjs` (new helper names in the VM list).
+- **Deploy:** code commit
+  `84dcce65f7a1d4fa6ff6cc880910e696bdf68142` deployed through GitHub Pages;
+  cache-busted live `js/game.js` SHA-256 matched the local
+  `1dc8275a605075c6f2b42c64ca5726c510660c17402a20b0e990b74de20fee46`. Docs
+  are published in a separate follow-up commit so the verified code build is
+  kept separate.
+
+### Worker publish payload (not sent, left for approval)
+
+The live Worker still runs its previous source; the round-6 atomic quota fix
+is source-only. To make it live, send the exact workspace bytes to the
+existing Freebuff Sites project for `presence/` (site id
+`b5db6ba3-9c9f-4993-959d-98a89a08cfba`):
+
+| Item | Value |
+|---|---|
+| Worker module | `presence/worker.js`, 17,050 bytes, SHA-256 `f7581f07458d77a39fd1739d7424ed6c73e21730234af880145588f91129602f` |
+| Manifest | `presence/manifest.json`, 153 bytes, SHA-256 `fe16b247f5c4312c34f4d4acf85fbb2629332a7bf76d7a8bba38b50b1375607d`; entrypoint `worker.js`, compatibility date `2026-12-01`, one ESM module `worker.js` |
+| D1 binding | `PRESENCE_DB` (unchanged) |
+| Schema | `presence/schema.sql`, 987 bytes, SHA-256 `6a57f4d0372bfb5624f7c8065eea0e6afa9b2d84d79fd8866bc5aaf6c8c9b46f`; four tables and two indexes, also ensured on first request |
+| Client | no change; `js/presence.js` and `js/leaderboard.js` endpoints unchanged |
+
+### What is left after round 7
+
+- The Worker production publish still needs an explicit yes; until then the
+  live service runs the pre-round-6 quota SQL. Bosses under 50 % were left
+  untouched as instructed.
+- Physical phone hardware and real mobile radio/SCTP loss were not available
+  in this environment, as accepted in round 5.
+- The live shared board contains run entries created by earlier audit/soak
+  checks as well as player runs; the Worker has no delete endpoint, so those
+  entries were not removed.
+- No new functional defect remained after the round-7 checks.

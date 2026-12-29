@@ -346,6 +346,25 @@ The shared board caps raw, merged and incrementally added rows at
 `SHARED_RUNS_MAX = 500`. `Core.parseSave` bounds array scans and name scans and
 clamps the best score to 0–1e9; `loadBest` applies the same clamp.
 
+Round-7 failure layer: `Core.parseSaveState` reports `{ value, damaged }` so
+`loadSave()` can reset a damaged save, remove the bad key, set `saveDamaged`
+and show `#saveWarning` without blocking boot. A fixed `#gameNotice` toast
+(`role="status"`) renders one priority notice (save failure > offline >
+transient flash) above the active screen; `#menuStatus` carries the storage
+note on a visible menu and `#saveWarning` is separate (`role="alert"`).
+`onBrowserOffline`/`onBrowserOnline` keep solo and host fights playable with
+offline/back-online notices, close an offline host lobby, and return an
+offline co-op or duel guest to a playable menu with a specific message; the
+online event refreshes presence and the shared board. `submitSharedRun`
+failures flash a saved-on-device notice. PeerJS host setup uses an 8-second
+open watchdog (`clearHostOpenTimer`, `onHostOpenTimeout`, `hostOpenFailed`,
+`failHostPeer`), unavailable-id exhaustion fails immediately, and guest
+broker errors (`isRetryableHostError`/`BROKER_FAIL_NOTE`) exit to a playable
+menu; all timers are cleared on teardown. A long soak and a fresh-profile
+first-run check found no unbounded listener, timer, DOM or heap growth and no
+hidden dependence on old save state; details are in `docs/CODE-REVIEW.md`
+Part M.
+
 ## 6. Data structures and memory
 
 - **Players** (`players[]`, 1–4 co-op, 2 in PvP): plain objects with runtime fields plus
@@ -419,7 +438,11 @@ clamps the best score to 0–1e9; `loadBest` applies the same clamp.
   best or saga data. A failed save write (throwing storage or a false return)
   marks `saveWriteFailed`; the title screen shows `SAVE_FAIL_NOTE` (`SAVE
   UNAVAILABLE — STORAGE IS FULL OR BLOCKED. PROGRESS IS NOT SAVED ON THIS
-  DEVICE.`) and a later successful write clears it. `bindStorageSync()` listens
+  DEVICE.`), an active run shows the same text in `#gameNotice`, and a later
+  successful write clears it. A damaged save detected by
+  `Core.parseSaveState` is reset to defaults, its bad key is removed, and
+  `#saveWarning` explains that saved progress was damaged and started a fresh
+  saga. `bindStorageSync()` listens
   for cross-tab `storage` events on `ironblood.save.v2`, parses the new raw
   value with `applyExternalSave()` and applies it (including the local name)
   without a reload.
@@ -500,7 +523,7 @@ free of browser globals so Node can test them with no dependencies.
 Everything that needs a DOM, canvas, audio context or RTCPeerConnection is
 verified in the browser.
 
-Current suite: 213 tests pass; `js/core.js` coverage is 100 % lines, 99.62 %
+Current suite: 221 tests pass; `js/core.js` coverage is 100 % lines, 99.63 %
 branches and 100 % functions (`tests/core.test.cjs` 77, `tests/ui.test.cjs`
 50, `tests/presence.test.cjs` 19, `tests/perf.test.cjs` 6,
 `tests/refactor.test.cjs` 8, `tests/settings.test.cjs` 8,
@@ -509,10 +532,13 @@ branches and 100 % functions (`tests/core.test.cjs` 77, `tests/ui.test.cjs`
 `tests/boss-arena-splits.test.cjs` 4, `tests/game-splits.test.cjs` 7,
 `tests/small-splits.test.cjs` 3, `tests/sprite-fx-splits.test.cjs` 4,
 `tests/round3-integration.test.cjs` 4, `tests/round6.test.cjs` 7,
-`tests/complexity.test.cjs` 1).
+`tests/round7.test.cjs` 8, `tests/complexity.test.cjs` 1).
 `tests/round3-integration.test.cjs` covers save failure and recovery, cross-tab
 save syncing, stale guest input and snapshot rejection, and touch pointer
-ownership/release including window blur. `tests/round6.test.cjs` covers
+ownership/release including window blur. `tests/round7.test.cjs` covers
+damaged-save detection and reset, the title warning, play-time quota and
+offline notices, guest offline exits, dead-broker timeouts/errors, failed
+shared-run submits and the DOM/CSS wiring. `tests/round6.test.cjs` covers
 corrupt/oversized/type-swapped saves, presence count caps, the 500-row shared
 board cap, best-score clamping, prototype-key and flood rejection, snapshot
 field sanitisation and the keyboard/focus/screen-reader/reduced-motion wiring;
@@ -550,7 +576,9 @@ controls, isolation and F4 handling. See `docs/CODE-REVIEW.md` Part B for the
 2026-12-27 stage log, Part C for the 2026-12-28 quality pass, Part I for the
 2026-12-28 audit round 3, Part J for audit round 4 and Part K for audit
 round 5 (long tasks, arena pixel diff and relay-only co-op under loss) and
-Part L for round 6 (save/wire abuse, atomic quota, keyboard and accessibility).
+Part L for round 6 (save/wire abuse, atomic quota, keyboard and accessibility)
+and Part M for round 7 (corrupt-save warning, play-time failure handling,
+8-hour soak and clean-profile first-run check).
 
 ## 9. Where to make common changes
 

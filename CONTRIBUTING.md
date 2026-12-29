@@ -54,15 +54,20 @@ Both call Node's built-in test runner and need no network.
   escaped leaderboard rows, no inline handlers, no external scripts, no
   `eval` / `new Function` / `document.write`, no webhook URLs). Keep them in
   sync when you move a helper or rename a constant.
-- The suite currently has 213 tests (core 77, leaderboard 4, leaderboard state
+- The suite currently has 221 tests (core 77, leaderboard 4, leaderboard state
   2, ready flash 3, perf 6, presence 19, UI 50, refactor 8, settings 8, art
   splits 6, boss/arena splits 4, game splits 7, small-module splits 3,
-  sprite/fx splits 4, round-3 integration 4, round-6 7, complexity 1); `js/core.js`
-  coverage is 100 % lines, 99.62 % branches and 100 % functions. `tests/presence.test.cjs` exercises
+  sprite/fx splits 4, round-3 integration 4, round-6 7, round-7 failure and
+  save warning 8, complexity 1); `js/core.js` coverage is 100 % lines,
+  99.63 % branches and 100 % functions. `tests/presence.test.cjs` exercises
   the Worker's presence and leaderboard routes (including the per-IP and
   per-name limits and limit-table cleanup) against a fake D1 database, and the
-  Worker and schema are deployed live on Freebuff Sites. `npm run test:coverage`
-  must stay above the 80 % line and branch target.
+  Worker and schema are deployed live on Freebuff Sites. The round-6 atomic
+  quota fix in `presence/worker.js` is source-only until that publish is
+  approved. `tests/round7.test.cjs` covers damaged-save detection and reset,
+  the title warning, save-quota and offline notices, guest offline exits,
+  dead-broker timeouts/errors and failed leaderboard submits.
+  `npm run test:coverage` must stay above the 80 % line and branch target.
 
 ## Check in a real browser
 

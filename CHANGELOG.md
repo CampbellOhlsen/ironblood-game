@@ -8,6 +8,52 @@ All notable changes to IRONBLOOD are listed here. The format follows
 
 ### Added
 
+- 2026-12-29: audit round 7: corrupt-save warning, play-time failure handling,
+  dead-broker hardening, an 8-hour soak and a clean-profile first-run check.
+  **Damaged-save warning:** `Core.parseSaveState(raw, opts)` now returns
+  `{ value, damaged }` and `parseSave` calls it; arrays and wrong field types
+  are flagged while valid saves stay clean. `loadSave` resets a damaged save
+  to defaults, removes the bad `ironblood.save.v2` key, sets `saveDamaged` and
+  shows the title-screen `#saveWarning` alert: `SAVED PROGRESS WAS DAMAGED —
+  Your saved saga could not be read and was reset. Old progress was lost, so
+  the game has started a fresh saga.` A clean profile stays quiet. Five live
+  damaged variants (bad JSON, truncation, array, type swaps) reset with the
+  warning, and no throw; screenshots cover 1280×720 and 844×390.
+  **Play-time failures:** a new `#gameNotice` toast shows save-quota failures
+  inside an active run and clears after the next successful save; storage
+  errors still keep the title-screen note. Going offline shows `OFFLINE — NO
+  CONNECTION. PROGRESS SAVES ON THIS DEVICE.` while a solo or host run keeps
+  playing, and `BACK ONLINE.` on return; offline co-op/duel guests exit to a
+  playable menu with specific messages (`OFFLINE — THE RAID ENDED. YOU CAN
+  PLAY SOLO UNTIL YOU RECONNECT.` / `OFFLINE — THE DUEL ENDED. YOUR SOLO SAGA
+  IS UNCHANGED.`), and an offline host lobby closes cleanly. Presence and
+  leaderboard errors/timeouts keep the normal unavailable status and local
+  rows; failed run submits show `SHARED LEDGER UNAVAILABLE — THIS RUN IS SAVED
+  ON THIS DEVICE.` and keep the run saved. PeerJS hosts now have an 8-second
+  broker watchdog (`onHostOpenTimeout` → `hostOpenFailed`), unavailable-id
+  exhaustion fails instead of hanging, guest broker errors return to the menu
+  with `BROKER_FAIL_NOTE`, and all temporary timers are cleared. A silent
+  broker showed the clear failure after 8 s with the start button disabled
+  and PLAY SOLO still working; a real co-op room and real PvP duel survived
+  guest offline transitions with the host fight continuing or showing
+  OPPONENT LEFT as appropriate. **Soak:** around 28,920 simulated seconds
+  (8.03 h) across 661 runs, all 4 classes, 3 difficulties, 10 boss start
+  indexes and 5 arenas produced zero page errors; listeners stayed at 83 in
+  play, active timers at 1 in the menu and 1–15 transient in play, DOM nodes
+  stayed bounded (~2,200 after the capped leaderboard rendered once), and
+  heap after GC plateaued at 11.59 → 11.63 → 11.63 MB across three 600 s
+  blocks, so no leak fix was needed. **Fresh profile:** a new browser context
+  with no save, best or run data loaded the live site, started with the first
+  real click, finished a run in 27.4 s, showed VALHALLA WAITS, reset the saga,
+  recorded one local run and synced `SHARED ONLINE · 30 RUNS` with zero
+  errors or failed requests. **Checks:** 221 tests pass; `js/core.js` coverage
+  is 100 % lines, 99.63 % branches and 100 % functions; `tests/round7.test.cjs`
+  adds 8 tests. Live at 1280×720, 2560×1440 and 844×390 touch: every class,
+  all 10 bosses across all 5 arenas, real co-op and PvP, F4 panel, saves,
+  online leaderboard, charged-attack ready cue on desktop and phone touch,
+  and zero console errors or failed requests. The Worker atomic quota fix is
+  still source-only and was not published. Full notes are in
+  `docs/CODE-REVIEW.md` Part M.
 - 2026-12-28: audit round 6: hostile save and wire hardening, atomic
   leaderboard quota, keyboard and accessibility fixes. **Save and input
   abuse:** `Core.parseSave` now scans upgrades and boon arrays only up to
