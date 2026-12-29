@@ -887,7 +887,13 @@ function applyFreshSaga() {
 }
 function resetSagaProgress() { applyFreshSaga(); }
 /** True while a saved solo run is under way and its Viking is locked. */
-function hasRunInProgress() { return save.runActive === true && save.highestBoss < BOSS_COUNT; }
+function hasRunInProgress() {
+  if (save.highestBoss >= BOSS_COUNT) return false;
+  if (save.runActive === true) return true;
+  // A saved cycle in progress or partial boss progress locks the Viking even
+  // when an old or stale save left runActive false.
+  return save.highestBoss > 0 || save.cycle > 1;
+}
 
 /* Clear one player's run state: boons, leftover picks, health, stamina and
    combat leftovers. Name, class and weapon stay. Used when a co-op party
@@ -6200,6 +6206,7 @@ function renderClassCards() {
   fillClassCards(classCardsEl, save.class || 'bjorn');
   fillClassCards(lobbyClassCardsEl, save.class || 'bjorn');
   fillClassCards(joinClassCardsEl, pendingJoinClass);
+  syncClassLock();
 }
 function syncSecondaryClassPickers() {
   const lp = getLocalPlayer();

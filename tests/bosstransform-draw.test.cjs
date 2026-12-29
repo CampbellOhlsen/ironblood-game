@@ -96,7 +96,7 @@ test('all ten boss overlays draw back and front without errors and stay on a tig
     skarn: { radial: 0, linear: 3 },
     syldr: { radial: 3, linear: 0 },
     vargr: { radial: 0, linear: 0 },
-    fafnir: { radial: 0, linear: 1 },
+    fafnir: { radial: 0, linear: 0 },
     mordred: { radial: 0, linear: 5 },
     ran: { radial: 0, linear: 5 },
     eirvig: { radial: 0, linear: 0 },
@@ -197,6 +197,45 @@ test('a zero phase k draws no root strokes, and tintSprite respects parent alpha
   assert.equal(tintLog.drawImage, 1);
   assert.equal(created.length, 1);
   assert.ok(main.globalAlpha === 0.5, 'restore keeps the parent alpha');
+});
+
+test('Fafnir draws only soft glows and small embers, with no vector paths or strokes', () => {
+  const { api } = loadTransform(false);
+  const log = newLog();
+  const c = mockContext(log);
+  const b = boss('fafnir');
+  api.drawBack(c, b, 2.7);
+  api.drawFront(c, b, 2.7);
+  assert.equal(log.stroke, 0, 'Fafnir draws no strokes');
+  assert.equal(log.linear, 0, 'Fafnir creates no linear-gradient shape fills');
+  for (const call of ['moveTo', 'lineTo', 'quadraticCurveTo', 'bezierCurveTo', 'ellipse', 'fillRect']) {
+    assert.equal(log.calls.includes(call), false, 'Fafnir never calls ' + call);
+  }
+  // The only paths are the tiny circular fills inside the glow/embers helpers.
+  assert.equal(log.calls.filter((k) => k === 'arc').length, 15, '5 glow discs plus 10 ember dots');
+  assert.equal(log.calls.filter((k) => k === 'fill').length, 15, 'only glow and ember fills');
+  assert.equal(log.radial, 3, 'first frame builds the shared red glow gradients only');
+});
+
+test('Vargr draws soft aura, snow and breath with no lines, spikes or vector shapes', () => {
+  const { api } = loadTransform(false);
+  const log = newLog();
+  const c = mockContext(log);
+  const b = boss('vargr');
+  api.drawBack(c, b, 2.7);
+  api.drawFront(c, b, 2.7);
+  assert.equal(log.stroke, 0, 'Vargr draws no strokes');
+  assert.equal(log.linear, 0, 'Vargr creates no linear gradients');
+  for (const call of ['moveTo', 'lineTo', 'quadraticCurveTo', 'bezierCurveTo', 'ellipse', 'fillRect']) {
+    assert.equal(log.calls.includes(call), false, 'Vargr never calls ' + call);
+  }
+  assert.ok(log.calls.filter((k) => k === 'fill').length >= 30, 'aura, snow and breath are drawn');
+  log.radial = 0; log.linear = 0; log.fill = 0; log.stroke = 0; log.calls.length = 0;
+  api.drawBack(c, b, 6.2);
+  api.drawFront(c, b, 6.2);
+  assert.equal(log.radial, 0, 'warm Vargr frames allocate no radial gradients');
+  assert.equal(log.linear, 0);
+  assert.ok(log.calls.filter((k) => k === 'fill').length >= 30, 'warm frames still draw the soft shapes');
 });
 
 test('the tint cache is bounded, releases old canvases and reuses recent frames', () => {

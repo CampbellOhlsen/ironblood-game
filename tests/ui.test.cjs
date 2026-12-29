@@ -1208,7 +1208,9 @@ test('a saved solo run locks the Viking picker until death, Saga Complete or an 
   const fresh = game.match(/function applyFreshSaga\(\)\s*\{([\s\S]*?)\n\}/);
   assert.ok(fresh, 'applyFreshSaga found');
   assert.match(fresh[1], /save\.runActive = false;/);
-  assert.match(game, /function hasRunInProgress\(\) \{ return save\.runActive === true && save\.highestBoss < BOSS_COUNT; \}/);
+  assert.match(game, /function hasRunInProgress\(\) \{\n  if \(save\.highestBoss >= BOSS_COUNT\) return false;\n  if \(save\.runActive === true\) return true;\n  \/\/ A saved cycle in progress or partial boss progress locks the Viking even\n  \/\/ when an old or stale save left runActive false\.\n  return save\.highestBoss > 0 \|\| save\.cycle > 1;\n\}/);
+  const renderCards = game.match(/function renderClassCards\(\) \{([\s\S]*?)\n\}/);
+  assert.ok(renderCards && /syncClassLock\(\);/.test(renderCards[1]), 'renderClassCards applies the lock before the menu refresh');
   assert.match(game, /if \(net\.mode === 'solo' && prac == null\) \{ save\.runActive = true; writeSave\(\); \}/);
   const end = game.match(/function endGame\(victory\) \{([\s\S]*?)\n\}/);
   assert.ok(end, 'endGame found');
@@ -1406,8 +1408,10 @@ test('leaderboard stays below the sound and blood buttons with no horizontal ove
   const lbCss = css.slice(css.indexOf('#leaderboard {'), css.indexOf('.lb-victory {'));
   const boardCard = css.match(/\.board-card \{([^}]*)\}/);
   assert.ok(boardCard, '.board-card rule exists');
-  assert.match(boardCard[1], /width: min\(100%, calc\(var\(--s\) \* 80\)\);/);
+  assert.match(boardCard[1], /width: min\(94%, calc\(var\(--s\) \* 89\)\);/);
   assert.match(boardCard[1], /max-height: 100%;/, 'card is capped to the padded safe area');
+  assert.match(css, /\.lb-row \{[^}]*min-height: calc\(var\(--s\) \* 3\.1\);[^}]*font-size: clamp\(13px, calc\(var\(--s\) \* 1\.2\), 32px\);/);
+  assert.match(css, /\.lb-head, \.lb-row \{[^}]*grid-template-columns: calc\(var\(--s\) \* 2\.4\)/, 'leaderboard columns scale with the card');
   assert.equal(/width: min\(88%/.test(css), false, 'old wide card no longer reaches the corner buttons');
   assert.equal(/max-height: 96%/.test(css.slice(css.indexOf('#leaderboard {'), css.indexOf('.lb-victory {'))), false);
   const topPad = lbCss.match(/padding: calc\(var\(--s\) \* ([0-9.]+)\)/);

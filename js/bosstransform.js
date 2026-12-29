@@ -113,16 +113,6 @@
     c.beginPath(); c.arc(0, 0, 1, 0, TAU); c.fill();
     c.restore();
   }
-  function smoothPath(c, pts) {
-    c.beginPath();
-    c.moveTo(pts[0][0], pts[0][1]);
-    for (let i = 1; i < pts.length - 1; i++) {
-      const mx = (pts[i][0] + pts[i + 1][0]) / 2, my = (pts[i][1] + pts[i + 1][1]) / 2;
-      c.quadraticCurveTo(pts[i][0], pts[i][1], mx, my);
-    }
-    const l = pts[pts.length - 1];
-    c.lineTo(l[0], l[1]);
-  }
   function pathX(pts, i, sway, side) {
     return pts[i][0] + (i > 1 ? sway * side : 0);
   }
@@ -205,18 +195,6 @@
     c.lineTo(x + w * .25 + sway * .4, y1);
     c.quadraticCurveTo(x + w * .65 + sway, mid, x + w * .35, y0);
     c.closePath(); c.fill();
-    c.restore();
-  }
-  // Soft curved frost ridge behind Vargr's back.
-  function ridge(c, pts, col, hot, w, a) {
-    if (!(a > 0) || pts.length < 2) return;
-    c.save(); c.globalCompositeOperation = 'lighter'; c.lineCap = 'round'; c.lineJoin = 'round';
-    c.strokeStyle = rgba(col, a * .30); c.lineWidth = w * 2.8;
-    smoothPath(c, pts); c.stroke();
-    c.strokeStyle = rgba(col, a * .74); c.lineWidth = w;
-    smoothPath(c, pts); c.stroke();
-    c.strokeStyle = rgba(hot, a * .55); c.lineWidth = Math.max(1, w * .28);
-    smoothPath(c, pts); c.stroke();
     c.restore();
   }
   // Soft shaft of drowned light behind Mordred.
@@ -423,14 +401,7 @@
     c.restore();
   }
 
-  const VARGR_RIDGES = [
-    { pts: [[-62, -96], [-42, -112], [-18, -119], [8, -118], [34, -112], [58, -98]], col: '#9fe6ff', hot: '#e9fbff', w: 6, a: .9 },
-    { pts: [[-48, -78], [-28, -91], [-6, -96], [18, -94], [40, -84]], col: '#7fd8ff', hot: '#dff8ff', w: 5, a: .75 },
-    { pts: [[-30, -62], [-12, -72], [8, -74], [28, -64]], col: '#7fd8ff', hot: '#dff8ff', w: 4, a: .6 }
-  ];
   const SYLDR_ORBS = [[-64, -114, 0], [65, -100, 1.4], [50, -57, 2.6]];
-  const FAFNIR_NECK = [[34, -112], [54, -142], [44, -174], [16, -198]];
-  const FAFNIR_TEETH = [[-36, 7, 7], [-28, 8, 6], [-20, 9, 6]];
   const EIRVIG_TIPS = [[-76, -150, 28, -.8], [-58, -131, 23, -.55], [76, -150, 28, .8], [58, -131, 23, .55]];
   const HRIMGRIM_CLOUDS = [
     [-110, -156, 36], [-104, -188, 38], [-80, -214, 42], [-46, -230, 46], [-6, -236, 48],
@@ -530,32 +501,40 @@
   // 3. VARGR - SHED THE ICE
   // ============================================================
   function vargrBack(c, T, k) {
-    glow(c, -4, -84, 132, '#7fd8ff', .32 * k);
-    // soft frost ridges curving behind the back (no spikes)
-    for (let i = 0; i < VARGR_RIDGES.length; i++) {
-      const r = VARGR_RIDGES[i];
-      ridge(c, r.pts, r.col, r.hot, r.w, k * r.a);
-    }
-    // low ground mist drifting slowly
-    for (let i = 0; i < 5; i++) {
-      const dx = Math.sin(T * .5 + i * 1.4) * 14;
-      const y = -13 - (i % 3) * 7;
-      const rx = 42 + (i % 2) * 16;
-      softMist(c, -74 + i * 36 + dx, y, rx, 14, '#bdefff', (.13 + (i % 2) * .04) * k);
+    // cold pale-blue aura hugging the body; soft radial glows only
+    const pulse = .90 + .10 * Math.sin(T * .7);
+    glow(c, -6, -86, 146, '#8fdcff', .26 * k * pulse);
+    glow(c, 4, -118, 108, '#c4f0ff', .20 * k);
+    glow(c, -30, -56, 96, '#62bee8', .14 * k);
+    glow(c, 38, -72, 86, '#a6e8ff', .12 * k);
+    // a few faint far-side snow flecks drifting slowly down
+    for (let i = 0; i < 8; i++) {
+      const ph = ((T * (.036 + (i % 4) * .007) + i * .193) % 1 + 1) % 1;
+      const x = -108 + (i * 61 % 216) + Math.sin(T * .4 + i * 1.3) * 6;
+      const y = -184 + ph * 172;
+      glow(c, x, y, 7 + (i % 3) * 1.6, '#bfeeff', .28 * (1 - ph * .35) * k);
     }
   }
   function vargrFront(c, b, T, k) {
-    glow(c, -10, -82, 48, '#9fe6ff', .20 * k);
-    // drifting snow: soft flakes around the sides and over the ground
-    for (let i = 0; i < 18; i++) {
-      const ph = ((T * (.10 + (i % 4) * .018) + i * .173) % 1 + 1) % 1;
-      const x = -96 + (i * 47 % 192) + Math.sin(T * 1.1 + i * 1.8) * 9;
-      const y = -14 - ph * 152;
-      const r = Math.max(.8, (2.2 + (i % 3) * .7) * (1 - ph * .4));
-      c.save(); c.globalCompositeOperation = 'lighter';
-      c.fillStyle = rgba(i % 4 === 0 ? '#ffffff' : '#c6efff', (1 - ph * .45) * .68 * k);
-      c.beginPath(); c.arc(x, y, r, 0, TAU); c.fill();
-      c.restore();
+    // inner pale-blue glow at the chest and flanks
+    glow(c, 2, -96, 62, '#c8f4ff', .18 * k);
+    glow(c, -52, -60, 46, '#8fdcff', .12 * k);
+    // faint icy breath drifting from the muzzle (soft puffs only)
+    glow(c, 136, -122, 20, '#e8fbff', .14 * k);
+    for (let i = 0; i < 5; i++) {
+      const ph = ((T * (.11 + (i % 2) * .02) + i * .2) % 1 + 1) % 1;
+      const x = 132 + ph * 64;
+      const y = -124 - ph * 9 + Math.sin(T * .8 + i * 1.6) * 2.5;
+      const r = 8 + ph * 16;
+      softMist(c, x, y, r * 1.5, r * .7, '#e6faff', (1 - ph * .8) * .28 * k);
+    }
+    // slow falling snow across the whole body
+    for (let i = 0; i < 22; i++) {
+      const ph = ((T * (.048 + (i % 5) * .008) + i * .137) % 1 + 1) % 1;
+      const x = -112 + (i * 47 % 224) + Math.sin(T * .45 + i * 1.7) * 7;
+      const y = -186 + ph * 180;
+      const r = 5 + (i % 4) * 1.15;
+      glow(c, x, y, r, i % 5 === 0 ? '#ffffff' : (i % 3 === 0 ? '#e2f8ff' : '#b8ecff'), (1 - ph * .35) * .46 * k);
     }
   }
 
@@ -563,62 +542,17 @@
   // 4. FAFNIR - TWIN MAW
   // ============================================================
   function fafnirBack(c, T, k) {
-    // red grave-fire glow and deep red aura (red tones only)
-    glow(c, -6, -96, 158, '#d62828', .28 * k);
-    glow(c, -8, -44, 112, '#ff3b30', .20 * k);
-    // ash smoke drifting behind the wings
-    for (let i = 0; i < 6; i++) {
-      const ph = ((T * .09 + i * .17) % 1 + 1) % 1;
-      const side = i % 2 ? 1 : -1;
-      const x = side * (54 + (i % 3) * 22) + Math.sin(T * .6 + i) * 8;
-      const y = -114 - ph * 54 + (i % 2) * 16;
-      softMist(c, x, y, 34 - ph * 8, 26 - ph * 4, '#2a1414', (1 - ph * .5) * .30 * k);
-      softMist(c, x + 4, y + 4, 26, 18, '#5a1c1c', (1 - ph * .6) * .16 * k);
-    }
-    // second neck rising behind the main body (Twin Maw), in red tones
-    c.save();
-    scaleAlpha(c, k * .94); c.lineCap = 'round'; c.lineJoin = 'round';
-    for (let pass = 0; pass < 4; pass++) {
-      smoothPath(c, FAFNIR_NECK);
-      if (pass === 0) { c.strokeStyle = 'rgba(22,4,5,.88)'; c.lineWidth = 27; }
-      else if (pass === 1) { c.strokeStyle = '#6e100e'; c.lineWidth = 19; }
-      else if (pass === 2) { c.strokeStyle = '#b41f17'; c.lineWidth = 10; }
-      else { c.strokeStyle = rgba('#ff5a4a', .62); c.lineWidth = 3.4; }
-      c.stroke();
-    }
-    c.translate(12, -201); c.rotate(-.22);
-    const hg = c.createLinearGradient(-42, -24, 22, 22);
-    hg.addColorStop(0, '#d62828'); hg.addColorStop(.55, '#931712'); hg.addColorStop(1, '#3f0808');
-    c.fillStyle = hg; c.strokeStyle = 'rgba(24,4,5,.9)'; c.lineWidth = 3; c.lineJoin = 'round';
-    c.beginPath();
-    c.moveTo(26, 12); c.lineTo(20, -4); c.lineTo(9, -14); c.lineTo(-7, -16); c.lineTo(-23, -10); c.lineTo(-39, -5); c.lineTo(-47, 3); c.lineTo(-34, 10); c.lineTo(-23, 7); c.lineTo(-13, 13); c.lineTo(-2, 8); c.lineTo(-7, 19); c.lineTo(9, 21); c.closePath();
-    c.fill(); c.stroke();
-    glow(c, -29, 7, 22, '#ff3b30', .66);
-    c.save(); c.globalAlpha *= .9;
-    c.fillStyle = '#ff5a4a'; c.beginPath(); c.ellipse(-29, 7, 8, 3.1, -.08, 0, TAU); c.fill();
-    c.fillStyle = '#ffd0c4'; c.beginPath(); c.ellipse(-29, 7, 4.4, 1.4, -.08, 0, TAU); c.fill();
-    c.restore();
-    c.fillStyle = '#e9c9c0'; c.strokeStyle = 'rgba(24,4,5,.85)'; c.lineWidth = 1.3;
-    for (let t = 0; t < FAFNIR_TEETH.length; t++) {
-      const tt = FAFNIR_TEETH[t];
-      c.beginPath(); c.moveTo(tt[0] - 3, tt[1]); c.lineTo(tt[0], tt[1] + tt[2]); c.lineTo(tt[0] + 3, tt[1]); c.closePath(); c.fill(); c.stroke();
-    }
-    c.fillStyle = '#771210'; c.strokeStyle = 'rgba(24,4,5,.9)'; c.lineWidth = 2.6;
-    c.beginPath(); c.moveTo(5, -13); c.lineTo(16, -30); c.lineTo(14, -11); c.closePath(); c.fill(); c.stroke();
-    glow(c, -6, -6, 11, '#ff6a5a', .72);
-    c.fillStyle = '#ffe0d8'; c.beginPath(); c.ellipse(-6, -6, 3.6, 2.2, -.18, 0, TAU); c.fill();
-    c.fillStyle = '#4a1606'; c.beginPath(); c.ellipse(-5, -6, 1, 2, -.18, 0, TAU); c.fill();
-    c.restore();
+    // soft red grave aura only, calm like Syldr (red tones only)
+    glow(c, -6, -96, 160, '#d62828', .28 * k);
+    glow(c, -4, -108, 96, '#ff3b30', .16 * k);
+    glow(c, -8, -46, 114, '#a51d1d', .16 * k);
   }
   function fafnirFront(c, b, T, k) {
-    // soft red heat at the main jaw and chest
-    glow(c, -128, -72, 32, '#ff3b30', .34 * k);
-    glow(c, -18, -88, 46, '#d62828', .20 * k);
-    // a few soft red grave-fire tongues along the outer wings
-    flame(c, -44, -122, 18, 7, -.24, rgba('#b31212', .38 * k), rgba('#ff5a4a', .58 * k), k);
-    flame(c, 36, -126, 20, 7, .2, rgba('#b31212', .38 * k), rgba('#ff5a4a', .58 * k), k);
-    // red embers only
-    embers(c, T, 14, -6, -36, 132, 164, '#ff3b30', '#ffb0a0', k, 31);
+    // faint inner red glow at the chest and main jaw
+    glow(c, -18, -88, 50, '#d62828', .16 * k);
+    glow(c, -112, -66, 36, '#ff3b30', .14 * k);
+    // a few small drifting red embers
+    embers(c, T, 10, -6, -34, 126, 160, '#ff3b30', '#ff8f7a', k, 31);
   }
 
   // ============================================================

@@ -8,6 +8,27 @@ All notable changes to IRONBLOOD are listed here. The format follows
 
 ### Added
 
+- 2026-12-29: round-15 overlay and menu polish. Fáfnir's phase-2 overlay now
+  draws only a soft red aura glow and small drifting red embers; the twin
+  neck/head, smoke plumes and every code-drawn vector shape are removed, and
+  the guard test asserts Fáfnir draws no vector art. Vargr's phase-2 overlay
+  is redesigned as a cold pale-blue aura around the body, slow falling snow
+  across him and faint icy breath at the muzzle, using soft gradients only
+  (no drawn vector shapes, spikes or lines, distinct from his old look and
+  every other boss). The leaderboard card matches the main-menu width and type
+  scale (`min(94%, 89s)`) at 1280×720 and 2560×1440, keeps the full-width phone
+  layout at 844×390, stays clear of the BLOOD and SOUND buttons, keeps the
+  Discord sign-in prompt, and scrolls all rows inside its own box. The
+  main-menu class picker now stays locked after a page reload whenever the
+  saved saga has a run in progress, including cycle 2 or partial progress with
+  a stale `runActive: false`; END CURRENT RUN remains the way out and unlocks
+  the cards after confirm. Added `tests/class-lock.test.cjs` (2 tests) and two
+  soft-only overlay draw tests in `tests/bosstransform-draw.test.cjs`; updated
+  the overlay guard and UI tests. **Checks:** 303 tests pass (299 existing +
+  4 new). Local Chromium checks at 1280×720, 2560×1440 and phone 844×390 with
+  touch covered all four classes locked after reload, blocked class changes,
+  END CURRENT RUN cancel/confirm, leaderboard clearance/scroll/Discord prompt,
+  and both phase-2 overlays.
 - 2026-12-29: round-14 deep audit. New `tests/bosstransform-draw.test.cjs` (5 tests) draws all ten calm phase-2 overlays front and back on a mock canvas, gates phase/dying/toggle-off, freezes reduced motion, checks zero-alpha tint and the bounded 48-entry tint cache, and budgets warm-frame radial gradients; the presence suite grows to 24 tests (ownership, parallel name reservation, stale beat), multiplayer modes to 14, and Discord auth to 10 (299 total). Calm phase-2 overlays now create unit radial gradients once per canvas context and reuse them with translate/scale/alpha (warm frames drop from 139 radial gradients to 4, Hrímgrim from 57 to 0), hoist static boss geometry, avoid per-frame callback/array allocation, and cap the tint canvas cache at 48 entries by zeroing evicted canvases.
 - 2026-12-29: calm 50% boss transformation redesign. Syldr's "Ashen Veil"
   phase-2 look (soft purple halo, ring of stars and orbiting wisps) is kept

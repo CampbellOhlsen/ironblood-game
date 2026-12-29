@@ -380,12 +380,36 @@ test('transformation overlays use calm boss-specific shapes and draw no hotLine,
     assert.ok(m, 'tint entry ' + key);
     assert.ok(Number(m[1]) <= .2, key + ' keeps only a subtle tint wash');
   }
-  for (const helper of ['emberColumn', 'ridge', 'dripVeil', 'waveRibbon', 'tideAura', 'feather', 'darkHalo', 'stormPuff', 'rootShadow', 'wisp']) {
+  for (const helper of ['emberColumn', 'dripVeil', 'waveRibbon', 'tideAura', 'feather', 'darkHalo', 'stormPuff', 'rootShadow', 'wisp']) {
     assert.ok(transformArt.includes('function ' + helper + '('), helper + ' helper exists');
     assert.ok(transformArt.includes(helper + '('), helper + ' used by a boss overlay');
   }
+  assert.equal(/VARGR_RIDGES|function ridge\(|function smoothPath\(/.test(transformArt), false, 'old Vargr ridge and Fafnir neck path helpers are removed');
   const fafnir = transformArt.slice(transformArt.indexOf('function fafnirBack'), transformArt.indexOf('function mordredBack'));
   assert.equal(/#ffb247|#ffd24f|#ff9650|#ff5a1e/.test(fafnir), false, 'Fafnir stays in red tones');
+  // Fafnir draws no vector art: only soft glows and small drifting red embers.
+  assert.equal(/FAFNIR_(NECK|TEETH)/.test(transformArt), false, 'Fafnir neck/head/teeth constants are removed');
+  assert.equal(/\b(softMist|flame|smoothPath|smoothPathSway|ridge|star|orb|feather|wisp|emberColumn|dripVeil|waveRibbon|tideAura|darkHalo|stormPuff|rootShadow)\s*\(/.test(fafnir), false, 'Fafnir uses no shaped overlay helpers');
+  assert.equal(/\b(beginPath|moveTo|lineTo|quadraticCurveTo|bezierCurveTo|arc|ellipse|stroke|fill|fillRect|strokeRect|rect|clip)\s*\(/.test(fafnir), false, 'Fafnir makes no direct vector draw calls');
+  const fafnirCode = fafnir.replace(/\/\/[^\n]*/g, '');
+  const fafnirCalls = Array.from(fafnirCode.matchAll(/([A-Za-z_$][\w$]*)\s*\(/g), (m) => m[1])
+    .filter((name) => !['function', 'if', 'for', 'Math', 'sin', 'max'].includes(name));
+  assert.deepEqual(Array.from(new Set(fafnirCalls)).sort(), ['embers', 'fafnirBack', 'fafnirFront', 'glow'], 'Fafnir uses only glow and embers');
+  assert.ok((fafnir.match(/glow\(/g) || []).length >= 3, 'Fafnir keeps the soft red aura glow');
+  assert.ok(fafnir.includes('embers('), 'Fafnir keeps the small drifting red embers');
+  for (const hex of fafnir.match(/#[0-9a-f]{6}/gi) || []) {
+    const rgb = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+    assert.ok(rgb[0] > rgb[1] && rgb[0] > rgb[2] && rgb[1] < 180 && rgb[2] < 180, 'Fafnir color stays red: ' + hex);
+  }
+  // Vargr's redesign uses soft glows and mist only: aura, slow snow and icy breath.
+  const vargr = transformArt.slice(transformArt.indexOf('function vargrBack'), transformArt.indexOf('function fafnirBack'));
+  assert.equal(/\b(ridge|smoothPath|smoothPathSway|flame|star|orb|feather|wisp|hotLine|lightning)\s*\(/.test(vargr), false, 'Vargr has no drawn shapes, spikes or lines');
+  assert.equal(/\b(beginPath|moveTo|lineTo|quadraticCurveTo|bezierCurveTo|arc|ellipse|stroke|fill|fillRect|strokeRect|rect|clip)\s*\(/.test(vargr), false, 'Vargr makes no direct vector draw calls');
+  assert.ok((vargr.match(/glow\(/g) || []).length >= 6, 'Vargr has a soft pale-blue aura and snow');
+  assert.ok((vargr.match(/softMist\(/g) || []).length >= 1, 'Vargr has a faint soft icy breath');
+  assert.match(vargr, /slow falling snow/);
+  assert.match(vargr, /faint icy breath/);
+  assert.match(vargr, /x = 132 \+ ph \* 64/);
 });
 
 test('immune cue is drawn over the boss and forwarded to guests as a floating label', () => {
