@@ -8,6 +8,20 @@ All notable changes to IRONBLOOD are listed here. The format follows
 
 ### Added
 
+- 2026-12-29: small-enemy spawn safety. Stage foes now spawn away from every
+  player in the run using each player's live position at spawn time (minimum
+  150 px clear), keep at least 24 px beyond both body radii apart so spawns
+  never overlap, and stay fully inside the arena ellipse with their own body
+  radius plus a 4 px wall pad. On the Storm-Howe, standing ward stones and
+  grave slabs are avoided too. `Core.placeStageSpawns` samples open arena
+  points for a bounded 48 tries per foe, then falls back to the furthest open
+  point from the players instead of spawning near one. The host plans the
+  whole wave once at spawn time and the existing snapshot sends those same
+  positions to every co-op screen. No boss 50 % transformation work was done.
+  **Checks:** 260 tests pass; `js/core.js` coverage 100 % lines, 99.36 %
+  branches, 100 % functions. New `tests/spawn-safety.test.cjs` fails on the old
+  fixed-spot code and covers the co-op two-moving-player spawn check, obstacle
+  clearance, bounded fallback and spawn-time-only planning.
 - 2026-12-29: audit round 11: production Worker publish, Discord sign-in live,
   signed-score leaderboard and cleanup. The production Worker at
   `https://ironblood-presence-qga9kt.freebuff.site` now serves the presence,

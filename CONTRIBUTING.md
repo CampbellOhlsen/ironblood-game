@@ -59,13 +59,14 @@ Both call Node's built-in test runner and need no network.
   escaped leaderboard rows, no inline handlers, no external scripts, no
   `eval` / `new Function` / `document.write`, no webhook URLs). Keep them in
   sync when you move a helper or rename a constant.
-- The suite currently has 252 tests (core 78, leaderboard 5, leaderboard state
-  4, ready flash 3, perf 6, presence 20, discord 9, UI 50, refactor 8, settings 8, art
+- The suite currently has 260 tests (core 80, leaderboard 5, leaderboard state
+  4, ready flash 3, perf 6, presence 20, discord 9, UI 50, refactor 8, spawn
+  safety 6, settings 8, art
   splits 6, boss/arena splits 4, game splits 7, small-module splits 3,
   sprite/fx splits 4, round-3 integration 4, round-6 7, round-7 failure and
   save warning 8, round-8 save/storage/focus 3, round-9 save/network/rematch 7,
   round-10 visibility/sleep/save/race 7, complexity 1); `js/core.js` coverage is 100 % lines,
-  99.29 % branches and 100 % functions. `tests/presence.test.cjs` exercises
+  99.36 % branches and 100 % functions. `tests/presence.test.cjs` exercises
   the Worker's presence, leaderboard and Discord OAuth routes against a fake D1
   database; `tests/discord.test.cjs` covers the config switch, client popup
   flow, Worker auth callbacks, save v4 migration, name lock and sign-out. The

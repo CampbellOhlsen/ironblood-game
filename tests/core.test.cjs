@@ -1354,6 +1354,51 @@ test('name, save and party helpers handle negative caps and malformed fields saf
   assert.equal(C.hasBoonScale({ power: 0.02 }), true);
 });
 
+test('placeStageSpawns keeps spawn points clear of every player, enemy and obstacle', () => {
+  const arena = { cx: 640, cy: 462, rx: 560, ry: 224 };
+  const players = [null, { x: 640, y: 600 }, { x: 430, y: 380 }];
+  const obstacles = [{ x: 640, y: 462, r: 34 }, { x: 300, y: 500 }];
+  const radii = [20, 22, 22, 22];
+  const pts = C.placeStageSpawns({ arena, players, radii, obstacles, random: lcg(42) });
+  assert.equal(pts.length, radii.length);
+  for (let i = 0; i < pts.length; i++) {
+    const a = pts[i], r = radii[i];
+    const nx = (a.x - arena.cx) / (arena.rx - r - 4), ny = (a.y - arena.cy) / (arena.ry - r - 4);
+    assert.ok(nx * nx + ny * ny <= 1 + 1e-9, 'inside arena with body radius');
+    for (const p of players) if (p) assert.ok(Math.hypot(a.x - p.x, a.y - p.y) >= 150 - 1e-6);
+    for (const o of obstacles) assert.ok(Math.hypot(a.x - o.x, a.y - o.y) >= r + (o.r || 0) - 1e-6);
+    for (let j = 0; j < i; j++) assert.ok(Math.hypot(a.x - pts[j].x, a.y - pts[j].y) >= r + radii[j] + 24 - 1e-6);
+  }
+});
+
+test('placeStageSpawns tolerates missing options and uses the furthest open fallback', () => {
+  const arena = { cx: 640, cy: 462, rx: 560, ry: 224 };
+  assert.deepEqual(C.placeStageSpawns(null), []);
+  assert.deepEqual(C.placeStageSpawns({ radii: [] }), []);
+  // Default arena, default random, invalid radii and non-array players/obstacles.
+  const custom = C.placeStageSpawns({
+    arena, players: 'bad', radii: [0, -3, 'bad'], obstacles: 'bad',
+    minPlayerDist: 0, gap: 0, tries: 0, random: () => 0.25
+  });
+  assert.equal(custom.length, 3);
+  const defaults = C.placeStageSpawns({ radii: [22], tries: 1 });
+  assert.equal(defaults.length, 1);
+  // Missing obstacle radius is treated as zero and rejected.
+  const blocked = C.placeStageSpawns({ arena, players: [{ x: 100, y: 400 }], radii: [22], obstacles: [{ x: 640, y: 462 }], tries: 1, random: () => 0 });
+  assert.ok(Math.hypot(blocked[0].x - 640, blocked[0].y - 462) >= 22 - 1e-6);
+  // Random samples all hit the player: bounded tries then furthest open points, kept apart.
+  let calls = 0;
+  const random = () => { calls++; return 0; };
+  const fallback = C.placeStageSpawns({ arena, players: [{ x: 640, y: 462 }], radii: [22, 22], tries: 3, random });
+  assert.equal(calls, 12);
+  assert.ok(Math.hypot(fallback[0].x - 640, fallback[0].y - 462) > 500);
+  assert.ok(Math.hypot(fallback[0].x - fallback[1].x, fallback[0].y - fallback[1].y) >= 22 + 22 + 24 - 1e-6);
+  // A tiny arena has no open floor: fallback still returns a safe object without throwing.
+  const tiny = C.placeStageSpawns({ arena: { cx: 0, cy: 0, rx: 10, ry: 10 }, radii: [22], tries: 1, random: () => 0.5 });
+  assert.equal(tiny.length, 1);
+  assert.ok(Number.isFinite(tiny[0].x) && Number.isFinite(tiny[0].y));
+});
+
 test('round-3 edge branches: wraps, missing keys, fallbacks and cold FX plans stay safe', () => {
   assert.ok(Math.abs(C.angDiff(-2, 3) - (-5 + 2 * Math.PI)) < 1e-12, 'negative wrap adds TAU');
   const twoKey = C.partyKey([

@@ -83,6 +83,7 @@ ids add 0; boons without a `power` field use `0.15`).
 |---|---|
 | `STAGE_WAVES` | 2: every stage has a normal wave and a HARD WAVE before its boss. |
 | `stageWaveSpec(cycle, partySize, wave)` | Wave spec for a stage. Wave 0 is unchanged (the normal stage spawn). Wave 1 adds one foe up to 6, up to 2 ranged with 3+ players or cycle 4+, and applies `hpMul 1.24`, `dmgMul 1.12`, `speedMul 1.08`, `windupMul 0.88`, `recoverMul 0.92`, `gapMul 0.85`. |
+| `placeStageSpawns(opts)` | Picks spawn points in spawn order from the arena's open floor. `opts`: `{ arena, players, radii, obstacles?, minPlayerDist?, gap?, tries?, random? }`; defaults are clear `150` px from every player, `24` px beyond both enemy body radii between spawns, `48` random tries per enemy and `Math.random`. Candidates stay inside the ellipse inset by the enemy radius plus a 4 px wall pad and clear of `obstacles` (`{ x, y, r? }`). If the bounded tries fail, a grid search picks the open point furthest from all players instead of a point near one. Used once per stage wave on the host; the snapshot sends those positions to every co-op screen. |
 
 ### Charge hold and ready window
 

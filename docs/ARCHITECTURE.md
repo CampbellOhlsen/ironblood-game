@@ -558,10 +558,10 @@ free of browser globals so Node can test them with no dependencies.
 Everything that needs a DOM, canvas, audio context or RTCPeerConnection is
 verified in the browser.
 
-Current suite: 252 tests pass; `js/core.js` coverage is 100 % lines, 99.29 %
-branches and 100 % functions (`tests/core.test.cjs` 78, `tests/ui.test.cjs`
+Current suite: 260 tests pass; `js/core.js` coverage is 100 % lines, 99.36 %
+branches and 100 % functions (`tests/core.test.cjs` 80, `tests/ui.test.cjs`
 50, `tests/presence.test.cjs` 20, `tests/discord.test.cjs` 9, `tests/perf.test.cjs` 6,
-`tests/refactor.test.cjs` 8, `tests/settings.test.cjs` 8,
+`tests/refactor.test.cjs` 8, `tests/spawn-safety.test.cjs` 6, `tests/settings.test.cjs` 8,
 `tests/leaderboard.test.cjs` 5, `tests/leaderboard-state.test.cjs` 4,
 `tests/readyflash.test.cjs` 3, `tests/art-splits.test.cjs` 6,
 `tests/boss-arena-splits.test.cjs` 4, `tests/game-splits.test.cjs` 7,
