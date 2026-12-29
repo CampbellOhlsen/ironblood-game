@@ -735,6 +735,25 @@ test('old 8-boss saves still load, keep progress, and new bosses cap at 10', () 
   assert.equal(C.parseSave(JSON.stringify({ highestBoss: 12 }), undefined).highestBoss, 10, 'default cap is 10');
 });
 
+test('save versions: old saves migrate, valid versions pass, and future or invalid versions are reported', () => {
+  assert.equal(C.SAVE_VERSION, 3);
+  assert.equal(C.parseSaveState(JSON.stringify({ cycle: 2, highestBoss: 3 }), SAVE_OPTS).damaged, false, 'old save without a version is healthy');
+  for (const v of [0, 1, 2, 3, '2', '3']) {
+    const res = C.parseSaveState(JSON.stringify({ version: v, cycle: 2 }), SAVE_OPTS);
+    assert.equal(res.damaged, false, 'valid version ' + v);
+    assert.equal(res.value.cycle, 2);
+    assert.equal(res.future, undefined);
+  }
+  const future = C.parseSaveState(JSON.stringify({ version: 4, cycle: 2, name: 'RUNE' }), SAVE_OPTS);
+  assert.deepEqual(future, { value: null, damaged: false, future: true });
+  assert.equal(C.parseSave(JSON.stringify({ version: 4 }), SAVE_OPTS), null, 'future save is not parsed as a current save');
+  for (const bad of ['4x', {}, [], true, -2]) {
+    const res = C.parseSaveState(JSON.stringify({ version: bad }), SAVE_OPTS);
+    assert.equal(res.damaged, true, 'bad version ' + JSON.stringify(bad));
+    assert.ok(res.value, 'usable fields still normalise');
+  }
+});
+
 test('parseSave fills defaults for an empty object and rejects an array save', () => {
   const out = C.parseSave('{}', SAVE_OPTS);
   assert.deepEqual(out, {

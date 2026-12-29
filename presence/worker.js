@@ -16,6 +16,9 @@ const MAX_BODY = 256;
 const ID_RE = /^[A-Za-z0-9_-]{8,64}$/;
 const LEADERBOARD_MAX = 500;
 const RUN_BODY_MAX = 4096;
+const CLEANUP_BODY_MAX = 8192;
+const CLEANUP_IDS_MAX = 500;
+const CLEANUP_CHUNK = 100;
 const RUN_ID_RE = /^[A-Za-z0-9-]{4,48}$/;
 const IP_LIMIT = 10;
 const IP_WINDOW_MS = 600000;
@@ -31,7 +34,7 @@ const ALLOWED_ORIGINS = [
 const CORS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-  'Access-Control-Allow-Headers': 'content-type',
+  'Access-Control-Allow-Headers': 'content-type, authorization',
   'Access-Control-Max-Age': '86400'
 };
 
@@ -383,6 +386,77 @@ async function handleLeaderboard(request, env) {
   return json({ ok: true, run, count: await countRuns(env) });
 }
 
+/* ---- guarded admin cleanup for known test/audit runs ---- */
+
+function constantTimeEqual(a, b) {
+  if (typeof a !== 'string' || typeof b !== 'string' || a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+
+function cleanupAuthorized(request, env) {
+  const token = env && typeof env.LEADERBOARD_ADMIN_TOKEN === 'string' ? env.LEADERBOARD_ADMIN_TOKEN : '';
+  if (!token) return false;
+  const header = request.headers.get('authorization') || '';
+  if (!/^Bearer\s+/i.test(header)) return false;
+  return constantTimeEqual(header.replace(/^Bearer\s+/i, ''), token);
+}
+
+function cleanupBodyShapeOk(data) {
+  if (!data || typeof data !== 'object') return false;
+  if (Array.isArray(data) || !Array.isArray(data.ids)) return false;
+  return data.ids.length > 0 && data.ids.length <= CLEANUP_IDS_MAX;
+}
+
+function cleanupIdsList(data) {
+  if (!cleanupBodyShapeOk(data)) return null;
+  const ids = [];
+  for (const id of data.ids) {
+    if (typeof id !== 'string' || !RUN_ID_RE.test(id)) return null;
+    if (ids.indexOf(id) === -1) ids.push(id);
+  }
+  return ids;
+}
+
+function parseCleanupBody(raw) {
+  if (typeof raw !== 'string') return { error: 'bad_body', status: 400 };
+  if (raw.length > CLEANUP_BODY_MAX || new TextEncoder().encode(raw).length > CLEANUP_BODY_MAX) {
+    return { error: 'too_large', status: 413 };
+  }
+  let data = null;
+  try { data = JSON.parse(raw); } catch (err) { return { error: 'bad_json', status: 400 }; }
+  const ids = cleanupIdsList(data);
+  if (!ids) return { error: 'bad_ids', status: 400 };
+  return { ids };
+}
+
+async function deleteRunsByIds(env, ids) {
+  let deleted = 0;
+  for (let i = 0; i < ids.length; i += CLEANUP_CHUNK) {
+    const chunk = ids.slice(i, i + CLEANUP_CHUNK);
+    const marks = chunk.map(() => '?').join(', ');
+    const res = await env.PRESENCE_DB.prepare('DELETE FROM runs WHERE id IN (' + marks + ')').bind(...chunk).run();
+    const n = Number(res && res.meta && res.meta.changes);
+    if (Number.isFinite(n) && n > 0) deleted += n;
+  }
+  return deleted;
+}
+
+async function handleLeaderboardCleanup(request, env) {
+  if (request.method !== 'POST') return json({ error: 'method_not_allowed' }, 405);
+  const token = env && typeof env.LEADERBOARD_ADMIN_TOKEN === 'string' ? env.LEADERBOARD_ADMIN_TOKEN : '';
+  if (!token) return json({ error: 'cleanup_disabled' }, 503);
+  if (!cleanupAuthorized(request, env)) return json({ error: 'forbidden' }, 403);
+  if (declaredTooLarge(request, CLEANUP_BODY_MAX)) return json({ error: 'too_large' }, 413);
+  const read = await readBodyLimited(request, CLEANUP_BODY_MAX);
+  if (read.error) return json({ error: read.error }, read.status);
+  const parsed = parseCleanupBody(read.raw);
+  if (parsed.error) return json({ error: parsed.error }, parsed.status);
+  const deleted = await deleteRunsByIds(env, parsed.ids);
+  return json({ ok: true, deleted, count: await countRuns(env) });
+}
+
 async function handlePresence(request, env) {
   const now = Date.now();
   if (request.method === 'GET') {
@@ -413,7 +487,9 @@ async function handlePresence(request, env) {
 export const __test = {
   originAllowed, cleanupInterval, readBodyLimited, parsePresenceBody, parseRunBody, sanitizeRun, rowToRun,
   declaredTooLarge, countRuns, clientIp, leaderboardLimitError, cleanupRateTables,
-  LEADERBOARD_MAX, RUN_BODY_MAX, IP_LIMIT, IP_WINDOW_MS, NAME_COOLDOWN_MS, RATE_CLEANUP_MS
+  constantTimeEqual, cleanupAuthorized, cleanupIdsList, parseCleanupBody, deleteRunsByIds, handleLeaderboardCleanup,
+  LEADERBOARD_MAX, RUN_BODY_MAX, CLEANUP_BODY_MAX, CLEANUP_IDS_MAX, CLEANUP_CHUNK,
+  IP_LIMIT, IP_WINDOW_MS, NAME_COOLDOWN_MS, RATE_CLEANUP_MS
 };
 
 export default {
@@ -424,6 +500,7 @@ export default {
     try {
       await ensureSchema(env);
       if (url.pathname === '/presence') return await handlePresence(request, env);
+      if (url.pathname === '/leaderboard/cleanup') return await handleLeaderboardCleanup(request, env);
       if (url.pathname === '/leaderboard') return await handleLeaderboard(request, env);
       if (url.pathname === '/' || url.pathname === '/health') {
         if (request.method !== 'GET') return json({ error: 'method_not_allowed' }, 405);

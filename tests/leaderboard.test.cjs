@@ -74,6 +74,56 @@ test('fetchRuns reads the shared board without credentials and rejects bad repli
   await assert.rejects(L.fetchRuns({ endpoint: 'https://example.test/leaderboard', fetch: hanging, timeoutMs: 15 }), /aborted/);
 });
 
+test('known audit/soak run ids are filtered and the opt-in local board never touches the network', async () => {
+  const known = L.KNOWN_TEST_RUN_IDS[0];
+  assert.equal(L.isKnownTestRun(known), true);
+  assert.equal(L.isKnownTestRun('probe-anything'), true, 'probe prefix is test data');
+  assert.equal(L.isKnownTestRun('my7zy142-ga4cn9'), true);
+  assert.equal(L.isKnownTestRun('real-player-run-1'), false);
+  assert.equal(L.isKnownTestRun(null), false);
+  const kept = { id: 'real-player-run-1', name: 'RUNE', score: 20, at: 5 };
+  const filtered = L.filterTestRuns([kept, { id: known, name: 'OLD', score: 99 }, { id: 'probe-2', name: 'PROBE', score: 50 }, null]);
+  assert.deepEqual(filtered, [kept]);
+  assert.deepEqual(L.filterTestRuns(null), []);
+  const merged = L.mergeRuns([kept, { id: known, name: 'LOCAL OLD', score: 100 }], [{ id: 'probe-9', name: 'PROBE', score: 90 }, { id: 'remote-real-2', name: 'SIGNE', score: 30 }]);
+  assert.deepEqual(merged.map((r) => r.id), ['remote-real-2', 'real-player-run-1']);
+  let calls = 0;
+  const fakeFetch = async () => {
+    calls++;
+    return { ok: true, json: async () => ({ runs: [kept, { id: known, name: 'OLD', score: 99 }, { id: 'probe-3', name: 'P', score: 80 }] }) };
+  };
+  const fetched = await L.fetchRuns({ endpoint: 'https://example.test/leaderboard', fetch: fakeFetch });
+  assert.deepEqual(fetched.map((r) => r.id), ['real-player-run-1']);
+  assert.equal(calls, 1);
+
+  calls = 0;
+  const localOnly = { endpoint: 'https://example.test/leaderboard', fetch: fakeFetch, localMode: true };
+  assert.deepEqual(await L.fetchRuns(localOnly), []);
+  assert.equal(calls, 0, 'local mode never fetches the shared board');
+  const submitted = await L.submitRun(kept, localOnly);
+  assert.equal(submitted, kept);
+  assert.equal(calls, 0, 'local mode never posts a run');
+
+  // The URL opt-in and stored opt-in also select local mode.
+  const hadLocation = Object.prototype.hasOwnProperty.call(globalThis, 'location');
+  const oldLocation = globalThis.location;
+  const hadStorage = Object.prototype.hasOwnProperty.call(globalThis, 'localStorage');
+  const oldStorage = globalThis.localStorage;
+  try {
+    Object.defineProperty(globalThis, 'location', { value: { search: '?board=local' }, configurable: true });
+    assert.equal(L.isLocalMode(), true, '?board=local enables local mode');
+    Object.defineProperty(globalThis, 'location', { value: { search: '?board=shared' }, configurable: true });
+    Object.defineProperty(globalThis, 'localStorage', { value: { getItem(k) { return k === L.BOARD_MODE_KEY ? 'local' : null; } }, configurable: true });
+    assert.equal(L.isLocalMode(), true, 'stored board mode enables local mode');
+    Object.defineProperty(globalThis, 'localStorage', { value: { getItem() { throw new Error('blocked'); } }, configurable: true });
+    assert.equal(L.isLocalMode(), false, 'blocked storage falls back to shared mode');
+  } finally {
+    if (hadLocation) globalThis.location = oldLocation; else delete globalThis.location;
+    if (hadStorage) globalThis.localStorage = oldStorage; else delete globalThis.localStorage;
+  }
+  assert.equal(L.LOCAL_STATUS, 'LOCAL BOARD · AUDIT MODE — NOT SHARED');
+});
+
 test('submitRun posts a finished run as text/plain JSON and accepts only an ok reply', async () => {
   const calls = [];
   const run = { id: 'run-1234', name: 'RUNE', cls: 'halvar', cycle: 1, diff: 'normal', score: 27100, bosses: 10, party: [], at: 1790000000000 };

@@ -72,6 +72,29 @@ test('a failed shared board fetch clears stale shared runs and reports offline',
   assert.equal(B.getRuns().length, 0);
 });
 
+test('local board mode skips shared fetch and submit and keeps the audit status', async () => {
+  let fetches = 0, submits = 0;
+  const api = {
+    isLocalMode: () => true,
+    LOCAL_STATUS: 'LOCAL BOARD · AUDIT MODE — NOT SHARED',
+    mergeRuns: (local, remote) => local.concat(remote),
+    fetchRuns: async () => { fetches++; return [run('shared-1', 900)]; },
+    submitRun: async () => { submits++; return run('new-1', 500); }
+  };
+  const { ctx, B } = loadBoard(api);
+  B.refreshSharedBoard();
+  await flush();
+  assert.equal(fetches, 0, 'local mode never fetches the shared board');
+  assert.equal(B.getState(), 'local');
+  assert.equal(ctx.lbSyncEl.textContent, 'LOCAL BOARD · AUDIT MODE — NOT SHARED');
+  B.submitSharedRun(run('new-1', 500));
+  await flush();
+  assert.equal(submits, 0, 'local mode never posts a run');
+  assert.equal(B.getState(), 'local');
+  assert.deepEqual(Array.from(B.getRuns(), (r) => r.id), ['new-1']);
+  assert.equal(ctx.lbSyncEl.textContent, 'LOCAL BOARD · AUDIT MODE — NOT SHARED');
+});
+
 test('a successful run submit refreshes the full shared board so the count is complete', async () => {
   const saved = run('new-run', 500);
   const other = run('other-run', 300);

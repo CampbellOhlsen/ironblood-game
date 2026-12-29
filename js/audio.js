@@ -85,16 +85,26 @@
     if (labelEl) labelEl.textContent = muted ? 'SOUND OFF' : 'SOUND ON';
   }
 
+  function applyMuteGain() {
+    if (!master || !actx) return;
+    const now = actx.currentTime;
+    const g = master.gain;
+    try { g.cancelScheduledValues(now); } catch (e) { /* ignore */ }
+    g.setValueAtTime(g.value, now);
+    g.linearRampToValueAtTime(muted ? 0 : 1, now + 0.08);
+  }
+
   function setMuted(next) {
     muted = !!next;
     saveMuted();
-    if (master && actx) {
-      const now = actx.currentTime;
-      const g = master.gain;
-      try { g.cancelScheduledValues(now); } catch (e) { /* ignore */ }
-      g.setValueAtTime(g.value, now);
-      g.linearRampToValueAtTime(muted ? 0 : 1, now + 0.08);
-    }
+    applyMuteGain();
+    reflectMute();
+  }
+
+  function onMuteStorage(e) {
+    if (!e || e.key !== MUTE_KEY) return;
+    muted = e.newValue === '1';
+    applyMuteGain();
     reflectMute();
   }
 
@@ -198,11 +208,28 @@
     }
   }
 
+  function canResumeAudio() {
+    if (!unlocked || !actx) return false;
+    if (actx.state !== 'suspended' || !actx.resume) return false;
+    return true;
+  }
+
+  function resumeAudioContext() {
+    if (!canResumeAudio()) return false;
+    try {
+      const p = actx.resume();
+      if (p && typeof p.catch === 'function') p.catch(() => { /* browser decides */ });
+      return true;
+    } catch (e) { return false; }
+  }
+
   function onGesture() {
     if (!unlocked) unlock();
-    else if (actx && actx.state === 'suspended' && actx.resume) {
-      try { actx.resume(); } catch (e) { /* ignore */ }
-    }
+    else resumeAudioContext();
+  }
+
+  function onAudioVisibility() {
+    if (typeof document !== 'undefined' && document.visibilityState === 'visible') resumeAudioContext();
   }
 
   function fadeOutMusic(old, now) {
@@ -273,8 +300,7 @@
   }
 
   function resumeSfxContext() {
-    if (!actx || actx.state !== 'suspended' || !actx.resume) return;
-    try { actx.resume(); } catch (e) { /* ignore */ }
+    resumeAudioContext();
   }
 
   function sfxPlaybackRate(def, opts) {
@@ -480,11 +506,15 @@
       window.addEventListener(ev, onGesture, { capture: true, passive: true });
     }
     document.addEventListener('click', onMenuClick);
+    window.addEventListener('focus', resumeAudioContext);
+    document.addEventListener('visibilitychange', onAudioVisibility);
+    window.addEventListener('storage', onMuteStorage);
     preload();
   }
 
   const api = {
     unlock,
+    resume: resumeAudioContext,
     syncState,
     sfx,
     toggleMute,

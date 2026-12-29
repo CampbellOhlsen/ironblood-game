@@ -102,12 +102,13 @@ test('round 7: loadSave resets and flags damaged saves, removes the bad key, and
   const storage = fakeStorage({});
   const warningEl = { classList: fakeClassList(true) };
   const sandbox = loadFns(
-    ['loadBest', 'nameAllowed', 'defaultSave', 'saveParseOpts', 'parseSaveRaw', 'applyParsedSave', 'loadSave', 'showSaveDamageWarning'],
+    ['loadBest', 'nameAllowed', 'defaultSave', 'saveParseOpts', 'parseSaveRaw', 'applyParsedSave', 'loadSave', 'saveAlertCopy', 'showSaveDamageWarning'],
     {
-      Core, localStorage: storage.localStorage, SAVE_KEY: 'ironblood.save.v2',
+      Core, localStorage: storage.localStorage, SAVE_KEY: 'ironblood.save.v2', FUTURE_SAVE_KEY: 'ironblood.save.future',
       UPGRADE_IDS: ['vigor'], CLASSES: [{ id: 'bjorn' }, { id: 'sigrun' }],
       DIFFICULTIES: [{ id: 'normal' }], BOSS_COUNT: 10, window: {},
-      saveDamaged: false, saveWarningEl: warningEl
+      saveDamaged: false, saveFuture: false, saveFutureProtected: false, saveCleared: false,
+      saveWarningEl: warningEl, saveWarningTitleEl: { textContent: '' }, saveWarningTextEl: { textContent: '' }
     }
   );
 
@@ -160,12 +161,13 @@ test('round 7: quota failures show a notice during play and clear after the next
   const ctx = loadFns(
     ['activeNotice', 'renderGameNotice', 'setMenuStatus', 'noteSaveFailure', 'writeSave'],
     {
-      menuStatusEl, gameNoticeEl: noticeEl, menuEl,
+      Core, menuStatusEl, gameNoticeEl: noticeEl, menuEl,
       localStorage: storage.localStorage, save: { name: 'RUNE' },
       SAVE_FAIL_NOTE: 'SAVE UNAVAILABLE — STORAGE IS FULL OR BLOCKED. PROGRESS IS NOT SAVED ON THIS DEVICE.',
       OFFLINE_NOTE: 'OFFLINE — NO CONNECTION. PROGRESS SAVES ON THIS DEVICE.',
       BROKER_FAIL_NOTE: 'Could not reach the online service. Check your connection and leave to try again.',
       SAVE_KEY: 'ironblood.save.v2',
+      saveFutureProtected: false,
       saveWriteFailed: false, saveDamaged: false, browserOffline: false, offlineMessage: '',
       noticeTemp: { text: '', kind: 'err', until: 0 }, noticeTimer: 0,
       Date, setTimeout, clearTimeout
@@ -192,7 +194,7 @@ test('round 7: quota failures show a notice during play and clear after the next
   assert.equal(ctx.saveWriteFailed, false);
   assert.equal(menuStatusEl.textContent, '');
   assert.equal(noticeEl.classList.contains('hidden'), true);
-  assert.equal(storage.store.get('ironblood.save.v2'), '{"name":"RUNE"}');
+  assert.deepEqual(JSON.parse(storage.store.get('ironblood.save.v2')), { name: 'RUNE', version: Core.SAVE_VERSION });
 });
 
 test('round 7: offline mid-run keeps solo/host playable; offline guest returns to a playable menu with a clear message', () => {
@@ -404,5 +406,6 @@ test('round 7: title warning, play notice and connectivity wiring are present', 
   assert.match(game, /window\.addEventListener\('offline', onBrowserOffline\)/);
   assert.match(game, /window\.addEventListener\('online', onBrowserOnline\)/);
   assert.match(functionSource('onHostOpenTimeout'), /hostOpenFailed\(\)/);
-  assert.match(functionSource('submitSharedRun'), /THIS RUN IS SAVED ON THIS DEVICE/);
+  assert.match(functionSource('submitRemoteRun'), /THIS RUN IS SAVED ON THIS DEVICE/);
+  assert.match(functionSource('submitSharedRun'), /isLocalBoardMode\(\)/);
 });

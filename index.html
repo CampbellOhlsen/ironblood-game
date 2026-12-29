@@ -85,7 +85,7 @@
           <div class="class-cards" id="classCards" role="radiogroup" aria-label="Class"></div>
         </div>
 
-        <div class="diff-pick" id="diffPick" aria-label="Choose difficulty">
+        <div class="diff-pick" aria-label="Choose difficulty">
           <div class="class-pick-label">DIFFICULTY</div>
           <div class="diff-buttons" id="diffButtons" role="radiogroup" aria-label="Difficulty">
             <button class="diff-btn" type="button" role="radio" aria-checked="false" data-diff="easy">EASY</button>
@@ -109,8 +109,8 @@
         </div>
         <div class="menu-status" id="menuStatus" role="status"></div>
         <div class="save-warning hidden" id="saveWarning" role="alert">
-          <b>SAVED PROGRESS WAS DAMAGED</b>
-          <span>Your saved saga could not be read and was reset. Old progress was lost, so the game has started a fresh saga.</span>
+          <b id="saveWarningTitle">SAVED PROGRESS WAS DAMAGED</b>
+          <span id="saveWarningText">Your saved saga could not be read and was reset. Old progress was lost, so the game has started a fresh saga.</span>
         </div>
 
         <div class="practice-row hidden" id="practiceRow">
@@ -184,7 +184,7 @@
           <input id="lobbyName" class="name-input" type="text" maxlength="14" placeholder="BJORN" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Your Viking name in the room">
         </div>
         <div class="name-error" id="lobbyNameError" role="alert" aria-live="assertive"></div>
-        <div class="class-pick lobby-class-pick" id="lobbyClassPick" aria-label="Your class">
+        <div class="class-pick lobby-class-pick" aria-label="Your class">
           <div class="class-pick-label">YOUR CLASS · CLICK TO CHANGE</div>
           <div class="class-cards compact" id="lobbyClassCards" role="radiogroup" aria-label="Your class"></div>
         </div>
@@ -231,7 +231,7 @@
           <div><span>BEST COMBO</span><b id="statCombo">0</b></div>
           <div><span>TIME</span><b id="statTime">0:00</b></div>
         </div>
-        <div class="end-board" id="endBoard">
+        <div class="end-board">
           <div class="board-head"><span>DAMAGE LEADERBOARD</span><b id="endBoardTotal">TOTAL 0</b></div>
           <div class="board-rows" id="endBoardRows"></div>
         </div>
@@ -253,7 +253,7 @@
         <h2 class="end-title small">LEADERBOARD</h2>
         <div class="lb-note"><b>ALL ONLINE VIKINGS</b><span>Runs from every player are shared online. <em class="lb-sync" id="lbSync" role="status">LOADING SHARED LEDGER...</em></span></div>
         <div class="lb-victory hidden" id="lbVictory" role="status"></div>
-        <div class="lb-board" id="lbBoard">
+        <div class="lb-board">
           <div class="lb-head" aria-hidden="true">
             <span class="lb-rank">#</span>
             <span class="lb-name">VIKING</span>

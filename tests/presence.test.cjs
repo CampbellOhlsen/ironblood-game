@@ -604,6 +604,11 @@ function makeFakeBoardD1() {
             for (const [name, at] of names) if (at < args[0]) names.delete(name);
             return {};
           }
+          if (/^DELETE FROM runs WHERE id IN \(/.test(sql)) {
+            let changes = 0;
+            for (const id of args) if (rows.delete(id)) changes++;
+            return { meta: { changes } };
+          }
           throw new Error('unexpected SQL: ' + sql);
         },
         async all() {
@@ -817,6 +822,65 @@ test('leaderboard IP quota is atomic under parallel posts from the same IP', asy
   })();
   assert.equal(fixed.status, 200);
   assert.equal(db.ips.get('203.0.113.78').count, 1);
+});
+
+test('leaderboard admin cleanup deletes only listed runs behind a token and is idempotent', async () => {
+  const mod = await loadWorker();
+  const worker = mod.default;
+  const T = mod.__test;
+  const db = makeFakeBoardD1();
+  const token = 'cleanup-test-token';
+  const baseEnv = { PRESENCE_DB: db, PRESENCE_CLEANUP_MS: 60000, LEADERBOARD_ADMIN_TOKEN: token };
+  const postRun = async (id, name) => {
+    const body = JSON.stringify({ id, name, cls: 'bjorn', cycle: 1, diff: 'normal', score: 100, bosses: 1, party: [], at: Date.now() });
+    const res = await worker.fetch(new Request('https://presence.test/leaderboard', {
+      method: 'POST', headers: { 'content-type': 'text/plain;charset=UTF-8', origin: 'https://campbellohlsen.github.io' }, body
+    }), baseEnv);
+    return res.status;
+  };
+  const cleanup = async (method, body, auth, env) => {
+    const headers = { 'content-type': 'text/plain;charset=UTF-8' };
+    if (auth != null) headers.authorization = auth;
+    const init = { method, headers };
+    if (body !== undefined) init.body = typeof body === 'string' ? body : JSON.stringify(body);
+    const res = await worker.fetch(new Request('https://presence.test/leaderboard/cleanup', init), env || baseEnv);
+    return { status: res.status, data: await res.json().catch(() => null) };
+  };
+
+  assert.equal((await postRun('clean-keep-1', 'KEEPER')), 200);
+  assert.equal((await postRun('clean-drop-2', 'DROPPER')), 200);
+  assert.equal((await postRun('clean-drop-3', 'DROPPER2')), 200);
+  assert.equal(db.rows.size, 3);
+
+  assert.equal((await cleanup('POST', { ids: ['clean-drop-2'] }, 'Bearer ' + token, { PRESENCE_DB: db })).status, 503, 'route is disabled without a configured token');
+  assert.equal((await cleanup('POST', { ids: ['clean-drop-2'] }, null)).data.error, 'forbidden');
+  assert.equal((await cleanup('POST', { ids: ['clean-drop-2'] }, 'Bearer wrong')).status, 403);
+  assert.equal((await cleanup('GET', undefined, 'Bearer ' + token)).status, 405);
+  assert.equal((await cleanup('POST', '{', 'Bearer ' + token)).data.error, 'bad_json');
+  assert.equal((await cleanup('POST', {}, 'Bearer ' + token)).data.error, 'bad_ids');
+  assert.equal((await cleanup('POST', { ids: [] }, 'Bearer ' + token)).data.error, 'bad_ids');
+  assert.equal((await cleanup('POST', { ids: ['ok-id', 'bad id'] }, 'Bearer ' + token)).data.error, 'bad_ids');
+  assert.equal((await cleanup('POST', { ids: Array.from({ length: T.CLEANUP_IDS_MAX + 1 }, (_, i) => 'bulk-' + i) }, 'Bearer ' + token)).data.error, 'bad_ids');
+  assert.equal((await cleanup('POST', 'x'.repeat(T.CLEANUP_BODY_MAX + 1), 'Bearer ' + token)).status, 413);
+  assert.equal(db.rows.size, 3, 'rejected cleanups delete nothing');
+
+  const first = await cleanup('POST', { ids: ['clean-drop-2', 'clean-drop-3', 'missing-run-9'] }, 'Bearer ' + token);
+  assert.equal(first.status, 200);
+  assert.equal(first.data.ok, true);
+  assert.equal(first.data.deleted, 2);
+  assert.equal(first.data.count, 1);
+  assert.deepEqual(Array.from(db.rows.keys()), ['clean-keep-1']);
+  assert.ok(db.log.some((q) => /^DELETE FROM runs WHERE id IN \(/.test(q)));
+  const again = await cleanup('POST', { ids: ['clean-drop-2'] }, 'Bearer ' + token);
+  assert.equal(again.status, 200);
+  assert.equal(again.data.deleted, 0);
+  assert.equal(again.data.count, 1);
+  assert.equal(T.constantTimeEqual('same', 'same'), true);
+  assert.equal(T.constantTimeEqual('same', 'diff'), false);
+  assert.equal(T.constantTimeEqual('same', 'same-longer'), false);
+  assert.equal(T.cleanupAuthorized({ headers: new Headers({ authorization: 'Bearer ' + token }) }, baseEnv), true);
+  assert.equal(T.cleanupAuthorized({ headers: new Headers({ authorization: token }) }, baseEnv), false);
+  assert.equal(T.cleanupAuthorized({ headers: new Headers() }, baseEnv), false);
 });
 
 test('leaderboard origin, size and shape checks run before limits and stale limit rows are cleaned', async () => {

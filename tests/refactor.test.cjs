@@ -93,7 +93,7 @@ test('the six legacy functions and every extracted helper stay under 10 decision
     'handleUpgradeChoiceKey', 'handleNonPlayingEnterKey', 'handleNonPlayingPauseKey', 'handleNonPlayingKey',
     'isDashKey', 'isArrowKey', 'isAttackKey', 'handlePlayingRepeat', 'tryHandlePlayingAction', 'handlePlayingKey',
     'onWindowBlur', 'onWindowMouseMove', 'onWindowMouseDown', 'onWindowMouseUp', 'bindKeyboardAndMouse',
-    'onStartButtonClick', 'openLeaderboardFromMenu', 'openEndRunFromMenu', 'onEndRunDialogClick', 'onLbSummaryClick',
+    'onStartButtonClick', 'openLeaderboardFromMenu', 'onEndRunDialogClick', 'onLbSummaryClick',
     'onDiffButtonsClick', 'onJoinCodeInput', 'bindPrimaryMenuButtons', 'bindDuelResultButtons', 'bindEndRunButtons',
     'onLobbyClassClick', 'onJoinClassClick', 'onLobbyStartClick', 'onShareLinkFocus', 'bindNameInput', 'bindNameInputs',
     'onPauseButtonClick', 'onQuitButtonClick', 'onClassCardsClick', 'onAgainButtonClick', 'onEndMenuButtonClick',

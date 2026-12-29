@@ -77,7 +77,7 @@ test('save write failure shows the quota note, keeps memory state, and clears af
   const sandbox = {
     console, Core, localStorage: storage.localStorage, menuStatusEl, window: {},
     SAVE_KEY: 'ironblood.save.v2', SAVE_FAIL_NOTE: 'SAVE UNAVAILABLE — STORAGE IS FULL OR BLOCKED. PROGRESS IS NOT SAVED ON THIS DEVICE.',
-    saveWriteFailed: false, nameMustPick: false, save: null,
+    saveWriteFailed: false, saveFutureProtected: false, nameMustPick: false, save: null,
     UPGRADE_IDS: ['vigor'], CLASSES: [{ id: 'bjorn' }, { id: 'sigrun' }],
     DIFFICULTIES: [{ id: 'normal' }], BOSS_COUNT: 10, __code: []
   };
@@ -145,12 +145,14 @@ test('multi-tab storage sync adopts the other tab save on the menu and never clo
     save: { cycle: 1, upgrades: [], highestBoss: 0, runActive: false, bestScore: 10, name: '', class: 'bjorn', difficulty: 'normal', blood: true, musicVol: 100, sfxVol: 100, boonsSeen: [], boonsPicked: [] },
     game: { state: 'menu', best: 10, boardOpen: false },
     nameMustPick: false, Sound: { setVolumes(m, s) { calls.push('vol:' + m + ':' + s); } },
+    saveDamaged: false, saveFuture: false, saveFutureProtected: false, saveCleared: false,
+    saveWarningEl: null, flashGameNotice() { calls.push('notice'); },
     reflectBloodToggle() { calls.push('blood'); }, syncDifficultyPicker() { calls.push('diff'); },
     syncNameInputs() { calls.push('name'); }, syncSecondaryClassPickers() { calls.push('class'); },
     refreshBestLabels() { calls.push('best'); }, paintSharedBoard() { calls.push('board'); },
     __code: []
   };
-  for (const name of ['loadBest', 'nameAllowed', 'saveParseOpts', 'parseSaveRaw', 'applyParsedSave', 'refreshMenuAfterStorageSync', 'applyExternalSave', 'onStorageSync', 'bindStorageSync']) loadFunction(name, sandbox);
+  for (const name of ['loadBest', 'nameAllowed', 'saveParseOpts', 'parseSaveRaw', 'applyParsedSave', 'refreshMenuAfterStorageSync', 'applyExternalFutureSave', 'applyExternalSave', 'onStorageSync', 'bindStorageSync', 'showSaveDamageWarning']) loadFunction(name, sandbox);
   vm.createContext(sandbox);
   vm.runInContext(sandbox.__code.join('\n'), sandbox);
   sandbox.bindStorageSync();

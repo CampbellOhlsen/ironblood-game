@@ -28,6 +28,8 @@
   const CHARGE_WARN_TIME = 2;
   /** Maximum boons kept in one save. */
   const SAVE_UPGRADES_MAX = 500;
+  /** Current save format version written into new saves; older saves migrate on read. */
+  const SAVE_VERSION = 3;
   /** Default volume percent for music and sound effects. */
   const VOLUME_DEFAULT = 100;
 
@@ -1063,6 +1065,12 @@
     return typeof v !== want;
   }
   /** True when a stored object has fields with corrupt value types. */
+  function parseSaveVersion(raw) {
+    if (raw == null) return 0;
+    if (typeof raw === 'number') return Number.isFinite(raw) ? Math.floor(raw) : -1;
+    if (typeof raw === 'string' && raw.trim() !== '' && Number.isFinite(Number(raw))) return Math.floor(Number(raw));
+    return -1;
+  }
   function saveFieldsDamaged(s) {
     const specs = [
       ['cycle', 'number'], ['highestBoss', 'number'], ['bestScore', 'number'],
@@ -1072,6 +1080,7 @@
       ['runActive', 'boolean'], ['blood', 'boolean']
     ];
     for (const [key, want] of specs) if (saveFieldWrongType(s, key, want)) return true;
+    if (Object.prototype.hasOwnProperty.call(s, 'version') && parseSaveVersion(s.version) < 0) return true;
     return false;
   }
   function parseSaveBossCount(raw) {
@@ -1149,18 +1158,21 @@
     };
   }
   /**
-   * Parse a stored save and report whether the stored data was damaged.
-   * Missing input is a healthy fresh profile; unreadable JSON, arrays and
-   * objects with wrong field types are flagged as damaged so the game can
-   * warn the player while still recovering to a usable save.
+   * Parse a stored save and report whether the stored data was damaged or
+   * came from a newer save version. Missing input and saves without a version
+   * field are healthy (old versions migrate on read); unreadable JSON, arrays
+   * and objects with wrong field types are flagged as damaged. A numeric
+   * version above SAVE_VERSION returns `{ value: null, damaged: false,
+   * future: true }` so the caller can preserve it and warn the player.
    * @param {string|null|undefined} raw JSON from localStorage
    * @param {object} [opts] same options as parseSave
-   * @returns {{value: object|null, damaged: boolean}}
+   * @returns {{value: object|null, damaged: boolean, future?: boolean}}
    */
   function parseSaveState(raw, opts) {
     if (raw == null) return { value: null, damaged: false };
     const s = parseSaveJson(raw);
     if (!s) return { value: null, damaged: true };
+    if (parseSaveVersion(s.version) > SAVE_VERSION) return { value: null, damaged: false, future: true };
     return { value: buildParsedSave(parseSaveOptions(opts), s), damaged: saveFieldsDamaged(s) };
   }
   function parseSave(raw, opts) {
@@ -1319,7 +1331,7 @@
   }
 
   return {
-    GYS, NAME_MAX, CHARGE_HOLD_DELAY, CHARGE_READY_WINDOW, CHARGE_WARN_TIME, BOON_SCALE, BOON_POOLS, BOON_UNSEEN_MULT, VOLUME_DEFAULT, STAGE_WAVES,
+    GYS, NAME_MAX, CHARGE_HOLD_DELAY, CHARGE_READY_WINDOW, CHARGE_WARN_TIME, BOON_SCALE, BOON_POOLS, BOON_UNSEEN_MULT, SAVE_VERSION, VOLUME_DEFAULT, STAGE_WAVES,
     clamp, lerp, angDiff, formatScore, formatTime, escapeHtml, cleanPlayerName, safeColor, normalizeRoomCode,
     resolvePlayerName, cleanParty, partyFromRun, freshSaga, canChangeClass, volumePanelKey,
     partyKey, leaderboardRunNote, inputSignature, needsFullSnapshot,

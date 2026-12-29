@@ -629,6 +629,8 @@ const joinCodeEl = document.getElementById('joinCode');
 const joinBtn = document.getElementById('joinBtn');
 const menuStatusEl = document.getElementById('menuStatus');
 const saveWarningEl = document.getElementById('saveWarning');
+const saveWarningTitleEl = document.getElementById('saveWarningTitle');
+const saveWarningTextEl = document.getElementById('saveWarningText');
 const gameNoticeEl = document.getElementById('gameNotice');
 const endTitle = document.getElementById('endTitle');
 const endKicker = document.getElementById('endKicker');
@@ -743,11 +745,15 @@ function saveBest(v) {
 
 /* ---- saga save: cycle, highest boss beaten, stacked boons ---- */
 const SAVE_KEY = 'ironblood.save.v2';
+const FUTURE_SAVE_KEY = 'ironblood.save.future';
 const SAVE_FAIL_NOTE = 'SAVE UNAVAILABLE — STORAGE IS FULL OR BLOCKED. PROGRESS IS NOT SAVED ON THIS DEVICE.';
 const OFFLINE_NOTE = 'OFFLINE — NO CONNECTION. PROGRESS SAVES ON THIS DEVICE.';
 const BROKER_FAIL_NOTE = 'Could not reach the online service. Check your connection and leave to try again.';
 let saveWriteFailed = false;
 let saveDamaged = false;
+let saveFuture = false;
+let saveFutureProtected = false;
+let saveCleared = false;
 let browserOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
 let offlineMessage = OFFLINE_NOTE;
 const noticeTemp = { text: '', kind: 'err', until: 0 };
@@ -803,6 +809,13 @@ function applyParsedSave(out, s) {
   out.bestScore = Math.max(out.bestScore || 0, s.bestScore);
   return out;
 }
+function backupFutureSave(raw) {
+  try {
+    localStorage.setItem(FUTURE_SAVE_KEY, raw);
+    localStorage.removeItem(SAVE_KEY);
+    return true;
+  } catch (e) { return false; }
+}
 function loadSave() {
   const out = defaultSave();
   out.bestScore = loadBest();
@@ -810,6 +823,11 @@ function loadSave() {
   try { raw = localStorage.getItem(SAVE_KEY); } catch (e) { return out; }
   if (raw == null) return out;
   const res = Core.parseSaveState(raw, saveParseOpts());
+  if (res && res.future) {
+    saveFuture = true;
+    saveFutureProtected = !backupFutureSave(raw);
+    return out;
+  }
   if (!res || !res.value || res.damaged) {
     saveDamaged = true;
     try { localStorage.removeItem(SAVE_KEY); } catch (e) { /* storage blocked */ }
@@ -818,8 +836,10 @@ function loadSave() {
   return applyParsedSave(out, res.value);
 }
 function writeSave() {
+  if (saveFutureProtected) return false;
   try {
-    localStorage.setItem(SAVE_KEY, JSON.stringify(save));
+    const version = Core && typeof Core.SAVE_VERSION === 'number' ? Core.SAVE_VERSION : 3;
+    localStorage.setItem(SAVE_KEY, JSON.stringify(Object.assign({}, save, { version })));
     if (saveWriteFailed) {
       saveWriteFailed = false;
       if (menuStatusEl && menuStatusEl.textContent === SAVE_FAIL_NOTE) setMenuStatus('', '');
@@ -974,9 +994,14 @@ function recordEndRun(info, cycle) {
 let sharedRuns = [];
 let sharedBoardState = 'idle';
 let sharedFetchSeq = 0;
+function isLocalBoardMode() {
+  return !!(IB.Leaderboard && typeof IB.Leaderboard.isLocalMode === 'function' && IB.Leaderboard.isLocalMode());
+}
 function cleanSharedRuns(list) {
   if (!Array.isArray(list)) return [];
-  const src = list.length > SHARED_RUNS_MAX ? list.slice(0, SHARED_RUNS_MAX) : list;
+  const api = IB.Leaderboard;
+  const filtered = api && typeof api.filterTestRuns === 'function' ? api.filterTestRuns(list) : list;
+  const src = filtered.length > SHARED_RUNS_MAX ? filtered.slice(0, SHARED_RUNS_MAX) : filtered;
   return src.map(cleanRun).filter(Boolean);
 }
 function sharedBoardRows() {
@@ -988,6 +1013,7 @@ function sharedBoardRows() {
 function updateLeaderboardSync() {
   if (!lbSyncEl) return;
   if (sharedBoardState === 'checking') lbSyncEl.textContent = 'LOADING SHARED LEDGER...';
+  else if (sharedBoardState === 'local') lbSyncEl.textContent = (IB.Leaderboard && IB.Leaderboard.LOCAL_STATUS) || 'LOCAL BOARD · AUDIT MODE — NOT SHARED';
   else if (sharedBoardState === 'online') {
     const n = sharedBoardRows().length;
     lbSyncEl.textContent = 'SHARED ONLINE · ' + n + (n === 1 ? ' RUN' : ' RUNS');
@@ -1002,17 +1028,25 @@ function sharedBoardOffline() {
   sharedBoardState = 'offline';
   paintSharedBoard();
 }
+function localBoardOnly() {
+  sharedRuns = [];
+  sharedBoardState = 'local';
+  paintSharedBoard();
+}
+function beginSharedFetch(api) {
+  if (!api || typeof api.fetchRuns !== 'function') return null;
+  try {
+    const pending = api.fetchRuns();
+    return pending && typeof pending.then === 'function' ? pending : null;
+  } catch (err) { return null; }
+}
 function refreshSharedBoard() {
-  const api = IB.Leaderboard;
-  if (!api || typeof api.fetchRuns !== 'function') {
-    sharedBoardOffline(); return;
-  }
+  if (isLocalBoardMode()) { localBoardOnly(); return; }
   const seq = ++sharedFetchSeq;
   sharedBoardState = 'checking';
   updateLeaderboardSync();
-  let pending;
-  try { pending = api.fetchRuns(); } catch (err) { sharedBoardOffline(); return; }
-  if (!pending || typeof pending.then !== 'function') { sharedBoardOffline(); return; }
+  const pending = beginSharedFetch(IB.Leaderboard);
+  if (!pending) { sharedBoardOffline(); return; }
   pending.then(function (list) {
     if (seq !== sharedFetchSeq) return;
     sharedRuns = cleanSharedRuns(list);
@@ -1029,12 +1063,14 @@ function addSharedRun(run) {
   const merged = (IB.Leaderboard && typeof IB.Leaderboard.mergeRuns === 'function')
     ? IB.Leaderboard.mergeRuns([clean], sharedRuns) : [clean].concat(sharedRuns);
   sharedRuns = merged.length > SHARED_RUNS_MAX ? merged.slice(0, SHARED_RUNS_MAX) : merged;
-  if (sharedBoardState !== 'online') sharedBoardState = 'online';
+  if (sharedBoardState !== 'online' && sharedBoardState !== 'local') sharedBoardState = 'online';
   paintSharedBoard();
 }
-function submitSharedRun(run) {
-  const api = IB.Leaderboard;
-  if (!api || typeof api.submitRun !== 'function') return;
+function submitLocalRun(run) {
+  const clean = cleanRun(run);
+  if (clean) addSharedRun(clean);
+}
+function submitRemoteRun(run, api) {
   let pending;
   try { pending = api.submitRun(run); } catch (err) { return; }
   if (!pending || typeof pending.then !== 'function') return;
@@ -1046,6 +1082,12 @@ function submitSharedRun(run) {
   }).catch(function () {
     if (typeof flashGameNotice === 'function') flashGameNotice('SHARED LEDGER UNAVAILABLE — THIS RUN IS SAVED ON THIS DEVICE.');
   });
+}
+function submitSharedRun(run) {
+  const api = IB.Leaderboard;
+  if (!api || typeof api.submitRun !== 'function') return;
+  if (isLocalBoardMode()) { submitLocalRun(run); return; }
+  submitRemoteRun(run, api);
 }
 
 const game = {
@@ -5539,10 +5581,25 @@ function setMenuStatus(msg, kind) {
   menuStatusEl.textContent = msg || '';
   menuStatusEl.style.color = kind === 'err' ? '#ff8f6a' : (kind === 'ok' ? '#b7e36b' : '');
 }
-/** Show the persistent title-screen note after a damaged save was reset. */
+/** Copy for the persistent title-screen save alert (damaged, future or cleared). */
+function saveAlertCopy() {
+  if (saveCleared) return { title: 'SAVED PROGRESS WAS CLEARED', text: 'Your saved saga was removed from this browser in another tab. The game has started a fresh saga.' };
+  if (saveFuture) {
+    const kept = saveFutureProtected ? 'It was left untouched, and the game started a fresh saga; this session will not overwrite it.' : 'A backup copy was kept on this device, and the game has started a fresh saga.';
+    return { title: 'SAVE FROM A NEWER VERSION', text: 'Your saved saga was made by a newer version of IRONBLOOD and cannot be read here. ' + kept };
+  }
+  if (saveDamaged) return { title: 'SAVED PROGRESS WAS DAMAGED', text: 'Your saved saga could not be read and was reset. Old progress was lost, so the game has started a fresh saga.' };
+  return null;
+}
+/** Show the persistent title-screen note after a damaged, future or cleared save. */
 function showSaveDamageWarning() {
   if (!saveWarningEl) return;
-  saveWarningEl.classList.toggle('hidden', !saveDamaged);
+  const copy = saveAlertCopy();
+  if (copy) {
+    saveWarningTitleEl.textContent = copy.title;
+    saveWarningTextEl.textContent = copy.text;
+  }
+  saveWarningEl.classList.toggle('hidden', !copy);
 }
 function activeNotice() {
   if (saveWriteFailed) return { text: SAVE_FAIL_NOTE, kind: 'err' };
@@ -5928,9 +5985,33 @@ function refreshMenuAfterStorageSync() {
   syncSecondaryClassPickers();
   refreshBestLabels();
 }
+function freshSaveAfterClear() {
+  const fresh = defaultSave();
+  applyParsedSave(save, fresh);
+  save.bestScore = loadBest();
+  game.best = save.bestScore;
+  nameMustPick = false;
+  delete save.nameRejected;
+  saveDamaged = false; saveFuture = false; saveFutureProtected = false;
+  saveCleared = true;
+  refreshMenuAfterStorageSync();
+  showSaveDamageWarning();
+}
+function handleExternalSaveCleared() {
+  if (game.state === 'menu') { freshSaveAfterClear(); return; }
+  saveCleared = true;
+  if (typeof flashGameNotice === 'function') flashGameNotice('SAVED PROGRESS WAS CLEARED IN ANOTHER TAB. THIS RUN CONTINUES; SAVED PROGRESS WILL RESET WHEN IT ENDS.', 'warn', 5200);
+}
+function applyExternalFutureSave() {
+  saveFuture = true; saveFutureProtected = true; saveCleared = false; saveDamaged = false;
+  if (game.state === 'menu') showSaveDamageWarning();
+}
 function applyExternalSave(raw) {
-  const s = parseSaveRaw(raw);
-  if (!s) return;
+  if (raw == null) { handleExternalSaveCleared(); return; }
+  const res = Core.parseSaveState(raw, saveParseOpts());
+  if (res && res.future) { applyExternalFutureSave(); return; }
+  if (!res || !res.value || res.damaged) return;
+  const s = res.value;
   if (game.state !== 'menu') {
     save.musicVol = s.musicVol; save.sfxVol = s.sfxVol; save.blood = s.blood;
     return;
@@ -5940,12 +6021,18 @@ function applyExternalSave(raw) {
   game.best = Math.max(game.best || 0, save.bestScore);
   nameMustPick = !!s.nameRejected;
   delete save.nameRejected;
+  saveDamaged = false; saveFuture = false; saveFutureProtected = false; saveCleared = false;
+  showSaveDamageWarning();
   refreshMenuAfterStorageSync();
 }
 function onStorageSync(e) {
   if (!e) return;
-  if (e.key === SAVE_KEY) { applyExternalSave(e.newValue); return; }
+  if (e.key === SAVE_KEY) {
+    if (e.newValue == null) handleExternalSaveCleared(); else applyExternalSave(e.newValue);
+    return;
+  }
   if (e.key === 'ironblood.best') {
+    if (e.newValue == null) { save.bestScore = 0; game.best = 0; refreshBestLabels(); return; }
     const b = loadBest();
     if (b > game.best) { game.best = b; refreshBestLabels(); }
     return;
@@ -8951,7 +9038,20 @@ function onKeyUp(e) {
   input.keys.delete(e.code);
 }
 
-function onWindowBlur() { resetInput(); }
+function pauseOnFocusLoss() {
+  if (game.state !== 'playing' || net.mode === 'guest' || devPanelOpen()) return;
+  pauseHostGame();
+}
+function onWindowBlur() {
+  resetInput();
+  pauseOnFocusLoss();
+}
+function onVisibilityChange() {
+  if (detailDocHidden()) { resetInput(); pauseOnFocusLoss(); }
+}
+function detailDocHidden() {
+  return typeof document !== 'undefined' && document.visibilityState === 'hidden';
+}
 
 function onWindowMouseMove(e) {
   canvasPos(e);
@@ -8993,7 +9093,6 @@ function bindKeyboardAndMouse() {
 
 function onStartButtonClick() { if (game.state === 'menu' || game.state === 'ended') startGame(); }
 function openLeaderboardFromMenu() { if (game.state === 'menu' && !game.boardOpen) openLeaderboard(null, 'menu'); }
-function openEndRunFromMenu() { if (game.state === 'menu' && hasRunInProgress()) showEndRunConfirm(true); }
 
 function onEndRunDialogClick(e) {
   if (e.target === endRunConfirmEl) showEndRunConfirm(false);
@@ -9289,6 +9388,7 @@ function bindTouchAttackButtons() {
 function bindEvents() {
   window.addEventListener('offline', onBrowserOffline);
   window.addEventListener('online', onBrowserOnline);
+  document.addEventListener('visibilitychange', onVisibilityChange);
   bindKeyboardAndMouse();
   bindPrimaryMenuButtons();
   bindDuelResultButtons();
