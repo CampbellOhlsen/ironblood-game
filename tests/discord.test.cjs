@@ -458,6 +458,7 @@ test('discord worker OAuth start, callback and session use state, PKCE, identify
     assert.deepEqual(verified, { id: '123456789012345678', username: 'ragnar' });
     assert.equal(await T.verifyDiscordSession(env, exchanged.token + 'x', Date.now()), null);
     assert.equal(await T.verifyDiscordSession(env, exchanged.token, Date.now() + T.DISCORD_SESSION_TTL_MS + 1), null);
+    assert.equal(await T.verifyDiscordSession({ PRESENCE_DB: db, DISCORD_OAUTH2: 'wrong-secret' }, exchanged.token, Date.now()), null, 'a token signed with another secret is refused');
     assert.equal(JSON.stringify(exchanged).indexOf('test-access-token'), -1, 'no Discord access token in session reply');
     const again = await worker.fetch(new Request('https://presence.test/auth/discord/session', {
       method: 'POST', headers: { 'content-type': 'text/plain;charset=UTF-8', origin }, body: JSON.stringify({ code: loginCode })

@@ -368,10 +368,12 @@ Regenerate with `tools/build_enemy_sprites.py`.
 
 ## 10a. `IB.DiscordAuth` (`js/discord.js`)
 
-Discord sign-in client (also a CommonJS export). `CLIENT_ID` starts empty so
-no button is shown until the Discord application exists; `WORKER_BASE` is
-`https://ironblood-presence-qga9kt-preview.freebuff.site`. No client secret or
-access token is kept client-side.
+Discord sign-in client (also a CommonJS export). `CLIENT_ID` is
+`1587314860222324758`; empty hides the button. `WORKER_BASE` is
+`https://ironblood-presence-qga9kt.freebuff.site`. No client secret or Discord
+access token is kept client-side; the signed game session token returned by
+`redeemCode` is kept in `localStorage` under `ironblood.discord.session` and
+sent only on leaderboard POST requests.
 
 | Export | Meaning |
 |---|---|
@@ -380,7 +382,7 @@ access token is kept client-side.
 | `isConfigured(clientId)` | True only for a numeric Discord id (`1–25` digits); default checks `CLIENT_ID` |
 | `startUrl(workerBase, origin, nonce)` | Builds `<worker>/auth/discord/start?origin=...&nonce=...` or `''` for bad input |
 | `parseAuthMessage(event, nonce, workerBase)` | Checks Worker origin, message type `ironblood-discord-auth`, matching nonce and code shape; returns `{ ok: true, code }` or `{ ok: false, error }` (`cancelled` or `failed`) |
-| `redeemCode(workerBase, code, fetchFn)` | `POST /auth/discord/session` as `text/plain` JSON `{ code }`; returns `{ id, username }` or `null` |
+| `redeemCode(workerBase, code, fetchFn)` | `POST /auth/discord/session` as `text/plain` JSON `{ code }`; returns `{ id, username, token }` (the Worker-signed session token) or `null` |
 | `createDiscordAuth(opts)` | Injectable popup client (`clientId`, `workerBase`, `fetchFn`, `openPopup`, `addListener`, `removeListener`, `timeoutMs`, `pollMs`); returns `signIn(origin)`, `cancel()`, `isPending()`. Messages with the wrong origin/nonce are ignored; timeout or closed popup returns `{ ok: false, error }` |
 
 Browser object `IB.DiscordAuth` adds `signIn()` using the page origin. The
@@ -389,7 +391,9 @@ username through the same `cleanPlayerName`/`nameAllowed` rules as typed names.
 Worker routes `/auth/discord/start`, `/auth/discord/callback` and
 `/auth/discord/session` are documented in `presence/README.md`; they use state,
 PKCE `S256`, scope `identify` only and D1 tables `discord_oauth_states` and
-`discord_login_codes`.
+`discord_login_codes`. The Worker secret names are `DISCORD_CLIENT_ID` and
+`DISCORD_OAUTH2` (the Discord Client Secret); the session token is HMAC signed
+with a key derived from `DISCORD_OAUTH2`.
 
 ## 11. `IB.Presence` (`js/presence.js`)
 
@@ -398,7 +402,7 @@ The main-menu online player count. `js/presence.js` can also be loaded with
 
 | Export | Meaning |
 |---|---|
-| `ENDPOINT` | `https://ironblood-presence-qga9kt-preview.freebuff.site/presence` |
+| `ENDPOINT` | `https://ironblood-presence-qga9kt.freebuff.site/presence` |
 | `HEARTBEAT_MS` | `5000` ms between heartbeats while the menu is visible |
 | `HIDDEN_HEARTBEAT_MS` | `15000` ms between heartbeats during a run or in a hidden tab |
 | `formatPresence(state, count)` | `online` with a whole number ≥ 0 → `"<n> playing now"`; `checking` → `"checking players..."`; anything else (including online with no usable count) → `"player count unavailable"`. |
@@ -432,12 +436,10 @@ helpers for the Node tests (including `clientIp`,
 `meta.changes`, so parallel posts from one IP cannot all read the same count
 and bypass the limit; expired, out-of-range or malformed rows are reset by a
 second guarded statement, never a live row at the limit. The Worker source
-and tests include this fix; its production publish was left untouched in
-round 6 by request. The
-Worker and D1 schema are deployed on Freebuff Sites (preview) with
-`PRESENCE_DB`; the current source ensures six tables plus the two indexes on
-first request and matches `presence/schema.sql` (the live service still runs
-its earlier four-table build until publish is approved).
+and tests include this fix. The Worker and D1 schema are deployed on Freebuff
+Sites **production** (`https://ironblood-presence-qga9kt.freebuff.site`) with
+`PRESENCE_DB`; the source ensures six tables (including `runs.discord_id`) plus
+the two indexes on first request and matches `presence/schema.sql`.
 
 ### Shared leaderboard client (`js/leaderboard.js`)
 
@@ -445,24 +447,31 @@ its earlier four-table build until publish is approved).
 
 | Export | Meaning |
 |---|---|
-| `ENDPOINT` | `https://ironblood-presence-qga9kt-preview.freebuff.site/leaderboard` |
+| `ENDPOINT` | `https://ironblood-presence-qga9kt.freebuff.site/leaderboard` |
 | `mergeRuns(local, remote)` | Merge local and shared runs by `id` (shared wins duplicates), sorted score desc, newest `at` first, then `id`. Returns a new array. |
 | `parseRunsResponse(data)` | Returns `data.runs` when it is an array, else `null`. |
 | `fetchRuns(opts)` | `GET` the shared list (`no-store`, credentials omitted, 7 s timeout); rejects on HTTP/network/JSON errors. Known test runs are filtered out and local mode returns `[]` without network. |
-| `submitRun(run, opts)` | `POST` a run as `text/plain` JSON; rejects invalid input or a reply without the saved run. In local mode it echoes the cleaned run without posting. |
+| `submitRun(run, opts)` | `POST` a run as `text/plain` JSON; optional `opts.token` adds `Authorization: Bearer <token>`. Rejects invalid input, HTTP errors (`err.code` carries the Worker error, including `discord_sign_in_required`) or a reply without the saved run. In local mode it echoes the cleaned run without posting. |
 | `BOARD_MODE_KEY` | localStorage key `ironblood.boardMode`; value `'local'` enables the opt-in local board. |
 | `LOCAL_STATUS` | Status line text in local mode: `LOCAL BOARD · AUDIT MODE — NOT SHARED`. |
 | `KNOWN_TEST_RUN_IDS`, `isKnownTestRun(runOrId)`, `filterTestRuns(list)` | Known audit/soak ids (`probe-` prefix or recorded test ids), predicate and list filter. |
 | `isLocalMode(opts)` | True when `?board=local`, `window.IRONBLOOD_LOCAL_BOARD === true`, `window.IRONBLOOD_BOARD_MODE === 'local'` or localStorage `ironblood.boardMode === 'local'`; `opts.localMode` overrides. |
 
 The Worker serves `GET /leaderboard` as `{ runs, limit: 500 }` and origin-checked
-`POST /leaderboard`. POST bodies are streamed with the same cancellation above
-and capped at 4096 UTF-8 bytes; run ids must match `^[A-Za-z0-9-]{4,48}$`,
-and names, class, cycle, difficulty, score, bosses, party and time are
-sanitised/clamped before upserting into `runs(id, name, cls, cycle, diff, score,
-bosses, party, at)`. The POST reply is `{ ok: true, run, count }`, where
-`count` comes from one `SELECT COUNT(*) AS n FROM runs` query instead of
-reading and sanitising the whole board. `GET` is public with CORS `*`.
+`POST /leaderboard`. POST requires a valid Worker-signed Discord session token
+from `POST /auth/discord/session` in `Authorization: Bearer <token>`; without
+one it returns HTTP 401 `{ "error": "discord_sign_in_required", "message":
+"Sign in with Discord to post a score." }` before reading the body or limit
+tables. POST bodies are streamed with the same cancellation above and capped
+at 4096 UTF-8 bytes; run ids must match `^[A-Za-z0-9-]{4,48}$`, and names,
+class, cycle, difficulty, score, bosses, party and time are sanitised/clamped
+before upserting into `runs(id, name, cls, cycle, diff, score, bosses, party,
+at, discord_id)`. The verified Discord id comes from the token and is stored
+in `runs.discord_id`; it is never returned by GET or the POST reply. Older
+guest rows without a Discord id still list safely. The POST reply is
+`{ ok: true, run, count }`, where `count` comes from one `SELECT COUNT(*) AS n
+FROM runs` query instead of reading and sanitising the whole board. `GET` is
+public with CORS `*`.
 Spam limits run after the origin, byte-cap and run-shape checks: each valid
 run POST consumes one slot in a fixed 10-minute window of 10 per client IP
 (`CF-Connecting-IP`, capped at 64 characters, fallback `unknown`), and each
@@ -480,9 +489,9 @@ unique ids matching `^[A-Za-z0-9-]{4,48}$`, body up to 8192 UTF-8 bytes),
 deletes only those ids in chunks of 100 and returns `{ ok: true, deleted,
 count }`. Missing token = 503 `cleanup_disabled`, wrong token = 403
 `forbidden`, bad body = 400 `bad_request`, oversize = 413 `too_large`, other
-methods = 405 `method_not_allowed`; it is idempotent. The route is in the
-Worker source and is not yet published to the live service; the client hides
-known test ids in the meantime.
+methods = 405 `method_not_allowed`; it is idempotent. The route is live in
+production; cleanup of `presence/cleanup-round8.json` returned `{"ok":true,
+"deleted":30,"count":2}` and only the 2 real guest runs remain.
 
 In `js/game.js`, a failed shared fetch clears the cached shared runs and shows
 `SHARED LEDGER UNAVAILABLE — SHOWING SAVED RUNS ON THIS DEVICE`, so stale

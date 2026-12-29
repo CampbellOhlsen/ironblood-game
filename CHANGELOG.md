@@ -8,6 +8,31 @@ All notable changes to IRONBLOOD are listed here. The format follows
 
 ### Added
 
+- 2026-12-29: audit round 11: production Worker publish, Discord sign-in live,
+  signed-score leaderboard and cleanup. The production Worker at
+  `https://ironblood-presence-qga9kt.freebuff.site` now serves the presence,
+  leaderboard, cleanup and Discord OAuth routes with its own D1 database and
+  the secrets `DISCORD_CLIENT_ID`, `DISCORD_OAUTH2` and
+  `LEADERBOARD_ADMIN_TOKEN`. `CLIENT_ID` in `js/discord.js` is
+  `1587314860222324758` and the live game uses the production endpoints, so
+  the "Sign in with Discord" button is visible on desktop and phone. The one
+  redirect URL for the Discord app is
+  `https://ironblood-presence-qga9kt.freebuff.site/auth/discord/callback`.
+  **Leaderboard sign-in:** `POST /leaderboard` now requires a Worker-signed
+  Discord session token from `/auth/discord/session`; a post without one gets
+  HTTP 401 `discord_sign_in_required` (`Sign in with Discord to post a
+  score.`). `GET /leaderboard` stays open. The verified numeric id is stored in
+  `runs.discord_id` and never returned publicly; older guest rows still list.
+  **Cleanup:** the production board was seeded with the preview board, then
+  `presence/cleanup-round8.json` returned `{"ok":true,"deleted":30,"count":2}`;
+  the 2 remaining runs are real guest scores (`WE WE`, `Sung Jin Woo`).
+  **Checks:** 252 tests pass; `js/core.js` coverage 100 % lines, 99.29 %
+  branches, 100 % functions. Live Chromium 1280×720 and 844×390 touch: button
+  visible, production endpoints, leaderboard shows 2 real runs, no console
+  errors and no layout overflow. The real Discord sign-in/sign-out round-trip
+  could not be completed without Campbell's Discord account; the production
+  start route returns 302 to Discord with the exact production callback.
+  No audio or arena art was changed.
 - 2026-12-29: round 11: Discord sign-in beside the name field (start menu and
   co-op lobby) with the official Discord logo and "Sign in with Discord"
   wording. The button is hidden by default until `CLIENT_ID` is set in

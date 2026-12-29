@@ -6,8 +6,10 @@ sprites, head-first sky rain, dash attack rule, button icons, Skarn spawn
 sprites, scrollable Saga Complete/ledger cards with Quit, guest snapshot list
 pooling, six legacy function rewrites, the presence Worker tests, and Part E:
 charge glow rework, Sigrún double-bit axe, block ring and F4 developer panel).
-Part Q at the end of this file records the latest state (round 11 Discord sign-in);
-Part P records audit round 10 and earlier Part A/B/C tables and inventory counts are kept as their original
+Part R at the end of this file records the latest state (audit round 11:
+production publish, live Discord sign-in button and signed-score leaderboard);
+Part Q records the round-11 Discord/save build and Part P records audit round 10;
+earlier Part A/B/C tables and inventory counts are kept as their original
 baselines. Later splits added `js/core.js`, `js/settings.js` and
 `js/devpanel.js` after the baseline snapshot.
 Baseline: commit `655848d` (tree identical to `7f66d8b`)
@@ -2912,3 +2914,80 @@ client filter hides the known audit entries.
   `CLIENT_ID` in `js/discord.js`, approve and publish the Worker source
   (including the cleanup route and two new tables), then test one real sign-in
   and sign-out on the live site.
+
+---
+
+## Part R. 2026-12-29 audit round 11: production publish, signed-score leaderboard and cleanup
+
+Campbell approved the production publish. No audio or arena art was changed.
+
+### What changed
+
+- **Production Worker:** `presence/worker.js` (37,441 bytes, SHA-256
+  `1ab7fc4c5a6da267bd7da26c9d3173e7df26874a1e92f9befa7a5962f05f976e`)
+  and `presence/manifest.json` (SHA-256
+  `fe16b247f5c4312c34f4d4acf85fbb2629332a7bf76d7a8bba38b50b1375607d`) are
+  deployed and published on the production environment of site
+  `b5db6ba3-9c9f-4993-959d-98a89a08cfba` at
+  `https://ironblood-presence-qga9kt.freebuff.site` (the domain differs from
+  the old preview `ironblood-presence-qga9kt-preview.freebuff.site`). The
+  production D1 binding `PRESENCE_DB` and the secrets `DISCORD_CLIENT_ID`,
+  `DISCORD_OAUTH2` and `LEADERBOARD_ADMIN_TOKEN` are set. The Worker reads the
+  Discord Client Secret from `DISCORD_OAUTH2`, not `DISCORD_CLIENT_SECRET`.
+- **Discord app:** `CLIENT_ID` in `js/discord.js` is
+  `1587314860222324758`; `WORKER_BASE`, `js/leaderboard.js` `ENDPOINT` and
+  `js/presence.js` `ENDPOINT` point at the production Worker. The one redirect
+  URL for the Discord app is
+  `https://ironblood-presence-qga9kt.freebuff.site/auth/discord/callback`.
+- **Leaderboard requires Discord sign-in:** `POST /leaderboard` verifies an
+  HMAC-signed 30-day session token returned by `POST /auth/discord/session`
+  (key derived from `DISCORD_OAUTH2`). Missing, malformed, expired or
+  tampered tokens get HTTP 401 `discord_sign_in_required` with the clear
+  message `Sign in with Discord to post a score.` and never touch the body or
+  limit tables. `GET /leaderboard` stays open to everyone.
+  `runs.discord_id` stores the verified id and is never returned publicly;
+  older guest rows have no id and still list. The client stores the token
+  under `ironblood.discord.session`, sends it only on score posts, shows a
+  sign-in notice for signed-out or expired sessions, and clears it on sign-out.
+- **Data and cleanup:** the production D1 was seeded with the preview board
+  (32 runs), then `POST /leaderboard/cleanup` with
+  `presence/cleanup-round8.json` returned
+  `{"ok":true,"deleted":30,"count":2}`. The remaining runs are the real guest
+  scores `WE WE` (1,060,596) and `Sung Jin Woo` (670,124). The temporary import
+  route used for seeding was removed before the final Worker deploy and
+  returns 404 in production.
+
+### Findings and fixes
+
+1. **Score posts trusted the client.** Before this pass a browser could post
+   any run with no sign-in. Fixed with the signed Worker session token and
+   server-side 401 refusal; guest rows were kept readable through a guarded
+   `ALTER TABLE`/default `discord_id` migration. Covered by new Worker assertions
+   for 401, bad/tampered/expired tokens, stored `discord_id`, hidden public id,
+   legacy guest rows and untouched limit tables.
+2. **Production had no database or secrets.** Fixed by adding production D1,
+   migrating the 32 runs, setting the three secrets and checking the live
+   routes (`/health` 200, start 302 with production callback, bad callback
+   400, bad session `invalid_code`, no-auth post 401, cleanup without token
+   403, removed import 404).
+3. **Complexity after the auth additions.** `validUser`, `requestJson`,
+   `handleLeaderboard` and `verifyDiscordSession` reached the 10-decision
+   guard; split into small helpers and the guard passes again.
+4. **No new functional defect remained in the live Chromium checks.** Live
+   desktop 1280×720 and phone 844×390 showed the real button and logo, the
+   production endpoints, the 2 real scores, no console errors and no layout
+   overflow. No dependencies were added (`package.json` unchanged).
+
+### Checks and remaining item
+
+- `npm test` → **252 tests, 252 pass, 0 fail**; `npm run test:coverage` →
+  `js/core.js` **100 % lines, 99.29 % branches, 100 % functions**. `node
+  --check` passed on the changed scripts and Worker.
+- Code commit `39661a85f4f5d9bb24b36722ec8d8455f0f7f13a` is deployed to GitHub
+  Pages (`built`); cache-busted live SHA-256 matched local for `index.html`,
+  `js/discord.js`, `js/game.js`, `js/leaderboard.js` and `js/presence.js`.
+- **Real sign-in not completed:** the production start route reaches Discord's
+  login page with the exact production callback, but a real sign-in, score
+  post and sign-out need Campbell's Discord account and confirmation that the
+  redirect URL is saved in the Discord app. This is blocked on Campbell for the
+  next turn; nothing was guessed or simulated as a live sign-in.

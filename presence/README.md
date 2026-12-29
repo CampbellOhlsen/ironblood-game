@@ -1,11 +1,18 @@
 # IRONBLOOD online count, shared leaderboard and Discord sign-in
 
 Tiny backend for the main-menu player count, the shared online leaderboard and
-optional Discord sign-in. The game is static (GitHub Pages), so it cannot count
-open pages, share runs between devices or keep the Discord client secret by
-itself. This Cloudflare Worker stores one presence row per connected game page
-and finished runs in D1 (GET returns the top 500), and runs Discord OAuth2
+Discord sign-in. The game is static (GitHub Pages), so it cannot count open
+pages, share runs between devices or keep the Discord client secret by itself.
+This Cloudflare Worker stores one presence row per connected game page and
+finished runs in D1 (GET returns the top 500), and runs Discord OAuth2
 source-side.
+
+The service is live in **production** on Freebuff Sites:
+`https://ironblood-presence-qga9kt.freebuff.site` (site id
+`b5db6ba3-9c9f-4993-959d-98a89a08cfba`, D1 binding `PRESENCE_DB`). The client
+endpoints are the `ENDPOINT` constants in `js/presence.js` and
+`js/leaderboard.js`; the Discord client base is `WORKER_BASE` in `js/discord.js`
+and the active Client ID is `CLIENT_ID` there.
 
 - `POST /presence` with `{ "id": "<8-64 safe chars>" }` records a heartbeat and
   returns `{ "count": N, "ttlMs": 20000 }`.
@@ -13,10 +20,18 @@ source-side.
 - `GET /presence` returns the current count without adding a session.
 - `GET /leaderboard` returns `{ "runs": [...], "limit": 500 }`, the newest
   shared runs ordered by score (highest first), time (newest first) and id.
+  Reading the board is public and never needs a sign-in.
 - `POST /leaderboard` upserts one finished run (`id`, `name`, `cls`, `cycle`,
   `diff`, `score`, `bosses`, `party`, `at`) and returns
-  `{ "ok": true, "run": {...}, "count": N }`. Bodies are capped at 4096
-  UTF-8 bytes and fields are sanitised/clamped.
+  `{ "ok": true, "run": {...}, "count": N }`. It requires a valid Discord
+  session token from `/auth/discord/session` as
+  `Authorization: Bearer <token>`. A post without a verified token returns
+  HTTP 401 `{ "error": "discord_sign_in_required", "message": "Sign in with
+  Discord to post a score." }` before the body or limit tables are read. The
+  Worker stores the verified numeric Discord id in `runs.discord_id`; it is
+  never returned by the board. Older guest rows have no Discord id and still
+  list normally. Bodies are capped at 4096 UTF-8 bytes and fields are
+  sanitised/clamped.
 - `POST /leaderboard/cleanup` deletes only the listed run ids. It requires
   `Authorization: Bearer <LEADERBOARD_ADMIN_TOKEN>` (the Worker secret
   `LEADERBOARD_ADMIN_TOKEN`), a JSON body `{ "ids": [...] }` with 1–500
@@ -32,113 +47,100 @@ source-side.
   name has a 30-second cooldown keyed lowercase. Over-limit posts return HTTP
   429 with `{ "error": "rate_limited" }` or `{ "error": "name_cooldown" }`.
   Updating the same run id with the same cleaned name skips the name cooldown
-  but still counts toward the IP window. Origin, byte-cap and run-shape checks
-  run before the limit tables, and stale limit rows are cleaned at most every
-  60 s per database. The IP quota is atomic: guarded single-statement
-  `INSERT ... ON CONFLICT(ip) DO UPDATE ... WHERE` calls checked through
-  `meta.changes` prevent parallel posts from bypassing the limit; expired or
-  malformed rows are reset by a second guarded statement.
+  but still counts toward the IP window. Origin, token, byte-cap and shape
+  checks run before the limit tables, and stale limit rows are cleaned at
+  most every 60 s per database. The IP quota is atomic: guarded
+  single-statement `INSERT ... ON CONFLICT(ip) DO UPDATE ... WHERE` calls
+  checked through `meta.changes` prevent parallel posts from bypassing the
+  limit; expired or malformed rows are reset by a second guarded statement.
 - `GET /auth/discord/start?origin=<game origin>&nonce=<client nonce>` starts
   Discord sign-in. It requires Worker secrets `DISCORD_CLIENT_ID` and
-  `DISCORD_CLIENT_SECRET` (missing or invalid client id = 503
-  `discord_disabled`), an allowed game origin and a 16–64 char nonce. It
-  creates a one-time D1 state row with a PKCE verifier and redirects to
-  Discord's authorize URL with `response_type=code`, `scope=identify` only,
-  `state`, and `code_challenge` (`S256`). The redirect URI is always
+  `DISCORD_OAUTH2` (missing or invalid client id = 503 `discord_disabled`), an
+  allowed game origin and an 8–64 char nonce. It creates a one-time D1 state
+  row with a PKCE verifier and redirects to Discord's authorize URL with
+  `response_type=code`, `scope=identify` only, `state`, and `code_challenge`
+  (`S256`). The redirect URI is always
   `https://<worker-host>/auth/discord/callback`.
 - `GET /auth/discord/callback?code=...&state=...` consumes the one-time state
   (600 s TTL), exchanges the code at Discord's token endpoint with the PKCE
-  verifier and client secret, reads `GET /users/@me` with the access token,
+  verifier and `DISCORD_OAUTH2`, reads `GET /users/@me` with the access token,
   stores a one-time login code (120 s TTL) keyed to the numeric Discord id and
   username, and returns a tiny HTML page that posts `{ type:
   "ironblood-discord-auth", ok: true, code, nonce }` to the allowed game origin
-  via `window.opener.postMessage` and closes the popup. Tokens never reach the
-  browser. A Discord cancel (`error=access_denied`) returns `ok: false, error:
-  "cancelled"`; other failures return `ok: false, error: "failed"`. Invalid,
-  expired or replayed state returns 400 with no postMessage.
+  via `window.opener.postMessage` and closes the popup. Discord access tokens
+  never reach the browser. A Discord cancel (`error=access_denied`) returns
+  `ok: false, error: "cancelled"`; other failures return `ok: false, error:
+  "failed"`. Invalid, expired or replayed state returns 400 with no
+  postMessage.
 - `POST /auth/discord/session` with a `text/plain` JSON `{ "code": "..." }`
   from an allowed Origin consumes the one-time login code and returns
-  `{ "ok": true, "user": { "id": "<numeric>", "username": "..." } }`; replay
-  or expiry gives 400 `invalid_code`. No bot token, bot user or extra scopes
-  are used.
+  `{ "ok": true, "user": { "id": "<numeric>", "username": "..." }, "token":
+  "<signed session token>" }`; replay or expiry gives 400 `invalid_code`. The
+  session token is HMAC-SHA-256 signed by the Worker with a key derived from
+  `DISCORD_OAUTH2` and lasts 30 days; it is the bearer token for posting
+  scores. No bot token, bot user or extra scopes are used.
 - `POST` requests must carry an allowed game `Origin`: the GitHub Pages game,
   the Freebuff Sites preview (`*.freebuff.site`) or localhost. Other origins
   and requests with no Origin get HTTP 403. `GET /leaderboard`, `/presence`
   count and auth starts/callbacks are public; `/auth/discord/session` checks
-  Origin.
-- Requests use `text/plain` JSON so the browser sends no CORS preflight;
-  the admin cleanup route adds an Authorization header (and allows it in CORS).
+  Origin, and `POST /leaderboard` checks the Discord session token.
+- Requests use `text/plain` JSON for simple posts; the leaderboard POST adds
+  `Authorization` (allowed in CORS with an `OPTIONS` preflight), and so does
+  cleanup.
 - The presence client sends a heartbeat every 5 s while the menu is visible and
   every 15 s during a run or in a hidden tab. Rows older than 20 s are ignored
   and deleted at most every 30 s. Closing a tab removes its session at once.
 - The menu shows `0 playing now` when the service returns zero, and
   `player count unavailable` when the service cannot be reached.
 - The shared leaderboard client (`js/leaderboard.js`) fetches on boot and when
-  the leaderboard opens, posts each finished solo/host run, and merges shared
-  runs with local runs by id. If the service is unreachable the board keeps
-  showing this device's runs and the status line says so. Known audit/soak
-  ids (`probe-` prefix and the recorded test ids) are filtered out of shared
-  replies on the client. Audits and soak checks can opt into a local board
-  with `?board=local`, `window.IRONBLOOD_LOCAL_BOARD = true`,
+  the leaderboard opens, sends the signed-in Discord session token on posts,
+  and merges shared runs with local runs by id. Signed-out players keep their
+  run on this device and see `SIGN IN WITH DISCORD TO POST A SCORE TO THE
+  SHARED LEDGER.`; the board copy says `Sign in with Discord to post a score.`
+  If the service is unreachable the board keeps showing this device's runs and
+  the status line says so. Known audit/soak ids (`probe-` prefix and the
+  recorded test ids) are filtered out of shared replies on the client. Audits
+  and soak checks can opt into a local board with `?board=local`,
+  `window.IRONBLOOD_LOCAL_BOARD = true`,
   `window.IRONBLOOD_BOARD_MODE = 'local'` or
   `localStorage.ironblood.boardMode = 'local'`: the status line reads
   `LOCAL BOARD · AUDIT MODE — NOT SHARED`, runs stay on the device and no
   shared GET or POST is made.
-- `schema.sql` matches the six tables (`presence`, `runs`, `leaderboard_ips`,
-  `leaderboard_names`, `discord_oauth_states`, `discord_login_codes`) and two
-  indexes the worker creates on its first request.
+- `schema.sql` matches the six tables (`presence`, `runs` with `discord_id`,
+  `leaderboard_ips`, `leaderboard_names`, `discord_oauth_states`,
+  `discord_login_codes`) and two indexes the worker creates on its first
+  request. An older `runs` table gains `discord_id` on first request through a
+  guarded `ALTER TABLE`.
 
-Published from `presence/` with Freebuff Sites (preview environment, D1 binding
-`PRESENCE_DB`). The client endpoints are the `ENDPOINT` constants in
-`js/presence.js` and `js/leaderboard.js`; the Discord client base is
-`WORKER_BASE` in `js/discord.js` and the app client id is `CLIENT_ID` there.
-
-## Discord app setup (client-side switch)
+## Discord app setup (active)
 
 Paste this exact redirect URL into the Discord application's OAuth2 Redirects
-section:
+section (validation rules may require it exactly):
 
 ```
-https://ironblood-presence-qga9kt-preview.freebuff.site/auth/discord/callback
+https://ironblood-presence-qga9kt.freebuff.site/auth/discord/callback
 ```
-
-Then set these values:
 
 | Where | Name | Value |
 |---|---|---|
-| Worker secret | `DISCORD_CLIENT_ID` | Discord application Client ID (numeric) |
-| Worker secret | `DISCORD_CLIENT_SECRET` | Discord application Client Secret |
-| Game config | `CLIENT_ID` in `js/discord.js` | the same numeric Client ID |
+| Worker secret | `DISCORD_CLIENT_ID` | `1587314860222324758` |
+| Worker secret | `DISCORD_OAUTH2` | Discord application Client Secret (saved in project secret settings, set on production; never in code, a file, a commit or chat) |
+| Worker secret | `LEADERBOARD_ADMIN_TOKEN` | long random admin secret for cleanup |
+| Game config | `CLIENT_ID` in `js/discord.js` | `1587314860222324758` |
 
-The button stays hidden and free name entry is unchanged while `CLIENT_ID` is
-empty. Never put `DISCORD_CLIENT_SECRET` in `js/discord.js`, a commit or chat.
-
-**Publish status (round 11):** the live service still runs the earlier Worker
-source. The atomic quota fix, the guarded cleanup route and the new Discord
-OAuth routes in this folder are tested but were **not** published, as
-instructed. To make them live, the existing Freebuff Sites project for
-`presence/` (site id `b5db6ba3-9c9f-4993-959d-98a89a08cfba`) must receive:
-
-| Item | Exact value to send |
-|---|---|
-| Worker module | `presence/worker.js`, 33,847 bytes, SHA-256 `5918107d9ac53d0d1916576a777c065d7c551dfcb69447452dd7a6aecf5b951e` |
-| Manifest | `presence/manifest.json`, 153 bytes, SHA-256 `fe16b247f5c4312c34f4d4acf85fbb2629332a7bf76d7a8bba38b50b1375607d`; entrypoint `worker.js`, compatibility date `2026-12-01`, ESM module |
-| D1 binding | `PRESENCE_DB` (unchanged) |
-| Environment variable | `LEADERBOARD_ADMIN_TOKEN` = a long random admin secret (required for cleanup; absent = 503 `cleanup_disabled`) |
-| Secrets | `DISCORD_CLIENT_ID` = Discord application Client ID; `DISCORD_CLIENT_SECRET` = Discord application Client Secret |
-| Schema | `presence/schema.sql`, 1,408 bytes, SHA-256 `f5f0c3122b3d4b538b98492375361ca4f44fa74a3bba0013a5b5f29567bdf4fe` (six tables and two indexes) |
-| Client | set `CLIENT_ID` in `js/discord.js` to switch the Discord button on; leave empty to hide it |
-
-After the publish and after setting `LEADERBOARD_ADMIN_TOKEN`, remove the 30
-known audit/soak rows with the exact payload in `presence/cleanup-round8.json`:
-
-```sh
-curl -sS -X POST https://ironblood-presence-qga9kt-preview.freebuff.site/leaderboard/cleanup \
-  -H "Authorization: Bearer $LEADERBOARD_ADMIN_TOKEN" \
-  -H "Origin: https://campbellohlsen.github.io" \
-  -H "Content-Type: text/plain" \
-  --data-binary @presence/cleanup-round8.json
-```
-
-Expected reply: `{"ok":true,"deleted":30,"count":0}` when no other runs exist.
-Never paste a token or secret into a file, commit or chat.
+**Production status (2026-12-29):** `presence/worker.js` (37,441 bytes,
+SHA-256 `1ab7fc4c5a6da267bd7da26c9d3173e7df26874a1e92f9befa7a5962f05f976e`)
+and `presence/manifest.json` (153 bytes, SHA-256
+`fe16b247f5c4312c34f4d4acf85fbb2629332a7bf76d7a8bba38b50b1375607d`) are
+deployed to the **production** environment and published. `presence/schema.sql`
+is 1,447 bytes, SHA-256
+`8f8f239f1dbeecdf6cd89856576dd290971069539002b0d3db5e3c1fb80c2d9d`.
+The production D1 database `PRESENCE_DB` was created and seeded from the
+preview board before cleanup. `GET /leaderboard` returns the 2 real guest runs
+(`WE WE`, `Sung Jin Woo`); the known 30 audit/soak rows were removed with
+`presence/cleanup-round8.json` (reply `{"ok":true,"deleted":30,"count":2}`).
+The production Worker still verifies `DISCORD_CLIENT_ID` and `DISCORD_OAUTH2`
+on `/auth/discord/start` (302 to Discord with this exact production redirect
+URL) and refuses unverified leaderboard posts with 401
+`discord_sign_in_required`. A real signed-in score and sign-out round-trip is
+still waiting on a Discord login from Campbell.

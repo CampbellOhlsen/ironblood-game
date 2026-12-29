@@ -670,6 +670,7 @@ test('leaderboard worker stores shared runs from allowed origins and returns eve
   assert.equal((await call('POST', '/leaderboard', { id: 'run-aaa-111' }, 'https://evil.example')).status, 403);
   assert.equal((await call('POST', '/leaderboard', { id: 'run-aaa-111' }, null)).status, 403);
   const noAuth = await call('POST', '/leaderboard', { id: 'run-aaa-111' }, undefined, null);
+  assert.equal(db.log.some((sql) => /^SELECT|^INSERT|^DELETE/.test(sql) && /leaderboard_(ips|names)/.test(sql)), false, 'an unverified post never touches the rate limit tables');
   assert.equal(noAuth.status, 401);
   assert.equal(noAuth.data.error, 'discord_sign_in_required');
   assert.match(noAuth.data.message, /Sign in with Discord/);
@@ -721,6 +722,15 @@ test('leaderboard worker stores shared runs from allowed origins and returns eve
   assert.equal(list.data.runs[0].id, 'run-aaa-111', 'highest score first');
   assert.equal(list.data.runs[1].id, 'run-bbb-222');
   assert.equal(list.data.runs[0].discordId, undefined, 'reading the board stays open and never exposes Discord ids');
+
+  // Older guest rows have no discord_id and must keep listing safely.
+  db.rows.set('guest-old-1', {
+    id: 'guest-old-1', name: 'GUEST', cls: 'sigrun', cycle: 1, diff: 'easy', score: 1234, bosses: 2, party: '[]', at: Date.now() - 5000
+  });
+  const legacy = await call('GET', '/leaderboard', undefined, null);
+  assert.equal(legacy.status, 200);
+  assert.ok(legacy.data.runs.some((r) => r.id === 'guest-old-1' && r.name === 'GUEST'), 'a guest row with no Discord id still shows on the board');
+  db.rows.delete('guest-old-1');
 
   // Posting the same run id updates that run instead of duplicating it.
   const updated = await call('POST', '/leaderboard', Object.assign({}, run, { score: 99999 }), 'https://pv-demo.freebuff.site');

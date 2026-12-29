@@ -1718,7 +1718,7 @@ test('connection, audio, tooling and accessibility hardening stays in place', ()
 test('online leaderboard merges shared runs, posts finished runs and shows every online player', () => {
   const html = read('index.html'), game = read('js/game.js'), board = read('js/leaderboard.js'), css = read('style.css');
   assert.match(html, /<b>ALL ONLINE VIKINGS<\/b>/);
-  assert.match(html, /Runs from every player are shared online\./);
+  assert.match(html, /Runs from every player are shared online\. Sign in with Discord to post a score\./);
   assert.match(html, /id="lbSync"/);
   assert.equal(/<b>RUNS ON THIS DEVICE|Saved in this browser only|not shared between devices/.test(html + game), false, 'old local-only copy is gone');
   assert.match(css, /\.lb-sync \{[^}]*display: block;/);

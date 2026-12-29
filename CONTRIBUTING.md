@@ -59,8 +59,8 @@ Both call Node's built-in test runner and need no network.
   escaped leaderboard rows, no inline handlers, no external scripts, no
   `eval` / `new Function` / `document.write`, no webhook URLs). Keep them in
   sync when you move a helper or rename a constant.
-- The suite currently has 251 tests (core 78, leaderboard 5, leaderboard state
-  3, ready flash 3, perf 6, presence 20, discord 9, UI 50, refactor 8, settings 8, art
+- The suite currently has 252 tests (core 78, leaderboard 5, leaderboard state
+  4, ready flash 3, perf 6, presence 20, discord 9, UI 50, refactor 8, settings 8, art
   splits 6, boss/arena splits 4, game splits 7, small-module splits 3,
   sprite/fx splits 4, round-3 integration 4, round-6 7, round-7 failure and
   save warning 8, round-8 save/storage/focus 3, round-9 save/network/rematch 7,
@@ -69,11 +69,11 @@ Both call Node's built-in test runner and need no network.
   the Worker's presence, leaderboard and Discord OAuth routes against a fake D1
   database; `tests/discord.test.cjs` covers the config switch, client popup
   flow, Worker auth callbacks, save v4 migration, name lock and sign-out. The
-  earlier Worker build and schema are live on Freebuff Sites (preview). The
-  current `presence/worker.js` source (atomic quota fix, guarded
-  `POST /leaderboard/cleanup` and round-11 Discord auth routes) is source-only
-  until that publish is approved; `presence/README.md` lists the exact bytes,
-  hashes, redirect URL, secrets and cleanup payload. `tests/round7.test.cjs` covers
+  Worker and schema are live on Freebuff Sites production
+  (`https://ironblood-presence-qga9kt.freebuff.site`) with the cleanup route
+  and round-11 Discord auth routes; `POST /leaderboard` requires the signed
+  Worker session token. `presence/README.md` lists the exact bytes, hashes,
+  redirect URL, secrets and cleanup result. `tests/round7.test.cjs` covers
   damaged-save detection and reset, the title warning, save-quota and offline
   notices, guest offline exits, dead-broker timeouts/errors and failed
   leaderboard submits. `tests/round8.test.cjs` covers old-save migration and

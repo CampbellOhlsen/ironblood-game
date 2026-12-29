@@ -558,11 +558,11 @@ free of browser globals so Node can test them with no dependencies.
 Everything that needs a DOM, canvas, audio context or RTCPeerConnection is
 verified in the browser.
 
-Current suite: 251 tests pass; `js/core.js` coverage is 100 % lines, 99.29 %
+Current suite: 252 tests pass; `js/core.js` coverage is 100 % lines, 99.29 %
 branches and 100 % functions (`tests/core.test.cjs` 78, `tests/ui.test.cjs`
 50, `tests/presence.test.cjs` 20, `tests/discord.test.cjs` 9, `tests/perf.test.cjs` 6,
 `tests/refactor.test.cjs` 8, `tests/settings.test.cjs` 8,
-`tests/leaderboard.test.cjs` 5, `tests/leaderboard-state.test.cjs` 3,
+`tests/leaderboard.test.cjs` 5, `tests/leaderboard-state.test.cjs` 4,
 `tests/readyflash.test.cjs` 3, `tests/art-splits.test.cjs` 6,
 `tests/boss-arena-splits.test.cjs` 4, `tests/game-splits.test.cjs` 7,
 `tests/small-splits.test.cjs` 3, `tests/sprite-fx-splits.test.cjs` 4,
@@ -603,9 +603,11 @@ validation, 413/405/503 included, plus the per-IP fixed window, per-name
 cooldown, same-id update exemption, limit-table cleanup/throttling, malformed
 stored limit rows and pre-limit origin/size/shape ordering), plus the
 round-8 guarded admin cleanup route. V8 coverage of `presence/worker.js`
-comes from those tests. The earlier Worker build is deployed live on
-Freebuff Sites (preview) with `/presence` and `/leaderboard`; the current
-source (atomic quota fix and cleanup route) is not yet published.
+comes from those tests. The Worker build is deployed live on
+Freebuff Sites production (`https://ironblood-presence-qga9kt.freebuff.site`)
+with `/presence`, `/leaderboard`, `/leaderboard/cleanup` and `/auth/discord/*`.
+`POST /leaderboard` requires a Worker-signed Discord session token; `GET
+/leaderboard` stays public and older guest rows still list.
 `tests/complexity.test.cjs` enforces every named function in `js/*.js` (except
 generated data-only `js/enemysprites.js`) and `presence/worker.js` stays under
 10 decisions; the split test files check the extracted helpers preserve

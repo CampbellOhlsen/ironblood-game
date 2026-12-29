@@ -11,11 +11,11 @@ const root = path.resolve(__dirname, '..');
 const gameSrc = fs.readFileSync(path.join(root, 'js/game.js'), 'utf8');
 const flush = () => new Promise((resolve) => setImmediate(resolve));
 
-function loadBoard(api) {
+function loadBoard(api, overrides) {
   const start = gameSrc.indexOf('let sharedRuns = [];');
   const end = gameSrc.indexOf('\nconst game = {', start);
   assert.ok(start > 0 && end > start, 'shared board block found');
-  const ctx = {
+  const ctx = Object.assign({
     IB: { Leaderboard: api },
     SHARED_RUNS_MAX: 500,
     save: { discordId: '123456789012345678', name: 'RUNE' },
@@ -24,7 +24,7 @@ function loadBoard(api) {
     lbSyncEl: { textContent: '' },
     loadRuns: () => [],
     cleanRun: (r) => (r && typeof r === 'object' ? r : null)
-  };
+  }, overrides || {});
   vm.createContext(ctx);
   vm.runInContext(
     gameSrc.slice(start, end) +
@@ -134,4 +134,33 @@ test('a successful run submit refreshes the full shared board so the count is co
   assert.equal(B.getState(), 'online');
   assert.deepEqual(Array.from(B.getRuns(), (r) => r.id), before);
   assert.equal(fetchCount, 1, 'failed submit does not fetch');
+});
+
+test('signed-out players and expired sessions are told to sign in with Discord before posting', async () => {
+  const notices = [];
+  let posted = 0;
+  const api = {
+    mergeRuns: (local, remote) => local.concat(remote),
+    fetchRuns: async () => [],
+    submitRun: async () => { posted++; return run('new-run', 500); }
+  };
+  const signedOut = loadBoard(api, {
+    save: { discordId: '', name: 'RUNE' },
+    flashGameNotice: (msg) => notices.push(msg)
+  });
+  signedOut.B.submitSharedRun(run('guest-run', 100));
+  await flush();
+  assert.equal(posted, 0, 'a signed-out player makes no shared POST');
+  assert.match(notices[0], /SIGN IN WITH DISCORD TO POST A SCORE/);
+
+  notices.length = 0;
+  const expired = loadBoard(api, {
+    save: { discordId: '123456789012345678', name: 'RUNE' },
+    flashGameNotice: (msg) => notices.push(msg)
+  });
+  expired.ctx.IB.Leaderboard.submitRun = async () => { const err = new Error('discord sign-in required'); err.code = 'discord_sign_in_required'; throw err; };
+  expired.B.submitSharedRun(run('expired-run', 100));
+  await flush();
+  assert.match(notices[0], /SIGN IN WITH DISCORD TO POST A SCORE/);
+  assert.equal(posted, 0, 'a refused token is not counted as posted');
 });
