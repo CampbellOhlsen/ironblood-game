@@ -132,10 +132,10 @@ no inline handlers, external scripts, unsafe sinks or webhook URLs, the
 Sigrún live double-bit axe sheet hash and every-frame axe check, the three
 axe boon icon variants, and the shipped Skarn death-frame anchor decoded
 from the PNG, the axe hit-flash frame 38 silhouette, and the 400-entry charge
-tint/rim cache eviction behaviour, and the shared online leaderboard wiring). `tests/settings.test.cjs` (8 tests) covers
-the strict configured developer gate name (no panel DOM or code for other names), the 54-key
+tint/rim cache eviction behaviour, and the shared online leaderboard wiring). `tests/settings.test.cjs` (9 tests) covers
+the verified Discord developer gate (exact username `_king_pigeon_`, no panel DOM or code for other names or typed names without a linked account), the 55-key
 settings registry (defaults, ranges and colours, every key wired to its
-consumer, live ready-flash strength/length updates), the changed-only JSON export and localStorage shape, reset and
+consumer, live ready-flash strength/length updates, `boss.transformations` host-to-guest sync and 10-boss overlay hooks), the changed-only JSON export and localStorage shape, reset and
 reload behaviour, and the lazy panel controls, copy/download/reset buttons,
 slider isolation and F4 handling. `tests/refactor.test.cjs`
 (8 tests) checks the six rewritten functions and their helpers stay under 10

@@ -5191,6 +5191,17 @@
     c.restore();
   }
 
+  // 50% boss transformation overlays: back layer, tinted sprite (sprites.js), front layer.
+  function bossTransformActive(b) {
+    if (b.phase !== 2 || b.state === 'dying' || b.transformOn === false) return false;
+    return !!IB.BossTransform;
+  }
+  function drawBossTransformBack(c, b, t) {
+    if (bossTransformActive(b)) IB.BossTransform.drawBack(c, b, t);
+  }
+  function drawBossTransformFront(c, b, t) {
+    if (bossTransformActive(b)) IB.BossTransform.drawFront(c, b, t);
+  }
   function drawBoss(c, b, t) {
     clockT = t;
     c.save();
@@ -5204,7 +5215,9 @@
     // Per-boss spawn animation (no ward, no fire ring, no hot ground ring).
     if (b.state === 'intro' && !introReduced) drawBossSpawnFx(c, b, t);
     const introClip = bossIntroClip(c, b, introReduced, alpha, introK);
+    drawBossTransformBack(c, b, t);
     drawBossBody(c, b, t);
+    drawBossTransformFront(c, b, t);
     if (introClip) c.restore();
     if (b.state === 'intro') drawSpawnShield(c, b, t);
     if (b.flashT > 0) drawBossFlash(c, b);

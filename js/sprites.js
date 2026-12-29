@@ -482,6 +482,15 @@
     b.__sprMv = clamp((b.__sprMv || 0) + (wantMove ? 0.34 : -0.22), 0, 1);
     return b.__sprMv > 0.35;
   }
+  function bossTransformTint(c, id, d, b, a, idx, flame, t) {
+    if (b.phase !== 2 || b.state === 'dying' || b.transformOn === false) return;
+    if (!IB.BossTransform || typeof IB.BossTransform.tintSprite !== 'function') return;
+    var f = frameAt(a, idx);
+    var src = flame || images[id];
+    var sy = flame ? 0 : f * d.ch;
+    var key = (flame ? 'flame' : 'sheet') + f;
+    IB.BossTransform.tintSprite(c, id, d, src, sy, key, b, t);
+  }
   function drawBoss(c, b, t) {
     var id = b.key;
     if (!DATA[id] || !ok(id)) return false;
@@ -492,6 +501,7 @@
     c.scale(b.faceX || 1, 1);
     var flame = (id === 'fafnir' && b.state === 'cast') ? fafnirFlameFrame(a, idx) : null;
     blit(c, id, a, idx, flame);
+    bossTransformTint(c, id, d, b, a, idx, flame, t);
     // the shared boss wrapper already adds the warm hit glow, so no second additive pass here
     c.restore();
     return true;

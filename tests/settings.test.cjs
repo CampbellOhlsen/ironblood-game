@@ -112,12 +112,12 @@ function findById(node, id) {
   return findDeep(node, (n) => n.id === id)[0] || null;
 }
 
-test('developer name gate accepts only the exact name Cam', () => {
+test('developer name gate accepts only the exact Discord username _king_pigeon_', () => {
   const { S } = loadSettings();
-  assert.equal(S.devName, 'Cam');
+  assert.equal(S.devName, '_king_pigeon_');
   assert.equal(S.storageKey, 'ironblood.devSettings');
-  assert.equal(S.isDevName('Cam'), true);
-  for (const bad of ['cam', 'CAM', 'Cam ', ' Cam', 'Cameron', 'Cam\n', 'Ca', '', null, undefined, 0, 7, {}, ['Cam'], new String('Cam')]) {
+  assert.equal(S.isDevName('_king_pigeon_'), true);
+  for (const bad of ['_KING_PIGEON_', '_king_pigeon_ ', ' _king_pigeon_', '_king_pigeon', 'king_pigeon', 'Cam', 'cam', '', null, undefined, 0, 7, {}, ['_king_pigeon_'], new String('_king_pigeon_')]) {
     assert.equal(S.isDevName(bad), false, 'rejects ' + JSON.stringify(bad));
   }
 });
@@ -126,9 +126,10 @@ test('settings registry has unique keys, valid defaults, ranges and colours for 
   const { S } = loadSettings();
   const ids = S.defs.map((d) => d.key);
   assert.equal(new Set(ids).size, ids.length, 'keys are unique');
-  assert.equal(S.defs.length, 54);
-  assert.deepEqual(Array.from(S.groups, (g) => g.id), ['charge', 'markers', 'fx', 'projectile', 'camera', 'speed', 'spawn']);
+  assert.equal(S.defs.length, 55);
+  assert.deepEqual(Array.from(S.groups, (g) => g.id), ['boss', 'charge', 'markers', 'fx', 'projectile', 'camera', 'speed', 'spawn']);
   const required = [
+    'boss.transformations',
     'charge.orbSize', 'charge.glowStrength', 'charge.glowOpacity', 'charge.tintColor', 'charge.edgeBrightness',
     'charge.flashStrength', 'charge.readyFlash', 'charge.readyFlashMs', 'charge.particles', 'charge.particleSize', 'charge.particleSpeed', 'charge.particleCount',
     'charge.particleLife', 'charge.particleColor', 'charge.time', 'charge.fullWindow', 'charge.flashStart',
@@ -175,7 +176,9 @@ test('settings registry has unique keys, valid defaults, ranges and colours for 
       assert.fail(d.key + ' has an unknown control type ' + d.type);
     }
   }
-  // Key charge defaults: the orb is off, the 4 s window and 2 s flash stay, particles on.
+  // Key defaults: boss transformations are on for everyone, the charge orb is off,
+  // the 4 s window and 2 s flash stay, particles on.
+  assert.equal(S.get('boss.transformations'), true);
   assert.equal(S.get('charge.orbSize'), 0);
   assert.equal(S.get('charge.fullWindow'), 4);
   assert.equal(S.get('charge.flashStart'), 2);
@@ -288,10 +291,10 @@ test('reset and a new session restore defaults, clear storage and never auto-loa
   assert.equal(storage.getItem('ironblood.devSettings'), '{}');
 });
 
-test('F4 handler checks the exact name before any panel call, toggles without reload and rejects repeats', () => {
+test('F4 handler requires a linked Discord username _king_pigeon_ before any panel call, toggles without reload and rejects repeats', () => {
   const ctx = loadSettings();
   const gameSrc = read('js/game.js');
-  const start = gameSrc.indexOf('function activeNameFieldValue()');
+  const start = gameSrc.indexOf('function devGateName()');
   const end = gameSrc.indexOf('const KEY_GUARDS =', start);
   assert.ok(start > 0 && end > start);
   const calls = { toggle: 0, reads: 0 };
@@ -313,25 +316,41 @@ test('F4 handler checks the exact name before any panel call, toggles without re
   vm.runInContext(gameSrc.slice(start, end) + '\nglobalThis.__dev = { devGateName, devPanelOpen, handleDevPanelKey, devKeyGuard };', ctx);
   const D = ctx.__dev;
   const f4 = (repeat) => ({ code: 'F4', repeat: !!repeat, prevented: 0, preventDefault() { this.prevented++; } });
-  // Non-Cam names: no preventDefault, no toggle, no isOpen call, no hint.
-  for (const bad of ['cam', 'CAM', 'Cam ', 'Cameron', '', 'RUNE']) {
-    ctx.menuNameEl.value = bad;
-    ctx.save.name = bad;
+  // No linked Discord sign-in, or a linked account with another name: no preventDefault,
+  // no toggle, no isOpen call, no hint. Typing the developer name into a name field does not unlock it.
+  const blocked = [
+    { name: 'RUNE' },
+    { name: '_king_pigeon_' },
+    { name: '_king_pigeon_', discordId: '' },
+    { name: 'RUNE', discordId: '123456789' },
+    { name: '_KING_PIGEON_', discordId: '123456789' },
+    { name: 'Cam', discordId: '123456789' },
+    null
+  ];
+  for (const saveState of blocked) {
+    ctx.save = saveState;
+    ctx.menuNameEl.value = '_king_pigeon_';
+    ctx.lobbyNameEl.value = '_king_pigeon_';
+    ctx.getLocalPlayer = () => ({ name: '_king_pigeon_' });
     const e = f4();
-    assert.equal(D.devGateName(), bad);
-    assert.equal(D.devKeyGuard(e), false, 'gate blocks ' + JSON.stringify(bad));
-    assert.equal(e.prevented, 0, 'F4 is untouched for ' + JSON.stringify(bad));
+    const expected = (saveState && saveState.discordId && saveState.name) ? saveState.name : '';
+    assert.equal(D.devGateName(), expected, 'gate name for ' + JSON.stringify(saveState));
+    assert.equal(D.devKeyGuard(e), false, 'gate blocks ' + JSON.stringify(saveState));
+    assert.equal(e.prevented, 0, 'F4 is untouched for ' + JSON.stringify(saveState));
     assert.equal(calls.toggle, 0);
     assert.equal(D.devPanelOpen(), false);
-    assert.equal(calls.reads, 0, 'panel code is not called for ' + JSON.stringify(bad));
+    assert.equal(calls.reads, 0, 'panel code is not called for ' + JSON.stringify(saveState));
   }
-  // Non-F4 keys stay untouched for Cam as well.
-  ctx.menuNameEl.value = 'Cam';
+  ctx.save = { name: 'RUNE', discordId: '123456789' };
+  assert.equal(D.devGateName(), 'RUNE');
+  // Non-F4 keys stay untouched for the developer too.
+  ctx.save = { name: '_king_pigeon_', discordId: '123456789' };
+  assert.equal(D.devGateName(), '_king_pigeon_');
   const j = { code: 'KeyJ', repeat: false, prevented: 0, preventDefault() { this.prevented++; } };
   assert.equal(D.handleDevPanelKey(j), false);
   assert.equal(j.prevented, 0);
   assert.equal(calls.toggle, 0);
-  // Cam opens, ignores key repeat, then closes on the next F4 press. No reload.
+  // Verified _king_pigeon_ opens, ignores key repeat, then closes on the next F4 press. No reload.
   let e = f4();
   assert.equal(D.handleDevPanelKey(e), true);
   assert.equal(e.prevented, 1);
@@ -349,6 +368,7 @@ test('F4 handler checks the exact name before any panel call, toggles without re
   assert.equal(/location\.reload|location\.href\s*=/.test(gameSrc.slice(start, end)), false, 'F4 never reloads the page');
   // Source checks: the gate runs before the panel, onKeyDown uses the combined guard, and
   // gameplay/touch handlers stay closed while the panel is open.
+  assert.match(gameSrc, /function devGateName\(\) \{\n  if \(!save \|\| !save\.discordId \|\| !save\.name\) return '';\n  return save\.name;\n\}/);
   assert.match(gameSrc, /function handleDevPanelKey\(e\) \{\n  if \(e\.code !== 'F4'\) return false;\n  if \(!IB\.Settings \|\| typeof IB\.Settings\.isDevName !== 'function'\) return false;\n  if \(!IB\.Settings\.isDevName\(devGateName\(\)\)\) return false;/);
   assert.match(gameSrc, /function devKeyGuard\(e\) \{\n  return handleDevPanelKey\(e\) \|\| devPanelOpen\(\);\n\}/);
   assert.match(gameSrc, /function onKeyDown\(e\) \{\n  if \(isModifiedKey\(e\)\) return;\n  if \(devKeyGuard\(e\)\) return;/);
@@ -359,27 +379,47 @@ test('F4 handler checks the exact name before any panel call, toggles without re
   assert.match(gameSrc, /function onBlockPointerDown\(e\) \{\n  if \(devPanelOpen\(\)\) return;/);
   assert.match(gameSrc, /function onDashPointerDown\(e\) \{ if \(devPanelOpen\(\)\) return;/);
   assert.match(gameSrc, /if \(IB\.Settings && typeof IB\.Settings\.beginSession === 'function'\) IB\.Settings\.beginSession\(\);/);
-  // Other gated names read raw values from the active name field first, then player/lobby/save.
-  ctx.document.activeElement = ctx.menuNameEl;
-  ctx.menuNameEl.value = 'Cam ';
-  ctx.save.name = 'Cam';
-  assert.equal(D.devGateName(), 'Cam ', 'focused name field wins');
-  assert.equal(D.handleDevPanelKey(f4()), false);
-  ctx.menuNameEl.value = 'Cam';
-  ctx.document.activeElement = null;
-  assert.equal(D.devGateName(), 'Cam', 'menu name fallback');
-  ctx.menuNameEl.value = 'RUNE';
-  ctx.game.state = 'playing';
-  ctx.getLocalPlayer = () => ({ name: 'Cam' });
-  assert.equal(D.devGateName(), 'Cam', 'local player name during play');
-  ctx.getLocalPlayer = () => null;
-  ctx.game.state = 'lobby';
-  ctx.lobbyNameEl.value = 'Cam';
-  assert.equal(D.devGateName(), 'Cam', 'lobby name fallback');
-  ctx.game.state = 'menu';
-  ctx.menuNameEl = null;
-  ctx.save.name = 'Cam';
-  assert.equal(D.devGateName(), 'Cam', 'saved name fallback');
+});
+
+test('boss transformations toggle defaults on, syncs host to guest and draws all 10 phase-2 overlays', () => {
+  const { S } = loadSettings();
+  const game = read('js/game.js');
+  const art = read('js/art.js');
+  const sprites = read('js/sprites.js');
+  const tf = read('js/bosstransform.js');
+  const html = read('index.html');
+  assert.equal(S.get('boss.transformations'), true);
+  assert.equal(S.defs.find((d) => d.key === 'boss.transformations').type, 'toggle');
+  assert.equal(S.set('boss.transformations', false), false);
+  assert.equal(S.get('boss.transformations'), false);
+  assert.equal(S.set('boss.transformations', true), true);
+  // Host/solo reads the live setting; guests read the host flag from the boss snapshot.
+  assert.match(game, /function bossTransformSettingOn\(\) \{\n  return !\(IB\.Settings && typeof IB\.Settings\.get === 'function' && IB\.Settings\.get\('boss\.transformations'\) === false\);/);
+  assert.match(game, /function syncBossTransformFlag\(\) \{\n  if \(!boss \|\| net\.mode === 'guest'\) return;\n  boss\.transformOn = bossTransformSettingOn\(\);/);
+  assert.match(game, /phase: 1, transformOn: bossTransformSettingOn\(\),/);
+  assert.match(game, /ph: b\.phase, tf: b\.transformOn === false \? 0 : 1, st: b\.state,/);
+  assert.match(game, /b\.phase = sb\.ph; b\.transformOn = sb\.tf == null \? true : !!sb\.tf; b\.state = sb\.st;/);
+  assert.match(game, /netTick\(\);\n  syncBossTransformFlag\(\);/);
+  assert.match(game, /function bindBossTransformSync\(\) \{\n  if \(!IB\.Settings \|\| typeof IB\.Settings\.onChange !== 'function'\) return;\n  IB\.Settings\.onChange\(function \(key\) \{\n    if \(key !== 'boss\.transformations' && key != null\) return;\n    syncBossTransformFlag\(\);\n    if \(net\.mode === 'host'\) hostSendSnapshot\(\);/);
+  assert.match(game, /bindBossTransformSync\(\);/);
+  // Render hooks: back layer, tinted sprite, front layer, only at phase 2 and not when off/dying.
+  assert.match(art, /function bossTransformActive\(b\) \{\n    if \(b\.phase !== 2 \|\| b\.state === 'dying' \|\| b\.transformOn === false\) return false;\n    return !!IB\.BossTransform;/);
+  assert.match(art, /drawBossTransformBack\(c, b, t\);\n    drawBossBody\(c, b, t\);\n    drawBossTransformFront\(c, b, t\);/);
+  assert.match(art, /if \(bossTransformActive\(b\)\) IB\.BossTransform\.drawBack\(c, b, t\);/);
+  assert.match(art, /if \(bossTransformActive\(b\)\) IB\.BossTransform\.drawFront\(c, b, t\);/);
+  assert.match(sprites, /function bossTransformTint\(c, id, d, b, a, idx, flame, t\) \{\n    if \(b\.phase !== 2 \|\| b\.state === 'dying' \|\| b\.transformOn === false\) return;/);
+  assert.match(sprites, /IB\.BossTransform\.tintSprite\(c, id, d, src, sy, key, b, t\);/);
+  assert.match(sprites, /bossTransformTint\(c, id, d, b, a, idx, flame, t\);/);
+  assert.ok(html.indexOf('js/bosstransform.js') > html.indexOf('js/bossart.js'));
+  assert.ok(html.indexOf('js/bosstransform.js') < html.indexOf('js/game.js'));
+  // Every boss has both a back and front overlay, and sprite tint, wired by key.
+  for (const key of ['skarn', 'syldr', 'vargr', 'fafnir', 'mordred', 'ran', 'eirvig', 'ironblood', 'hrimgrim', 'nidhogg']) {
+    assert.ok(tf.includes(key + ':'), 'overlay key ' + key);
+    assert.match(tf, new RegExp('\\b' + key + ': \\{ col:'));
+    assert.match(tf, new RegExp('const BACK = \\{[^}]*\\b' + key + ': '));
+    assert.match(tf, new RegExp('const FRONT = \\{[^}]*\\b' + key + ': '));
+  }
+  assert.match(tf, /IB\.BossTransform = \{\n    drawBack:/);
 });
 
 test('panel DOM is built lazily only when opened and has live controls, JSON box and buttons', async () => {
@@ -406,6 +446,16 @@ test('panel DOM is built lazily only when opened and has live controls, JSON box
   const vals = findDeep(panel, (n) => n.getAttribute('data-val-for'));
   assert.equal(vals.length, S.defs.length, 'value shown beside every control');
   const byKey = Object.fromEntries(vals.map((n) => [n.getAttribute('data-val-for'), n]));
+  assert.equal(byKey['boss.transformations'].textContent, 'ON');
+  const tfToggle = findById(panel, 'devSet_boss_transformations');
+  assert.ok(tfToggle && tfToggle.type === 'checkbox' && tfToggle.checked === true);
+  tfToggle.checked = false;
+  tfToggle.dispatch('change');
+  assert.equal(S.get('boss.transformations'), false);
+  assert.equal(byKey['boss.transformations'].textContent, 'OFF');
+  tfToggle.checked = true;
+  tfToggle.dispatch('change');
+  assert.equal(S.get('boss.transformations'), true);
   assert.equal(byKey['charge.orbSize'].textContent, '0.00×');
   assert.equal(byKey['charge.particles'].textContent, 'ON');
   assert.equal(byKey['charge.fullWindow'].textContent, '4.00 s');

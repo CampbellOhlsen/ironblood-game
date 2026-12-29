@@ -2,16 +2,17 @@
  * @file IRONBLOOD - settings.js
  * Developer settings registry and live tuning store.
  * Plain script: publishes IB.Settings and IB.Tune. No DOM work here, so the
- * panel itself stays lazy and is only created for the gated developer name.
+ * panel itself stays lazy and is only created for the gated developer Discord username.
  */
 (function () {
   'use strict';
   const IB = (window.IB = window.IB || {});
   const STORAGE_KEY = 'ironblood.devSettings';
-  const DEV_NAME = 'Cam';
+  const DEV_NAME = '_king_pigeon_';
   const HEX6 = /^#[0-9a-f]{6}$/i;
 
   const GROUPS = [
+    { id: 'boss', label: 'Boss transformations' },
     { id: 'charge', label: 'Charge effects' },
     { id: 'markers', label: 'Markers & shadows' },
     { id: 'fx', label: 'Effects' },
@@ -37,6 +38,10 @@
     defs.push(d);
     return d;
   }
+
+  // Boss 50% transformation looks. On by default for every player; the host's
+  // value is synced to guests on the boss snapshot.
+  add('boss', 'boss.transformations', '50% boss transformations', 'toggle', true, { onLabel: 'ON' });
 
   // Charge: the big orb is off by default (slider at 0); tint and rim remain.
   add('charge', 'charge.orbSize', 'Charge orb size (0 = off)', 'range', 0, { min: 0, max: 2.5, step: .05, unit: '×' });

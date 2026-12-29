@@ -125,15 +125,16 @@ Rules:
   `LOCAL BOARD · AUDIT MODE — NOT SHARED`. The Worker source also has
   `POST /leaderboard/cleanup`, guarded by `Authorization: Bearer
   <LEADERBOARD_ADMIN_TOKEN>`, for deleting explicitly listed run ids.
-- **Developer settings:** `js/settings.js` holds the 54-key registry and
+- **Developer settings:** `js/settings.js` holds the 55-key registry and
   initialises every `IB.Tune` entry to its default at load. `IB.Settings.set`
   clamps ranges, validates `#rrggbb` colours and toggles, writes only changed
   keys to `localStorage['ironblood.devSettings']` as `{ key: { default, value } }`
   and notifies listeners; `exportJson()` pretty-prints that object and
   `reset()` clears storage and restores defaults. `js/devpanel.js` builds the
   panel DOM lazily only when `IB.DevPanel.open()` is called by the F4 handler
-  after `devGateName()` matches the configured developer gate name; other
-  names never build the panel. Opening
+  only when `devGateName()` matches the configured developer gate — the
+  verified Discord username `_king_pigeon_` (`save.name` is used only while
+  `save.discordId` is set); other names never build the panel. Opening
   pauses the fight: `frame()` runs only `netTick`, resets the accumulator,
   renders once and returns while the panel is open, and game pointer/key
   handlers early-return through `devPanelOpen()`. Panel events stop
@@ -624,9 +625,10 @@ the axe boon icon variants, the Skarn sheet feet anchor,
 connection/audio/accessibility hardening, and static security checks (no
 inline handlers, external scripts, `eval`, `new Function`, `document.write`
 or webhook URLs). `tests/settings.test.cjs` covers the strict configured
-developer gate name (including that no panel DOM or settings code runs for
-other names), the
-54-key registry defaults/ranges/colours and consumer wiring, changed-only
+developer Discord gate (including that no panel DOM or settings code runs for
+other names or typed names without a linked account), the
+55-key registry defaults/ranges/colours and consumer wiring, the
+`boss.transformations` toggle and host-to-guest `tf` sync, changed-only
 JSON export and localStorage shape, reset/reload behaviour and the lazy panel
 controls, isolation and F4 handling. See `docs/CODE-REVIEW.md` Part B for the
 2026-12-27 stage log, Part C for the 2026-12-28 quality pass, Part I for the
@@ -660,7 +662,8 @@ source-only Worker OAuth).
 | Save format | `js/core.js` `parseSave` + `SAVE_OPTS` in `js/game.js` |
 | Projectile visuals | `IB.Core.projectileFlight`, `js/fxart.js` `drawProjectile`/`drawProjectileShadow`, vector fallback in `js/art.js` |
 | Sigrún axe (double-bit is live) | `tools/make_sigrun_axes.py` writes the live `assets/sprites/sigrun.png` and portrait from `assets/sprites/sigrun_sword_base.png`; `tools/make_axe_boon_icons.py` writes `assets/icons/boons/axe/`; `CREDITS.md`/`CHANGELOG.md` note |
-| Developer settings / F4 panel | `js/settings.js` (54-key registry incl. `charge.readyFlash`/`charge.readyFlashMs`, `IB.Tune` keys, storage, JSON), `js/devpanel.js` (lazy panel), `devGateName`/`devPanelOpen`/`handleDevPanelKey` and the `frame()` pause guard in `js/game.js`; tests in `tests/settings.test.cjs` |
+| Developer settings / F4 panel | `js/settings.js` (55-key registry incl. `boss.transformations`, `charge.readyFlash`/`charge.readyFlashMs`, `IB.Tune` keys, storage, JSON), `js/devpanel.js` (lazy panel), `devGateName`/`devPanelOpen`/`handleDevPanelKey` and the `frame()` pause guard in `js/game.js`; tests in `tests/settings.test.cjs` |
+| 50% boss transformations | `js/bosstransform.js` (10 boss back/front overlays and sprite tint wash), hooks in `js/art.js` and `js/sprites.js`, `boss.transformations` setting read by `bossTransformSettingOn()` and synced to guests as `snapBoss` field `tf`; visuals only, phase-2 gameplay unchanged |
 | Wire format | `snap*` helpers, `hostHandle*` / `HOST_HANDLERS` and `applySnapshot*` / `SNAPSHOT_SCREENS` in `js/game.js`, then `docs/API.md` |
 | Class lock / end current run / volume panel | `IB.Core.canChangeClass` / `volumePanelKey`; `hasRunInProgress`, `syncClassLock`, `syncRunControls`, `confirmEndRun`, `setSavedClass`, `hostHandleClass`, `js/audio.js` `syncPanel` |
 | Co-op name / lobby rules | `IB.Core.resolvePlayerName` / `cleanParty` / `partyFromRun`; `setSavedName`, `hostHandleJoin/Name/Class`, `renderRunBoard` |

@@ -8,6 +8,26 @@ All notable changes to IRONBLOOD are listed here. The format follows
 
 ### Added
 
+- 2026-12-29: 50% boss transformations and the Discord developer gate. Every
+  boss now takes its own visual form from the 10-boss study sheet when it
+  drops to 50% health: Skarn Molten Core, Syldr Ashen Veil, Vargr Shed the
+  Ice, Fáfnir Twin Maw, Mordred Drowned Crown, Rán Tide Unbound, Eirvíg Wings
+  Aflame, Ironblood Iron Unchained, Hrímgrim Stormcrown and Níðhöggr Barrow
+  Bloom. `js/bosstransform.js` adds behind-body and front overlay layers plus
+  a tint wash on the boss sprite; hit areas, timings, damage and boss ground
+  markers are unchanged. A new `boss.transformations` toggle (default ON)
+  sits first in the F4 developer settings under "Boss transformations".
+  Solo and host read the toggle live; the host sends the flag in the boss
+  snapshot (`tf`) so every player in the run sees the same on/off state.
+  The F4 gate now uses the verified Discord username `_king_pigeon_`
+  (`save.name` only while `save.discordId` is set); typing the name without a
+  linked Discord sign-in does not open the panel. The charge/staff gate text
+  and old `Cam` gate were removed.
+  **Checks:** 261 tests pass; local modified build verified in Chromium at
+  1280×720 canvas captures for all 10 transformed bosses and the OFF state;
+  F4 blocked for typed/unlinked names and other linked accounts, opens for
+  linked `_king_pigeon_`, toggle ON/OFF flips the live boss flag; no console
+  errors. Real Discord OAuth sign-in was not repeated in this check.
 - 2026-12-29: small-enemy spawn safety. Stage foes now spawn away from every
   player in the run using each player's live position at spawn time (minimum
   150 px clear), keep at least 24 px beyond both body radii apart so spawns

@@ -1771,6 +1771,13 @@ function bossSmokeColor(def) {
 function bossPatternsFor(def, cyc) {
   return def.patterns.slice(0, Math.min(def.patterns.length, def.baseCount + (cyc - 1)));
 }
+function bossTransformSettingOn() {
+  return !(IB.Settings && typeof IB.Settings.get === 'function' && IB.Settings.get('boss.transformations') === false);
+}
+function syncBossTransformFlag() {
+  if (!boss || net.mode === 'guest') return;
+  boss.transformOn = bossTransformSettingOn();
+}
 function makeBoss(index, partySize, cycle, partyPlayers, difficultyId) {
   const def = BOSSES[index];
   const n = Math.max(1, partySize || 1);
@@ -1796,7 +1803,7 @@ function makeBoss(index, partySize, cycle, partyPlayers, difficultyId) {
     patterns: bossPatternsFor(def, cyc),
     smokeC: bossSmokeColor(def),
     x: 640, y: 322,
-    hp: maxHp, maxHp, phase: 1,
+    hp: maxHp, maxHp, phase: 1, transformOn: bossTransformSettingOn(),
     state: 'intro', introT: 0,
     castT: 0, castDur: 0, events: [], recover: 0, timer: 0, cd: .25, act: null, attackCount: 0,
     sinceTeleport: BOSS_TELEPORT_MIN_GAP, teleportCd: 0, teleportCount: 0, lastTeleportAt: -999, teleportLog: [],
@@ -7472,7 +7479,7 @@ function snapPlayer(p, full) {
 /** @param {object} b current boss @returns {object} wire record */
 function snapBoss(b) {
   return {
-    k: b.key, x: r1(b.x), y: r1(b.y), hp: r1(b.hp), mhp: b.maxHp, ph: b.phase, st: b.state,
+    k: b.key, x: r1(b.x), y: r1(b.y), hp: r1(b.hp), mhp: b.maxHp, ph: b.phase, tf: b.transformOn === false ? 0 : 1, st: b.state,
     it: r2(b.introT), ct: r2(b.castT), cd: r2(b.castDur), ac: b.act || null, rc: r2(b.recover), tm: r2(b.timer),
     dsh: r2(b.dashT), f: b.faceX, fl: r2(b.flashT), det: r2(b.dieT), bt: r2(b.breathT), bd: r2(b.breathDir),
     bl: Math.round(b.breathLen), bh: r2(b.breathHalf), mt: r2(b.moveT),
@@ -8183,7 +8190,7 @@ function reusableSnapBoss(sb) {
   return makeBoss(idx, players.length, game.cycle, players, game.difficulty);
 }
 function applySnapshotBossFields(b, sb) {
-  b.x = sb.x; b.y = sb.y; b.maxHp = sb.mhp; b.hp = sb.hp; b.phase = sb.ph; b.state = sb.st;
+  b.x = sb.x; b.y = sb.y; b.maxHp = sb.mhp; b.hp = sb.hp; b.phase = sb.ph; b.transformOn = sb.tf == null ? true : !!sb.tf; b.state = sb.st;
   b.introT = sb.it; b.castT = sb.ct; b.castDur = sb.cd; b.act = sb.ac; b.recover = sb.rc; b.timer = sb.tm;
   b.dashT = sb.dsh; b.faceX = sb.f; b.flashT = sb.fl; b.dieT = sb.det;
   b.breathT = sb.bt; b.breathDir = sb.bd; b.breathLen = sb.bl; b.breathHalf = sb.bh; b.moveT = sb.mt;
@@ -9157,31 +9164,12 @@ function handlePlayingKey(e) {
   if (isArrowKey(e.code) || isAttackKey(e.code)) e.preventDefault();
 }
 
-/* F4 developer panel gate. The name must be exactly the dev name; for every
-   other name nothing runs and no hint is shown. Panel code is only touched
-   after the gate passes. */
-function activeNameFieldValue() {
-  const active = typeof document !== 'undefined' ? document.activeElement : null;
-  if (active && (active === menuNameEl || active === lobbyNameEl)) return active.value;
-  return null;
-}
-function playerFallbackName() {
-  const lp = typeof getLocalPlayer === 'function' ? getLocalPlayer() : null;
-  return lp && lp.name ? lp.name : null;
-}
-function menuNameFallback() {
-  if (game.state === 'menu' && menuNameEl) return menuNameEl.value;
-  if ((game.state === 'lobby' || game.state === 'joining') && lobbyNameEl) return lobbyNameEl.value;
-  return null;
-}
+/* F4 developer panel gate. It is tied to the verified Discord sign-in
+   username (_king_pigeon_); for every other player nothing runs and no hint
+   is shown. Panel code is only touched after the gate passes. */
 function devGateName() {
-  const active = activeNameFieldValue();
-  if (active !== null) return active;
-  const lpName = playerFallbackName();
-  if (lpName !== null) return lpName;
-  const field = menuNameFallback();
-  if (field !== null) return field;
-  return (save && save.name) || '';
+  if (!save || !save.discordId || !save.name) return '';
+  return save.name;
 }
 function devPanelOpen() {
   if (!IB.Settings || typeof IB.Settings.isDevName !== 'function') return false;
@@ -9726,6 +9714,7 @@ function frame(now) {
   if (dt < 0) dt = 0;
 
   netTick();
+  syncBossTransformFlag();
 
   // F4 dev panel: keep rendering live previews, but freeze attacks and movement.
   if (devPanelOpen()) {
@@ -9817,10 +9806,19 @@ function prewarmCaches() {
   if (IB.ArenaArt && IB.ArenaArt.buildAll) IB.ArenaArt.buildAll();
   applyFxPlan(0);
 }
+function bindBossTransformSync() {
+  if (!IB.Settings || typeof IB.Settings.onChange !== 'function') return;
+  IB.Settings.onChange(function (key) {
+    if (key !== 'boss.transformations' && key != null) return;
+    syncBossTransformFlag();
+    if (net.mode === 'host') hostSendSnapshot();
+  });
+}
 function boot() {
   refreshSharedBoard();
   sizeCanvas();
   if (IB.Settings && typeof IB.Settings.beginSession === 'function') IB.Settings.beginSession();
+  bindBossTransformSync();
   if (Art.build) Art.build();
   bindEvents();
   initBloodToggle();

@@ -688,16 +688,24 @@ Snapshot versioning: fields are only added, never renamed without updating
 
 ## 13. `IB.Settings`, `IB.Tune` and `IB.DevPanel` (`js/settings.js`, `js/devpanel.js`)
 
-`js/settings.js` defines the 54-key developer settings registry in `IB.Settings`:
-`storageKey`, `devName`, `groups`, `defs` (each `{ group, key, label, type,
+`js/settings.js` defines the 55-key developer settings registry in `IB.Settings`:
+`storageKey`, `devName` (`_king_pigeon_`), `groups`, `defs` (each `{ group, key, label, type,
 default, min?, max?, step?, unit?, auto?, autoNote?, onLabel? }`), `tune`,
-`isDevName(name)` (true only for the configured developer gate name), `get(key)`, `set(key, raw)`
+`isDevName(name)` (true only for the exact verified Discord username `_king_pigeon_`), `get(key)`, `set(key, raw)`
 (clamped and rounded range, `#rrggbb` colour, boolean toggle), `reset()`,
 `beginSession()`, `validate(key, raw)`, `exportObject()`, `exportJson()`,
 `formatValue(def, value)` (range values with unit `ms` render as `"<n> ms"`),
 `onChange(fn)` and `changedKeys()`. Charge controls include
 `charge.readyFlash` (default 1, 0–2, step .05, unit `×`) and
 `charge.readyFlashMs` (default 220, 50–600, step 10, unit `ms`).
+Boss transformations use `boss.transformations` (toggle, default on, label
+`50% boss transformations`). Solo and host read it live through
+`bossTransformSettingOn()`; `syncBossTransformFlag()` writes `boss.transformOn`
+for non-guests and `snapBoss` carries it to guests as `tf` (`1` on, `0` off),
+which `applySnapshotBossFields` applies. `js/bosstransform.js` draws
+`drawBack` before and `drawFront` after the boss body, and `tintSprite`
+washes the boss sprite, only when `phase === 2`, not dying and `transformOn`
+is not false.
 `beginSession()` restores every default and clears stored overrides at page
 load, so changes last until reload. `IB.Tune` holds live key values read by
 `game.js`, `art.js`, `sprites.js`, `fxart.js` and `enemyart.js`
@@ -711,8 +719,9 @@ changed).
 `js/devpanel.js` exposes `IB.DevPanel` with `toggle()`, `open()`, `close()`,
 `isOpen()`, `isBuilt()`, `refresh()`. The DOM (`#devPanel`) is built lazily on
 the first `open()`, which only the gated F4 handler calls after
-`isDevName(enteredName)`. It contains 54 setting controls with `#devSet_<key>` ids,
-plus Reset/Copy/Download buttons and the read-only JSON box (59 live controls total),
+`isDevName(devGateName())`, where `devGateName()` returns the saved name only
+when a linked Discord account (`save.discordId`) is present. It contains 55 setting controls with `#devSet_<key>` ids,
+plus Reset/Copy/Download buttons and the read-only JSON box (60 live controls total),
 current-value `<span data-val-for="key">` readouts, Reset / Copy / Download
 buttons, the read-only `#devJson` box, and a scrolling group list. Panel
 events stop propagation so game input never sees them, while F4 keydown is
