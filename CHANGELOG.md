@@ -8,6 +8,34 @@ All notable changes to IRONBLOOD are listed here. The format follows
 
 ### Added
 
+- 2026-12-29: 50% boss transformation phase balance. With `boss.transformations`
+  ON, the boss is now immune from the moment the 50% trigger fires until the
+  transformation cast ends: hits deal no damage, give no combo, score or
+  damage numbers, and show a `TRANSFORMING / IMMUNE TO DAMAGE` label over the
+  boss plus a small `IMMUNE` hit cue (forwarded to guests as `tfImmune` fx).
+  The trigger hit clamps at `floor(maxHp * .5)`, so a huge hit or a burst of
+  charged hits on the trigger frame cannot skip or kill through the
+  transformation. After the cast, the transformed boss takes 0.75× damage
+  (`BOSS_TRANSFORM_TAKEN_MUL`, one choke point for melee, charged hits, boons
+  and any damage over time), deals 1.15× damage to players
+  (`BOSS_TRANSFORM_DMG_MUL` via `bd()`) and chases 1.06× faster
+  (`BOSS_TRANSFORM_SPEED_MUL` only; cast times, attack tells, recovery
+  windows and ground markers are unchanged). The host applies all rules and
+  sends `im` in `snapBoss` next to `tf`; `applySnapshotBossFields` mirrors
+  `tf`/`im` to guests and guests still never run boss hit or kill code. With
+  the F4 toggle OFF there is no immunity, no threshold clamp, no reduced
+  damage, no damage buff and no speed buff; the existing phase-2 pattern
+  stays. The 10 transformation looks, art, hit areas, ground markers and
+  `_king_pigeon_` gate are unchanged.
+  **Checks:** 270 tests pass (new `tests/boss-phase2-balance.test.cjs`, 9
+  tests; settings/refactor tests updated). Scripted full-fight balance runs
+  in Chromium: Skarn 17.6 s (50% at 5.63 s, immune 2.6 s, 3 charged hits on
+  the trigger frame left 369 HP unchanged, phase 2 ended at 16.05 s); Fáfnir
+  23.8 s (50% at 8.1 s, immune 2.7 s, trigger burst left 541 HP unchanged,
+  phase 2 ended at 22.22 s); both reached PRACTICE COMPLETE with zero
+  post-transform damage-rule mismatches; toggle OFF Skarn finished in 13.0 s
+  with zero immune hits and damage landing while pending. Local desktop
+  1280×720 and phone 844×390 checks clean; full live verification follows.
 - 2026-12-29: 50% boss transformations and the Discord developer gate. Every
   boss now takes its own visual form from the 10-boss study sheet when it
   drops to 50% health: Skarn Molten Core, Syldr Ashen Veil, Vargr Shed the

@@ -628,7 +628,8 @@ or webhook URLs). `tests/settings.test.cjs` covers the strict configured
 developer Discord gate (including that no panel DOM or settings code runs for
 other names or typed names without a linked account), the
 55-key registry defaults/ranges/colours and consumer wiring, the
-`boss.transformations` toggle and host-to-guest `tf` sync, changed-only
+`boss.transformations` toggle, host-to-guest `tf` and immunity `im` sync and
+the phase-2 balance rules, changed-only
 JSON export and localStorage shape, reset/reload behaviour and the lazy panel
 controls, isolation and F4 handling. See `docs/CODE-REVIEW.md` Part B for the
 2026-12-27 stage log, Part C for the 2026-12-28 quality pass, Part I for the
@@ -663,7 +664,7 @@ source-only Worker OAuth).
 | Projectile visuals | `IB.Core.projectileFlight`, `js/fxart.js` `drawProjectile`/`drawProjectileShadow`, vector fallback in `js/art.js` |
 | Sigrún axe (double-bit is live) | `tools/make_sigrun_axes.py` writes the live `assets/sprites/sigrun.png` and portrait from `assets/sprites/sigrun_sword_base.png`; `tools/make_axe_boon_icons.py` writes `assets/icons/boons/axe/`; `CREDITS.md`/`CHANGELOG.md` note |
 | Developer settings / F4 panel | `js/settings.js` (55-key registry incl. `boss.transformations`, `charge.readyFlash`/`charge.readyFlashMs`, `IB.Tune` keys, storage, JSON), `js/devpanel.js` (lazy panel), `devGateName`/`devPanelOpen`/`handleDevPanelKey` and the `frame()` pause guard in `js/game.js`; tests in `tests/settings.test.cjs` |
-| 50% boss transformations | `js/bosstransform.js` (10 boss back/front overlays and sprite tint wash), hooks in `js/art.js` and `js/sprites.js`, `boss.transformations` setting read by `bossTransformSettingOn()` and synced to guests as `snapBoss` field `tf`; visuals only, phase-2 gameplay unchanged |
+| 50% boss transformations | `js/bosstransform.js` (10 boss back/front overlays and sprite tint wash), hooks in `js/art.js` (incl. `drawTransformShield`/`drawBossImmuneLabel` IMMUNE cue) and `js/sprites.js`, `boss.transformations` setting read by `bossTransformSettingOn()` and synced to guests as `snapBoss` fields `tf` and `im`; balance constants/functions in `js/game.js` (`BOSS_TRANSFORM_TAKEN_MUL` 0.75, `BOSS_TRANSFORM_DMG_MUL` 1.15, `BOSS_TRANSFORM_SPEED_MUL` 1.06, `bossTfImmune`, `bossTransformDamage`, `bossBlockedByTransform`, `bossTransformOutMul`, guest fx `tfImmune`); tests in `tests/boss-phase2-balance.test.cjs` |
 | Wire format | `snap*` helpers, `hostHandle*` / `HOST_HANDLERS` and `applySnapshot*` / `SNAPSHOT_SCREENS` in `js/game.js`, then `docs/API.md` |
 | Class lock / end current run / volume panel | `IB.Core.canChangeClass` / `volumePanelKey`; `hasRunInProgress`, `syncClassLock`, `syncRunControls`, `confirmEndRun`, `setSavedClass`, `hostHandleClass`, `js/audio.js` `syncPanel` |
 | Co-op name / lobby rules | `IB.Core.resolvePlayerName` / `cleanParty` / `partyFromRun`; `setSavedName`, `hostHandleJoin/Name/Class`, `renderRunBoard` |

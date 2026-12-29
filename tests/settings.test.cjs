@@ -395,14 +395,18 @@ test('boss transformations toggle defaults on, syncs host to guest and draws all
   assert.equal(S.set('boss.transformations', true), true);
   // Host/solo reads the live setting; guests read the host flag from the boss snapshot.
   assert.match(game, /function bossTransformSettingOn\(\) \{\n  return !\(IB\.Settings && typeof IB\.Settings\.get === 'function' && IB\.Settings\.get\('boss\.transformations'\) === false\);/);
-  assert.match(game, /function syncBossTransformFlag\(\) \{\n  if \(!boss \|\| net\.mode === 'guest'\) return;\n  boss\.transformOn = bossTransformSettingOn\(\);/);
-  assert.match(game, /phase: 1, transformOn: bossTransformSettingOn\(\),/);
-  assert.match(game, /ph: b\.phase, tf: b\.transformOn === false \? 0 : 1, st: b\.state,/);
-  assert.match(game, /b\.phase = sb\.ph; b\.transformOn = sb\.tf == null \? true : !!sb\.tf; b\.state = sb\.st;/);
+  assert.match(game, /function syncBossTransformFlag\(\) \{\n  if \(!boss \|\| net\.mode === 'guest'\) return;\n  boss\.transformOn = bossTransformSettingOn\(\);\n  boss\.tfImmune = bossTfImmune\(boss\);\n\}/);
+  assert.match(game, /phase: 1, transformOn: bossTransformSettingOn\(\), tfImmune: false, tfBlockT: -10,/);
+  assert.match(game, /ph: b\.phase, tf: b\.transformOn === false \? 0 : 1, im: bossTfImmune\(b\) \? 1 : 0, st: b\.state,/);
+  assert.match(game, /b\.phase = sb\.ph; b\.transformOn = sb\.tf == null \? true : !!sb\.tf; b\.tfImmune = sb\.im === 1; b\.state = sb\.st;/);
   assert.match(game, /netTick\(\);\n  syncBossTransformFlag\(\);/);
   assert.match(game, /function bindBossTransformSync\(\) \{\n  if \(!IB\.Settings \|\| typeof IB\.Settings\.onChange !== 'function'\) return;\n  IB\.Settings\.onChange\(function \(key\) \{\n    if \(key !== 'boss\.transformations' && key != null\) return;\n    syncBossTransformFlag\(\);\n    if \(net\.mode === 'host'\) hostSendSnapshot\(\);/);
   assert.match(game, /bindBossTransformSync\(\);/);
   // Render hooks: back layer, tinted sprite, front layer, only at phase 2 and not when off/dying.
+  assert.match(art, /function drawBossImmuneLabel\(c, b, t\) \{\n    if \(b\.state === 'intro'\) drawSpawnShield\(c, b, t\);\n    else if \(b\.tfImmune\) drawTransformShield\(c, b, t\);\n  \}/);
+  assert.match(art, /drawBossImmuneLabel\(c, b, t\);/);
+  assert.match(game, /function guestFxTfImmune\(f\) \{\n  addFloating\(f\.x, f\.y, 'IMMUNE', '#ffd27a', 24, 800, \.55\);\n\}/);
+  assert.match(game, /tfImmune: guestFxTfImmune,\n  block: guestFxBlock/);
   assert.match(art, /function bossTransformActive\(b\) \{\n    if \(b\.phase !== 2 \|\| b\.state === 'dying' \|\| b\.transformOn === false\) return false;\n    return !!IB\.BossTransform;/);
   assert.match(art, /drawBossTransformBack\(c, b, t\);\n    drawBossBody\(c, b, t\);\n    drawBossTransformFront\(c, b, t\);/);
   assert.match(art, /if \(bossTransformActive\(b\)\) IB\.BossTransform\.drawBack\(c, b, t\);/);

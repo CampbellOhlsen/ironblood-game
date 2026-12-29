@@ -448,6 +448,7 @@ test('boss state machine keeps intro, idle, cast, recover, rage phase, breath an
     finishBossDeath() { calls.finish++; },
     smokePuff() { calls.smoke++; }, shardBurst() { calls.shard++; }, spawnDust() { calls.dust++; },
     spawnBreathParticles() { calls.breath++; },
+    bossTfImmune(b) { return b.transformOn !== false && b.state !== 'dying' && (!!b.pendingRage || (b.phase === 2 && b.state === 'cast' && b.act === 'rage')); },
     startRage(b) { calls.rage++; b.pendingRage = false; b.state = 'cast'; },
     idleBoss() { calls.idle++; }, chooseBossAttack() { calls.choose++; },
     updateSkarnDash() { calls.dash++; }

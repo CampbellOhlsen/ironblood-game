@@ -1204,8 +1204,10 @@ const isBossAlive = () => boss && boss.state !== 'dying';
 function partyFactor(n) { return 1 + 0.65 * (Math.max(1, n) - 1); }
 function scaledBossHp(base, n) { return Math.round(base * partyFactor(n)); }
 function partyFactorText(n) { return String(Math.round(partyFactor(n) * 100) / 100); }
-// Boss attack damage grows with the boss order number and with the cycle.
-function bd(b, base) { return Math.max(1, Math.round(base * ((b && b.dmgMul) || 1))); }
+// Boss attack damage grows with the boss order number, the cycle and the
+// transformed (phase 2 with the F4 toggle on) damage-output bump.
+function bossTransformOutMul(b) { return bossTfActive(b) ? BOSS_TRANSFORM_DMG_MUL : 1; }
+function bd(b, base) { return Math.max(1, Math.round(base * ((b && b.dmgMul) || 1) * bossTransformOutMul(b))); }
 function arenaForBoss(index) { return (BOSSES[index] && BOSSES[index].arena) || 0; }
 
 /* ---- boss attack hit bursts drawn with pixel-art sprites (js/fxart.js) ---- */
@@ -1741,6 +1743,14 @@ function updatePickups(dt) {
 const BOSS_HP_TUNE = 1.32;
 const BOSS_DMG_TUNE = 1.02;
 const BOSS_SPEED_TUNE = 0.95;
+/* ---- 50% transformation balance (phase 2 while the F4 toggle is ON) ----
+   One tuning block for the whole phase change. The boss is immune while the
+   trigger is pending and during the rage cast; after the cast it takes less
+   damage, deals more damage and chases slightly faster. Cast times, recovery
+   windows and ground markers are not changed. */
+const BOSS_TRANSFORM_TAKEN_MUL = 0.75;  // damage the transformed boss takes
+const BOSS_TRANSFORM_DMG_MUL = 1.15;    // damage the transformed boss deals
+const BOSS_TRANSFORM_SPEED_MUL = 1.06;  // chase speed only; tells and recovery unchanged
 // Attack rate ceiling: the minimum time between two boss attack starts.
 // It applies in every phase, cycle and boon level; each difficulty sets its
 // own value (see DIFFICULTIES.attackGap). Health, damage and projectile
@@ -1774,9 +1784,48 @@ function bossPatternsFor(def, cyc) {
 function bossTransformSettingOn() {
   return !(IB.Settings && typeof IB.Settings.get === 'function' && IB.Settings.get('boss.transformations') === false);
 }
+function bossTfActive(b) {
+  return !!b && b.phase === 2 && b.transformOn !== false;
+}
+// The boss is immune from the 50% trigger (pendingRage) until the rage cast
+// ends. Turning the F4 toggle off cancels immunity immediately.
+function bossTfImmune(b) {
+  if (!b || b.transformOn === false || b.state === 'dying') return false;
+  if (b.pendingRage) return true;
+  return b.phase === 2 && b.state === 'cast' && b.act === 'rage';
+}
+function bossTfHpFloor(b) { return Math.max(1, Math.floor(b.maxHp * .5)); }
+// Damage the transformed boss takes (all melee, charged hits and boon damage
+// go through this function). Returns 0 while the boss is immune.
+function bossTransformDamage(b, raw) {
+  if (bossTfImmune(b)) return 0;
+  let dmg = bossTfActive(b) ? raw * BOSS_TRANSFORM_TAKEN_MUL : raw;
+  if (b.phase === 1 && b.transformOn !== false) {
+    // The hit that reaches 50% can only take the boss down to the threshold,
+    // so a burst of charged hits cannot skip or kill through the phase change.
+    dmg = Math.min(dmg, Math.max(0, b.hp - bossTfHpFloor(b)));
+  }
+  return Math.max(b.phase === 1 && b.transformOn !== false ? 0 : 1, Math.round(dmg));
+}
+function bossTransformImmuneHit(b) {
+  if (game.time - (b.tfBlockT == null ? -9 : b.tfBlockT) > .4) {
+    b.tfBlockT = game.time;
+    const col = b.aura || b.color || '#ffd27a';
+    const hy = Math.max(200, b.y - 96);
+    addFloating(b.x + rand(-12, 12), hy, 'IMMUNE', '#ffd27a', 24, 800, .55);
+    sparkBurst(b.x + rand(-34, 34), b.y - 84, col, 5, 220);
+    fx('tfImmune', { x: b.x, y: hy, c: col });
+  }
+}
+function bossBlockedByTransform(b) {
+  if (!bossTfImmune(b)) return false;
+  bossTransformImmuneHit(b);
+  return true;
+}
 function syncBossTransformFlag() {
   if (!boss || net.mode === 'guest') return;
   boss.transformOn = bossTransformSettingOn();
+  boss.tfImmune = bossTfImmune(boss);
 }
 function makeBoss(index, partySize, cycle, partyPlayers, difficultyId) {
   const def = BOSSES[index];
@@ -1803,7 +1852,7 @@ function makeBoss(index, partySize, cycle, partyPlayers, difficultyId) {
     patterns: bossPatternsFor(def, cyc),
     smokeC: bossSmokeColor(def),
     x: 640, y: 322,
-    hp: maxHp, maxHp, phase: 1, transformOn: bossTransformSettingOn(),
+    hp: maxHp, maxHp, phase: 1, transformOn: bossTransformSettingOn(), tfImmune: false, tfBlockT: -10,
     state: 'intro', introT: 0,
     castT: 0, castDur: 0, events: [], recover: 0, timer: 0, cd: .25, act: null, attackCount: 0,
     sinceTeleport: BOSS_TELEPORT_MIN_GAP, teleportCd: 0, teleportCount: 0, lastTeleportAt: -999, teleportLog: [],
@@ -2238,6 +2287,9 @@ function guestFxRage(f) {
   emberBurst(f.x, f.y, f.c, 22, 400);
   smokePuff(f.x, f.y + 10, '#6e4030', 7, 48);
 }
+function guestFxTfImmune(f) {
+  addFloating(f.x, f.y, 'IMMUNE', '#ffd27a', 24, 800, .55);
+}
 function guestFxBlock(f) {
   blockClangLocal(f.x, f.y, f.a == null ? 0 : f.a, !!f.b);
   if (f.w != null && f.w === net.myId) Sound.sfx('enemyHit', { rate: f.b ? .82 : 1.34 });
@@ -2250,6 +2302,7 @@ const GUEST_FX_HANDLERS = {
   tele: guestFxTele,
   erupt: (f) => eruptLocal(!!f.b, f.x, f.y, f.c),
   rage: guestFxRage,
+  tfImmune: guestFxTfImmune,
   block: guestFxBlock
 };
 function guestFxHandler(type) {
@@ -2570,11 +2623,15 @@ function bossStrikeNumbers(b, pts, heavy, cg, crit) {
   if (tag) addFloating(b.x + rand(-14, 14), textY - 36, tag, crit ? '#ffe27a' : '#ff8f4a', crit ? 29 : (cg >= 2 ? 30 : 25));
 }
 function hitBossWithMelee(p, b, a, st, heavy) {
+  // Immune during the transformation trigger and rage cast: no health drop,
+  // no combo, no score, no damage numbers; only the small IMMUNE cue.
+  if (bossBlockedByTransform(b)) return;
   const cg = a.charge || 0; // 2 = full charged heavy hit, 1 = medium charged hit
   const dx = b.x - p.x, dy = b.y - p.y, d = Math.hypot(dx, dy);
   const ang = Math.atan2(dy, dx);
   const rolled = rollMeleeCrit(bossBaneDamage(a.damage, b, st), st);
-  const dmg = rolled.dmg, crit = rolled.crit;
+  const dmg = bossTransformDamage(b, rolled.dmg), crit = rolled.crit;
+  if (dmg <= 0) { checkPhase(b); return; }
   const pts = scoreMeleeHit(dmg, 10);
   const dealt = Math.min(dmg, b.hp);
   b.hp = Math.max(0, b.hp - dmg);
@@ -3014,7 +3071,9 @@ function hurtPlayer(p, amount, sx, sy, force, src) {
 }
 
 function checkPhase(b) {
-  if (b.phase === 1 && b.hp > 0 && b.hp <= b.maxHp * .5) b.pendingRage = true;
+  if (b.phase !== 1 || b.hp <= 0 || b.hp > b.maxHp * .5) return;
+  b.pendingRage = true;
+  b.tfImmune = bossTfImmune(b);
 }
 
 function startRage(b) {
@@ -3043,6 +3102,7 @@ function startRage(b) {
       }
     }
   ], .35);
+  b.tfImmune = bossTfImmune(b);
 }
 
 function killBoss() {
@@ -4996,7 +5056,7 @@ function nidhoggWorldroot(b) {
    BOSS LOOP
    ------------------------------------------------------------ */
 function idleBossSpeed(b) {
-  return b.speed * BOSS_SPEED_TUNE * (b.diffMoveMul || 1) * (b.phase === 2 ? 1.22 : 1) * (b.moveMul || 1);
+  return b.speed * BOSS_SPEED_TUNE * (b.diffMoveMul || 1) * (b.phase === 2 ? 1.22 : 1) * (bossTfActive(b) ? BOSS_TRANSFORM_SPEED_MUL : 1) * (b.moveMul || 1);
 }
 function regularBossMove(b, dt, dx, dy, d) {
   b.moveT += dt;
@@ -5092,6 +5152,7 @@ function updateBossCast(b, dt) {
     b.state = 'recover'; b.timer = b.recover;
   }
   setBossFace(b);
+  b.tfImmune = bossTfImmune(b);
 }
 
 function tryBossRageBurst(b) {
@@ -7479,7 +7540,7 @@ function snapPlayer(p, full) {
 /** @param {object} b current boss @returns {object} wire record */
 function snapBoss(b) {
   return {
-    k: b.key, x: r1(b.x), y: r1(b.y), hp: r1(b.hp), mhp: b.maxHp, ph: b.phase, tf: b.transformOn === false ? 0 : 1, st: b.state,
+    k: b.key, x: r1(b.x), y: r1(b.y), hp: r1(b.hp), mhp: b.maxHp, ph: b.phase, tf: b.transformOn === false ? 0 : 1, im: bossTfImmune(b) ? 1 : 0, st: b.state,
     it: r2(b.introT), ct: r2(b.castT), cd: r2(b.castDur), ac: b.act || null, rc: r2(b.recover), tm: r2(b.timer),
     dsh: r2(b.dashT), f: b.faceX, fl: r2(b.flashT), det: r2(b.dieT), bt: r2(b.breathT), bd: r2(b.breathDir),
     bl: Math.round(b.breathLen), bh: r2(b.breathHalf), mt: r2(b.moveT),
@@ -8190,7 +8251,7 @@ function reusableSnapBoss(sb) {
   return makeBoss(idx, players.length, game.cycle, players, game.difficulty);
 }
 function applySnapshotBossFields(b, sb) {
-  b.x = sb.x; b.y = sb.y; b.maxHp = sb.mhp; b.hp = sb.hp; b.phase = sb.ph; b.transformOn = sb.tf == null ? true : !!sb.tf; b.state = sb.st;
+  b.x = sb.x; b.y = sb.y; b.maxHp = sb.mhp; b.hp = sb.hp; b.phase = sb.ph; b.transformOn = sb.tf == null ? true : !!sb.tf; b.tfImmune = sb.im === 1; b.state = sb.st;
   b.introT = sb.it; b.castT = sb.ct; b.castDur = sb.cd; b.act = sb.ac; b.recover = sb.rc; b.timer = sb.tm;
   b.dashT = sb.dsh; b.faceX = sb.f; b.flashT = sb.fl; b.dieT = sb.det;
   b.breathT = sb.bt; b.breathDir = sb.bd; b.breathLen = sb.bl; b.breathHalf = sb.bh; b.moveT = sb.mt;

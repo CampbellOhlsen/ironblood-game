@@ -595,7 +595,7 @@ Host → guest snapshot built by `buildSnapshot()`:
 | `cy, ar, pr, df` | cycle, arena, practice index (`-1` = none), difficulty id |
 | `sg` | stage block `{ a: active, tot, kil, cl: clear timer, wv: wave (0 normal, 1 hard wave) }`; `wv` drives foe stats, while the pre-boss wave HUD/popups are hidden on every screen |
 | `fo, pk, ps` | stage foes (`snapEnemy`), pickups (`snapPickup`), players (`snapPlayer`) |
-| `b` | boss (`snapBoss`) or `null` |
+| `b` | boss (`snapBoss`) or `null`; includes `tf` (transformation toggle 1/0) and `im` (immune during the 50% transformation window 1/0) |
 | `tg, rg, pj` | telegraphs (`snapTelegraph`), rings (`snapRing`), projectiles (`snapProjectile`) |
 | `bs, tx` | bursts (`snapBurst`), floating text (`snapText`) |
 | `bn` | banner `{ ty, k, ti, sb, a, d }` or `null` |
@@ -706,6 +706,30 @@ which `applySnapshotBossFields` applies. `js/bosstransform.js` draws
 `drawBack` before and `drawFront` after the boss body, and `tintSprite`
 washes the boss sprite, only when `phase === 2`, not dying and `transformOn`
 is not false.
+
+50% transformation balance constants live together near the boss tuning in
+`js/game.js`: `BOSS_TRANSFORM_TAKEN_MUL = 0.75` (damage the transformed boss
+takes), `BOSS_TRANSFORM_DMG_MUL = 1.15` (damage the transformed boss deals)
+and `BOSS_TRANSFORM_SPEED_MUL = 1.06` (chase speed only). `bossTfActive(b)`
+is phase 2 with the toggle on; `bossTfImmune(b)` is true from the pending 50%
+trigger until the rage cast ends (never when the toggle is off or the boss is
+dying). `bossTransformDamage(b, raw)` is the single damage-taken choke point
+for melee, charged hits, boons and any damage-over-time: immune hits return
+0, transformed hits use 0.75× rounded down to at least 1, and phase-1 hits
+with the toggle on clamp at `floor(maxHp * .5)` so a trigger-frame burst
+cannot skip or kill through the transformation. `hitBossWithMelee()` blocks
+immune hits with only the `IMMUNE` floating cue (`tfImmune` guest fx), no
+health, score, combo or damage-number change. `bossTransformOutMul(b)` feeds
+`bd()`, and `idleBossSpeed()` applies the 1.06× chase speed; cast times,
+attack tells, recovery windows and ground markers are untouched.
+`snapBoss` sends `im: bossTfImmune(b) ? 1 : 0` next to `tf`, and
+`applySnapshotBossFields` sets `b.tfImmune = sb.im === 1` (missing `im` is
+not immune); guests mirror the host state and never run boss hit or kill
+code locally. With `boss.transformations` OFF, `bossTfActive`, `bossTfImmune`,
+the damage clamp, the damage-taken cut, the damage-output bump and the speed
+bump are all disabled. `js/art.js` draws `TRANSFORMING / IMMUNE TO DAMAGE`
+via `drawTransformShield()` / `drawBossImmuneLabel()` while `b.tfImmune` is
+set. Tests live in `tests/boss-phase2-balance.test.cjs`.
 `beginSession()` restores every default and clears stored overrides at page
 load, so changes last until reload. `IB.Tune` holds live key values read by
 `game.js`, `art.js`, `sprites.js`, `fxart.js` and `enemyart.js`

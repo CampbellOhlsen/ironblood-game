@@ -4492,6 +4492,31 @@
     c.restore();
   }
 
+  // 50% transformation immunity cue. Drawn while the trigger is pending or
+  // the rage cast runs, from the host-synced tfImmune flag (so guests see the
+  // same cue). It does not change the transformation overlays or hit areas.
+  function drawTransformShield(c, b, t) {
+    const col = b.aura || b.color || '#ffd27a';
+    const pulse = .5 + .5 * Math.sin(t * 8);
+    c.save();
+    c.globalAlpha = 1;
+    c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round';
+    const ly = -178;
+    c.font = '800 28px "Barlow Condensed", "Arial Narrow", sans-serif';
+    c.strokeStyle = 'rgba(4,6,8,.94)'; c.lineWidth = 7;
+    c.strokeText('TRANSFORMING', 0, ly);
+    c.fillStyle = `rgba(255,232,176,${.8 + .2 * pulse})`;
+    c.fillText('TRANSFORMING', 0, ly);
+    c.font = '700 17px "Barlow Condensed", "Arial Narrow", sans-serif';
+    c.strokeText('IMMUNE TO DAMAGE', 0, ly + 23);
+    c.fillStyle = rgba(col, .95); c.fillText('IMMUNE TO DAMAGE', 0, ly + 23);
+    c.restore();
+  }
+  function drawBossImmuneLabel(c, b, t) {
+    if (b.state === 'intro') drawSpawnShield(c, b, t);
+    else if (b.tfImmune) drawTransformShield(c, b, t);
+  }
+
   /* ============================================================
      BOSS SPAWN THEMES — one entrance per boss, drawn from the
      synced boss key and intro clock so every co-op client shows
@@ -5219,7 +5244,7 @@
     drawBossBody(c, b, t);
     drawBossTransformFront(c, b, t);
     if (introClip) c.restore();
-    if (b.state === 'intro') drawSpawnShield(c, b, t);
+    drawBossImmuneLabel(c, b, t);
     if (b.flashT > 0) drawBossFlash(c, b);
     c.restore();
   }
