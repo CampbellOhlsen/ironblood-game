@@ -35,8 +35,11 @@ Both call Node's built-in test runner and need no network.
   in `tests/leaderboard-state.test.cjs`; ready-flash helper, state and renderer
   tests live in `tests/readyflash.test.cjs`. The Worker presence and leaderboard
   tests live in `tests/presence.test.cjs` (19 tests, including IP/name limits and
-  the parallel same-IP atomic quota test). Round-6 abuse and accessibility
-  regressions live in `tests/round6.test.cjs` (7 tests).
+  the parallel same-IP atomic quota test, plus the token-guarded admin cleanup
+  route). Round-6 abuse and accessibility regressions live in
+  `tests/round6.test.cjs` (7 tests); round-7 failure/save-warning and round-8
+  save-versioning, storage-clear, focus and audio regressions live in
+  `tests/round7.test.cjs` (8 tests) and `tests/round8.test.cjs` (3 tests).
 - Split-helper tests live in `tests/art-splits.test.cjs`,
   `tests/boss-arena-splits.test.cjs`, `tests/game-splits.test.cjs`,
   `tests/small-splits.test.cjs` and `tests/sprite-fx-splits.test.cjs`.
@@ -54,19 +57,25 @@ Both call Node's built-in test runner and need no network.
   escaped leaderboard rows, no inline handlers, no external scripts, no
   `eval` / `new Function` / `document.write`, no webhook URLs). Keep them in
   sync when you move a helper or rename a constant.
-- The suite currently has 221 tests (core 77, leaderboard 4, leaderboard state
-  2, ready flash 3, perf 6, presence 19, UI 50, refactor 8, settings 8, art
+- The suite currently has 228 tests (core 78, leaderboard 5, leaderboard state
+  3, ready flash 3, perf 6, presence 20, UI 50, refactor 8, settings 8, art
   splits 6, boss/arena splits 4, game splits 7, small-module splits 3,
   sprite/fx splits 4, round-3 integration 4, round-6 7, round-7 failure and
-  save warning 8, complexity 1); `js/core.js` coverage is 100 % lines,
-  99.63 % branches and 100 % functions. `tests/presence.test.cjs` exercises
+  save warning 8, round-8 save/storage/focus 3, complexity 1); `js/core.js` coverage is 100 % lines,
+  99.46 % branches and 100 % functions. `tests/presence.test.cjs` exercises
   the Worker's presence and leaderboard routes (including the per-IP and
   per-name limits and limit-table cleanup) against a fake D1 database, and the
-  Worker and schema are deployed live on Freebuff Sites. The round-6 atomic
-  quota fix in `presence/worker.js` is source-only until that publish is
-  approved. `tests/round7.test.cjs` covers damaged-save detection and reset,
-  the title warning, save-quota and offline notices, guest offline exits,
-  dead-broker timeouts/errors and failed leaderboard submits.
+  earlier Worker build and schema are live on Freebuff Sites (preview). The
+  current `presence/worker.js` source (round-6 atomic quota fix plus the
+  round-8 guarded `POST /leaderboard/cleanup` route) is source-only until that
+  publish is approved; `presence/README.md` lists the exact bytes, hashes,
+  environment variable and cleanup payload. `tests/round7.test.cjs` covers
+  damaged-save detection and reset, the title warning, save-quota and offline
+  notices, guest offline exits, dead-broker timeouts/errors and failed
+  leaderboard submits. `tests/round8.test.cjs` covers old-save migration and
+  versioned writes, future-save backup/protection, storage cleared while open,
+  focus-loss pause/reset and audio resume; `tests/leaderboard.test.cjs` covers
+  the known-test filter and opt-in local board mode.
   `npm run test:coverage` must stay above the 80 % line and branch target.
 
 ## Check in a real browser

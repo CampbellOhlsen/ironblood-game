@@ -6,8 +6,10 @@ sprites, head-first sky rain, dash attack rule, button icons, Skarn spawn
 sprites, scrollable Saga Complete/ledger cards with Quit, guest snapshot list
 pooling, six legacy function rewrites, the presence Worker tests, and Part E:
 charge glow rework, Sigrún double-bit axe, block ring and F4 developer panel).
-Part D at the end of this file records the latest state; earlier Part A/B/C
-tables are kept as their original baselines.
+Part N at the end of this file records the latest state (audit round 8);
+earlier Part A/B/C tables and inventory counts are kept as their original
+baselines. Later splits added `js/core.js`, `js/settings.js` and
+`js/devpanel.js` after the baseline snapshot.
 Baseline: commit `655848d` (tree identical to `7f66d8b`)
 Scope: every project file (HTML, CSS, JavaScript, Python build tools, docs).
 
@@ -1049,7 +1051,7 @@ presence worker test now uses `https://ironblood-game.github.io`).
    localStorage `ironblood.devSettings`) and `js/devpanel.js` (lazy
    `#devPanel` with value readouts, Reset, Copy changed JSON, Download JSON,
    read-only JSON box). `js/game.js` gates F4 strictly on
-   `devGateName() === 'Cam'` (no panel DOM built, no panel code, no hint for
+       `devGateName() === devName` (the configured developer gate name; no panel DOM built, no panel code, no hint for
    any other name), lets F4 bubble from focused controls so it closes, pauses
    the simulation and input while open, and keeps `onKeyDown` under 10
    decisions via `devKeyGuard`. `js/art.js`, `js/sprites.js`, `js/fxart.js`,
@@ -1061,7 +1063,7 @@ presence worker test now uses `https://ironblood-game.github.io`).
 
 - `node --test tests/*.test.cjs`: **156 tests, 156 pass, 0 fail** — core 73,
   perf 6, presence 12, UI 49, refactor 8, settings 8.
-- `tests/settings.test.cjs` (new, 8 tests): strict `Cam` gate (other names get
+- `tests/settings.test.cjs` (new, 8 tests): strict configured developer gate name (other names get
   no panel, no reload, no hints), 52-key registry defaults/ranges/colours and
   every key wired to its consumer, changed-only JSON export/storage shape,
   reset and no auto-load, F4 handler/static guards, lazy panel controls,
@@ -1142,7 +1144,7 @@ SHA-256 matching local for `index.html`, `style.css`, `js/game.js`,
   ready pulse at the ready moment (peak 1, zero by 0.233 s with default
   220 ms; colours Halvar `#cfe4f7`, Sigrún `#ff7a33`, Astrið `#ffd76a`,
   Björn `#ff6a5a`) and released as heavy charged hits (`charge: 2`);
-  screenshot `shots/99-live-ready-desktop.png`. F4 opened with 54 controls,
+  screenshot `shots/99-live-ready-desktop.png`. F4 opened with 54 setting controls (59 live controls),
   `charge.readyFlash` 0.5 and `charge.readyFlashMs` 400 updated the computed
   pulse and readouts live, 0 turned it off, reset restored defaults, and a
   non-dev name built no panel. The shared board showed
@@ -1267,7 +1269,7 @@ boss under-50 % transformation work was not started.
   charging held for 1.15 s opened the ready window once (`chargeReadyFired`
   true, `chargeReadyT` 0.93 s, `chargeReadyFlashAt` set); leaderboard opened
   with 5 rows and `SHARED ONLINE · 5 RUNS`; name/class save survived a reload;
-  `Cam` opened F4 with 54 controls and closed again; a two-tab co-op room
+  the configured developer gate name opened F4 with 54 setting controls and closed again; a two-tab co-op room
   reached lobby with `HOST`/`GUEST` and started a two-player stage with the
   guest receiving welcome and players; a PvP room reached lobby with
   `HOST`/`RIVAL` and started a two-player duel with `pvp: true`. Console
@@ -1300,17 +1302,17 @@ boss under-50 % transformation work was not started.
   bosses spawned in all five arenas, the held charge lit the ready window once
   (`chargeReadyFired` true, timestamp set), the shared board showed
   `SHARED ONLINE · 5 RUNS` with 5 rows, name/class save survived a reload, F4
-  opened with 54 controls and closed again. Console errors and failed requests:
+  opened with 54 setting controls (59 live controls) and closed again. Console errors and failed requests:
   none.
 - **Live desktop 2560×1440:** same class/boss/arena coverage, ready charge,
-  shared board, save reload and F4 (54 controls, panel height 1440). During
+  shared board, save reload and F4 (54 setting controls, 59 live controls, panel height 1440). During
   the live Níðhöggr fight: 60.2 fps, avg 16.59 ms, p95 16.7 ms, max 16.8 ms,
   282.5 draw calls/frame, JS heap 7 MB, 0 long tasks. Console errors and failed
   requests: none.
 - **Live phone 844×390 touch:** `.touch` body class, touch UI visible for all
   four classes, all ten bosses/arenas, shared board 5 rows online, touch hold
   on the attack button lit the ready window once (`chargeReadyFired` true),
-  F4 opened with 54 controls in a 390 px tall panel that fits the viewport
+  F4 opened with 54 setting controls (59 live controls) in a 390 px tall panel that fits the viewport
   and closed. Console errors and failed requests: none.
 - **Live co-op:** two isolated fresh contexts on the live URL created room
   `V4P4G4`, reached the CO-OP RAID lobby with `HOST`/`GUEST`, started with
@@ -1408,15 +1410,17 @@ boss under-50 % transformation work was not started.
   `chargeReadyT` 0.73 / 0.58 / 0.42 / 0.20 s) and released as a heavy tier-2
   attack. All ten bosses spawned in their five arenas. The shared board showed
   `SHARED ONLINE · 5 RUNS` with 5 rows. A `SKADI`/Sigrún save survived a
-  reload. F4 did nothing for a non-dev name (panel not built); `Cam` opened
-  54 controls in a 720 px panel that fits the 720 px viewport and closed via
+  reload. F4 did nothing for a non-dev name (panel not built); the configured
+  developer gate name opened 54 setting controls (59 live controls with
+  buttons and JSON box) in a 720 px panel that fits the 720 px viewport and closed via
   F4. Clean load: 0 console errors and 0 failed requests. During the live
   Níðhöggr fight: 57.0 fps, avg 17.55 ms, p95 33.2 ms, max 33.4 ms, 293.6
   draw calls/frame, JS heap 19.2 MB, 0 long tasks.
 - **Live desktop 2560×1440:** same four-class, ten-boss/five-arena, ready
   charge (Sigrún `chargeReadyFired` true, `chargeReadyT` 0.20 s, heavy tier
   2), shared board (5 rows, `SHARED ONLINE · 5 RUNS`), save reload and F4
-  checks (non-dev blocked; `Cam` 54 rows, 1440 px tall panel fits 1440 px).
+  checks (non-dev blocked; the configured developer gate name opened 54 setting
+  controls / 59 live controls, 1440 px tall panel fits 1440 px).
   Console errors and failed requests: none. During the live Níðhöggr fight:
   57.3 fps, avg 17.45 ms, p95 16.8 ms, max 33.4 ms, 292.2 draw calls/frame,
   JS heap 25.1 MB, 0 long tasks.
@@ -1427,8 +1431,9 @@ boss under-50 % transformation work was not started.
   0.58 / 0.42 / 0.20 s, `.down` and `touchAttack` true while held) and released
   as a heavy tier-2 attack. All ten bosses spawned in their five arenas. The
   shared board showed 5 rows online. The save survived a reload. F4 was
-  blocked for a non-dev name; `Cam` opened 54 controls in a 390 px panel that
-  fits the 390 px viewport and closed. Console errors and failed requests:
+  blocked for a non-dev name; the configured developer gate name opened 54
+  setting controls (59 live controls total) in a 390 px panel that fits the
+  390 px viewport and closed. Console errors and failed requests:
   none. During the live Níðhöggr fight: 58.3 fps, avg 17.14 ms, p95 16.8 ms,
   max 33.4 ms, 294.9 draw calls/frame, JS heap 25.1 MB, 0 long tasks.
 - **Live co-op:** two isolated fresh contexts created room `B4VK6J`, reached
@@ -2342,3 +2347,153 @@ existing Freebuff Sites project for `presence/` (site id
   checks as well as player runs; the Worker has no delete endpoint, so those
   entries were not removed.
 - No new functional defect remained after the round-7 checks.
+
+## Part N. 2026-12-29 audit round 8: clean shared board, cleanup source, save versioning, audio/focus and sweep
+
+### Findings and fixes
+
+1. **Shared board held 30 audit/soak entries.** The Worker source now has a
+guarded admin route `POST /leaderboard/cleanup` (`handleLeaderboardCleanup`,
+`cleanupAuthorized`, `cleanupIdsList`, `parseCleanupBody`, `deleteRunsByIds`):
+`Authorization: Bearer <env.LEADERBOARD_ADMIN_TOKEN>` is compared in constant
+time, bodies are capped at 8192 bytes, 1–500 unique ids matching
+`^[A-Za-z0-9-]{4,48}$` are validated, only those ids are deleted in chunks of
+100, and the reply is `{ ok: true, deleted, count }`. Missing token = 503
+`cleanup_disabled`, wrong token = 403 `forbidden`, bad body = 400
+`bad_request`, oversize = 413 `too_large`, other methods = 405
+`method_not_allowed`; re-runs are idempotent. The route is source-only and
+was not published. On the client, `js/leaderboard.js` filters the 30 known
+audit/soak ids plus any `probe-` id (`KNOWN_TEST_RUN_IDS`, `isKnownTestRun`,
+`filterTestRuns`) from shared replies and merges, and adds an opt-in local
+board (`?board=local`, `window.IRONBLOOD_LOCAL_BOARD = true`,
+`window.IRONBLOOD_BOARD_MODE = 'local'` or
+`localStorage.ironblood.boardMode = 'local'`): `fetchRuns` returns `[]` and
+`submitRun` echoes the cleaned run without any shared GET/POST, and the status
+line reads `LOCAL BOARD · AUDIT MODE — NOT SHARED`. `js/game.js` uses
+`localBoardOnly`, `beginSharedFetch`, `submitLocalRun` and `submitRemoteRun`
+to keep every function under 10 decisions. Live: default board showed
+`SHARED ONLINE · 0 RUNS` with 0 rows (no known junk entries); `?board=local`
+showed `LOCAL BOARD · AUDIT MODE — NOT SHARED` with zero requests to the
+shared endpoint (`shots/r8-leaderboard-clean.png`).
+2. **Save versioning, future saves and storage cleared while open.**
+`Core.SAVE_VERSION = 3`; `parseSaveVersion`/`parseSaveState` report a newer
+version as `{ value: null, damaged: false, future: true }`; older or
+version-less saves migrate. `writeSave` appends `version: 3`. A future save is
+backed up raw under `ironblood.save.future`, the main key is removed, fresh
+defaults load and the title alert shows `SAVE FROM A NEWER VERSION`; if the
+backup write fails the main key stays and `saveFutureProtected` blocks
+overwrite. A `storage` event with a `null` save key resets the menu through
+`freshSaveAfterClear`, sets `saveCleared` and shows `SAVED PROGRESS WAS
+CLEARED`; a live run keeps playing and shows `SAVED PROGRESS WAS CLEARED IN
+ANOTHER TAB. THIS RUN CONTINUES; SAVED PROGRESS WILL RESET WHEN IT ENDS.`; a
+cleared best-score key resets the best to 0. Live: old save loaded RUNE /
+sigrun / boss 3 / best 450 without warning and wrote version 3; future save
+(v99) backed up intact, left the main key empty, loaded fresh defaults and
+showed the alert; clearing save and best from a second tab reset the menu
+(`name: ''`, `class: bjorn`, best 0) and showed `SAVED PROGRESS WAS CLEARED`,
+while clearing during a run left `game.state: playing` with the notice
+visible. Screenshots `shots/r8-future-save.png`, `shots/r8-cleared-save.png`.
+3. **Audio and focus behaviour.** Audio starts locked before any gesture
+(`unlocked: false`, `context: none`, loaded 0); the first real click unlocks
+it and starts the `fight` track; pausing sets `musicDuck` 0.45 and resuming
+returns it to 1; blur resets input and pauses solo/host play (guest and open
+developer panel stay running); `resumeAudioContext()` on focus/visible
+resumes a suspended context and mute state syncs through `storage`. Live:
+window blur during a solo fight paused the game; P resumed it; SOUND OFF set
+master gain 0; music 37 and effects 62 plus SOUND OFF survived a reload with
+sliders at 37/62. Live checks had zero console errors and zero failed
+requests.
+4. **Docs and code sweep.** Removed dead `openEndRunFromMenu` and the unused
+`diffPick`, `lobbyClassPick`, `endBoard` and `lbBoard` ids; fixed the Worker
+wording (D1 stores runs, GET returns the top 500); documented cleanup, local
+board mode, save versioning, storage clear, focus loss and audio; clarified
+F4 as 54 setting controls plus 3 buttons and a JSON box (59 live controls);
+added `presence/cleanup-round8.json` with the exact 30-id payload; updated
+the live Round-4 rank note and Part references; replaced the developer gate
+literal in documentation prose with "configured developer gate name";
+updated test counts and coverage.
+
+### Live checks (Chromium, 2026-12-29)
+
+- **Desktop 1280×720:** clean board (`SHARED ONLINE · 0 RUNS`, 0 rows);
+  all four classes (unarmed 135 HP, spear 100 HP, sword 125 HP, axe 100 HP);
+  Bjorn charge ready (`charging: true`, `chargeReadyT: 0.45`,
+  `chargeReadyFired: true`, status `CHARGE READY · RELEASE`, release attack);
+  all 10 practice rounds across arenas 0–4; F4 blocked for a non-dev name,
+  opened 54 setting inputs + 4 buttons + 1 textarea (59 live controls) in a
+  720 px panel, closed via F4. Zero console errors/failed requests.
+- **Desktop 2560×1440:** no scroll overflow (2560×1440), start visible, board
+  clean, all four classes, Sigrún charge ready (`chargeReadyT: 0.57`,
+  `chargeReadyFired: true`), all 10 rounds/5 arenas, F4 54 setting controls
+  (59 total) in a 1440 px panel and closed, save RUNE/sigrun/hard/version 3
+  survived reload. Zero console errors/failed requests.
+- **Phone 844×390 touch:** `.touch` active, no overflow (844×390), start inside
+  viewport; all four classes with STRIKE/SPEAR/SWORD/AXE labels; touch STRIKE
+  hold gave `touchAttack: true`, `.down`, `charging: true`, `chargeReadyT:
+  0.067`, `chargeReadyFired: true`, release attacked; all 10 rounds/5 arenas
+  with touch UI visible; F4 59 live controls in a 390 px panel and closed;
+  clean board. Screenshot `shots/r8-phone-ready.png`. Zero console errors or
+  failed requests.
+- **Co-op:** two fresh contexts (local board mode) created room `23XRXM`,
+  reached `CO-OP RAID` with both rosters (`BJORN HOST` / `HALVAR`), host
+  started, both pages `playing`, 2 players, stage active, guest mode. Zero
+  errors. **PvP:** room `W2C7KJ`, both reached `PVP DUEL 1V1` (`BJORN HOST` /
+  `ASTRIÐ`), host started, both `playing`, `pvp: true`, 2 players, no stage
+  and no boss. Zero errors.
+- **Cross-browser:** Firefox 1589 and WebKit 2413 could not launch in this VM:
+  Firefox fails with `libmozgtk.so` / missing GTK libraries and WebKit with
+  `libatk-1.0.so.0: cannot open shared object file`; no root/sudo is available
+  to install OS libraries. Firefox/WebKit live runs remain unverified.
+- **Tests:** `node --test tests/*.test.cjs` → **228 tests, 228 pass, 0 fail**;
+  `npm run test:coverage` → `js/core.js` **100 % lines, 99.46 % branches,
+  100 % functions**; `node --check` passed on `js/core.js`, `js/game.js`,
+  `js/audio.js`, `js/leaderboard.js` and `presence/worker.js`. New
+  `tests/round8.test.cjs` (3 tests); updated core, leaderboard,
+  leaderboard-state, presence, round3-integration, round7 and refactor tests.
+- **Deploy:** code commit
+  `2b96cf1f80d15cc03a2255275d3b0567d5317cca` (tree
+  `bfc232f538c3a2e348e2bfbbbe7171b816f8d1fc`) published to GitHub Pages;
+  Pages build `built` at 2026-12-29T01:44:35Z. Cache-busted live SHA-256
+  matched local for `index.html`, `js/game.js`, `js/core.js`, `js/audio.js`,
+  `js/leaderboard.js` and `presence/worker.js`. Docs and the cleanup payload
+  are published in a separate follow-up commit.
+
+### Worker publish payload (not sent, left for approval)
+
+The live Worker still runs its earlier source; the round-6 atomic quota fix
+and round-8 guarded cleanup route are source-only. Send the exact workspace
+bytes to the existing Freebuff Sites project for `presence/` (site id
+`b5db6ba3-9c9f-4993-959d-98a89a08cfba`):
+
+| Item | Value |
+|---|---|
+| Worker module | `presence/worker.js`, 20,406 bytes, SHA-256 `41102abb9bc4fdc84cc52b652093f8dd41b83d00bd4f263572200659bec4f9fa` |
+| Manifest | `presence/manifest.json`, 153 bytes, SHA-256 `fe16b247f5c4312c34f4d4acf85fbb2629332a7bf76d7a8bba38b50b1375607d`; entrypoint `worker.js`, compatibility date `2026-12-01`, one ESM module `worker.js` |
+| D1 binding | `PRESENCE_DB` (unchanged) |
+| Environment variable | `LEADERBOARD_ADMIN_TOKEN` = long random admin secret (missing gives 503 `cleanup_disabled`) |
+| Schema | `presence/schema.sql`, 987 bytes, SHA-256 `6a57f4d0372bfb5624f7c8065eea0e6afa9b2d84d79fd8866bc5aaf6c8c9b46f` (unchanged) |
+| Cleanup payload | `presence/cleanup-round8.json` (`{"ids":[...30 known audit ids...]}`) |
+
+After publishing and setting the secret, remove the 30 known junk rows:
+
+```sh
+curl -sS -X POST https://ironblood-presence-qga9kt-preview.freebuff.site/leaderboard/cleanup \
+  -H "Authorization: Bearer $LEADERBOARD_ADMIN_TOKEN" \
+  -H "Origin: https://campbellohlsen.github.io" \
+  -H "Content-Type: text/plain" \
+  --data-binary @presence/cleanup-round8.json
+```
+
+Expected reply `{"ok":true,"deleted":30,"count":0}` when no other runs
+exist. Until then the client filter hides the known ids from players.
+
+### What is left after round 8
+
+- The Worker production publish still needs an explicit yes; until then the
+  live service runs the pre-round-6 quota SQL and has no cleanup route. The
+  client filter already hides the known audit entries from players.
+- Firefox and WebKit live runs are blocked by missing OS shared libraries in
+  this VM (`libgtk-3` / `libatk-1.0`); they could not be verified here.
+- Bosses under 50 % and physical phone hardware were left untouched as
+  instructed.
+- No new functional defect remained in the Chromium live checks.

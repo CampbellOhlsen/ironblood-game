@@ -21,6 +21,7 @@ browser as `IB.Core` and in Node with `require('./js/core.js')`.
 | `CHARGE_WARN_TIME` | `2` | Last seconds of the ready window that flash as a warning |
 | `BOON_SCALE` | `{ hp: 0.40, dmg: 0.28, speed: 0.07 }` | Boss gain per point of party boon power |
 | `VOLUME_DEFAULT` | `100` | Default volume percent for music and sound effects |
+| `SAVE_VERSION` | `3` | Current save schema version written by `writeSave`; older or missing versions migrate, newer versions are reported as `future` |
 | `BOON_POOLS` | `{ bjorn, astrid, halvar, sigrun }` | `{ own: [[id, weight], ...], common: [id, ...] }` |
 
 ### Math and formatting
@@ -139,7 +140,7 @@ All coordinates are arena units. Shapes use the squashed ground ellipse
 |---|---|---|
 | `sortRuns(list)` | new array | Sort by `score` desc, then `at` desc, then `id` asc. Input is not mutated. |
 | `parseVolume(v)` | number | Saved volume percent: whole number 0–100; missing or invalid input gives `VOLUME_DEFAULT` (100). |
-| `parseSaveState(raw, opts)` | `{ value, damaged }` | Parse a stored save JSON string and report whether it was damaged. `null` or a missing key gives `{ value: null, damaged: false }`; an empty object is a valid fresh save. Bad JSON, arrays, a non-object root or wrong field types set `damaged: true` while `value` still holds the normalised save (or `null` for unreadable input). Numeric strings accepted by `parseSave` still count as valid. `loadSave()` uses `damaged` to reset the save and show the title warning. |
+| `parseSaveState(raw, opts)` | `{ value, damaged, future? }` | Parse a stored save JSON string and report whether it was damaged or from a newer version. `null` or a missing key gives `{ value: null, damaged: false }`; an empty object is a valid fresh save. Bad JSON, arrays, a non-object root or wrong field types set `damaged: true` while `value` still holds the normalised save (or `null` for unreadable input). A numeric `version` greater than `SAVE_VERSION` sets `future: true` with `value: null`; missing or older versions migrate normally. Numeric strings accepted by `parseSave` still count as valid. `loadSave()` uses `damaged` to reset the save and show the title warning, and backs up a future save under `ironblood.save.future` before resetting. |
 | `parseSave(raw, opts)` | object or `null` | Parse a save JSON string and return only its normalised value (`parseSaveState(raw, opts).value`). `null` for missing, unreadable, array or non-object input. `opts`: `{ upgradeIds, classIds, difficultyIds, bossCount, nameAllowed }` (`bossCount` must be a positive integer; invalid values fall back to 10). Output: `{ cycle, highestBoss, runActive, upgrades, name, nameRejected, class, difficulty, blood, bestScore, musicVol, sfxVol, boonsSeen, boonsPicked }`. Clamps `cycle` 1–999, `highestBoss` 0–`bossCount`, caps `upgrades` at 500, drops unknown ids, sets `nameRejected` and clears `name` if `nameAllowed(name)` is false. Arrays are rejected; wrong field types fall back to defaults and are reported as `damaged` by `parseSaveState`. `runActive` is true only below `bossCount`; an explicit boolean is kept, a missing or non-boolean flag falls back to old-save inference (`highestBoss > 0`, or `cycle > 1` with `highestBoss === 0`; a completed cycle at `highestBoss === bossCount` is inactive). Missing volume fields load as 100; missing boon history loads as `[]`. |
 | `resolvePlayerName(raw, fallback, isAllowed)` | `{ name, rejected }` | Lobby name rule. Cleans `raw`; an empty field returns the cleaned `fallback` (or `'VIKING'`). If `isAllowed` is given and refuses the raw or cleaned name, returns the fallback with `rejected: true`. |
 | `cleanParty(list, classIds, maxPlayers = 4)` | array | Copies co-op party members as `{ name, cls, dmg }` with a clean name (`'VIKING'` fallback), a valid class id (first id or `'bjorn'`) and whole damage ≥ 0 (non-finite damage becomes 0). Non-arrays give `[]`. A cap of `0`, a negative number or `NaN` gives `[]`; fractional caps round down; `Infinity` means no cap. |
@@ -151,6 +152,8 @@ All coordinates are arena units. Shapes use the squashed ground ellipse
 | `volumePanelKey(state, muted, menuOpen, pauseOpen)` | `'menu'`, `'pause'` or `''` | Which volume panel to show. `muted` (SOUND off) always gives `''`. Otherwise a visible pause screen gives `'pause'`, a visible title screen in state `'menu'` gives `'menu'`, and a fight or lobby gives `''`. Hidden sliders keep their saved levels. |
 
 The round-3 co-op wire additions are monotonic counters: every guest input packet carries `sq` (`net.inputSeq`) and every host snapshot carries `q` (`net.snapSeq`). The host drops an input with `sq` at or below the last accepted value for that player, and the guest drops a snapshot with `q` at or below `net.lastSnapSeq`. Packets without `sq`/`q` (an older peer) are still accepted. The host and guest reset these counters on welcome, new peer, restart and rejoin. `writeSave()` returns false and the title screen keeps `SAVE UNAVAILABLE — STORAGE IS FULL OR BLOCKED. PROGRESS IS NOT SAVED ON THIS DEVICE.` when a save write fails; a later successful save clears the note, and a `storage` event for `ironblood.save.v2` applies another tab's save without a reload.
+
+Round-8 save layer: `writeSave()` appends `version: Core.SAVE_VERSION` (3); old saves without a version migrate in place. `loadSave()` calls `Core.parseSaveState`; when `future` is true it backs up the raw value under `ironblood.save.future` (preserving any existing back-up is not overwritten; if the write fails the main key stays and `saveFutureProtected` blocks `writeSave` from overwriting it), removes the main key, resets to defaults, sets `saveFuture` and shows a `SAVE FROM A NEWER VERSION` title alert. Cross-tab `storage` events apply a future save as protected, and a `null` new value for the save key resets the menu via `freshSaveAfterClear`, sets `saveCleared` and shows `SAVED PROGRESS WAS CLEARED`; during an active run the run stays playable and a warning notice tells the player progress was cleared elsewhere. `onWindowBlur` and hidden `visibilitychange` call `resetInput()` and `pauseOnFocusLoss()` (pauses solo/host play, not guests or while the developer panel is open). Audio adds `resumeAudioContext()` on focus/visible and keeps mute state in sync across tabs.
 
 Round-7 save and failure layer: `loadSave()` calls `Core.parseSaveState`; when `damaged` is true it resets to defaults, removes `ironblood.save.v2`, sets `saveDamaged` and shows `#saveWarning` (`role="alert"`) with `SAVED PROGRESS WAS DAMAGED` and the plain-language reset copy. `writeSave()` still sets `saveWriteFailed` on quota/blocked storage; `#gameNotice` (`role="status"`, prefixed `game-notice`) now shows priority save failure > offline > transient flash. During play the quota message is `SAVE UNAVAILABLE — STORAGE IS FULL OR BLOCKED. PROGRESS IS NOT SAVED ON THIS DEVICE.` and clears after the next successful write; on a visible menu the note sits in `#menuStatus` instead. `onBrowserOffline()` / `onBrowserOnline()` drive `browserOffline`, `offlineMessage` and notices: solo and host play keep going with `OFFLINE — NO CONNECTION. PROGRESS SAVES ON THIS DEVICE.`; a guest lobby/raid/duel returns to the menu with `guestOfflineMessage()` (`OFFLINE — THE RAID ENDED. YOU CAN PLAY SOLO UNTIL YOU RECONNECT.`, `OFFLINE — THE DUEL ENDED. YOUR SOLO SAGA IS UNCHANGED.` or the joining variant); reconnecting flashes `BACK ONLINE.` and refreshes presence/board. `submitSharedRun` failures flash `SHARED LEDGER UNAVAILABLE — THIS RUN IS SAVED ON THIS DEVICE.`. PeerJS host setup has an 8-second `onHostOpenTimeout` watchdog (`clearHostOpenTimer`, `hostOpenFailed`, `failHostPeer`), unavailable-id exhaustion fails instead of hanging, guest broker errors use `BROKER_FAIL_NOTE` (`Could not reach the online service. Check your connection and leave to try again.`) and exit to a playable menu. `onHostOpenTimeout`, `guestOfflineMessage`, `activeNotice`, `renderGameNotice` and `flashGameNotice` are internal helpers checked by `tests/round7.test.cjs`.
 
@@ -415,8 +418,12 @@ request and match `presence/schema.sql`.
 | `ENDPOINT` | `https://ironblood-presence-qga9kt-preview.freebuff.site/leaderboard` |
 | `mergeRuns(local, remote)` | Merge local and shared runs by `id` (shared wins duplicates), sorted score desc, newest `at` first, then `id`. Returns a new array. |
 | `parseRunsResponse(data)` | Returns `data.runs` when it is an array, else `null`. |
-| `fetchRuns(opts)` | `GET` the shared list (`no-store`, credentials omitted, 7 s timeout); rejects on HTTP/network/JSON errors. |
-| `submitRun(run, opts)` | `POST` a run as `text/plain` JSON; rejects invalid input or a reply without the saved run. |
+| `fetchRuns(opts)` | `GET` the shared list (`no-store`, credentials omitted, 7 s timeout); rejects on HTTP/network/JSON errors. Known test runs are filtered out and local mode returns `[]` without network. |
+| `submitRun(run, opts)` | `POST` a run as `text/plain` JSON; rejects invalid input or a reply without the saved run. In local mode it echoes the cleaned run without posting. |
+| `BOARD_MODE_KEY` | localStorage key `ironblood.boardMode`; value `'local'` enables the opt-in local board. |
+| `LOCAL_STATUS` | Status line text in local mode: `LOCAL BOARD · AUDIT MODE — NOT SHARED`. |
+| `KNOWN_TEST_RUN_IDS`, `isKnownTestRun(runOrId)`, `filterTestRuns(list)` | Known audit/soak ids (`probe-` prefix or recorded test ids), predicate and list filter. |
+| `isLocalMode(opts)` | True when `?board=local`, `window.IRONBLOOD_LOCAL_BOARD === true`, `window.IRONBLOOD_BOARD_MODE === 'local'` or localStorage `ironblood.boardMode === 'local'`; `opts.localMode` overrides. |
 
 The Worker serves `GET /leaderboard` as `{ runs, limit: 500 }` and origin-checked
 `POST /leaderboard`. POST bodies are streamed with the same cancellation above
@@ -437,7 +444,15 @@ slot, so a real retry can update its run at once. Stale rows in
 `leaderboard_ips` and `leaderboard_names` are deleted at most every 60 s per
 database (`WeakMap`); malformed stored limit rows reset to a fresh quota or
 do not block the post. Accepted posts update the name timestamp after the run
-upsert.
+upsert. `POST /leaderboard/cleanup` requires `Authorization: Bearer
+<env.LEADERBOARD_ADMIN_TOKEN>` and a JSON `{ "ids": [...] }` body (1–500
+unique ids matching `^[A-Za-z0-9-]{4,48}$`, body up to 8192 UTF-8 bytes),
+deletes only those ids in chunks of 100 and returns `{ ok: true, deleted,
+count }`. Missing token = 503 `cleanup_disabled`, wrong token = 403
+`forbidden`, bad body = 400 `bad_request`, oversize = 413 `too_large`, other
+methods = 405 `method_not_allowed`; it is idempotent. The route is in the
+Worker source and is not yet published to the live service; the client hides
+known test ids in the meantime.
 
 In `js/game.js`, a failed shared fetch clears the cached shared runs and shows
 `SHARED LEDGER UNAVAILABLE — SHOWING SAVED RUNS ON THIS DEVICE`, so stale
@@ -472,7 +487,7 @@ and browser checks rely on:
 |---|---|
 | `game` | Live state: `state`, `time`, `roundIndex`, `arena`, `cycle`, `score`, `difficulty`, `practice`, `paused`, `stageActive`, `stageTotal`, ... |
 | `players`, `enemies`, `boss`, `telegraphs`, `rings`, `projectiles`, `pickups`, `particles`, `texts`, `bursts` | Active entity lists. |
-| `save`, `writeSave()`, `loadSave()` | Save data (keys: `ironblood.save.v2`, `ironblood.best`, `ironblood.runs.v1`). `loadSave()` sets `saveDamaged` and shows `#saveWarning` when `Core.parseSaveState` reports damage; `writeSave()` sets `saveWriteFailed` and updates `#menuStatus`/`#gameNotice`. |
+| `save`, `writeSave()`, `loadSave()` | Save data (keys: `ironblood.save.v2`, `ironblood.best`, `ironblood.runs.v1`). `loadSave()` sets `saveDamaged` (or `saveFuture` / `saveFutureProtected` for a newer version) and shows `#saveWarning`; `writeSave()` writes `version: Core.SAVE_VERSION`, sets `saveWriteFailed` and updates `#menuStatus`/`#gameNotice`. Storage cleared in another tab is handled by `freshSaveAfterClear`/`handleExternalSaveCleared` with `saveCleared`. |
 | `sharedRuns`, `sharedBoardState`, `sharedBoardRows()`, `refreshSharedBoard()`, `recordRun(entry)` | Shared online leaderboard state and actions: boot/open fetch, merged local+shared rows, and finished-run save plus POST. |
 | `beginUpgradePhase()` | Opens the boon pick screen (used by tests). |
 | `net` | Online transport state: `{ peer, conn, conns, mode, code, status, welcome, myId, retryTimer, timeoutTimer, closeTimers, lastSnapAt, lastFullSnapAt, structSig, lastInputAt, lastInputSig, lastInputSentAt, pvp, lastHostSeenAt, ... }`. `conns` is a `Map` keyed by peer id (entries also track `lastSeen` for the PvP drop timeout); `closeTimers` is a `Set` of pending delayed connection closes. `pvp` selects the 2-fighter duel room and match rules. |
@@ -624,7 +639,7 @@ Snapshot versioning: fields are only added, never renamed without updating
 `js/settings.js` defines the 54-key developer settings registry in `IB.Settings`:
 `storageKey`, `devName`, `groups`, `defs` (each `{ group, key, label, type,
 default, min?, max?, step?, unit?, auto?, autoNote?, onLabel? }`), `tune`,
-`isDevName(name)` (true only for `'Cam'`), `get(key)`, `set(key, raw)`
+`isDevName(name)` (true only for the configured developer gate name), `get(key)`, `set(key, raw)`
 (clamped and rounded range, `#rrggbb` colour, boolean toggle), `reset()`,
 `beginSession()`, `validate(key, raw)`, `exportObject()`, `exportJson()`,
 `formatValue(def, value)` (range values with unit `ms` render as `"<n> ms"`),
@@ -644,7 +659,8 @@ changed).
 `js/devpanel.js` exposes `IB.DevPanel` with `toggle()`, `open()`, `close()`,
 `isOpen()`, `isBuilt()`, `refresh()`. The DOM (`#devPanel`) is built lazily on
 the first `open()`, which only the gated F4 handler calls after
-`isDevName(enteredName)`. It contains 54 controls with `#devSet_<key>` ids,
+`isDevName(enteredName)`. It contains 54 setting controls with `#devSet_<key>` ids,
+plus Reset/Copy/Download buttons and the read-only JSON box (59 live controls total),
 current-value `<span data-val-for="key">` readouts, Reset / Copy / Download
 buttons, the read-only `#devJson` box, and a scrolling group list. Panel
 events stop propagation so game input never sees them, while F4 keydown is

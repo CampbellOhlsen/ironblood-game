@@ -8,6 +8,48 @@ All notable changes to IRONBLOOD are listed here. The format follows
 
 ### Added
 
+- 2026-12-29: audit round 8: clean shared board (guarded cleanup source,
+  local-board opt-in and client test filter), save versioning, storage-cleared
+  handling, focus-loss pause, audio resume/persistence and docs/code sweep.
+  **Shared board:** the Worker source adds token-guarded
+  `POST /leaderboard/cleanup` (`LEADERBOARD_ADMIN_TOKEN`, `{ "ids": [...] }`,
+  body cap 8192 bytes, 1–500 valid unique ids, chunks of 100, idempotent,
+  returns `{ ok, deleted, count }`, 503/403/400/413/405 errors); it is
+  source-only and was not published. `js/leaderboard.js` hides the 30 known
+  audit/soak ids plus any `probe-` id and supports an opt-in local board
+  (`?board=local`, window flags or `localStorage.ironblood.boardMode =
+  'local'`) that skips shared GET/POST and shows `LOCAL BOARD · AUDIT MODE —
+  NOT SHARED`. Live default board showed `SHARED ONLINE · 0 RUNS` with 0
+  rows; local mode made no shared requests (`shots/r8-leaderboard-clean.png`).
+  **Saves:** `Core.SAVE_VERSION = 3`; old/version-less saves migrate and
+  writes carry the version; a newer-version save is backed up under
+  `ironblood.save.future` (or left untouched and protected if backup fails)
+  and shows `SAVE FROM A NEWER VERSION`; storage cleared in another tab
+  resets the menu with `SAVED PROGRESS WAS CLEARED`, resets a cleared best
+  score to 0, and leaves a live run playable with a warning notice. Live
+  checks covered old save RUNE/sigrun/boss 3/version 3, future v99 backup and
+  warning, and two-tab clear in menu and mid-run (`shots/r8-future-save.png`,
+  `shots/r8-cleared-save.png`). **Audio/focus:** audio starts locked before
+  the first click, resumes on gesture/focus, pauses duck music to 0.45 and
+  resume to 1, mute/volume (37/62) persist across reload; blur/visibility
+  loss resets input and pauses solo/host play (not guests or the open
+  developer panel). Live window blur paused, P resumed, SOUND OFF and 37/62
+  persisted across reload. **Sweep:** removed dead `openEndRunFromMenu` and
+  unused ids `diffPick`, `lobbyClassPick`, `endBoard`, `lbBoard`; fixed Worker
+  store/limit wording, publish status, test counts, F4 59-live-control count,
+  Round-4 rank claim and gate-name prose; added
+  `presence/cleanup-round8.json`. **Checks:** 228 tests pass; `js/core.js`
+  coverage 100 % lines, 99.46 % branches, 100 % functions. Live Chromium
+  1280×720, 2560×1440 and 844×390 touch: every class, all 10 practice
+  rounds/5 arenas, charge-ready light-up, F4 gate/panel, clean board, saves,
+  co-op room `23XRXM` and PvP room `W2C7KJ`, zero console errors/failed
+  requests. Firefox 1589 and WebKit 2413 could not launch here (missing
+  `libgtk-3` / `libatk-1.0.so.0` OS libraries, no root), so they remain
+  unverified. Code commit `2b96cf1f80d15cc03a2255275d3b0567d5317cca`; Worker
+  publish awaits approval (20,406-byte source, SHA-256
+  `41102abb9bc4fdc84cc52b652093f8dd41b83d00bd4f263572200659bec4f9fa`,
+  `LEADERBOARD_ADMIN_TOKEN`, cleanup payload file). Full notes in
+  `docs/CODE-REVIEW.md` Part N.
 - 2026-12-29: audit round 7: corrupt-save warning, play-time failure handling,
   dead-broker hardening, an 8-hour soak and a clean-profile first-run check.
   **Damaged-save warning:** `Core.parseSaveState(raw, opts)` now returns
@@ -236,7 +278,7 @@ All notable changes to IRONBLOOD are listed here. The format follows
   timing, damage, stamina, indicators, block ring and the final-2 s flash are
   unchanged. F4 charge settings gain `charge.readyFlash` (strength 0–2×, 0
   turns it off) and `charge.readyFlashMs` (50–600 ms), live while the panel is
-  open and saved with the other F4 settings; the registry now has 54 controls.
+  open and saved with the other F4 settings; the registry now has 54 setting controls.
   New helpers `Core.chargeReadyFlashAlpha` / `Core.chargeReadyFlashStart` and
   sprite-only ready rendering in `js/sprites.js` and `js/art.js`.
   **Shared leaderboard:** every finished solo or host run is still saved
@@ -266,7 +308,7 @@ All notable changes to IRONBLOOD are listed here. The format follows
   75% front damage reduction, and a clear weapon-colour ring with a bright
   front arc now sits at the player's feet on every arena floor. **Developer
   panel:** F4 opens/closes a lazy `IB.DevPanel` without reload, gated strictly
-  on the entered name being exactly `Cam` (other names get no panel DOM, hint
+  on the entered name matching the configured developer gate name (other names get no panel DOM, hint
   or panel code); the fight pauses and game input is blocked while open.
   `js/settings.js` defines 52 live settings (`IB.Settings`/`IB.Tune`) covering
   charge effects, marker colours/shadows, effect colours/sizes, projectile

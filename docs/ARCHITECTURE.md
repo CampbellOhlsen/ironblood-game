@@ -116,9 +116,15 @@ Rules:
   finished solo/host run through `recordRun`/`submitRun`, and merges local
   `ironblood.runs.v1` runs with shared runs by id (shared wins duplicates).
   Offline, the board shows local runs and the status line reports the service
-  unavailable. The Worker stores up to 500 runs in D1 `runs` next to
-  `presence`; `GET /leaderboard` is public and `POST /leaderboard` requires an
-  allowed game origin, a valid id and a body of at most 4096 bytes.
+  unavailable. The Worker stores finished runs in D1 `runs` next to
+  `presence` and `GET /leaderboard` returns the top 500; `GET /leaderboard` is
+  public and `POST /leaderboard` requires an allowed game origin, a valid id
+  and a body of at most 4096 bytes. The client hides known audit/soak ids and
+  supports an opt-in local board (`?board=local` or localStorage
+  `ironblood.boardMode = 'local'`) that skips all shared requests and shows
+  `LOCAL BOARD · AUDIT MODE — NOT SHARED`. The Worker source also has
+  `POST /leaderboard/cleanup`, guarded by `Authorization: Bearer
+  <LEADERBOARD_ADMIN_TOKEN>`, for deleting explicitly listed run ids.
 - **Developer settings:** `js/settings.js` holds the 54-key registry and
   initialises every `IB.Tune` entry to its default at load. `IB.Settings.set`
   clamps ranges, validates `#rrggbb` colours and toggles, writes only changed
@@ -126,7 +132,8 @@ Rules:
   and notifies listeners; `exportJson()` pretty-prints that object and
   `reset()` clears storage and restores defaults. `js/devpanel.js` builds the
   panel DOM lazily only when `IB.DevPanel.open()` is called by the F4 handler
-  after `devGateName() === 'Cam'`; other names never build the panel. Opening
+  after `devGateName()` matches the configured developer gate name; other
+  names never build the panel. Opening
   pauses the fight: `frame()` runs only `netTick`, resets the accumulator,
   renders once and returns while the panel is open, and game pointer/key
   handlers early-return through `devPanelOpen()`. Panel events stop
@@ -523,22 +530,26 @@ free of browser globals so Node can test them with no dependencies.
 Everything that needs a DOM, canvas, audio context or RTCPeerConnection is
 verified in the browser.
 
-Current suite: 221 tests pass; `js/core.js` coverage is 100 % lines, 99.63 %
-branches and 100 % functions (`tests/core.test.cjs` 77, `tests/ui.test.cjs`
-50, `tests/presence.test.cjs` 19, `tests/perf.test.cjs` 6,
+Current suite: 228 tests pass; `js/core.js` coverage is 100 % lines, 99.46 %
+branches and 100 % functions (`tests/core.test.cjs` 78, `tests/ui.test.cjs`
+50, `tests/presence.test.cjs` 20, `tests/perf.test.cjs` 6,
 `tests/refactor.test.cjs` 8, `tests/settings.test.cjs` 8,
-`tests/leaderboard.test.cjs` 4, `tests/leaderboard-state.test.cjs` 2,
+`tests/leaderboard.test.cjs` 5, `tests/leaderboard-state.test.cjs` 3,
 `tests/readyflash.test.cjs` 3, `tests/art-splits.test.cjs` 6,
 `tests/boss-arena-splits.test.cjs` 4, `tests/game-splits.test.cjs` 7,
 `tests/small-splits.test.cjs` 3, `tests/sprite-fx-splits.test.cjs` 4,
 `tests/round3-integration.test.cjs` 4, `tests/round6.test.cjs` 7,
-`tests/round7.test.cjs` 8, `tests/complexity.test.cjs` 1).
+`tests/round7.test.cjs` 8, `tests/round8.test.cjs` 3, `tests/complexity.test.cjs` 1).
 `tests/round3-integration.test.cjs` covers save failure and recovery, cross-tab
 save syncing, stale guest input and snapshot rejection, and touch pointer
 ownership/release including window blur. `tests/round7.test.cjs` covers
 damaged-save detection and reset, the title warning, play-time quota and
 offline notices, guest offline exits, dead-broker timeouts/errors, failed
-shared-run submits and the DOM/CSS wiring. `tests/round6.test.cjs` covers
+shared-run submits and the DOM/CSS wiring. `tests/round8.test.cjs` covers
+old-save migration with versioned writes, future-save backup/protection,
+storage cleared while the page is open (menu and mid-run), focus-loss pause
+rules and audio resume wiring; `tests/leaderboard.test.cjs` covers the
+known-test run filter and opt-in local board mode. `tests/round6.test.cjs` covers
 corrupt/oversized/type-swapped saves, presence count caps, the 500-row shared
 board cap, best-score clamping, prototype-key and flood rejection, snapshot
 field sanitisation and the keyboard/focus/screen-reader/reduced-motion wiring;
@@ -550,9 +561,11 @@ announcements for an unchanged count and the worker logic with a fake D1
 binding (origin checks, per-database schema/cleanup state, body/header/count
 validation, 413/405/503 included, plus the per-IP fixed window, per-name
 cooldown, same-id update exemption, limit-table cleanup/throttling, malformed
-stored limit rows and pre-limit origin/size/shape ordering). V8 coverage of
-`presence/worker.js` from those tests and the worker is deployed live on
-Freebuff Sites (preview) with `/presence` and `/leaderboard`.
+stored limit rows and pre-limit origin/size/shape ordering), plus the
+round-8 guarded admin cleanup route. V8 coverage of `presence/worker.js`
+comes from those tests. The earlier Worker build is deployed live on
+Freebuff Sites (preview) with `/presence` and `/leaderboard`; the current
+source (atomic quota fix and cleanup route) is not yet published.
 `tests/complexity.test.cjs` enforces every named function in `js/*.js` (except
 generated data-only `js/enemysprites.js`) and `presence/worker.js` stays under
 10 decisions; the split test files check the extracted helpers preserve
@@ -568,8 +581,9 @@ fallback), the live double-bit axe sheet hash and every-frame axe presence,
 the axe boon icon variants, the Skarn sheet feet anchor,
 connection/audio/accessibility hardening, and static security checks (no
 inline handlers, external scripts, `eval`, `new Function`, `document.write`
-or webhook URLs). `tests/settings.test.cjs` covers the strict `Cam` gate
-(including that no panel DOM or settings code runs for other names), the
+or webhook URLs). `tests/settings.test.cjs` covers the strict configured
+developer gate name (including that no panel DOM or settings code runs for
+other names), the
 54-key registry defaults/ranges/colours and consumer wiring, changed-only
 JSON export and localStorage shape, reset/reload behaviour and the lazy panel
 controls, isolation and F4 handling. See `docs/CODE-REVIEW.md` Part B for the
@@ -577,8 +591,11 @@ controls, isolation and F4 handling. See `docs/CODE-REVIEW.md` Part B for the
 2026-12-28 audit round 3, Part J for audit round 4 and Part K for audit
 round 5 (long tasks, arena pixel diff and relay-only co-op under loss) and
 Part L for round 6 (save/wire abuse, atomic quota, keyboard and accessibility)
-and Part M for round 7 (corrupt-save warning, play-time failure handling,
-8-hour soak and clean-profile first-run check).
+Part M for round 7 (corrupt-save warning, play-time failure handling,
+8-hour soak and clean-profile first-run check) and Part N for round 8
+(guarded Worker cleanup source, opt-in local board and test filter, save
+versioning, storage-cleared handling, focus-loss pause, audio resume and the
+docs/code sweep).
 
 ## 9. Where to make common changes
 
