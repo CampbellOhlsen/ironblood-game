@@ -2222,6 +2222,11 @@ function blockFacesHit(p, sx, sy) {
 }
 function moveFor(p) { return p.netIsRemote ? p.netMove : getMoveInput(); }
 function attackHeldFor(p) { return p.netIsRemote ? p.netAtk : attackHeldLocal(); }
+function aimAngleBetweenMid(p, tx, ty) {
+  // Aim ray runs from the player's sprite middle to the target's sprite middle.
+  const o = Core.playerMidPoint(p.x, p.y), t = Core.playerMidPoint(tx, ty);
+  return Core.screenToFloorAngle(t.x - o.x, t.y - o.y);
+}
 function pvpAimTarget(p) {
   // Auto-aim picks the nearest valid rival on the floor plane (never a teammate).
   let best = null, bd = 1e9;
@@ -2229,7 +2234,7 @@ function pvpAimTarget(p) {
     const d = Math.hypot(t.x - p.x, t.y - p.y);
     if (d < bd) { bd = d; best = t; }
   }
-  return best ? Core.screenToFloorAngle(best.x - p.x, best.y - p.y) : null;
+  return best ? aimAngleBetweenMid(p, best.x, best.y) : null;
 }
 function nearestAimTarget(p) {
   let tx = null, ty = null, bd = 1e9;
@@ -2242,7 +2247,7 @@ function nearestAimTarget(p) {
     if (d < bd) { bd = d; tx = e.x; ty = e.y; }
   }
   // Auto-aim returns a floor azimuth, the same kind of angle as mouse aim.
-  return tx == null ? null : Core.screenToFloorAngle(tx - p.x, ty - p.y);
+  return tx == null ? null : aimAngleBetweenMid(p, tx, ty);
 }
 function aimAtTargetFrom(p) {
   if (net.pvp) return pvpAimTarget(p);
@@ -2269,10 +2274,11 @@ function setPlayerFacing(p, ang) {
 }
 
 function mouseAimFor(p) {
-  // Mouse aim: the floor azimuth from the feet to the cursor, un-squashing y.
-  // An attack drawn on the floor then points straight at the cursor spot.
+  // Mouse aim: the floor azimuth from the player's sprite middle to the cursor.
+  // The attack shape is drawn from that same middle point toward the cursor.
   if (p.netIsRemote || performance.now() - input.mouseMovedAt >= 2600) return null;
-  const dx = input.mx - p.x, dy = input.my - p.y;
+  const o = Core.playerMidPoint(p.x, p.y);
+  const dx = input.mx - o.x, dy = input.my - o.y;
   if (Math.hypot(dx, dy) > 5) return Core.screenToFloorAngle(dx, dy);
   return null;
 }
@@ -3011,14 +3017,15 @@ function killEnemy(e) {
   addFloating(e.x, e.y - 84, 'FOE SLAIN', '#ffd27a', 24, 800, .8);
   fx('kill', { x: e.x, y: e.y - 50, k: e.kind, ek: e.art, ex: e.x, ey: e.y, sd: e.seed || 0, f: e.faceX || 1 });
 }
-/* Weapon hit test: exact overlap between the attack's ground hit area (drawn
-   by Art.drawPlayerAttack, from the player's feet along a.angle) and the
-   target's ground circle of radius tr. A cone is a circular sector; a line is
-   a forward rectangle. Nothing outside the drawn area can be hit. */
-// The melee hit area is tested on the floor plane by Core.floorMeleeHits,
-// matching the squashed attack shape drawn by Art.drawPlayerAttack.
+/* Weapon hit test: exact overlap between the attack's hit area (drawn by
+   Art.drawPlayerAttack from the middle of the player sprite along a.angle)
+   and the target's circle of radius tr at its sprite middle. A cone is a
+   circular sector; a line is a forward rectangle. Both anchors move up by
+   the same sprite-middle offset, so hit reach stays the same while the swing
+   starts at the body instead of the feet. Ground markers are not moved. */
 function meleeShapeHits(a, px, py, tx, ty, tr) {
-  return Core.floorMeleeHits(a, px, py, tx, ty, tr);
+  const o = Core.playerMidPoint(px, py), t = Core.playerMidPoint(tx, ty);
+  return Core.floorMeleeHits(a, o.x, o.y, t.x, t.y, tr);
 }
 function bossIntroImmune(b) {
   if (game.time - b.blockT > .4) {
@@ -3056,7 +3063,8 @@ function trySkewerMelee(p, a, st, heavy) {
   return true;
 }
 function skewerAlong(p, e, c, s) {
-  const dx = e.x - p.x, dy = (e.y - p.y) / GYS;
+  const o = Core.playerMidPoint(p.x, p.y), t = Core.playerMidPoint(e.x, e.y);
+  const dx = t.x - o.x, dy = (t.y - o.y) / GYS;
   return { along: dx * c + dy * s, perp: Math.abs(-dx * s + dy * c) };
 }
 function skewerTargetAt(p, e, c, s, maxAlong, halfW) {
@@ -4026,9 +4034,9 @@ function startRound(index, fromDeath) {
   }
   boardEnsure(game.damage, 'enemies', 'stage', 'STAGE FOES', '#c65a3a');
   boardEnsure(game.fightDamage, 'enemies', 'stage', 'STAGE FOES', '#c65a3a');
-  // Every boss is preceded by three waves of smaller foes: normal, hard and
-  // final. The pickup timer carries across all three waves and resets when
-  // the boss arrives, so the extra waves do not change boon pacing.
+  // Every boss is preceded by three longer waves of smaller foes: normal,
+  // hard and final. The pickup timer carries across all three waves and
+  // resets when the boss arrives, so the extra waves do not change boon pacing.
   game.stageActive = true; game.stageClearT = 0; game.stageKilled = 0; game.stageTotal = 0; game.stageWave = 0;
   spawnStageEnemies(index, 0);
   game.pickupT = rand(10, 16);
@@ -9656,7 +9664,9 @@ function guestCanSend() { return net.mode === 'guest' && !!net.conn && net.conn.
 function guestUpdateAim(lp, now) {
   let ang = lp.aimAngle;
   if (now - input.mouseMovedAt < 2600) {
-    const dx = input.mx - lp.x, dy = input.my - lp.y;
+    // Guests aim from the middle of their sprite, just like the host.
+    const o = Core.playerMidPoint(lp.x, lp.y);
+    const dx = input.mx - o.x, dy = input.my - o.y;
     if (Math.hypot(dx, dy) > 5) ang = Core.screenToFloorAngle(dx, dy);
   } else {
     const auto = aimAtTargetFrom(lp);

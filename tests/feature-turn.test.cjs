@@ -842,7 +842,7 @@ test('Skewer spear thrusts pass through one foe and hit one behind it', () => {
   ];
   const hit = [], floats = [];
   const sk = load(['skewerAlong', 'skewerTargetAt', 'skewerLineTargets', 'applySkewerLine', 'trySkewerMelee'], {
-    enemies, GYS: 1, spawnEnemyImmune: () => false,
+    Core, enemies, GYS: 1, spawnEnemyImmune: () => false,
     hitEnemyWithMelee: (p, e) => hit.push(e.name),
     addFloating: (x, y, text) => floats.push(text)
   });

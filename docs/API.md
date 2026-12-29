@@ -81,8 +81,9 @@ ids add 0; boons without a `power` field use `0.15`).
 
 | Function / value | Meaning |
 |---|---|
-| `STAGE_WAVES` | 2: every stage has a normal wave and a HARD WAVE before its boss. |
-| `stageWaveSpec(cycle, partySize, wave)` | Wave spec for a stage. Wave 0 is unchanged (the normal stage spawn). Wave 1 adds one foe up to 6, up to 2 ranged with 3+ players or cycle 4+, and applies `hpMul 1.24`, `dmgMul 1.12`, `speedMul 1.08`, `windupMul 0.88`, `recoverMul 0.92`, `gapMul 0.85`. |
+| `STAGE_WAVES` | 3: every stage has a normal wave, a harder middle wave and a final wave before its boss. |
+| `stageWaveSpec(cycle, partySize, wave)` | Wave spec for a stage. Opening foes start at 4, +1 for 2+ players, +1 for 4 players and +1 for cycle 3+, capped at 6; each later wave adds one foe up to the 6 cap. Up to 2 ranged foes with 3+ players or cycle 4+. Wave 0 keeps base multipliers, wave 1 applies `hpMul 1.24`, `dmgMul 1.12`, `speedMul 1.08`, `windupMul 0.88`, `recoverMul 0.92`, `gapMul 0.85`, and wave 2 applies `1.46`, `1.22`, `1.14`, `0.8`, `0.86`, `0.74`. |
+| `stageWaveRespawns(cycle, partySize, wave)` | Replacements allowed in one wave. Base 4, +1 for wave 1+, +1 for wave 2+, +1 for 2+ players and +1 for cycle 3+, capped at 6. A wave ends after its opening foes and replacement budget are spent. |
 | `placeStageSpawns(opts)` | Picks spawn points in spawn order from the arena's open floor. `opts`: `{ arena, players, radii, obstacles?, minPlayerDist?, gap?, tries?, random? }`; defaults are clear `150` px from every player, `24` px beyond both enemy body radii between spawns, `48` random tries per enemy and `Math.random`. Candidates stay inside the ellipse inset by the enemy radius plus a 4 px wall pad and clear of `obstacles` (`{ x, y, r? }`). If the bounded tries fail, a grid search picks the open point furthest from all players instead of a point near one. Used once per stage wave on the host; the snapshot sends those positions to every co-op screen. |
 
 ### Charge hold and ready window
@@ -132,7 +133,9 @@ All coordinates are arena units. Shapes use the squashed ground ellipse
 | `aimScreenDir(angle)` | `{ x, y }` | Unit floor azimuth projected to screen direction `(cos a, sin a · GYS)` (normalised). |
 | `screenToFloorAngle(dx, dy)` | number | Floor azimuth from a screen delta: `atan2(dy / GYS, dx)`. |
 | `floorToScreenAngle(angle)` | number | Screen angle for 8-way sprite facing: `atan2(sin a · GYS, cos a)`. |
-| `floorMeleeHits(attack, px, py, tx, ty, tr)` | boolean | Attack's drawn floor-plane cone or line against a target ground circle; un-squashes `(ty − py)` by `GYS`. |
+| `PLAYER_MID_Y` | 64 | Screen pixels from a player's feet anchor up to the middle of the sprite; used for attack drawing, mouse/guest/auto aim rays and melee hit anchors. Boss and foe ground telegraphs keep their feet anchor. |
+| `playerMidPoint(x, y)` | `{ x, y }` | Sprite-middle point for a player at feet point `(x, y)`: `{ x, y: y − PLAYER_MID_Y }`. |
+| `floorMeleeHits(attack, px, py, tx, ty, tr)` | boolean | Attack's drawn floor-plane cone or line against a target ground circle; un-squashes `(ty − py)` by `GYS`. Callers pass ground points; `meleeShapeHits` passes both player and target via `playerMidPoint`, while telegraph markers and `addGroundHit` keep feet points. |
 | `floorBlockFaces(angle, halfArc, px, py, sx, sy)` | boolean | True when the hit source is inside the guarded front arc around the floor aim angle. |
 
 ### Saves and records

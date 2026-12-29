@@ -1184,10 +1184,10 @@ test('fxPrewarmPlan lists unique tint keys for every boss marker and projectile'
 
 test('stageWaveSpec keeps the normal wave and makes the hard and final waves fair steps up', () => {
   assert.equal(C.STAGE_WAVES, 3);
-  assert.equal(C.stageWaveSpec(1, 1, 0).count, 3);
-  assert.equal(C.stageWaveSpec(1, 2, 0).count, 4);
-  assert.equal(C.stageWaveSpec(1, 4, 0).count, 5);
-  assert.equal(C.stageWaveSpec(3, 1, 0).count, 4);
+  assert.equal(C.stageWaveSpec(1, 1, 0).count, 4);
+  assert.equal(C.stageWaveSpec(1, 2, 0).count, 5);
+  assert.equal(C.stageWaveSpec(1, 4, 0).count, 6);
+  assert.equal(C.stageWaveSpec(3, 1, 0).count, 5);
   assert.equal(C.stageWaveSpec(1, 1, 0).rangedCount, 1);
   assert.equal(C.stageWaveSpec(4, 1, 0).rangedCount, 2);
   for (const cyc of [1, 2, 4, 9]) {
@@ -1224,7 +1224,7 @@ test('stageWaveSpec keeps the normal wave and makes the hard and final waves fai
   assert.equal(C.stageWaveSpec(1, 1, 1).windupMul, 0.88);
   assert.equal(C.stageWaveSpec(1, 1, 2).windupMul, 0.8);
   // Odd or missing inputs fall back to a safe wave 0 or final wave.
-  assert.equal(C.stageWaveSpec(null, null, null).count, 3);
+  assert.equal(C.stageWaveSpec(null, null, null).count, 4);
   assert.equal(C.stageWaveSpec(0, 0, -1).wave, 0);
   assert.equal(C.stageWaveSpec(-2, 99, 1).count, 6);
   assert.equal(C.stageWaveIndex(0), 0);

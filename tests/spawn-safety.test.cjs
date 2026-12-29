@@ -97,7 +97,7 @@ test('co-op spawn wave stays clear of both moving players, apart, and inside ope
   const H = spawnHarness(players, 0);
   H.spawnStageEnemies(0, 0);
   const wave0 = Array.from(H.enemies, (e) => ({ x: e.x, y: e.y, r: e.r }));
-  assert.equal(wave0.length, 4);
+  assert.equal(wave0.length, 5);
   assertSpawnSafe(wave0, players, ARENA, []);
 
   // Move both players to new live positions, then spawn the hard wave.
@@ -105,7 +105,7 @@ test('co-op spawn wave stays clear of both moving players, apart, and inside ope
   players[1].x = 360; players[1].y = 560;
   H.spawnStageEnemies(0, 1);
   const wave1 = Array.from(H.enemies, (e) => ({ x: e.x, y: e.y, r: e.r }));
-  assert.equal(wave1.length, 5);
+  assert.equal(wave1.length, 6);
   assertSpawnSafe(wave1, players, ARENA, []);
 });
 

@@ -518,23 +518,25 @@ test('player attacks, aim, dash, lunge, block and weapon pose use the floor plan
   assert.match(core, /function floorBlockFaces\(angle, halfArc, px, py, sx, sy\)/);
   assert.match(core, /const dx = tx - px, dy = \(ty - py\) \/ GYS, d = Math\.hypot\(dx, dy\);/);
   assert.match(core, /const dx = sx - px, dy = \(sy - py\) \/ GYS, d = Math\.hypot\(dx, dy\);/);
-  // Mouse aim and auto-aim convert the target into a floor azimuth from the feet.
+  // Mouse aim and auto-aim convert the target into a floor azimuth from the sprite middle.
   const updateAim = game.match(/function updateAimFor\(p\)\s*\{([\s\S]*?)\n\}/);
   assert.ok(updateAim, 'updateAimFor found');
   const mouseAim = game.match(/function mouseAimFor\(p\)\s*\{([\s\S]*?)\n\}/);
   assert.ok(mouseAim, 'mouseAimFor found');
-  assert.match(mouseAim[1], /const dx = input\.mx - p\.x, dy = input\.my - p\.y;/);
+  assert.match(mouseAim[1], /const o = Core\.playerMidPoint\(p\.x, p\.y\);/);
+  assert.match(mouseAim[1], /const dx = input\.mx - o\.x, dy = input\.my - o\.y;/);
   assert.match(mouseAim[1], /return Core\.screenToFloorAngle\(dx, dy\);/);
   assert.match(updateAim[1], /let ang = mouseAimFor\(p\);/);
   assert.match(updateAim[1], /setPlayerAim\(p, ang\);/);
   assert.ok(!/Math\.atan2\(dy, dx\)/.test(mouseAim[1] + updateAim[1]), 'no raw screen atan2 aim');
-  assert.match(game, /return tx == null \? null : Core\.screenToFloorAngle\(tx - p\.x, ty - p\.y\);/);
+  assert.match(game, /function aimAngleBetweenMid\(p, tx, ty\) \{\n\s*\/\/ Aim ray runs from the player's sprite middle to the target's sprite middle\.\n\s*const o = Core\.playerMidPoint\(p\.x, p\.y\), t = Core\.playerMidPoint\(tx, ty\);\n\s*return Core\.screenToFloorAngle\(t\.x - o\.x, t\.y - o\.y\);\n\}/);
+  assert.match(game, /return tx == null \? null : aimAngleBetweenMid\(p, tx, ty\);/);
   assert.match(game, /function setPlayerAim\(p, ang\) \{\n\s*p\.aimAngle = ang;\n\s*const sd = Core\.aimScreenDir\(ang\);\n\s*p\.aimX = sd\.x; p\.aimY = sd\.y;\n\}/);
   const guestAim = game.match(/function guestUpdateAim\(lp, now\)\s*\{([\s\S]*?)\n\}/);
-  assert.ok(guestAim && /Core\.screenToFloorAngle\(dx, dy\)/.test(guestAim[1]) && /setPlayerAim\(lp, ang\)/.test(guestAim[1]));
+  assert.ok(guestAim && /Core\.playerMidPoint\(lp\.x, lp\.y\)/.test(guestAim[1]) && /Core\.screenToFloorAngle\(dx, dy\)/.test(guestAim[1]) && /setPlayerAim\(lp, ang\)/.test(guestAim[1]));
   assert.match(game, /setPlayerAim\(p, p\.netAim\);/);
-  // Hit tests and block facing use the floor helpers.
-  assert.match(game, /function meleeShapeHits\(a, px, py, tx, ty, tr\) \{\n\s*return Core\.floorMeleeHits\(a, px, py, tx, ty, tr\);\n\}/);
+  // Hit tests start at the sprite middle and block facing uses the floor helpers.
+  assert.match(game, /function meleeShapeHits\(a, px, py, tx, ty, tr\) \{\n\s*const o = Core\.playerMidPoint\(px, py\), t = Core\.playerMidPoint\(tx, ty\);\n\s*return Core\.floorMeleeHits\(a, o\.x, o\.y, t\.x, t\.y, tr\);\n\}/);
   assert.match(game, /return Core\.floorBlockFaces\(ang, BLOCK_ARC, p\.x, p\.y, sx, sy\);/);
   // Lunge and idle dash follow the projected floor aim; facing stays screen space.
   assert.match(game, /const sd = Core\.aimScreenDir\(a\.angle\);\n\s*p\.x \+= sd\.x \* l; p\.y \+= sd\.y \* l;/);
@@ -543,7 +545,8 @@ test('player attacks, aim, dash, lunge, block and weapon pose use the floor plan
   // Art draws attacks and the block arc squashed on the floor plane.
   const atk = art.match(/function drawPlayerAttack\(c, p\)\s*\{([\s\S]*?)\n  \}/);
   assert.ok(atk, 'drawPlayerAttack found');
-  assert.match(atk[1], /c\.translate\(p\.x, p\.y\);\n\s*c\.scale\(1, GYS\);/);
+  assert.match(atk[1], /c\.translate\(p\.x, p\.y - PLAYER_MID_Y\);\n\s*c\.scale\(1, GYS\);/);
+  assert.match(art, /const PLAYER_MID_Y = \(IB\.Core && IB\.Core\.PLAYER_MID_Y\) \|\| 64;/);
   const blk = art.match(/function drawPlayerBlockArc\(c, p, t\)\s*\{([\s\S]*?)\n  \}/);
   assert.ok(blk && /c\.translate\(p\.x, p\.y\);\n\s*c\.scale\(1, GYS\);/.test(blk[1]));
   const blockAim = art.match(/function blockAim\(p\)\s*\{([\s\S]*?)\n  \}/);
@@ -749,7 +752,7 @@ test('PvP duels are host-authoritative, use class combat on the floor plane and 
   assert.match(game, /function onIce\(p\) \{\n\s*if \(net\.pvp \|\| game\.arena !== 1\) return false;/);
   assert.match(game, /function pvpAimTarget\(p\) \{\n\s*\/\/ Auto-aim picks the nearest valid rival on the floor plane \(never a teammate\)\./);
   assert.match(game, /for \(const t of pvpValidTargets\(p\)\)/);
-  assert.match(game, /Core\.screenToFloorAngle\(best\.x - p\.x, best\.y - p\.y\)/);
+  assert.match(game, /return best \? aimAngleBetweenMid\(p, best\.x, best\.y\) : null;/);
   // Duel hits use the same floor-plane swing test and hurtPlayer block/armor/parry/dash rules as PvE.
   assert.match(game, /if \(net\.pvp\) \{ pvpMeleeHit\(p, a\); return; \}/);
   const hit = game.match(/function pvpMeleeHit\(p, a\)\s*\{([\s\S]*?)\n\}/);

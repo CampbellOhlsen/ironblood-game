@@ -9,6 +9,8 @@
 
   const IB = (window.IB = window.IB || {});
   const W = 1280, H = 720, TAU = Math.PI * 2, GYS = 0.62;
+  // Middle of the player sprite above the feet anchor (same as Core.PLAYER_MID_Y).
+  const PLAYER_MID_Y = (IB.Core && IB.Core.PLAYER_MID_Y) || 64;
   const ARENA = { cx: 640, cy: 462, rx: 560, ry: 224 };
   IB.W = W; IB.H = H; IB.TAU = TAU; IB.GYS = GYS; IB.ARENA = ARENA;
   // Shared arena hazard positions (used by both the art and the game rules).
@@ -1527,7 +1529,7 @@
 
   const OUT = '#070707';
   const SKIN = '#c9926a', SKIN_DK = '#a8714c', SKIN_RED = '#b96f50';
-  const HAND_CY = -62;   // height of the hand orbit / slash centre above the feet
+  const HAND_CY = -64;   // height of the hand orbit / slash centre above the feet (sprite middle)
 
   // One leg: wool trousers, leg wraps and a fur-topped boot. `swing` moves the foot.
   function drawVikingLeg(c, hipX, swing) {
@@ -2612,8 +2614,9 @@
   }
 
   /* ---- weapon attack effects ----
-     Each weapon draws its hit area on the ground from the player's feet in the
-     exact shape the hit test uses (meleeShapeHits in game.js):
+     Each weapon draws its hit area from the middle of the player's sprite in
+     the exact shape the hit test uses (meleeShapeHits in game.js). Ground
+     boss/foe markers stay at the feet. Shapes:
        sword   a wide sweeping arc across the front
        axe     a short, wide overhead chop that slams straight down the middle
        spear   a long, narrow forward thrust
@@ -2984,7 +2987,8 @@
     const o = attackSetup(p, a);
     if (!o) return;
     c.save();
-    c.translate(p.x, p.y);
+    // Start the attack at the sprite middle (aim ray and hit test use the same point).
+    c.translate(p.x, p.y - PLAYER_MID_Y);
     c.scale(1, GYS);
     c.lineCap = 'round'; c.lineJoin = 'round';
     drawAttackOutline(c, a, o);

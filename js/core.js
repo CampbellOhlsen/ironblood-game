@@ -389,7 +389,7 @@
     return Math.max(1, Number(value) || 1);
   }
   function stageWaveBase(cyc, nP) {
-    return Math.min(6, 3 + (nP >= 2 ? 1 : 0) + (nP >= 4 ? 1 : 0) + (cyc >= 3 ? 1 : 0));
+    return Math.min(6, 4 + (nP >= 2 ? 1 : 0) + (nP >= 4 ? 1 : 0) + (cyc >= 3 ? 1 : 0));
   }
   function stageRangedCount(count, cyc, nP) {
     return Math.min(count - 1, (nP >= 3 || cyc >= 4) ? 2 : 1);
@@ -417,6 +417,8 @@
   /**
    * Replacements that spawn during one stage wave after a kill. The wave keeps
    * spawning until this many replacements have been used, then ends cleanly.
+   * Four base replacements keep every wave longer; wave, party and cycle
+   * bonuses still stop at the six-respawn cap.
    * @param {number} cycle cycle number (1-based)
    * @param {number} partySize number of players
    * @param {number} [wave=0] 0 = normal, 1 = hard, 2 = final wave
@@ -427,7 +429,7 @@
     const nP = stageInputCount(partySize);
     const step = stageWaveIndex(wave);
     const extra = (step >= 1 ? 1 : 0) + (step >= 2 ? 1 : 0) + (nP >= 2 ? 1 : 0) + (cyc >= 3 ? 1 : 0);
-    return Math.min(6, 3 + extra);
+    return Math.min(6, 4 + extra);
   }
 
   /**
@@ -746,7 +748,22 @@
      ------------------------------------------------------------
      An aim angle is an azimuth on the floor plane. On screen the same
      direction is squashed by GYS (the arena's floor perspective), so the
-     attack arcs, lunges, blocks and hit tests all use that one plane. */
+     attack arcs, lunges, blocks and hit tests all use that one plane.
+     Player attacks and aim rays start at the middle of the sprite, 64 px
+     above the feet; ground markers stay on the feet point. */
+
+  /** Screen height of the middle of a player sprite above its feet anchor. */
+  const PLAYER_MID_Y = 64;
+
+  /**
+   * Screen point at the middle of a sprite anchored at feet (x, y).
+   * @param {number} x feet x
+   * @param {number} y feet y
+   * @returns {{x: number, y: number}}
+   */
+  function playerMidPoint(x, y) {
+    return { x: Number(x) || 0, y: (Number(y) || 0) - PLAYER_MID_Y };
+  }
 
   /**
    * Unit screen direction of a floor-plane aim angle. The y axis is squashed
@@ -1596,7 +1613,7 @@
   }
 
   return {
-    GYS, NAME_MAX, CHARGE_HOLD_DELAY, CHARGE_READY_WINDOW, CHARGE_WARN_TIME, BOON_SCALE, BOON_POOLS, BOON_UNSEEN_MULT, SAVE_VERSION, VOLUME_DEFAULT, STAGE_WAVES, stageWaveIndex,
+    GYS, NAME_MAX, CHARGE_HOLD_DELAY, CHARGE_READY_WINDOW, CHARGE_WARN_TIME, BOON_SCALE, BOON_POOLS, BOON_UNSEEN_MULT, SAVE_VERSION, VOLUME_DEFAULT, STAGE_WAVES, stageWaveIndex, PLAYER_MID_Y, playerMidPoint,
     clamp, lerp, angDiff, formatScore, formatTime, escapeHtml, cleanPlayerName, cleanDiscordId, safeColor, normalizeRoomCode,
     resolvePlayerName, cleanParty, partyFromRun, freshSaga, canChangeClass, volumePanelKey,
     partyKey, leaderboardRunNote, inputSignature, needsFullSnapshot,
