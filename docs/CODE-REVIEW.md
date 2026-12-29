@@ -3633,3 +3633,109 @@ format or wire-format change. Every fix got a test or a browser probe.
 Real Discord OAuth sign-in against the live Discord service, real iPhone
 Safari and a Bluetooth controller remain external checks; none can be
 completed in the sandbox (the game has no gamepad handler).
+
+## Part Z — Audit round 4 (2026-12-29)
+
+### Scope
+
+Round 4 covered the ground round 1–3 did not: all ten bosses played solo in
+order through phase 2 with their boon rewards, all ten practice replays, full
+multiplayer end to end, a regression test for each earlier fix, and a long
+session. No look, balance, save-format or wire-format change.
+
+### Findings and fixes
+
+1. **Practice replays wrote the saga save.** `markBoonOffered` and
+   `markBoonPicked` called `saveBoonHistory` during a practice replay, so a
+   replay made 5–12 `writeSave()` calls and changed `save.boonsSeen` /
+   `save.boonsPicked` (the real boon weighting history) in localStorage. A
+   `game.practice != null` guard at the top of `saveBoonHistory` now returns
+   `false` before touching the save. The replay still updates its own player's
+   in-memory history, so its offers behave the same. All ten replays now make
+   0 `writeSave` calls and leave the raw save and runs storage unchanged.
+2. **Format-control characters survived in damage-board and end copy.** Round 3
+   cleaned player names everywhere, but `sanitizeBoardRow` still used its own
+   regex without bidi/zero-width ranges and `endCopyText` stripped only C0/C1,
+   line separators and angle brackets. A hostile host snapshot could send
+   spoofed board rows or end copy with U+202E/U+200B. `sanitizeBoardRow` now
+   uses `Core.cleanPlayerName(name, 80)` and `endCopyText` strips the same
+   U+200B–200F, U+202A–202E, U+2060–206F and U+FEFF ranges as names.
+3. **Carried boon list grew without a runtime cap.** Solo wave and boss picks
+   appended to `save.upgrades` forever, while `Core.parseSave` caps the list at
+   500 on reload. A long session therefore grew the save every cycle and
+   diverged from a reload (322 entries / 3149 bytes by 45 minutes). Core now
+   exports `SAVE_UPGRADES_MAX` (500) and `pushSavedUpgrade` stops runtime
+   appends at that cap in both `saveSoloKeptPick` and `saveSoloWavePick`;
+   boss progress and `up:` boon upgrades still record. In a 90-minute soak the
+   list reached 500 at cycle 14 and the save stayed at 4651 bytes for the rest
+   of the run; `players[0].upgrades` peaked at 539 (500 saved plus picks from
+   the current run). Normal play is unchanged (45 minutes reached 322).
+4. All-boss and multiplayer probes found no further app bugs after harness
+   timing was fixed; the bot-side findings above were the only code changes.
+
+### Checks and browser probes
+
+- **All ten bosses solo, in order** (browser probe): fresh solo saga,
+  three waves and three boon picks per stage, boss intro banner, phase-2
+  transition at the 50% cap plus immune hit, real pending rage and rage overlay
+  text, transform flag, every rage-pattern attack executed (projectiles,
+  telegraphs, ground hits), boss inside the arena edge, boon reward pick and
+  next stage. All ten passed with 0 failures, 0 console errors and no
+  out-of-arena boss/projectile/telegraph. Screenshots:
+  `screenshots/audit4/boss-01-skarn.png` through `boss-10-nidhogg.png`.
+- **All ten practice replays** (browser probe): replay chips list only
+  beaten bosses, each starts the right boss with the `PRACTICE` HUD, waves,
+  boon pick and boss kill, `PRACTICE COMPLETE` copy names the boss and says
+  `No spoils were won, and your saga is unchanged.`; 0 `writeSave`, 0
+  `recordRun`/`recordEndRun`, 0 `openLeaderboard`, 0 fetch/XHR/beacon posts,
+  leaderboard closed, and raw save/runs storage unchanged each replay.
+- **Multiplayer end to end** (browser probe): host + guest full stage
+  (join, lobby roster, start, guest input moving the host player and mirrored,
+  three waves with both players picking boons, Skarn party-2 HP scaling, boss
+  reward pick, next stage, host quit returning the guest cleanly to the menu),
+  lobby leave/rejoin, guest leave mid-run and hot rejoin, host tab close
+  (guest menu notice in 70–146 ms), short and bad room codes, full 4-Viking
+  room refusing a fifth, and guest tab close mid-boss (host removes the guest
+  in 57 ms and rescales the boss from party 2 to party 1). All scenarios
+  passed with 0 console errors. Real PeerJS cloud broker host-open was
+  verified, but browser-to-browser WebRTC data channels are blocked in this
+  sandbox (`Could not reach that room`), so the multiplayer probe injects a
+  fake PeerJS transport over an in-process Node relay through
+  `context.exposeBinding('__ibRelay')` and blocks `peerjs.min.js`; the real
+  game host/guest handlers and wire messages run unchanged.
+- **Long run** (browser probe): 90 minutes of game time in one browser
+  session (5400 s, fixed 1/60 s `updateGame` steps, 16 victories, all 10 bosses
+  in phase 2, 655 picks; the 45-minute marker had 8 victories, cycle 9, 327
+  picks). Post-GC JS heap 3.2 MB → 6.97 MB (6.4 MB at 45 minutes); effects
+  peaked at 398 particles, 24 projectiles, 22 telegraphs, 21 texts, 15 bursts,
+  2 rings, 6 enemies and a full 96-drop blood pool; DOM nodes grew only with
+  the bounded run-history/leaderboard rows (1541 → 2186) while HUD and body
+  children stayed fixed; real rAF frame average 17–31 ms (headless 60 Hz,
+  p95 33–66 ms, max 67 ms), `render()` cost 0.4–4.5 ms, zero console/page
+  errors. Save size plateaued at 4651 bytes once the 500 cap was reached;
+  local run history held 16 entries.
+- **Round 1–3 regression tests** (`tests/round4-audit.test.cjs`, 8 tests):
+  practice save guard, 500 carried-boon cap and reload consistency, spawn
+  planner gap/player clear/blockers/arena edge across cycles 1–3, parties 1–4
+  and all three waves including the degenerate-random fallback, hostile
+  snapshot board/end/roster sanitising with format controls and list caps,
+  two-tab shared lock model (second tab blocked until release, early-backout
+  release), default 8 s Discord redeem timeout with abort and timer cleanup,
+  name cleaning across room resolution, save parsing, Worker runs and Discord,
+  and modal Tab trap priority, empty dialogs, outside focus, disabled items
+  and non-Tab pass-through. Full suite: 386 pass / 0 fail; complexity guard
+  passes. `docs/API.md` documents `SAVE_UPGRADES_MAX`, the practice boon guard,
+  the carried-boon cap and the expanded board/end sanitising.
+- **Local three-viewport check** (`/tmp/r19_check.cjs`): 1280×720 (31 s),
+  2560×1440 (34 s) and 844×390 touch (27 s) passed with 0 failures, 0 console
+  errors, 0 page errors, 0 failed requests and 0 HTTP errors; all four classes'
+  light, front and charged attacks hit, touch tap auto-aim and hold charge hit,
+  all three waves cleared 8/10/12 kills to three-card boons and the boss woke
+  with three boons. The live build check repeats the same script after deploy.
+
+### Still open
+
+Real Discord OAuth sign-in against the live Discord service, real iPhone
+Safari, a Bluetooth controller (no gamepad handler exists) and real
+browser-to-browser WebRTC transport remain external checks that cannot be
+completed in the sandbox.

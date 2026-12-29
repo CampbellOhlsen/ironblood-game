@@ -640,6 +640,7 @@ test('enemy waves keep spawn order, hard-wave set, timers, melee/ranged states, 
 test('upgrade buying, co-op sync and refusals keep the same boon rules', () => {
   const region = sliceBetween(game, 'function guestPickUpgrade(lp, choice, i) {', '/* ------------------------------------------------------------\n   ROUND FLOW');
   const ctx = {
+    Core,
     game: { state: 'upgrade', roundIndex: 0, practice: null, upgradeChoices: [] },
     players: [], net: { mode: 'solo', conn: { open: true } }, save: { upgrades: [], highestBoss: 0 },
     upgradeEl: { hidden: false, classList: { added: [], add(c) { this.added.push(c); if (c === 'hidden') ctx.upgradeEl.hidden = true; } } },

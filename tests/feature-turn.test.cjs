@@ -255,7 +255,8 @@ test('boss replay is its own PLAY SOLO option, lists only beaten bosses and chan
   const recordCalls = [];
   const save = { upgrades: ['old'], boonUpgrades: [], highestBoss: 2, class: 'bjorn' };
   let writes = 0;
-  const ctx2 = load(['saveSoloKeptPick', 'saveSoloWavePick', 'recordEndRun', 'recordEndRunForInfo', 'endScreenCanPost'], {
+  const ctx2 = load(['pushSavedUpgrade', 'saveSoloKeptPick', 'saveSoloWavePick', 'recordEndRun', 'recordEndRunForInfo', 'endScreenCanPost'], {
+    Core,
     game: { practice: 0, roundIndex: 2, cycle: 1, difficulty: 'normal' },
     net: { mode: 'solo' }, save, BOSS_COUNT: 10, UPGRADE_BY_ID: { whetstone: {}, fury: {} },
     writeSave() { writes++; },
@@ -456,7 +457,7 @@ test('wave clear opens a boon choice and resumes into the next wave or the boss 
   let writes = 0, bossAt = -1;
   const nextWaves = [];
   const upEl = fakeEl();
-  const ctx3 = load(['saveSoloWavePick', 'resumeAfterWaveUpgrade', 'finishWaveUpgrade'], {
+  const ctx3 = load(['pushSavedUpgrade', 'saveSoloWavePick', 'resumeAfterWaveUpgrade', 'finishWaveUpgrade'], {
     Core, net: { mode: 'solo' },
     game: { state: 'upgrade', upgradeKind: 'wave', stageWave: 0, stageActive: false, roundIndex: 2, practice: null, upgradeChoices: ['a'] },
     save: { upgrades: [], boonUpgrades: [], highestBoss: 2 }, UPGRADE_BY_ID: { vigor: {}, wind: {}, fury: {} },
@@ -496,7 +497,7 @@ test('wave clear opens a boon choice and resumes into the next wave or the boss 
 
   // Boss reward upgrade pick saves to boonUpgrades and advances the saga.
   let writes2 = 0;
-  const ctx4 = load(['saveSoloKeptPick'], {
+  const ctx4 = load(['pushSavedUpgrade', 'saveSoloKeptPick'], {
     Core, net: { mode: 'solo' }, game: { practice: null, roundIndex: 2 }, BOSS_COUNT: 10,
     save: { upgrades: ['whetstone', 'fury'], boonUpgrades: [], highestBoss: 2 },
     UPGRADE_BY_ID: { whetstone: {}, fury: {}, vigor: {} }, writeSave() { writes2++; }

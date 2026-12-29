@@ -652,6 +652,9 @@ function rollUpgradesFor(p, n) { return Core.rollUpgradesFor(p && p.classId, n, 
 const sameIdList = (a, b) => Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((v, i) => v === b[i]);
 /** Persist one device's boon history (seen + picked) into the saga save. */
 function saveBoonHistory(seen, picked) {
+  // A practice replay is self-contained: its offers and picks never touch the
+  // saved saga (including boon weighting history or the save file).
+  if (game.practice != null) return false;
   const ns = Core.cleanBoonList(seen, UPGRADE_IDS);
   const np = Core.cleanBoonList(picked, UPGRADE_IDS);
   if (sameIdList(save.boonsSeen, ns) && sameIdList(save.boonsPicked, np)) return false;
@@ -3932,6 +3935,12 @@ function applyPickedUpgrades() {
   }
   return keptPick;
 }
+/** Append one boon to the carried saga list, capped like Core.parseSave. */
+function pushSavedUpgrade(id) {
+  if (save.upgrades.length >= Core.SAVE_UPGRADES_MAX) return false;
+  save.upgrades.push(id);
+  return true;
+}
 function saveSoloKeptPick(keptPick) {
   // Only a solo run stacks the pick into the saga save. Co-op boons live for
   // one run only and never rise into the host's saved saga.
@@ -3946,13 +3955,13 @@ function saveSoloKeptPick(keptPick) {
     return;
   }
   if (!UPGRADE_BY_ID[keptPick]) return;
-  save.upgrades.push(keptPick);
+  pushSavedUpgrade(keptPick);
   save.highestBoss = Math.min(BOSS_COUNT, Math.max(save.highestBoss, game.roundIndex + 1));
   writeSave();
 }
 function saveSoloWavePick(keptPick) {
   if (!keptPick || game.practice != null || net.mode !== 'solo' || !UPGRADE_BY_ID[keptPick]) return;
-  save.upgrades.push(keptPick);
+  if (!pushSavedUpgrade(keptPick)) return;
   writeSave();
 }
 function resumeAfterWaveUpgrade() {
@@ -9069,7 +9078,7 @@ function sanitizeBoardRow(r) {
   const share = Math.max(0, Math.min(1, finiteOr(r.share, 0)));
   return {
     kind,
-    name: typeof r.name === 'string' ? r.name.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029<>]/g, '').trim().slice(0, 80) : '',
+    name: Core.cleanPlayerName(typeof r.name === 'string' ? r.name : '', 80),
     color: r.color == null ? null : Core.safeColor(r.color, '#c65a3a'),
     amount: Math.max(0, Math.round(finiteOr(r.amount, 0))),
     share
@@ -9115,7 +9124,7 @@ function sanitizeRoster(ro) {
 }
 
 function endCopyText(raw, max, fallback) {
-  return typeof raw === 'string' ? raw.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029<>]/g, '').slice(0, max) : fallback;
+  return typeof raw === 'string' ? raw.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff<>]/g, '').slice(0, max) : fallback;
 }
 function endRunId(raw) {
   return typeof raw === 'string' ? raw.replace(/[^a-z0-9-]/gi, '').slice(0, 32) : null;
