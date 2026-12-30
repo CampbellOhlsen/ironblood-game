@@ -1014,7 +1014,7 @@ function defaultPlayerName(slot, classId) {
   return CLASSES[(((slot | 0) % CLASSES.length) + CLASSES.length) % CLASSES.length].name;
 }
 function defaultSave() {
-  return { cycle: 1, upgrades: [], highestBoss: 0, runActive: false, bestScore: 0, name: '', discordId: '', class: 'bjorn', difficulty: 'normal', blood: true, controlsShown: false, boonUpgrades: [], musicVol: 100, sfxVol: 100, boonsSeen: [], boonsPicked: [] };
+  return { cycle: 1, upgrades: [], highestBoss: 0, runActive: false, bestScore: 0, name: '', discordId: '', class: 'bjorn', difficulty: 'normal', blood: true, crt: true, fringe: true, controlsShown: false, boonUpgrades: [], musicVol: 100, sfxVol: 100, boonsSeen: [], boonsPicked: [] };
 }
 function saveParseOpts() {
   return {
@@ -1039,6 +1039,8 @@ function applyParsedSave(out, s) {
   out.class = s.class;
   out.difficulty = s.difficulty;
   out.blood = s.blood;
+  out.crt = s.crt !== false;
+  out.fringe = s.fringe !== false;
   out.musicVol = s.musicVol;
   out.sfxVol = s.sfxVol;
   out.boonsSeen = s.boonsSeen;
@@ -7355,6 +7357,8 @@ function setTouchVisible(on) {
    volume or saga progress. Storage events come from the other tab only. */
 function refreshMenuAfterStorageSync() {
   if (typeof reflectBloodToggle === 'function') reflectBloodToggle();
+  if (typeof reflectCrtOverlay === 'function') reflectCrtOverlay();
+  if (typeof reflectFringeOverlay === 'function') reflectFringeOverlay();
   if (typeof Sound !== 'undefined' && Sound && typeof Sound.setVolumes === 'function') Sound.setVolumes(save.musicVol, save.sfxVol);
   syncDifficultyPicker();
   syncNameInputs();
@@ -7408,6 +7412,7 @@ function applyExternalSave(raw) {
   const s = res.value;
   if (game.state !== 'menu') {
     save.musicVol = s.musicVol; save.sfxVol = s.sfxVol; save.blood = s.blood;
+    save.crt = s.crt !== false; save.fringe = s.fringe !== false;
     return;
   }
   applyParsedSave(save, s);
@@ -11499,6 +11504,98 @@ function initBloodToggle() {
     reflectBloodToggle();
   });
 }
+
+/* ---- round 12: CRT overlay and colour fringe (both on by default) ---- */
+const FRINGE_MAX_SPLIT = 0.0035;
+/** Build the radial RGB displacement map for the fringe filter: R/G hold the
+ *  outward vector from the screen centre, zero at the centre and maximum at
+ *  the corners. Small (128 px wide) and rebuilt only on resize. */
+function fringeMapDataUrl(cw, ch) {
+  if (typeof document === 'undefined' || !document.createElement) return '';
+  const cv = document.createElement('canvas');
+  if (!cv || !cv.getContext) return '';
+  cv.width = cw;
+  cv.height = ch;
+  const ctx = cv.getContext('2d');
+  if (!ctx) return '';
+  const img = ctx.createImageData(cw, ch);
+  const data = img.data;
+  const norm = Math.SQRT1_2;
+  for (let y = 0; y < ch; y++) {
+    const ny = ((y + 0.5) / ch * 2 - 1) * norm;
+    for (let x = 0; x < cw; x++) {
+      const nx = ((x + 0.5) / cw * 2 - 1) * norm;
+      const i = (y * cw + x) * 4;
+      data[i] = Math.round(128 + nx * 127);
+      data[i + 1] = Math.round(128 + ny * 127);
+      data[i + 2] = 128;
+      data[i + 3] = 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  return cv.toDataURL ? cv.toDataURL('image/png') : '';
+}
+function updateFringeFilter() {
+  const mapEl = document.getElementById('ibFringeMap');
+  const redEl = document.getElementById('ibFringeRed');
+  const blueEl = document.getElementById('ibFringeBlue');
+  const filterEl = document.getElementById('ibFringeFilter');
+  if (!mapEl || !redEl || !blueEl || !filterEl) return false;
+  const w = Math.max(1, window.innerWidth || 1280);
+  const h = Math.max(1, window.innerHeight || 720);
+  const cw = 128;
+  const ch = Math.max(8, Math.round(cw * h / w));
+  const url = fringeMapDataUrl(cw, ch);
+  if (!url) return false;
+  const scale = Math.max(0.5, Math.max(w, h) * FRINGE_MAX_SPLIT).toFixed(2);
+  mapEl.setAttribute('href', url);
+  if (mapEl.setAttributeNS) mapEl.setAttributeNS('http://www.w3.org/1999/xlink', 'xlink:href', url);
+  redEl.setAttribute('scale', scale);
+  blueEl.setAttribute('scale', '-' + scale);
+  filterEl.setAttribute('data-split', scale);
+  document.body.classList.add('fringe-ready');
+  return true;
+}
+function reflectFxToggleBtn(id, on, label, titleName) {
+  const btn = document.getElementById(id);
+  if (!btn) return;
+  btn.classList.toggle('off', !on);
+  btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+  btn.title = titleName + (on ? ' on' : ' off');
+  const lab = btn.querySelector('.audio-toggle-label');
+  if (lab) lab.textContent = label + (on ? ': ON' : ': OFF');
+}
+function reflectCrtOverlay() {
+  const on = save.crt !== false;
+  const body = document.body;
+  if (body && body.classList) body.classList.toggle('crt-off', !on);
+  reflectFxToggleBtn('crtToggle', on, 'CRT', 'CRT overlay');
+}
+function reflectFringeOverlay() {
+  const on = save.fringe !== false;
+  const body = document.body;
+  if (body && body.classList) body.classList.toggle('fringe-off', !on);
+  reflectFxToggleBtn('fringeToggle', on, 'FRINGE', 'Colour fringe');
+}
+function bindFxToggle(id, key, reflect) {
+  reflect();
+  const btn = document.getElementById(id);
+  if (!btn) return;
+  btn.addEventListener('click', (e) => {
+    e.preventDefault();
+    save[key] = save[key] === false;
+    writeSave();
+    reflect();
+  });
+}
+function initCrtToggle() { bindFxToggle('crtToggle', 'crt', reflectCrtOverlay); }
+function initFringeToggle() { bindFxToggle('fringeToggle', 'fringe', reflectFringeOverlay); }
+function initFxToggles() {
+  initCrtToggle();
+  initFringeToggle();
+  updateFringeFilter();
+  if (typeof window !== 'undefined' && window.addEventListener) window.addEventListener('resize', updateFringeFilter);
+}
 /* Volume levels live in the saga save (musicVol, sfxVol as percent 0..100).
    The sliders apply to the audio buses at once and save on every change. */
 /** Connect the audio sliders to the save and apply the saved levels at boot. */
@@ -11567,6 +11664,7 @@ function boot() {
   if (Art.build) Art.build();
   bindEvents();
   initBloodToggle();
+  initFxToggles();
   initFullscreenButton();
   bindVolumeSave();
   renderClassCards();

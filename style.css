@@ -6700,3 +6700,165 @@ body.touch #pause .press-hint { display: none; }
   #upgrade .upgrade-board { font-size: 10px; margin-bottom: 2px; gap: 2px 4px; }
   #upgrade .upgrade-hint { font-size: 12px; letter-spacing: .1em; margin-top: 1px; }
 }
+
+/* ============================================================
+   ROUND 12 — CRT OVERLAY + COLOUR FRINGE
+   Two fixed full-viewport layers above the game and UI.
+   Restyle the switches and layers in this section only.
+   ============================================================ */
+.fx-defs { position: absolute; width: 0; height: 0; overflow: hidden; pointer-events: none; }
+
+/* ---- colour fringe: radial RGB channel split, static, no blur ---- */
+#fringeOverlay {
+  position: fixed;
+  inset: 0;
+  z-index: 9998;
+  pointer-events: none;
+  background: transparent;
+  -webkit-backdrop-filter: url(#ibFringeFilter);
+  backdrop-filter: url(#ibFringeFilter);
+  animation: none;
+}
+body.fringe-off #fringeOverlay { display: none; }
+
+/* ---- CRT overlay: scanlines, vignette, edge shade, roll band, grain ---- */
+#crtOverlay {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  pointer-events: none;
+  overflow: hidden;
+  background:
+    linear-gradient(to bottom, rgba(0, 0, 0, 0.10) 0px, rgba(0, 0, 0, 0) 40px, rgba(0, 0, 0, 0) calc(100% - 40px), rgba(0, 0, 0, 0.10) 100%),
+    repeating-linear-gradient(to bottom, rgba(0, 0, 0, 0.18) 0px, rgba(0, 0, 0, 0.18) 1px, rgba(0, 0, 0, 0) 1px, rgba(0, 0, 0, 0) 3px),
+    radial-gradient(ellipse at center, rgba(0, 0, 0, 0) 0%, rgba(0, 0, 0, 0) 55%, rgba(0, 0, 0, 0.38) 100%);
+  animation: none;
+}
+#crtOverlay * { pointer-events: none; }
+body.crt-off #crtOverlay { display: none; }
+#crtOverlay .crt-roll {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 10vh;
+  background: linear-gradient(to bottom, rgba(255, 255, 255, 0) 0%, rgba(255, 255, 255, 0.035) 35%, rgba(255, 255, 255, 0.035) 65%, rgba(255, 255, 255, 0) 100%);
+  transform: translate3d(0, -10vh, 0);
+  animation: crtRoll 9s linear infinite;
+  will-change: transform;
+}
+#crtOverlay .crt-grain {
+  position: absolute;
+  inset: -8%;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E");
+  background-size: 160px 160px;
+  opacity: 0.016;
+  animation: crtGrain 12s linear infinite alternate;
+  will-change: transform;
+}
+@keyframes crtRoll {
+  from { transform: translate3d(0, -10vh, 0); }
+  to { transform: translate3d(0, 110vh, 0); }
+}
+@keyframes crtGrain {
+  from { transform: translate3d(0, 0, 0); }
+  to { transform: translate3d(-1.2%, -0.8%, 0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #crtOverlay,
+  #fringeOverlay { animation: none !important; }
+  #crtOverlay .crt-roll { animation: none !important; opacity: 0 !important; }
+  #crtOverlay .crt-grain { animation: none !important; display: none !important; opacity: 0 !important; }
+}
+
+/* ---- switches: CRT and FRINGE, in the SOUND/BLOOD/FULLSCREEN row ---- */
+.fx-toggle { display: none; }
+.crt-toggle .crt-off, .fringe-toggle .fringe-off { display: none; }
+.crt-toggle.off .crt-on, .fringe-toggle.off .fringe-on { display: none; }
+.crt-toggle.off .crt-off, .fringe-toggle.off .fringe-off { display: block; }
+.fx-toggle.off { color: #8fa0a8; border-color: rgba(150, 170, 180, .4); }
+.fx-toggle .audio-toggle-label { display: none; }
+
+#menu:not(.hidden):not(.menu-mode-on) ~ .fx-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  left: auto;
+  right: auto;
+  bottom: calc(var(--s) * 5.3);
+  width: 40px;
+  height: 40px;
+  min-width: 0;
+  min-height: 40px;
+  padding: 0;
+  background: #140d0e;
+  border: 2px solid #4a3229;
+  border-radius: 0;
+  box-shadow: 1px 1px 0 #000;
+  clip-path: none;
+  font-family: "VT323", "Courier New", monospace;
+  font-weight: 700;
+  font-size: clamp(11px, calc(var(--s) * .9), 24px);
+  letter-spacing: .06em;
+  color: #d9c49b;
+  text-shadow: none;
+  z-index: 31;
+}
+#menu:not(.hidden):not(.menu-mode-on) ~ .fx-toggle svg { display: block; width: 18px; height: 18px; flex: none; }
+#menu:not(.hidden):not(.menu-mode-on) ~ .fx-toggle .audio-toggle-label { display: none; }
+#menu:not(.hidden):not(.menu-mode-on) ~ .crt-toggle {
+  left: max(calc(100% - var(--s) * 19.4 + 48px), calc(100% - var(--s) * 15.6));
+}
+#menu:not(.hidden):not(.menu-mode-on) ~ .fringe-toggle {
+  left: calc(max(calc(100% - var(--s) * 19.4 + 48px), calc(100% - var(--s) * 15.6)) + 46px);
+}
+#menu:not(.hidden):not(.menu-mode-on) ~ .fx-toggle:hover,
+#menu:not(.hidden):not(.menu-mode-on) ~ .fx-toggle:focus-visible {
+  background: #1f1315;
+  color: #ff6a55;
+  border-color: #ff6a55;
+  outline: none;
+}
+#menu:not(.hidden):not(.menu-mode-on) ~ .fx-toggle.off { color: #8fa0a8; border-color: rgba(150, 170, 180, .4); border-width: 2px; }
+#menu:not(.hidden).menu-mode-on ~ .fx-toggle { display: none; }
+
+#pause:not(.hidden) ~ .fx-toggle {
+  display: inline-flex;
+  position: absolute;
+  z-index: 30;
+  align-items: center;
+  justify-content: center;
+  top: calc(var(--s) * 18.9);
+  width: calc(var(--s) * 2.3);
+  height: calc(var(--s) * 2.3);
+  min-width: 0;
+  padding: 0;
+  border-radius: 0;
+  clip-path: none;
+  background: #140d0e;
+  border: 2px solid #4a3229;
+  box-shadow: 1px 1px 0 #000;
+  color: #d9c49b;
+}
+#pause:not(.hidden) ~ .fx-toggle svg { display: block; width: calc(var(--s) * 1.2); height: calc(var(--s) * 1.2); flex: none; }
+#pause:not(.hidden) ~ .crt-toggle { right: calc(var(--s) * 15.15); }
+#pause:not(.hidden) ~ .fringe-toggle { right: calc(var(--s) * 18.35); }
+#pause:not(.hidden) ~ .fx-toggle:hover,
+#pause:not(.hidden) ~ .fx-toggle:focus-visible {
+  background: #1f1315;
+  color: #ff6a55;
+  border-color: #ff6a55;
+  outline: none;
+}
+#pause:not(.hidden) ~ .fx-toggle.off { color: #8fa0a8; border-color: rgba(150, 170, 180, .4); }
+
+@media (max-width: 980px), (max-height: 470px) {
+  #menu:not(.hidden):not(.menu-mode-on) ~ .fx-toggle { bottom: 11px; }
+  #menu:not(.hidden):not(.menu-mode-on) ~ .crt-toggle { left: calc(100% - 260px); }
+  #menu:not(.hidden):not(.menu-mode-on) ~ .fringe-toggle { left: calc(100% - 62px); }
+  #pause:not(.hidden) ~ .fx-toggle { top: 8px; width: 40px; height: 40px; border-width: 2px; }
+  #pause:not(.hidden) ~ .crt-toggle { right: 154px; }
+  #pause:not(.hidden) ~ .fringe-toggle { right: 200px; }
+  #pause:not(.hidden) ~ .fx-toggle svg { width: 18px; height: 18px; }
+}

@@ -758,7 +758,7 @@ test('parseSave fills defaults for an empty object and rejects an array save', (
   const out = C.parseSave('{}', SAVE_OPTS);
   assert.deepEqual(out, {
     cycle: 1, highestBoss: 0, runActive: false, upgrades: [], name: '', nameRejected: false, discordId: '',
-    class: 'bjorn', difficulty: 'normal', blood: true, bestScore: 0,
+    class: 'bjorn', difficulty: 'normal', blood: true, crt: true, fringe: true, bestScore: 0,
     musicVol: 100, sfxVol: 100, boonsSeen: [], boonsPicked: []
   });
   assert.equal(C.parseSave('[]', SAVE_OPTS), null, 'an array is damage, not a save');

@@ -1388,7 +1388,7 @@
    * @param {number} [opts.bossCount=10] highest boss index allowed
    * @param {number} [opts.nameMax=14] name length cap
    * @param {(name: string) => boolean} [opts.nameAllowed] blocked-name check
-   * @returns {{cycle: number, highestBoss: number, runActive: boolean, upgrades: string[], name: string, nameRejected: boolean, class: string, difficulty: string, blood: boolean, bestScore: number, musicVol: number, sfxVol: number}|null}
+   * @returns {{cycle: number, highestBoss: number, runActive: boolean, upgrades: string[], name: string, nameRejected: boolean, class: string, difficulty: string, blood: boolean, crt: boolean, fringe: boolean, bestScore: number, musicVol: number, sfxVol: number}|null}
    *   null when there is no usable save
    */
   function parseSaveJson(raw) {
@@ -1421,7 +1421,7 @@
       ['musicVol', 'number'], ['sfxVol', 'number'],
       ['upgrades', 'array'], ['boonsSeen', 'array'], ['boonsPicked', 'array'],
       ['class', 'string'], ['difficulty', 'string'], ['name', 'string'], ['discordId', 'string'],
-      ['runActive', 'boolean'], ['blood', 'boolean'], ['controlsShown', 'boolean'], ['boonUpgrades', 'array']
+      ['runActive', 'boolean'], ['blood', 'boolean'], ['crt', 'boolean'], ['fringe', 'boolean'], ['controlsShown', 'boolean'], ['boonUpgrades', 'array']
     ];
     for (const [key, want] of specs) if (saveFieldWrongType(s, key, want)) return true;
     if (Object.prototype.hasOwnProperty.call(s, 'version') && (s.version == null || parseSaveVersion(s.version) < 0)) return true;
@@ -1498,6 +1498,8 @@
       class: parseSaveChoice(s.class, o.classIds, 'bjorn'),
       difficulty: parseSaveChoice(s.difficulty, o.diffIds, 'normal'),
       blood: s.blood !== false,
+      crt: s.crt !== false,
+      fringe: s.fringe !== false,
       bestScore: parseSaveBestScore(s.bestScore),
       musicVol: parseVolume(s.musicVol),
       sfxVol: parseVolume(s.sfxVol),
