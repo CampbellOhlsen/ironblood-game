@@ -11,6 +11,7 @@
   const W = 1280, H = 720, TAU = Math.PI * 2, GYS = 0.62;
   // Middle of the player sprite above the feet anchor (same as Core.PLAYER_MID_Y).
   const PLAYER_MID_Y = (IB.Core && IB.Core.PLAYER_MID_Y) || 64;
+  const PIXEL_FONT = '"VT323", "Courier New", monospace';
   const ARENA = { cx: 640, cy: 462, rx: 560, ry: 224 };
   IB.W = W; IB.H = H; IB.TAU = TAU; IB.GYS = GYS; IB.ARENA = ARENA;
   // Shared arena hazard positions (used by both the art and the game rules).
@@ -3043,8 +3044,8 @@
     const o = attackSetup(p, a);
     if (!o) return;
     c.save();
-    // Start the attack at the sprite middle (aim ray and hit test use the same point).
-    c.translate(p.x, p.y - PLAYER_MID_Y);
+    // Attack arc and aim outline sit on the floor at the feet, matching the sprite base.
+    c.translate(p.x, p.y);
     c.scale(1, GYS);
     c.lineCap = 'round'; c.lineJoin = 'round';
     drawAttackOutline(c, a, o);
@@ -3341,7 +3342,7 @@
     const label = p.isLocal ? p.name + '  ◆' : p.name;
     c.save();
     c.translate(p.x, p.y - 162);
-    c.font = '800 18px "Barlow Condensed", "Arial Narrow", sans-serif';
+    c.font = '400 24px ' + PIXEL_FONT;
     c.textAlign = 'center'; c.textBaseline = 'middle';
     c.lineJoin = 'round'; c.strokeStyle = 'rgba(4,5,5,.9)'; c.lineWidth = 5;
     c.strokeText(label, 0, 0);
@@ -4558,12 +4559,12 @@
     c.globalAlpha = 1;
     c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round';
     const ly = -170;
-    c.font = '800 28px "Barlow Condensed", "Arial Narrow", sans-serif';
+    c.font = '400 34px ' + PIXEL_FONT;
     c.strokeStyle = 'rgba(4,6,8,.94)'; c.lineWidth = 7;
     c.strokeText('SPAWNING', 0, ly);
     c.fillStyle = `rgba(214,242,255,${.78 + .22 * pulse})`;
     c.fillText('SPAWNING', 0, ly);
-    c.font = '700 17px "Barlow Condensed", "Arial Narrow", sans-serif';
+    c.font = '400 22px ' + PIXEL_FONT;
     c.strokeText('IMMUNE TO DAMAGE', 0, ly + 23);
     c.fillStyle = rgba(col, .95); c.fillText('IMMUNE TO DAMAGE', 0, ly + 23);
     c.restore();
@@ -4579,12 +4580,12 @@
     c.globalAlpha = 1;
     c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round';
     const ly = -178;
-    c.font = '800 28px "Barlow Condensed", "Arial Narrow", sans-serif';
+    c.font = '400 34px ' + PIXEL_FONT;
     c.strokeStyle = 'rgba(4,6,8,.94)'; c.lineWidth = 7;
     c.strokeText('TRANSFORMING', 0, ly);
     c.fillStyle = `rgba(255,232,176,${.8 + .2 * pulse})`;
     c.fillText('TRANSFORMING', 0, ly);
-    c.font = '700 17px "Barlow Condensed", "Arial Narrow", sans-serif';
+    c.font = '400 22px ' + PIXEL_FONT;
     c.strokeText('IMMUNE TO DAMAGE', 0, ly + 23);
     c.fillStyle = rgba(col, .95); c.fillText('IMMUNE TO DAMAGE', 0, ly + 23);
     c.restore();
@@ -5488,9 +5489,9 @@
      scale buffers (427 x 240) scaled back up 3x with smoothing off. ---- */
   const BLOOD_CELL = 3, BLOOD_GW = 427, BLOOD_GH = 240, BLOOD_GY = 0.40;
   const BLOOD_SPLAT_PAL = {
-    foe: { edge: '#4e0908', dark: '#8a110d', fill: '#c21c12', mid: '#ef3320', hi: '#ff5a3a', hot: '#ff8a65' },
-    player: { edge: '#4e0908', dark: '#8a110d', fill: '#c21c12', mid: '#ef3320', hi: '#ff5a3a', hot: '#ff8a65' },
-    boss: { edge: '#3d0505', dark: '#6e0a09', fill: '#9c1613', mid: '#b4211a', hi: '#d63828', hot: '#f0604a' }
+    foe: { edge: '#2b0b0a', dark: '#461210', fill: '#5c1714', mid: '#6f1d18', hi: '#83261f', hot: '#93352b' },
+    player: { edge: '#2b0b0a', dark: '#461210', fill: '#5c1714', mid: '#6f1d18', hi: '#83261f', hot: '#93352b' },
+    boss: { edge: '#1f0807', dark: '#34100e', fill: '#461512', mid: '#551a16', hi: '#66211b', hot: '#762b23' }
   };
   let bloodAirCv = null, bloodGroundCv = null;
   let bloodGroundSig = '', bloodGroundArena = -1;
@@ -5510,26 +5511,36 @@
   }
   /* Stamp one pixel-art ground splat into the low-res floor buffer. The
      geometry is the approved blood_px.js splat: a wobbled main pool, lobes
-     along the spray direction, satellite droplets and hard 1-cell pixels. */
+     along the spray direction, satellite droplets and hard 1-cell pixels.
+     Per-pixel trig is avoided: each lobe/drop carries its precomputed axes
+     and the wobble uses angle-addition identities, so the output is identical
+     while a new mark costs a fraction of the old stamping work. */
   function bloodSplatLobes(rnd, ang, R, spreadX) {
     const lobes = [], n = 3 + Math.floor(rnd() * 3);
-    for (let i = 0; i < n; i++) lobes.push({ a: ang + (rnd() - .5) * 1.3, d: R * (0.35 + rnd() * 0.65) * spreadX * 0.8, r: R * (0.32 + rnd() * 0.34) });
+    for (let i = 0; i < n; i++) {
+      const a = ang + (rnd() - .5) * 1.3, d = R * (0.35 + rnd() * 0.65) * spreadX * 0.8, r = R * (0.32 + rnd() * 0.34);
+      lobes.push({ a: a, d: d, r: r, ca: Math.cos(a), sa: Math.sin(a), rx2: r * r, ry2: (r * 0.82) * (r * 0.82) });
+    }
     return lobes;
   }
   function bloodSplatDrops(rnd, ang, R, spreadX) {
     const drops = [], n = 5 + Math.floor(rnd() * 7);
     for (let i = 0; i < n; i++) {
-      const a = ang + (rnd() - .5) * 1.5, d = R * (1.0 + rnd() * spreadX * 0.9);
-      drops.push({ x: Math.cos(a) * d, y: Math.sin(a) * d, r: 0.7 + rnd() * Math.max(1, R * 0.12) });
+      const a = ang + (rnd() - .5) * 1.5, d = R * (1.0 + rnd() * spreadX * 0.9), r = 0.7 + rnd() * Math.max(1, R * 0.12);
+      drops.push({ x: Math.cos(a) * d, y: Math.sin(a) * d, r: r, r2: r * r });
     }
     return drops;
   }
   function bloodHitLobes(dx, dy, lobes) {
-    for (const L of lobes) if (bloodFloorInside(dx, dy, L.r, L.r * 0.82, L.a)) return true;
+    for (const L of lobes) {
+      const u = dx * L.ca + dy * L.sa;
+      const v = (-dx * L.sa + dy * L.ca) / BLOOD_GY;
+      if (u * u / L.rx2 + v * v / L.ry2 <= 1) return true;
+    }
     return false;
   }
-  function bloodHitDrops(dx, dy, drops, ang) {
-    for (const D of drops) if (bloodFloorInside(dx, dy, D.r, D.r, ang)) return true;
+  function bloodHitDrops(cu, cv, drops) {
+    for (const D of drops) if (cu * cu / D.r2 + cv * cv / D.r2 <= 1) return true;
     return false;
   }
   function bloodSplatHighlight(dMain, gx, gy) {
@@ -5547,69 +5558,161 @@
     if (dMain < 0.5) return bloodSplatCoreColor(dMain, gx, gy, pal);
     return pal.fill;
   }
-  function bloodSplatSpecks(lc, rnd, cx, cy, R, ang, spreadX, pal) {
+  function bloodNoteInk(b, x, y, w, h) {
+    if (!b) return;
+    if (x < b.x0) b.x0 = x;
+    if (y < b.y0) b.y0 = y;
+    if (x + w > b.x1) b.x1 = x + w;
+    if (y + h > b.y1) b.y1 = y + h;
+  }
+  function bloodSplatSpecks(lc, rnd, cx, cy, R, ang, spreadX, pal, bw, bh, bounds) {
+    bw = bw == null ? BLOOD_GW : bw; bh = bh == null ? BLOOD_GH : bh;
     for (let i = 0; i < 5; i++) {
       const a = ang + (rnd() - .5) * 1.2, d = R * (1.25 + rnd() * spreadX * 0.9);
       const px = Math.round(cx + Math.cos(a) * d), py = Math.round(cy + Math.sin(a) * d / BLOOD_GY * 0.55);
-      if (px > 0 && px < BLOOD_GW && py > 0 && py < BLOOD_GH) {
+      if (px > 0 && px < bw && py > 0 && py < bh) {
+        bloodNoteInk(bounds, px, py, 1, 1);
         lc.fillStyle = pal.mid; lc.fillRect(px, py, 1, 1);
         if (rnd() < .5) { lc.fillStyle = pal.hi; lc.fillRect(px, py, 1, 1); }
       }
     }
   }
-  function bloodSplatPixel(lc, gx, gy, cx, cy, ca, sa, ang, seed, R, pal, lobes, drops) {
+  function bloodSplatGeo(seed, R) {
+    return {
+      invMain: 1 / (R * R * 0.82),
+      cosSeed: Math.cos(seed), sinSeed: Math.sin(seed),
+      seed5: seed * 2.3, cos5: Math.cos(seed * 2.3), sin5: Math.sin(seed * 2.3)
+    };
+  }
+  function bloodSplatPixel(lc, gx, gy, cx, cy, ca, sa, geo, pal, lobes, drops, bounds) {
     const dx = gx + 0.5 - cx, dy = gy + 0.5 - cy;
     const cu = dx * ca + dy * sa, cv = (-dx * sa + dy * ca) / BLOOD_GY;
-    let dMain = Math.sqrt((cu * cu) / (R * R * 0.82) + (cv * cv) / (R * R * 0.82));
-    const th = Math.atan2(cv, cu);
-    dMain /= (0.84 + 0.16 * Math.sin(th * 3 + seed) + 0.08 * Math.sin(th * 5 + seed * 2.3));
-    const mainHit = dMain <= 1;
-    const inLobe = !mainHit && bloodHitLobes(dx, dy, lobes);
-    const isDrop = !mainHit && !inLobe && bloodHitDrops(dx, dy, drops, ang);
-    if (!mainHit && !inLobe && !isDrop) return;
-    lc.fillStyle = bloodSplatColor(dMain, gx, gy, pal, inLobe, isDrop);
+    const rho2 = cu * cu + cv * cv;
+    const d2 = rho2 * geo.invMain;
+    let c = 1, s = 0;
+    if (rho2 > 0) { const inv = 1 / Math.sqrt(rho2); c = cu * inv; s = cv * inv; }
+    const s2 = s * s, c2 = c * c;
+    const sin3 = s * (3 - 4 * s2), cos3 = c * (4 * c2 - 3);
+    const sin5 = s * (5 - 20 * s2 + 16 * s2 * s2), cos5 = c * (5 - 20 * c2 + 16 * c2 * c2);
+    const wob = 0.84 + 0.16 * (sin3 * geo.cosSeed + cos3 * geo.sinSeed) + 0.08 * (sin5 * geo.cos5 + cos5 * geo.sin5);
+    if (d2 <= wob * wob) {
+      bloodNoteInk(bounds, gx, gy, 1, 1);
+      lc.fillStyle = bloodSplatColor(Math.sqrt(d2) / wob, gx, gy, pal, false, false);
+      lc.fillRect(gx, gy, 1, 1);
+      return;
+    }
+    const inLobe = bloodHitLobes(dx, dy, lobes);
+    if (!inLobe && !bloodHitDrops(cu, cv, drops)) return;
+    bloodNoteInk(bounds, gx, gy, 1, 1);
+    lc.fillStyle = bloodSplatColor(0, gx, gy, pal, inLobe, !inLobe);
     lc.fillRect(gx, gy, 1, 1);
   }
-  function stampBloodSplat(lc, x, y, r, ang, seed, pal, alpha) {
+  function stampBloodSplatAt(lc, cx, cy, r, ang, seed, pal, alpha, bw, bh, bounds) {
     const rnd = bloodMulberry((seed | 0) * 7919 + 11);
-    const cx = x / BLOOD_CELL, cy = y / BLOOD_CELL, R = r / BLOOD_CELL;
+    const R = r / BLOOD_CELL;
     const ca = Math.cos(ang), sa = Math.sin(ang), spreadX = 1.9, maxR = R * spreadX + 8;
     const lobes = bloodSplatLobes(rnd, ang, R, spreadX);
     const drops = bloodSplatDrops(rnd, ang, R, spreadX);
+    const geo = bloodSplatGeo(seed, R);
     const a = alpha == null ? 1 : alpha;
     if (lc.globalAlpha !== a) lc.globalAlpha = a;
-    for (let gy = Math.max(0, Math.floor(cy - maxR * 2)); gy <= Math.min(BLOOD_GH - 1, Math.ceil(cy + maxR * 2)); gy++) {
-      for (let gx = Math.max(0, Math.floor(cx - maxR)); gx <= Math.min(BLOOD_GW - 1, Math.ceil(cx + maxR)); gx++) {
-        bloodSplatPixel(lc, gx, gy, cx, cy, ca, sa, ang, seed, R, pal, lobes, drops);
+    for (let gy = Math.max(0, Math.floor(cy - maxR)); gy <= Math.min(bh - 1, Math.ceil(cy + maxR)); gy++) {
+      for (let gx = Math.max(0, Math.floor(cx - maxR)); gx <= Math.min(bw - 1, Math.ceil(cx + maxR)); gx++) {
+        bloodSplatPixel(lc, gx, gy, cx, cy, ca, sa, geo, pal, lobes, drops, bounds);
       }
     }
-    bloodSplatSpecks(lc, rnd, cx, cy, R, ang, spreadX, pal);
+    bloodSplatSpecks(lc, rnd, cx, cy, R, ang, spreadX, pal, bw, bh, bounds);
     lc.globalAlpha = 1;
+  }
+  function stampBloodSplat(lc, x, y, r, ang, seed, pal, alpha) {
+    stampBloodSplatAt(lc, x / BLOOD_CELL, y / BLOOD_CELL, r, ang, seed, pal, alpha, BLOOD_GW, BLOOD_GH);
   }
   function clearGroundBlood() {
     if (bloodGroundCv) { const lc = bloodGroundCv.getContext('2d'); lc.clearRect(0, 0, BLOOD_GW, BLOOD_GH); }
     bloodGroundSig = ''; bloodGroundArena = -1;
   }
-  /* Ground blood: stamped once into one third-scale floor canvas, rebuilt
-     only when a mark lands or changes fade band, then blitted once per frame. */
+  /* Ground blood: each mark is stamped once into a small cached low-res sprite
+     when it lands. The floor buffer only blits those sprites (it never
+     re-rasterises the whole pool on every landing or fade band), then the
+     buffer is blitted once per frame. */
   function groundBloodAlpha(s) {
     if (s.band <= 0) return 1;
     return Math.max(0.16, s.band / 5);
   }
+  function bloodSpriteCanvas(w, h) {
+    if (typeof OffscreenCanvas !== 'undefined') return new OffscreenCanvas(w, h);
+    if (typeof document !== 'undefined' && document.createElement) {
+      const cv = document.createElement('canvas'); cv.width = w; cv.height = h; return cv;
+    }
+    return null;
+  }
+  function bloodSpriteSurface(entry, w, h) {
+    if (!entry || !entry.cv) return bloodSpriteCanvas(w, h);
+    const cv = entry.cv;
+    if (cv.width !== w) cv.width = w;
+    if (cv.height !== h) cv.height = h;
+    return cv;
+  }
+  function bloodInkRect(ink, w, h) {
+    const sx = Math.max(0, ink.x0), sy = Math.max(0, ink.y0);
+    return {
+      sx: sx, sy: sy,
+      sw: ink.x1 > sx ? Math.min(w, ink.x1) - sx : 0,
+      sh: ink.y1 > sy ? Math.min(h, ink.y1) - sy : 0
+    };
+  }
+  function bloodMarkSprite(s) {
+    const key = (s.seed | 0) + '|' + (+s.r) + '|' + s.ang + '|' + s.kind + '|' + s.x + '|' + s.y;
+    let entry = s._bloodSprite;
+    if (entry && entry.key === key) return entry;
+    const R = s.r / BLOOD_CELL, maxR = R * 1.9 + 8;
+    const halfW = Math.ceil(maxR) + 2, halfH = Math.ceil(maxR * 2) + 2;
+    const w = halfW * 2, h = halfH * 2;
+    // The pool slot keeps its sprite canvas across reuses, so a heavy fight
+    // does not allocate a new OffscreenCanvas for every landing mark.
+    const cv = bloodSpriteSurface(entry, w, h);
+    if (!cv) return null;
+    const lc = cv.getContext('2d');
+    if (!lc) return null;
+    if (entry && entry.cv === cv) lc.clearRect(0, 0, w, h);
+    lc.imageSmoothingEnabled = false;
+    const fx = s.x / BLOOD_CELL, fy = s.y / BLOOD_CELL;
+    const bx = Math.floor(fx), by = Math.floor(fy);
+    const pal = BLOOD_SPLAT_PAL[s.kind] || BLOOD_SPLAT_PAL.foe;
+    const ink = { x0: w, y0: h, x1: 0, y1: 0 };
+    stampBloodSplatAt(lc, fx - bx + halfW, fy - by + halfH, s.r, s.ang, s.seed, pal, 1, w, h, ink);
+    // Keep only the opaque ink rectangle so the buffer blits the splat, not
+    // a mostly transparent full bounding canvas.
+    const rect = bloodInkRect(ink, w, h);
+    if (!entry) entry = s._bloodSprite = { key: '', cv: cv, dx: 0, dy: 0, sx: 0, sy: 0, sw: 0, sh: 0 };
+    entry.key = key; entry.dx = bx - halfW; entry.dy = by - halfH;
+    entry.sx = rect.sx; entry.sy = rect.sy; entry.sw = rect.sw; entry.sh = rect.sh;
+    return entry;
+  }
   function groundBloodRedraw(lc, pool) {
     lc.clearRect(0, 0, BLOOD_GW, BLOOD_GH);
+    lc.imageSmoothingEnabled = false;
     for (let i = 0; i < pool.length; i++) {
       const s = pool[i];
       if (!s.on) continue;
-      stampBloodSplat(lc, s.x, s.y, s.r, s.ang, s.seed, BLOOD_SPLAT_PAL[s.kind] || BLOOD_SPLAT_PAL.foe, groundBloodAlpha(s));
+      const a = groundBloodAlpha(s);
+      const spr = bloodMarkSprite(s);
+      if (spr && spr.sw > 0 && spr.sh > 0) {
+        if (lc.globalAlpha !== a) lc.globalAlpha = a;
+        lc.drawImage(spr.cv, spr.sx, spr.sy, spr.sw, spr.sh, spr.dx + spr.sx, spr.dy + spr.sy, spr.sw, spr.sh);
+      } else if (!spr) {
+        stampBloodSplat(lc, s.x, s.y, s.r, s.ang, s.seed, BLOOD_SPLAT_PAL[s.kind] || BLOOD_SPLAT_PAL.foe, a);
+      }
     }
+    lc.globalAlpha = 1;
   }
   function drawGroundBlood(c, pool, state, arena) {
     if (!pool) return;
     if (!state) return;
     const a = arena == null ? -1 : arena | 0;
     if (a !== bloodGroundArena) { bloodGroundArena = a; bloodGroundSig = ''; }
-    const sig = state.serial + '|' + state.alive + '|' + state.bandSum + '|' + a;
+    const stateSig = state.rev != null ? state.rev : (state.serial + '|' + state.alive + '|' + state.bandSum);
+    const sig = stateSig + '|' + a;
     bloodGroundCv = bloodBuf(bloodGroundCv, BLOOD_GW, BLOOD_GH);
     const lc = bloodGroundCv.getContext('2d');
     lc.imageSmoothingEnabled = false;
@@ -5637,9 +5740,9 @@
   function drawBloodAirDrop(lc, d) {
     const cell = bloodAirCellIsBig(d) ? 2 : 1;
     const px = Math.round(d.x / BLOOD_CELL - cell / 2), py = Math.round(d.y / BLOOD_CELL - cell / 2);
-    lc.fillStyle = d.col || '#c21c12';
+    lc.fillStyle = d.col || '#7a1e19';
     lc.fillRect(px, py, cell, cell);
-    if (cell === 2) { lc.fillStyle = 'rgba(255,140,100,.55)'; lc.fillRect(px, py, 1, 1); }
+    if (cell === 2) { lc.fillStyle = 'rgba(160,78,60,.45)'; lc.fillRect(px, py, 1, 1); }
   }
   function drawBloodAir(c, pool) {
     if (!pool) return;
@@ -5854,7 +5957,7 @@
       c.globalAlpha = a;
       c.translate(f.x, f.y);
       c.scale(pop, pop);
-      c.font = `${f.weight || 800} ${f.size}px "Barlow Condensed", "Arial Narrow", sans-serif`;
+      c.font = '400 ' + Math.round(f.size * 1.15) + 'px ' + PIXEL_FONT;
       c.textAlign = 'center'; c.textBaseline = 'middle';
       c.lineJoin = 'round';
       c.strokeStyle = 'rgba(5,5,5,.9)'; c.lineWidth = Math.max(3, f.size * .18);
@@ -5885,36 +5988,170 @@
     for (let i = 0; i < 12; i++) { const x = -560 + i * 102; line(c, x, -74, x - 30, 74); }
   }
 
+  function pixelTextWidth(c, text, size, spacing) {
+    c.save(); c.font = '400 ' + size + 'px ' + PIXEL_FONT;
+    const chars = Array.from(String(text || '')); let w = 0;
+    for (const ch of chars) w += c.measureText(ch).width;
+    c.restore();
+    return w + Math.max(0, chars.length - 1) * spacing;
+  }
+  function drawPixelSpaced(c, text, cx, y, size, spacing, color, shadow, shadowPx) {
+    const chars = Array.from(String(text || ''));
+    c.save(); c.font = '400 ' + size + 'px ' + PIXEL_FONT;
+    c.textBaseline = 'middle'; c.textAlign = 'left';
+    const widths = []; let total = 0;
+    for (const ch of chars) { const w = c.measureText(ch).width; widths.push(w); total += w; }
+    total += Math.max(0, chars.length - 1) * spacing;
+    const startX = Math.round(cx - total / 2);
+    const paint = (dx, dy, col) => {
+      c.fillStyle = col; let px = startX + dx;
+      for (let i = 0; i < chars.length; i++) { c.fillText(chars[i], px, y + dy); px += widths[i] + spacing; }
+    };
+    if (shadow) paint(shadowPx, shadowPx, shadow);
+    paint(0, 0, color);
+    c.restore();
+    return total;
+  }
+  let bossBandCols = null;
+  function bossBandColumns() {
+    if (bossBandCols) return bossBandCols;
+    const rnd = mulberry32(0xB0551), widths = [4, 8, 12, 16, 20, 24, 28, 32], cols = [];
+    let x = 0;
+    while (x < W) {
+      const w = Math.min(W - x, widths[Math.floor(rnd() * widths.length)]);
+      cols.push({ x: x, w: w, topCut: rnd() < .34 ? (rnd() < .5 ? 8 : 4) : 0, botCut: rnd() < .34 ? (rnd() < .5 ? 8 : 4) : 0 });
+      x += w;
+    }
+    bossBandCols = cols; return cols;
+  }
+  function drawBossBand(c) {
+    const cols = bossBandColumns();
+    c.save();
+    c.beginPath();
+    for (const col of cols) c.rect(col.x, 158 + col.topCut, col.w, 334 - col.botCut - (158 + col.topCut));
+    c.clip();
+    c.fillStyle = 'rgba(9,7,8,.94)'; c.fillRect(0, 158, W, 176);
+    c.fillStyle = 'rgba(0,0,0,.30)';
+    for (const base of [66, 232, 470, 708, 966, 1146]) {
+      for (let y = 158; y < 322; y += 16) c.fillRect(base + Math.floor((y - 158) / 48) * 4, y, 8, 10);
+    }
+    const rnd = mulberry32(0xD17);
+    c.fillStyle = 'rgba(180,150,110,.09)';
+    for (let i = 0; i < 64; i++) c.fillRect(Math.floor(rnd() * 320) * 4, 162 + Math.floor(rnd() * 40) * 4, 4, 4);
+    c.fillStyle = 'rgba(150,121,74,.75)';
+    let dx = 0;
+    while (dx < W) {
+      const len = 8 + Math.floor(rnd() * 7) * 4;
+      c.fillRect(dx, 166, Math.min(len, W - dx), 4);
+      dx += len + 4 + Math.floor(rnd() * 4) * 4;
+    }
+    c.restore();
+    for (const col of cols) {
+      const bottom = 334 - col.botCut;
+      c.fillStyle = '#b5382c'; c.fillRect(col.x, 322, col.w, 4);
+      if (bottom > 326) { c.fillStyle = '#8f1418'; c.fillRect(col.x, 326, col.w, bottom - 326); }
+      c.fillStyle = '#000'; c.fillRect(col.x, bottom, col.w, 4);
+    }
+  }
+  function drawBossKicker(c, banner) {
+    const text = banner.kicker || 'BOSS';
+    const accent = banner.accent || '#ff8a45';
+    let size = 32, spacing = 8;
+    const raw = pixelTextWidth(c, text, size, spacing);
+    if (raw > 1160) {
+      const k = 1160 / raw;
+      size = Math.max(18, Math.floor(size * k)); spacing = Math.max(3, Math.round(spacing * k * 10) / 10);
+    }
+    return drawPixelSpaced(c, text, W / 2, 186, size, spacing, accent, '#050303', 2);
+  }
+  function drawBossDiamonds(c, kickerWidth, accent) {
+    const off = kickerWidth / 2 + 26 + 4;
+    c.fillStyle = accent;
+    for (const dir of [-1, 1]) {
+      const x = Math.round(W / 2 + dir * off);
+      c.fillRect(x - 2, 180, 4, 4); c.fillRect(x - 4, 184, 8, 4); c.fillRect(x - 2, 188, 4, 4);
+    }
+  }
+  function bossTitleLayout(c, title) {
+    const text = String(title || '');
+    let size = 112, width = 0;
+    for (; size >= 24; size -= 4) {
+      c.save(); c.font = '400 ' + size + 'px ' + PIXEL_FONT; width = c.measureText(text).width; c.restore();
+      if (width <= 1200) break;
+    }
+    size = Math.max(24, size);
+    return { size: size, width: Math.min(width, 1200) };
+  }
+  const BOSS_OUTLINE_OFFSETS = [];
+  for (let oy = -3; oy <= 3; oy++) for (let ox = -3; ox <= 3; ox++) if (Math.max(Math.abs(ox), Math.abs(oy)) === 3) BOSS_OUTLINE_OFFSETS.push([ox, oy]);
+  function drawBossTitle(c, title, layout) {
+    const text = String(title || '');
+    c.save(); c.font = '400 ' + layout.size + 'px ' + PIXEL_FONT;
+    c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.fillStyle = '#3a0c0a';
+    for (let k = 4; k >= 1; k--) c.fillText(text, W / 2 + k, 234 + k);
+    c.fillStyle = '#050303';
+    for (const off of BOSS_OUTLINE_OFFSETS) c.fillText(text, W / 2 + off[0], 234 + off[1]);
+    c.fillStyle = '#f1e5cb'; c.fillText(text, W / 2, 234);
+    c.restore();
+  }
+  function drawBossDivider(c, titleWidth) {
+    const half = Math.round(Math.min(230, titleWidth * .28)), cx = W / 2, y = 280;
+    c.fillStyle = '#8f1418'; c.fillRect(cx - half, y, half * 2, 4);
+    c.fillStyle = '#b5382c'; c.fillRect(cx - half, y, half * 2, 2);
+    c.fillStyle = '#efe2c6'; c.fillRect(cx - half - 2, y, 4, 4); c.fillRect(cx + half - 2, y, 4, 4);
+    c.fillStyle = '#8a6e3e'; c.fillRect(cx - 40, y - 4, 80, 8);
+    c.fillStyle = '#d9c49b'; c.fillRect(cx - 40, y - 4, 80, 4);
+  }
+  function drawBossIntroCard(c, banner) {
+    drawBossBand(c);
+    const kw = drawBossKicker(c, banner);
+    drawBossDiamonds(c, kw, banner.accent || '#ff8a45');
+    const layout = bossTitleLayout(c, banner.title);
+    drawBossTitle(c, banner.title, layout);
+    drawBossDivider(c, layout.width);
+    drawPixelSpaced(c, banner.sub || '', W / 2, 304, 30, 6, '#c4b392', '#050303', 2);
+  }
+  let bossBannerCache = null;
+  function bossBannerCanvas(banner) {
+    if (typeof OffscreenCanvas === 'undefined') return null;
+    const key = [banner.kicker, banner.title, banner.sub, banner.accent].join('\u0001');
+    if (bossBannerCache && bossBannerCache.key === key) return bossBannerCache.cv;
+    const cv = new OffscreenCanvas(W, 180), cc = cv.getContext('2d');
+    if (!cc) return null;
+    cc.imageSmoothingEnabled = false;
+    cc.save(); cc.translate(0, -158); drawBossIntroCard(cc, banner); cc.restore();
+    bossBannerCache = { key: key, cv: cv };
+    return cv;
+  }
   function drawBannerIntro(c, banner) {
-    c.font = '800 17px "Barlow Condensed", sans-serif';
+    c.font = '400 25px ' + PIXEL_FONT;
     c.fillStyle = banner.accent || '#ff8a45';
     c.letterSpacing = '7px';
     c.fillText(banner.kicker || 'TRIAL', 0, -44);
     c.letterSpacing = '0px';
-    c.font = '400 74px "Metal Mania", "Cinzel", serif';
-    c.lineJoin = 'round'; c.strokeStyle = 'rgba(0,0,0,.9)'; c.lineWidth = 10;
+    c.font = '400 78px ' + PIXEL_FONT;
+    c.lineJoin = 'round'; c.strokeStyle = 'rgba(0,0,0,.9)'; c.lineWidth = 9;
     c.strokeText(banner.title, 0, 10);
     c.fillStyle = '#f1e5cb'; c.fillText(banner.title, 0, 10);
     c.fillStyle = 'rgba(165,39,29,.9)'; c.fillRect(-120, 44, 240, 3);
     c.fillStyle = '#e0a84a'; c.fillRect(-32, 42, 64, 7);
-    c.font = '700 17px "Cinzel", serif';
+    c.font = '400 24px ' + PIXEL_FONT;
     c.fillStyle = '#c4b392';
     c.letterSpacing = '6px';
     c.fillText(banner.sub || '', 0, 61);
     c.letterSpacing = '0px';
   }
-
   function drawBannerTitle(c, banner) {
-    c.font = '400 86px "Metal Mania", "Cinzel", serif';
-    c.lineJoin = 'round'; c.strokeStyle = 'rgba(0,0,0,.9)'; c.lineWidth = 11;
+    c.font = '400 88px ' + PIXEL_FONT;
+    c.lineJoin = 'round'; c.strokeStyle = 'rgba(0,0,0,.9)'; c.lineWidth = 10;
     c.strokeText(banner.title, 0, 4);
     c.fillStyle = banner.color || '#f1e5cb'; c.fillText(banner.title, 0, 4);
-    c.font = '700 18px "Cinzel", serif';
+    c.font = '400 26px ' + PIXEL_FONT;
     c.fillStyle = '#e0a84a'; c.letterSpacing = '7px';
     c.fillText(banner.sub || '', 0, 56);
     c.letterSpacing = '0px';
   }
-
   function drawBanner(c, banner, t) {
     if (!banner) return;
     const age = banner.age, dur = banner.dur;
@@ -5923,11 +6160,19 @@
     const alpha = Math.min(inK, outK);
     if (alpha <= 0) return;
     const y = 238 - (1 - inK) * 22 - (1 - outK) * 26;
+    const isBossCard = banner.type === 'intro' && /^BOSS /.test(banner.kicker || '');
     c.save();
     c.globalAlpha = alpha;
+    c.textAlign = 'center'; c.textBaseline = 'middle';
+    if (isBossCard) {
+      const slideY = y - 238, card = bossBannerCanvas(banner);
+      if (card) c.drawImage(card, 0, 158 + slideY);
+      else { c.translate(0, slideY); drawBossIntroCard(c, banner); }
+      c.restore();
+      return;
+    }
     c.translate(W / 2, y); c.rotate(-.012);
     drawBannerCloth(c);
-    c.textAlign = 'center'; c.textBaseline = 'middle';
     if (banner.type === 'intro') drawBannerIntro(c, banner);
     else drawBannerTitle(c, banner);
     c.restore();

@@ -1090,13 +1090,13 @@
       }
       sub.push([pts[pts.length - 1][0], pts[pts.length - 1][1]]);
       const strokeSub = () => { c.beginPath(); c.moveTo(sub[0][0], sub[0][1]); for (let i = 1; i < sub.length; i++) c.lineTo(sub[i][0], sub[i][1]); c.stroke(); };
-      c.strokeStyle = '#060303'; c.lineWidth = 15; strokeSub();
+      c.strokeStyle = '#060303'; c.lineWidth = 8; strokeSub();
       c.save(); c.globalCompositeOperation = 'lighter';
-      c.strokeStyle = 'rgba(220,70,20,' + (.16 + .08 * pulse) + ')'; c.lineWidth = 30; strokeSub();
+      c.strokeStyle = 'rgba(220,70,20,' + (.16 + .08 * pulse) + ')'; c.lineWidth = 26; strokeSub();
       c.restore();
-      c.strokeStyle = 'rgba(255,110,30,' + (.5 + .3 * pulse) + ')'; c.lineWidth = 6; strokeSub();
-      c.strokeStyle = 'rgba(255,214,120,' + (.55 + .4 * pulse) + ')'; c.lineWidth = 2.2; strokeSub();
-      c.strokeStyle = 'rgba(255,130,50,' + (.35 + .25 * pulse) + ')'; c.lineWidth = 2.4;
+      c.strokeStyle = 'rgba(255,110,30,' + (.5 + .3 * pulse) + ')'; c.lineWidth = 3.4; strokeSub();
+      c.strokeStyle = 'rgba(255,214,120,' + (.55 + .4 * pulse) + ')'; c.lineWidth = 1.4; strokeSub();
+      c.strokeStyle = 'rgba(255,130,50,' + (.35 + .25 * pulse) + ')'; c.lineWidth = 1.5;
       for (let i = 2; i < sub.length; i += 4) {
         const p = sub[i];
         c.beginPath(); c.moveTo(p[0], p[1]); c.lineTo(p[0] + (i % 2 ? 20 : -22), p[1] - 12); c.stroke();

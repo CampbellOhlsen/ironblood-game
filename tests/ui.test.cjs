@@ -549,7 +549,7 @@ test('player attacks, aim, dash, lunge, block and weapon pose use the floor plan
   // Art draws attacks and the block arc squashed on the floor plane.
   const atk = art.match(/function drawPlayerAttack\(c, p\)\s*\{([\s\S]*?)\n  \}/);
   assert.ok(atk, 'drawPlayerAttack found');
-  assert.match(atk[1], /c\.translate\(p\.x, p\.y - PLAYER_MID_Y\);\n\s*c\.scale\(1, GYS\);/);
+  assert.match(atk[1], /c\.translate\(p\.x, p\.y\);\n\s*c\.scale\(1, GYS\);/);
   assert.match(art, /const PLAYER_MID_Y = \(IB\.Core && IB\.Core\.PLAYER_MID_Y\) \|\| 64;/);
   const blk = art.match(/function drawPlayerBlockArc\(c, p, t\)\s*\{([\s\S]*?)\n  \}/);
   assert.ok(blk && /c\.translate\(p\.x, p\.y\);\n\s*c\.scale\(1, GYS\);/.test(blk[1]));
@@ -640,16 +640,16 @@ test('extra hard wave runs after wave 1, uses the boss enemy set and has no wave
   assert.match(game, /hudCentreEl\.classList\.add\('hidden'\);/);
   assert.match(game, /hudCentreEl\.classList\.remove\('hidden'\);/);
   assert.match(game, /const bpct = Math\.max\(0, Math\.round\(boss\.hp \/ boss\.maxHp \* 100\)\);/);
-  assert.match(core, /function stageWaveSpec\(cycle, partySize, wave\)/);
+  assert.match(core, /function stageWaveSpec\(cycle, partySize, wave, bossIndex\)/);
   // Enemy stats and spawning take the wave spec without changing the normal wave.
   assert.match(game, /function enemyStatsFor\(kind, index, cycle, partySize, difficultyId, wave\)/);
-  assert.match(game, /const spec = Core\.stageWaveSpec\(cyc, party, wave\);/);
+  assert.match(game, /const spec = Core\.stageWaveSpec\(cyc, party, wave, index\);/);
   assert.match(game, /\* spec\.hpMul;/);
   assert.match(game, /\* spec\.dmgMul;/);
   assert.match(game, /\* spec\.speedMul;/);
   assert.match(game, /windup: base\.windup \* pace \* spec\.windupMul, recover: base\.recover \* pace \* spec\.recoverMul,/);
   assert.match(game, /function spawnStageEnemies\(index, wave\) \{/);
-  assert.match(game, /const spec = Core\.stageWaveSpec\(game\.cycle \|\| 1, players\.length \|\| 1, wv\);/);
+  assert.match(game, /const spec = Core\.stageWaveSpec\(game\.cycle \|\| 1, players\.length \|\| 1, wv, index\);/);
   assert.match(game, /const wv = Core\.stageWaveIndex\(wave\);/);
   assert.match(game, /function spawnStageEnemies\(index, wave\) \{[\s\S]*?const spot = stageEnemySpot\(i\);[\s\S]*?const e = createEnemy\(kind, spot\.x, spot\.y, index, null, wv\);/);
   assert.match(game, /e\.gapMul = spec\.gapMul;/);

@@ -173,7 +173,7 @@ test('arenaart keeps its API and produces identical build and live draw calls af
      2654] / b5748a4d above. */
   assert.ok(gradFirst > 0, 'first live frame builds its cached gradients');
   assert.equal(log.length, 3591);
-  assert.equal(fnv(JSON.stringify(log)), 'a1afc5eb', 'live weather, grade and ground FX calls after caching');
+  assert.equal(fnv(JSON.stringify(log)), '1a75c6e4', 'live weather, grade and ground FX calls after caching');
   const start2 = log.length;
   for (let arena = 1; arena <= 4; arena++) {
     IB.ArenaArt.drawBackdrop(ctx, arena, .7);

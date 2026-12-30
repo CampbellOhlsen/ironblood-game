@@ -121,7 +121,7 @@ test('third wave spawns safely inside the arena, away from every player and with
   for (let wave = 0; wave <= 2; wave++) {
     calls.length = 0;
     mk.spawnStageEnemies(1, wave);
-    const specW = Core.stageWaveSpec(1, 1, wave);
+    const specW = Core.stageWaveSpec(1, 1, wave, 1);
     assert.equal(mk.enemies.length, specW.count, 'wave ' + wave + ' group size');
     assert.equal(mk.game.stageWave, wave);
     assert.equal(mk.game.stageTotal, specW.count);

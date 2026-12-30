@@ -128,7 +128,7 @@ test('a full new wave spends every opening foe, timed reinforcement and replacem
   for (let wave = 0; wave <= 2; wave++) {
     spawned = 0; calls.length = 0;
     mk.spawnStageEnemies(1, wave);
-    const spec = Core.stageWaveSpec(1, 1, wave);
+    const spec = Core.stageWaveSpec(1, 1, wave, 1);
     assert.equal(mk.enemies.length, spec.count);
     assert.equal(g.stageRespawnsLeft, spec.respawnCap);
     assert.equal(g.stageScheduledLeft, spec.scheduled);
@@ -141,7 +141,7 @@ test('a full new wave spends every opening foe, timed reinforcement and replacem
       const e = mk.enemies.shift();
       killed++;
       mk.maybeRespawnStageFoe(e);
-      assert.ok(mk.enemies.length <= Core.STAGE_LIVE_CAP, 'live arena cap holds');
+      assert.ok(mk.enemies.length <= Core.stageLiveCap(1), 'live arena cap holds');
     }
     assert.equal(killed, spec.total, 'wave ' + wave + ' spends its full fixed total');
     assert.equal(killed, spec.total);

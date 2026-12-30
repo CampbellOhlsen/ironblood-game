@@ -22,8 +22,9 @@
   crossed axes and blood-red flames on a transparent background); kept as an
   archived asset, no longer used by the menu, page icon or manifest.
 - `assets/fonts/VT323-Regular.ttf`: VT323 by Peter Hull, distributed under the
-  SIL Open Font License 1.1; bundled locally so the pixel menu font loads
-  without a network request.
+  SIL Open Font License 1.1; bundled locally and used for every visible menu,
+  HUD, canvas and native-control text in the game, with no network request.
+  The earlier decorative display fonts are no longer bundled or referenced.
 
 The characters, small stage foes, boss attack effects and arena backdrops
 in IRONBLOOD use free pixel-art packs from these sources. All packs are

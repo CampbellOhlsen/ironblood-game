@@ -172,11 +172,11 @@ test('all four classes hit enemies in front and to the side, for light and full 
   assert.match(game, /const o = Core\.playerMidPoint\(p\.x, p\.y\), t = Core\.playerMidPoint\(e\.x, e\.y\);\n\s*const dx = t\.x - o\.x, dy = \(t\.y - o\.y\) \/ GYS;/);
 });
 
-test('attack drawings use the sprite middle while ground markers stay at the feet', () => {
+test('attack arc and aim outline draw at the feet while ground markers stay at the feet', () => {
   assert.match(art, /const PLAYER_MID_Y = \(IB\.Core && IB\.Core\.PLAYER_MID_Y\) \|\| 64;/);
   const atk = art.match(/function drawPlayerAttack\(c, p\)\s*\{([\s\S]*?)\n  \}/);
   assert.ok(atk, 'drawPlayerAttack found');
-  assert.match(atk[1], /\/\/ Start the attack at the sprite middle \(aim ray and hit test use the same point\)\.\n\s*c\.translate\(p\.x, p\.y - PLAYER_MID_Y\);\n\s*c\.scale\(1, GYS\);/);
+  assert.match(atk[1], /\/\/ Attack arc and aim outline sit on the floor at the feet, matching the sprite base\.\n\s*c\.translate\(p\.x, p\.y\);\n\s*c\.scale\(1, GYS\);/);
   // Vector fallback hand/slash centre matches the sprite middle.
   assert.match(art, /const HAND_CY = -64;/);
   // Boss and stage-foe ground markers keep their feet anchors and floor squash.

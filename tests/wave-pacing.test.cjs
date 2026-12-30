@@ -300,8 +300,8 @@ test('the longer waves leave boss scaling, wave multipliers and difficulty/class
       }
     }
   }
-  assert.equal(Core.stageWaveSpec.length, 3, 'wave spec takes no difficulty argument');
-  assert.equal(Core.stageWaveTotal.length, 3, 'wave total takes no difficulty argument');
+  assert.equal(Core.stageWaveSpec.length, 4, 'wave spec takes cycle, party size, wave and boss index, never difficulty');
+  assert.equal(Core.stageWaveTotal.length, 4, 'wave total takes cycle, party size, wave and boss index, never difficulty');
   assert.equal(/stageWave(?:Spec|Total|Opening|Respawns|Scheduled|SpawnGap)\([^)]*difficulty/i.test(game), false);
   assert.match(game, /const DIFFICULTIES = \[/);
   assert.match(game, /const CLASSES = \[/);

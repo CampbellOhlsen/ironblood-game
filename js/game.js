@@ -892,6 +892,7 @@ function markBoonPicked(p, id) {
 const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
 const hud = document.getElementById('hud');
+const stageEl = document.getElementById('stage');
 const hpFill = document.getElementById('hpFill');
 const hpBar = hpFill.parentElement;
 const hpText = document.getElementById('hpText');
@@ -1852,7 +1853,7 @@ function enemyStatsFor(kind, index, cycle, partySize, difficultyId, wave) {
   const cyc = Math.max(1, cycle || 1);
   const party = Math.max(1, partySize || 1);
   const tier = enemyStageTier(index);
-  const spec = Core.stageWaveSpec(cyc, party, wave);
+  const spec = Core.stageWaveSpec(cyc, party, wave, index);
   const sc = enemyStatScales(set, tier, cyc, party, diff, spec);
   const pace = diff.castMul;
   const opt = enemyOptionalStats(base);
@@ -1894,13 +1895,13 @@ function createEnemyVisual(kind, x, y, seed, setIndex, wave) {
     x, y, r: stats.r, hp: stats.hp, maxHp: stats.hp, faceX: 1, state: 'idle', stateT: 0, windup: stats.windup, recover: stats.recover,
     spawnT: 0, staggerT: 0, pushX: 0, pushY: 0,
     walkT: 0, moving: false, flashT: 0, seed: s, meleeR: stats.meleeR, speed: stats.speed, dmg: stats.dmg,
-    rangeMin: stats.rangeMin, rangeMax: stats.rangeMax, projSpeed: stats.projSpeed, shotRange: stats.shotRange, cd: 0,
+    rangeMin: stats.rangeMin, rangeMax: stats.rangeMax, projSpeed: stats.projSpeed, shotRange: stats.shotRange, cd: 0, attackTg: null,
     orbit: enemyVisualOrbit(s)
   };
 }
 function createEnemy(kind, x, y, index, seed, wave) {
   const e = createEnemyVisual(kind, x, y, seed, index, wave);
-  const spec = Core.stageWaveSpec(game.cycle || 1, players.length || 1, wave);
+  const spec = Core.stageWaveSpec(game.cycle || 1, players.length || 1, wave, index);
   e.gapMul = spec.gapMul;
   e.cd = rand(.35, .95) * spec.gapMul;
   return e;
@@ -1934,7 +1935,7 @@ function spawnStageEnemies(index, wave) {
   enemies = [];
   const wv = Core.stageWaveIndex(wave);
   game.stageWave = wv;
-  const spec = Core.stageWaveSpec(game.cycle || 1, players.length || 1, wv);
+  const spec = Core.stageWaveSpec(game.cycle || 1, players.length || 1, wv, index);
   const count = spec.count;
   const rangedCount = spec.rangedCount;
   stageSpawnPlan = planStageSpawns(count, rangedCount);
@@ -1958,7 +1959,7 @@ function spawnStageReplacement(index, wv, kind) {
   const blockers = enemies.filter(Boolean).map(o => ({ x: o.x, y: o.y, r: o.r || 22 }));
   const pts = planStageSpawns(1, kind === 'ranged' ? 1 : 0, blockers);
   const spot = pts[0] || { x: ARENA.cx, y: ARENA.cy };
-  const spec = Core.stageWaveSpec(game.cycle || 1, players.length || 1, wv);
+  const spec = Core.stageWaveSpec(game.cycle || 1, players.length || 1, wv, index);
   const e = createEnemy(kind, spot.x, spot.y, index, null, wv);
   e.spawnT = -.35; e.cd = rand(.4, .9); e.gapMul = spec.gapMul;
   enemies.push(e);
@@ -1971,7 +1972,7 @@ function stageRespawnKind(e) { return e && e.kind === 'ranged' ? 'ranged' : 'mel
 function stageWaveIdNow() { return Core.stageWaveIndex(game.stageWave); }
 function stageSpawnBlockers() { return enemies.filter(Boolean).map(o => ({ x: o.x, y: o.y, r: o.r || 22 })); }
 function stageScheduledKind() { const seq = game.stageSpawnSeq || 0; return seq % 3 === 0 ? 'ranged' : 'melee'; }
-function stageScheduledSpec() { return Core.stageWaveSpec(game.cycle || 1, players.length || 1, stageWaveIdNow()); }
+function stageScheduledSpec() { return Core.stageWaveSpec(game.cycle || 1, players.length || 1, stageWaveIdNow(), game.roundIndex); }
 function stageScheduledAllowed() {
   if (!game.stageActive) return false;
   if ((game.stageScheduledLeft || 0) <= 0) return false;
@@ -2007,7 +2008,7 @@ function enemyStartMelee(e, tgt) {
   const reach = Math.min(floorDist(e.x, e.y, tgt.x, tgt.y), 54);
   const off = floorOffset(ang, reach);
   const pt = clampPointToArena(e.x + off.x, e.y + off.y, 28);
-  addGroundHit(pt.x, pt.y, e.meleeR, e.windup, e.dmg, e.color || '#ff8a3d', { force: .65, fx: 'explosion', src: STAGE_FOE_SRC });
+  e.attackTg = addGroundHit(pt.x, pt.y, e.meleeR, e.windup, e.dmg, e.color || '#ff8a3d', { force: .65, fx: 'explosion', src: STAGE_FOE_SRC });
 }
 function enemyStartShot(e, tgt) {
   e.state = 'wind'; e.stateT = 0; e.moving = false;
@@ -2050,6 +2051,7 @@ function handleEnemyWind(e) {
   e.moving = false;
   if (e.stateT < e.windup) return;
   if (e.kind === 'ranged') enemyFireShot(e);
+  e.attackTg = null;
   e.state = 'recover'; e.stateT = 0;
 }
 
@@ -2157,9 +2159,10 @@ function clearStageForWave() {
   if (net.mode === 'host') hostSendSnapshot();
 }
 function stageSpawnGapNow() { return Core.stageWaveSpawnGap(game.cycle || 1, players.length || 1, game.stageWave || 0); }
+function stageLiveCapNow() { return Core.stageLiveCap ? Core.stageLiveCap(game.roundIndex) : Core.STAGE_LIVE_CAP; }
 function stageSpawnTick(dt) {
   if (!stageScheduledAllowed()) return;
-  if (enemies.length >= Core.STAGE_LIVE_CAP) { game.stageSpawnT = 0; return; }
+  if (enemies.length >= stageLiveCapNow()) { game.stageSpawnT = 0; return; }
   const gap = stageSpawnGapNow();
   const timer = game.stageSpawnT == null ? gap : game.stageSpawnT;
   const empty = enemies.length === 0;
@@ -2944,11 +2947,11 @@ const GROUND_BLOOD = [];
 for (let i = 0; i < GROUND_BLOOD_MAX; i++) {
   GROUND_BLOOD.push({ on: false, x: 0, y: 0, r: 20, ang: 0, seed: 1, kind: 'foe', life: 0, maxLife: 1, band: 0 });
 }
-const GROUND_BLOOD_STATE = { next: 0, alive: 0, serial: 0, bandSum: 0 };
+const GROUND_BLOOD_STATE = { next: 0, alive: 0, serial: 0, bandSum: 0, rev: 0 };
 const BLOOD_COL = {
-  player: ['#ff5a3a', '#ff7a55', '#f03a24'],
-  foe: ['#ef3320', '#ff4a30', '#c21c12'],
-  boss: ['#9c1613', '#b4211a', '#7a0d0b']
+  player: ['#7a1e19', '#8f2e24', '#661813'],
+  foe: ['#7a1e19', '#8a2820', '#5c1512'],
+  boss: ['#5a1714', '#6a1f1a', '#46110f']
 };
 function bloodPalette(kind) {
   const custom = tuneAuto('fx.bloodColor', '');
@@ -2960,7 +2963,7 @@ function clearBlood() {
   bloodAlive = 0; bloodNext = 0;
   for (let i = 0; i < GROUND_BLOOD_MAX; i++) GROUND_BLOOD[i].on = false;
   GROUND_BLOOD_STATE.next = 0; GROUND_BLOOD_STATE.alive = 0; GROUND_BLOOD_STATE.bandSum = 0;
-  GROUND_BLOOD_STATE.serial++;
+  GROUND_BLOOD_STATE.serial++; GROUND_BLOOD_STATE.rev++;
   if (IB.Art && IB.Art.clearGroundBlood) IB.Art.clearGroundBlood();
 }
 function groundBloodBand(life, maxLife) {
@@ -2976,7 +2979,7 @@ function addGroundBlood(x, y, d) {
   s.on = true; s.x = pt.x; s.y = pt.y; s.r = d.splatR; s.ang = d.landsAng != null ? d.landsAng : Math.atan2(d.vy, d.vx);
   s.seed = 1 + ((Math.random() * 997) | 0); s.kind = d.kind || 'foe';
   s.maxLife = rand(12, 20); s.life = s.maxLife; s.band = 0;
-  GROUND_BLOOD_STATE.serial++;
+  GROUND_BLOOD_STATE.serial++; GROUND_BLOOD_STATE.rev++;
   return s;
 }
 function updateGroundBlood(dt) {
@@ -2984,9 +2987,9 @@ function updateGroundBlood(dt) {
     const s = GROUND_BLOOD[i];
     if (!s.on) continue;
     s.life -= dt;
-    if (s.life <= 0) { s.on = false; if (GROUND_BLOOD_STATE.alive > 0) GROUND_BLOOD_STATE.alive--; GROUND_BLOOD_STATE.bandSum -= s.band; s.band = 0; continue; }
+    if (s.life <= 0) { s.on = false; if (GROUND_BLOOD_STATE.alive > 0) GROUND_BLOOD_STATE.alive--; GROUND_BLOOD_STATE.bandSum -= s.band; s.band = 0; GROUND_BLOOD_STATE.rev++; continue; }
     const b = groundBloodBand(s.life, s.maxLife);
-    if (b !== s.band) { GROUND_BLOOD_STATE.bandSum += b - s.band; s.band = b; }
+    if (b !== s.band) { GROUND_BLOOD_STATE.bandSum += b - s.band; s.band = b; GROUND_BLOOD_STATE.rev++; }
   }
 }
 function bloodKind(raw) {
@@ -3335,17 +3338,39 @@ function pushTargetFromPoint(p, target, dist) {
   target.pushY = (target.pushY || 0) + fy / d * v * GYS;
   return { x: fx / d, y: fy / d };
 }
-function applyKnockbackStagger(target, st) {
-  if (target.hp <= 0 || target.state !== 'idle') return;
-  const stagger = st && st.knockStagger ? .28 : .12;
-  target.staggerT = Math.max(target.staggerT || 0, stagger);
+const KNOCKBACK_CANCEL_RECOVER = .22;
+const KNOCKBACK_CANCEL_CD = .55;
+function isBossKnockbackTarget(target, isBoss) {
+  return !!(isBoss || target.isBoss || target.kind === 'boss' || target.boss);
+}
+function cancelEnemyAttackOnKnockback(target, st) {
+  // A knockback cancels a regular foe's windup or swing. Drop its pending
+  // ground marker, reset it to idle with a short recovery and a cooldown.
+  if (target.state !== 'wind' && target.state !== 'recover') return false;
+  if (target.attackTg && !target.attackTg.dead) target.attackTg.dead = true;
+  target.attackTg = null;
+  target.state = 'idle'; target.stateT = 0; target.moving = false;
+  target.staggerT = Math.max(target.staggerT || 0, KNOCKBACK_CANCEL_RECOVER);
+  target.cd = Math.max(target.cd || 0, KNOCKBACK_CANCEL_CD);
+  if (st && st.knockStagger) target.staggerT = Math.max(target.staggerT, .28);
+  return true;
+}
+function applyKnockbackStagger(target, st, isBoss) {
+  if (!target || target.hp <= 0) return false;
+  if (isBossKnockbackTarget(target, isBoss)) return false;
+  if (target.state === 'idle') {
+    const stagger = st && st.knockStagger ? .28 : .12;
+    target.staggerT = Math.max(target.staggerT || 0, stagger);
+    return false;
+  }
+  return cancelEnemyAttackOnKnockback(target, st);
 }
 function applyMeleeKnockback(p, target, st, heavy, isBoss) {
   if (!p || !target || target.hp <= 0) return 0;
   let dist = meleeKnockbackDistance(p, st, heavy);
   if (isBoss) dist = Math.min(KNOCKBACK_BOSS_CAP, dist * KNOCKBACK_BOSS_RESIST);
   pushTargetFromPoint(p, target, dist);
-  if (!isBoss) applyKnockbackStagger(target, st);
+  if (!isBoss) applyKnockbackStagger(target, st, false);
   return dist;
 }
 function stepPushVelocity(obj, dt, margin) {
@@ -3371,8 +3396,8 @@ function hitEnemyWithMelee(p, e, a, st, heavy) {
   enemyStrikeNumbers(e, pts, heavy, cg, crit);
   meleeHitCallouts(e, rolled, 0, 150, 174);
   meleeLifestealAndCombo(p, st, dealt);
-  applyEnemyStagger(e, st, cg);
   if (e.hp > 0) applyMeleeKnockback(p, e, st, heavy, false);
+  applyEnemyStagger(e, st, cg);
   if (e.hp <= 0) killEnemy(e);
 }
 function killEnemy(e) {
@@ -3603,7 +3628,7 @@ function addGroundHit(x, y, r, delay, dmg, color, opts) {
   opts = opts || {};
   const pt = clampPointToArena(x, y, 34);
   const fx = opts.fx || 'explosion';
-  addTelegraph({
+  return addTelegraph({
     shape: 'circle', x: pt.x, y: pt.y, r, delay, color, fx,
     style: opts.style || ((opts.src && opts.src.cat === 'env') ? 'foe' : null),
     onHit: () => groundHitOnHit(pt, r, dmg, color, opts, fx)
@@ -3801,7 +3826,7 @@ function passiveKnockback(p, target, kb, isBoss) {
   let dist = Math.max(0, Number(kb) || 0) * (1 + (st.knockback || 0));
   if (isBoss) dist = Math.min(KNOCKBACK_BOSS_CAP, dist * KNOCKBACK_BOSS_RESIST);
   pushTargetFromPoint(p, target, dist);
-  if (!isBoss) applyKnockbackStagger(target, st);
+  if (!isBoss) applyKnockbackStagger(target, st, false);
   return dist;
 }
 function passiveFloatingColor(p) {
@@ -11325,6 +11350,9 @@ function drawOverlayLayer(c) {
   Art.drawParticles(c, particles);
   Art.drawFloatingTexts(c, texts);
   Art.drawBanner(c, game.banner, game.time);
+  // Keep the corner settings/fullscreen buttons clear of the pixel boss card
+  // on short landscape screens, where they would otherwise cover the title.
+  if (stageEl) stageEl.classList.toggle('boss-card-up', !!(game.banner && game.banner.type === 'intro' && /^BOSS /.test(game.banner.kicker || '')));
 }
 function drawWeatherOverlay(c) {
   const lp = getLocalPlayer();

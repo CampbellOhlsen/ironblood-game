@@ -555,17 +555,17 @@ test('enemy waves keep spawn order, hard-wave set, timers, melee/ranged states, 
   vm.runInContext('var enemies = [], projectiles = [];\n' + region + `\nglobalThis.__enemy = { spawnStageEnemies, updateEnemies, updateEnemy, enemyStartMelee, enemyStartShot, enemyFireShot, get enemies() { return enemies; }, set enemies(v) { enemies = v; }, get projectiles() { return projectiles; } };`, ctx);
   const E = ctx.__enemy;
   // Wave 0 uses the normal stage set; hard wave 1 uses the same boss set with one extra foe.
-  ctx.game.stageWave = 0; E.spawnStageEnemies(2, 0);
+  ctx.game.stageWave = 0; E.spawnStageEnemies(0, 0);
   assert.equal(ctx.game.stageWave, 0); assert.equal(ctx.game.stageTotal, 3); assert.equal(ctx.game.stageKilled, 0);
   assert.equal(E.enemies.length, 3); assert.deepEqual(Array.from(E.enemies, (e) => e.kind), ['ranged', 'melee', 'melee']);
-  assert.deepEqual(Array.from(calls.created, (c) => c.index), [2, 2, 2]); assert.deepEqual(Array.from(calls.created, (c) => c.wave), [0, 0, 0]);
+  assert.deepEqual(Array.from(calls.created, (c) => c.index), [0, 0, 0]); assert.deepEqual(Array.from(calls.created, (c) => c.wave), [0, 0, 0]);
   assert.equal(calls.created.every((c) => Number.isInteger(c.x) || Number.isFinite(c.x)), true);
   assert.ok(Math.abs(E.enemies[0].spawnT) < 1e-9 && Math.abs(E.enemies[1].spawnT + .05) < 1e-9 && Math.abs(E.enemies[2].spawnT + .1) < 1e-9);
   calls.created.length = 0;
-  E.spawnStageEnemies(2, 1);
+  E.spawnStageEnemies(0, 1);
   assert.equal(ctx.game.stageWave, 1); assert.equal(ctx.game.stageTotal, 4); assert.equal(E.enemies.length, 4);
   assert.deepEqual(Array.from(E.enemies, (e) => e.kind), ['ranged', 'melee', 'melee', 'melee']);
-  assert.deepEqual(Array.from(calls.created, (c) => c.wave), [1, 1, 1, 1]); assert.deepEqual(Array.from(calls.created, (c) => c.index), [2, 2, 2, 2]);
+  assert.deepEqual(Array.from(calls.created, (c) => c.wave), [1, 1, 1, 1]); assert.deepEqual(Array.from(calls.created, (c) => c.index), [0, 0, 0, 0]);
   calls.created.length = 0;
   E.spawnStageEnemies(0, 2); assert.equal(ctx.game.stageWave, 2, 'wave index 2 is the final pre-boss wave');
   assert.equal(ctx.game.stageTotal, 5); assert.equal(E.enemies.length, 5);

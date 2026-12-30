@@ -127,14 +127,14 @@ test('A2: pixel blood uses 3 px cells, 0.40 floor squash, approved palettes and 
   const A = IB.Art;
   assert.equal(A.BLOOD_CELL, 3);
   assert.equal(A.BLOOD_GY, 0.40);
-  assert.equal(A.BLOOD_SPLAT_PAL.foe.edge, '#4e0908');
-  assert.equal(A.BLOOD_SPLAT_PAL.foe.dark, '#8a110d');
-  assert.equal(A.BLOOD_SPLAT_PAL.foe.fill, '#c21c12');
-  assert.equal(A.BLOOD_SPLAT_PAL.foe.mid, '#ef3320');
-  assert.equal(A.BLOOD_SPLAT_PAL.foe.hi, '#ff5a3a');
-  assert.equal(A.BLOOD_SPLAT_PAL.boss.dark, '#6e0a09');
-  assert.equal(A.BLOOD_SPLAT_PAL.boss.fill, '#9c1613');
-  assert.equal(A.BLOOD_SPLAT_PAL.boss.mid, '#b4211a');
+  assert.equal(A.BLOOD_SPLAT_PAL.foe.edge, '#2b0b0a');
+  assert.equal(A.BLOOD_SPLAT_PAL.foe.dark, '#461210');
+  assert.equal(A.BLOOD_SPLAT_PAL.foe.fill, '#5c1714');
+  assert.equal(A.BLOOD_SPLAT_PAL.foe.mid, '#6f1d18');
+  assert.equal(A.BLOOD_SPLAT_PAL.foe.hi, '#83261f');
+  assert.equal(A.BLOOD_SPLAT_PAL.boss.dark, '#34100e');
+  assert.equal(A.BLOOD_SPLAT_PAL.boss.fill, '#461512');
+  assert.equal(A.BLOOD_SPLAT_PAL.boss.mid, '#551a16');
   assert.match(game, /const GROUND_BLOOD_MAX = 80;/);
   assert.match(game, /s\.maxLife = rand\(12, 20\)/);
   const calls = [];
@@ -332,9 +332,9 @@ test('B3: class knockback bases, floor-plane push, boss resistance and boon stac
     assert.match(game, re, cls + ' base ' + val);
   }
   const ctx = loadFns([
-    'meleeKnockbackDistance', 'pushTargetFromPoint', 'applyKnockbackStagger', 'applyMeleeKnockback', 'stepPushVelocity'
+    'meleeKnockbackDistance', 'pushTargetFromPoint', 'isBossKnockbackTarget', 'cancelEnemyAttackOnKnockback', 'applyKnockbackStagger', 'applyMeleeKnockback', 'stepPushVelocity'
   ], {
-    KNOCKBACK_DECAY: 9.5, KNOCKBACK_HEAVY_MUL: 1.2, KNOCKBACK_BOSS_RESIST: 0.18, KNOCKBACK_BOSS_CAP: 46,
+    KNOCKBACK_DECAY: 9.5, KNOCKBACK_HEAVY_MUL: 1.2, KNOCKBACK_BOSS_RESIST: 0.18, KNOCKBACK_BOSS_CAP: 46, KNOCKBACK_CANCEL_RECOVER: .22, KNOCKBACK_CANCEL_CD: .55,
     GYS: 0.62,
     classFor(id) { return { mods: { knockback: bases[id] } }; },
     clampObjToArena(obj, margin) {
