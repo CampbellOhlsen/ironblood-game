@@ -6332,8 +6332,6 @@ body.touch #pause .press-hint { display: none; }
 }
 #upgrade .upgrade-card::before { display: none; content: none; }
 #upgrade .upgrade-card.selected,
-#upgrade .upgrade-card:hover:not(:disabled),
-#upgrade .upgrade-card:focus-visible:not(:disabled),
 #upgrade .upgrade-card.chosen {
   background: #1f1315;
   border: 3px solid var(--u-col, #d9c49b);
@@ -6363,8 +6361,6 @@ body.touch #pause .press-hint { display: none; }
   text-shadow: none;
 }
 #upgrade .upgrade-card.selected .upgrade-key,
-#upgrade .upgrade-card:hover:not(:disabled) .upgrade-key,
-#upgrade .upgrade-card:focus-visible:not(:disabled) .upgrade-key,
 #upgrade .upgrade-card.chosen .upgrade-key {
   background: var(--u-col, #d9c49b);
   color: #070505;
@@ -6548,8 +6544,6 @@ body.touch #pause .press-hint { display: none; }
   white-space: nowrap;
 }
 #upgrade .upgrade-card.selected .upgrade-cta,
-#upgrade .upgrade-card:hover:not(:disabled) .upgrade-cta,
-#upgrade .upgrade-card:focus-visible:not(:disabled) .upgrade-cta,
 #upgrade .upgrade-card.chosen .upgrade-cta {
   background: #a3151a;
   border: 3px solid #e0705a;
@@ -6670,8 +6664,6 @@ body.touch #pause .press-hint { display: none; }
     box-shadow: 3px 3px 0 #000;
   }
   #upgrade .upgrade-card.selected,
-  #upgrade .upgrade-card:hover:not(:disabled),
-  #upgrade .upgrade-card:focus-visible:not(:disabled),
   #upgrade .upgrade-card.chosen {
     border-width: 3px;
     box-shadow: 7px 7px 0 #000;
@@ -6702,8 +6694,6 @@ body.touch #pause .press-hint { display: none; }
     box-shadow: 2px 2px 0 #000;
   }
   #upgrade .upgrade-card.selected .upgrade-cta,
-  #upgrade .upgrade-card:hover:not(:disabled) .upgrade-cta,
-  #upgrade .upgrade-card:focus-visible:not(:disabled) .upgrade-cta,
   #upgrade .upgrade-card.chosen .upgrade-cta { border-width: 2px; }
   #upgrade .upgrade-picks { gap: 3px; margin-bottom: 2px; }
   #upgrade .upgrade-pick { font-size: 11px; padding: 1px 4px; box-shadow: 1px 1px 0 #000; }

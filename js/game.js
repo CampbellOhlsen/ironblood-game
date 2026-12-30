@@ -3806,6 +3806,7 @@ function beginUpgradePhase() {
   }
   game.upgradeChoices = (players[0] && players[0].upgradeChoices) || [];
   game.upgradeAt = performance.now();
+  upgradeSelIndex = -1;
   if (!waveKind) {
     game.banner = null;
     enemies = []; pickups = []; game.stageActive = false; game.stageClearT = 0;
@@ -3819,6 +3820,7 @@ function beginUpgradePhase() {
 }
 
 let upgradeRenderKey = '';
+let upgradeSelIndex = -1;
 function upgradeWeaponFor(lp) { return (lp && lp.weapon) || WEAPONS.sword; }
 function upgradeChoicesFor(lp) { return (lp && lp.upgradeChoices) || []; }
 function upgradeFightBoard() {
@@ -4025,20 +4027,74 @@ function upgradeOptionHtml(id, i, lp, weapon, lpPicked) {
   `</button>`;
 }
 
+function upgradeRowList() {
+  if (!upgradeOptions || !upgradeOptions.querySelectorAll) return [];
+  return Array.from(upgradeOptions.querySelectorAll('.upgrade-card'));
+}
+function upgradeRowCanSelect(row) {
+  if (!row) return false;
+  if (row.disabled) return false;
+  return !!row.classList;
+}
 function renderUpgradeOptions(lp, weapon, choices) {
   const lpPicked = !!(lp && lp.upgradePick);
   upgradeOptions.innerHTML = choices.map((id, i) => upgradeOptionHtml(id, i, lp, weapon, lpPicked)).join('');
-  const rows = upgradeOptions.querySelectorAll ? upgradeOptions.querySelectorAll('.upgrade-card') : [];
-  if (rows.length && !lpPicked) rows[0].classList.add('selected');
+  upgradeSelIndex = -1;
+  if (upgradeOptions.classList) upgradeOptions.classList.remove('hover-armed');
 }
 function markUpgradeRowSelected(row) {
-  if (!row || row.disabled || !row.classList) return;
-  const rows = upgradeOptions.querySelectorAll ? upgradeOptions.querySelectorAll('.upgrade-card') : [];
-  for (const el of rows) el.classList.toggle('selected', el === row && !el.disabled);
+  const rows = upgradeRowList();
+  const can = upgradeRowCanSelect(row);
+  const sel = can ? rows.indexOf(row) : -1;
+  for (const el of rows) {
+    if (el.classList) el.classList.toggle('selected', can && el === row);
+  }
+  upgradeSelIndex = sel;
+  return sel;
 }
 function onUpgradeOptionsHover(e) {
   const row = e.target && e.target.closest ? e.target.closest('.upgrade-card') : null;
   markUpgradeRowSelected(row);
+}
+function onUpgradeOptionsMouseOver(e) {
+  if (!upgradeOptions.classList || !upgradeOptions.classList.contains('hover-armed')) return;
+  onUpgradeOptionsHover(e);
+}
+function onUpgradeOptionsPointerMove(e) {
+  if (e && e.pointerType === 'touch') return;
+  if (upgradeOptions.classList) upgradeOptions.classList.add('hover-armed');
+  onUpgradeOptionsHover(e);
+}
+function upgradeEnabledRows() { return upgradeRowList().filter(row => !row.disabled); }
+function upgradeRowChoiceIndex(row) { return upgradeRowList().indexOf(row); }
+function upgradeSelectedRowPos(rows) {
+  for (let i = 0; i < rows.length; i++) {
+    if (upgradeRowChoiceIndex(rows[i]) === upgradeSelIndex) return i;
+  }
+  return -1;
+}
+function wrapRowIndex(idx, len) { return ((idx % len) + len) % len; }
+function selectUpgradeRowByIndex(idx) {
+  const rows = upgradeRowList();
+  if (idx < 0 || idx >= rows.length) return false;
+  const row = rows[idx];
+  if (!upgradeRowCanSelect(row)) return false;
+  markUpgradeRowSelected(row);
+  return true;
+}
+function moveUpgradeSelection(step) {
+  const rows = upgradeEnabledRows();
+  if (!rows.length) return -1;
+  const cur = upgradeSelectedRowPos(rows);
+  const next = cur < 0 ? (step > 0 ? 0 : rows.length - 1) : wrapRowIndex(cur + step, rows.length);
+  const row = rows[next];
+  markUpgradeRowSelected(row);
+  if (row && row.focus) { try { row.focus(); } catch (err) { /* ignore */ } }
+  return next;
+}
+function takeSelectedUpgradeRow() {
+  if (upgradeSelIndex < 0) return;
+  pickUpgrade(upgradeSelIndex);
 }
 
 function upgradePickInfo(p) {
@@ -10627,10 +10683,26 @@ function handleGuestPauseKey(e) {
 
 const UPGRADE_CHOICE_KEYS = { Digit1: 0, Numpad1: 0, Digit2: 1, Numpad2: 1, Digit3: 2, Numpad3: 2 };
 
+function upgradeArrowStep(code) {
+  if (code === 'ArrowDown' || code === 'ArrowRight') return 1;
+  if (code === 'ArrowUp' || code === 'ArrowLeft') return -1;
+  return 0;
+}
+function isUpgradeTakeKey(code) { return code === 'Enter' || code === 'NumpadEnter' || code === 'Space'; }
 function handleUpgradeChoiceKey(e) {
+  if (e.repeat) return;
   const idx = UPGRADE_CHOICE_KEYS[e.code];
-  if (idx == null) return;
-  e.preventDefault(); pickUpgrade(idx);
+  if (idx != null) {
+    e.preventDefault();
+    selectUpgradeRowByIndex(idx);
+    pickUpgrade(idx);
+    return;
+  }
+  const step = upgradeArrowStep(e.code);
+  if (step) { e.preventDefault(); moveUpgradeSelection(step); return; }
+  if (isUpgradeTakeKey(e.code)) {
+    if (upgradeSelIndex >= 0) { e.preventDefault(); takeSelectedUpgradeRow(); }
+  }
 }
 
 function menuEnterReady() {
@@ -10752,6 +10824,7 @@ function handleModalTabKey(e) {
 const KEY_GUARDS = [handleModalTabKey, handleQuitConfirmKey, handleEndRunConfirmKey, handleMultiplayerKey, handleJoiningKey, handleLeaderboardKey, handleDuelEndKey];
 
 function handleButtonPauseKey(e) {
+  if (game.state === 'upgrade') { handleUpgradeChoiceKey(e); return true; }
   if (!isPauseKey(e.code)) return false;
   if (game.state === 'playing') {
     e.preventDefault();
@@ -11066,6 +11139,7 @@ function onEndMenuButtonClick() { if (game.state === 'ended') goToMenu('', ''); 
 function onUpgradeOptionsClick(e) {
   const btn = e.target && e.target.closest ? e.target.closest('.upgrade-card') : null;
   if (!btn || btn.disabled) return;
+  markUpgradeRowSelected(btn);
   pickUpgrade(parseInt(btn.getAttribute('data-i'), 10) || 0);
 }
 
@@ -11101,7 +11175,8 @@ function bindPauseAndEndButtons() {
   if (endMenuBtn) endMenuBtn.addEventListener('click', onEndMenuButtonClick);
   leaveEndBtn.addEventListener('click', () => goToMenu('', ''));
   upgradeOptions.addEventListener('click', onUpgradeOptionsClick);
-  upgradeOptions.addEventListener('mouseover', onUpgradeOptionsHover);
+  upgradeOptions.addEventListener('mouseover', onUpgradeOptionsMouseOver);
+  upgradeOptions.addEventListener('pointermove', onUpgradeOptionsPointerMove);
   upgradeOptions.addEventListener('focusin', onUpgradeOptionsHover);
 }
 

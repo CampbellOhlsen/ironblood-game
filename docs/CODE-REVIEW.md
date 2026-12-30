@@ -4252,3 +4252,90 @@ UI/CSS and the approved crest logo unchanged.
 Real Discord sign-in, real peer-to-peer multiplayer rooms across two devices,
 real Android fullscreen/orientation lock and real iPhone Safari remain
 external checks that cannot be completed in the sandbox.
+
+## Part AG — Round 11 (2026-12-30)
+
+Job: fix boon picks and boss upgrade picks opening with row 1 already
+selected. Both must open with every row idle (dark fill, secondary
+`CHOOSE n`/`UPGRADE` button, no highlighted row); a row becomes selected only
+on hover, Tab/focus, arrows, 1/2/3 or tap; Enter/Space takes the selected row
+and 1/2/3 still take their row immediately; touch selects nothing until
+tapped; co-op pick chips follow the same rule; Rune Rail look, boon data,
+stack counts, synergy banner and boss upgrade rows stay unchanged.
+
+### Root cause
+
+`renderUpgradeOptions` added `.selected` to `rows[0]` (the first enabled row)
+after building the rows, so every fresh pick rendered row 1 in selected style
+with the red primary CTA. CSS `:hover`/`:focus-visible` rules could also
+highlight a row under a stationary pointer when the pick appeared, even
+without the JS class.
+
+### Changes
+
+- `js/game.js`: removed auto-selection from `renderUpgradeOptions`; it now
+  sets `upgradeSelIndex = -1` and removes the `hover-armed` gate on the
+  options list. Added row helpers `upgradeRowList`, `upgradeRowCanSelect`,
+  `upgradeEnabledRows`, `upgradeRowChoiceIndex`, `upgradeSelectedRowPos`,
+  `wrapRowIndex`, `selectUpgradeRowByIndex`, `moveUpgradeSelection`,
+  `takeSelectedUpgradeRow`, `upgradeArrowStep` and `isUpgradeTakeKey`.
+  `markUpgradeRowSelected` is the only place that toggles `.selected`.
+  Hover is handled by `onUpgradeOptionsPointerMove` (ignores touch pointers,
+  arms `hover-armed` on the options list, then selects the row under the
+  pointer) and `onUpgradeOptionsMouseOver` (ignored until armed, so a
+  stationary cursor over a row when the pick opens selects nothing).
+  `focusin` keeps using `onUpgradeOptionsHover`, so Tab still selects a row.
+  `beginUpgradePhase` resets `upgradeSelIndex = -1`.
+  `handleUpgradeChoiceKey` handles digits 1/2/3 and Numpad 1/2/3 (select the
+  row, then pick it at once, ignoring key repeats), arrows (from no
+  selection, Down/Right picks the first enabled row and Up/Left the last;
+  wraps through enabled rows and focuses the selected row) and
+  Enter/NumpadEnter/Space (take the selected row, prevent default, no
+  double pick). `handleButtonPauseKey` routes a focused row button during
+  `game.state === 'upgrade'` through `handleUpgradeChoiceKey`, so Enter/Space
+  on a tabbed row works without a double native click.
+  `onUpgradeOptionsClick` marks the clicked/tapped row selected before the
+  existing immediate `pickUpgrade`; co-op chips (`upgradePickChipHtml` /
+  `renderUpgradePicks`) already render idle (`choosing...`) with `.done` only
+  after a real pick.
+- `style.css`: in the Rune Rail block, the row, key and CTA highlight rules
+  (desktop and phone) now list only `.selected` and `.chosen`; the duplicate
+  `:hover:not(:disabled)` and `:focus-visible:not(:disabled)` selectors were
+  removed. The selected look is unchanged because JS adds `.selected` on
+  real hover, focus, arrow and tap; a stationary pointer on open can no
+  longer trigger a hover style. No palette, geometry, type or layout change.
+- Unchanged: `index.html`, boon data, stack counts, synergy banner, boss
+  upgrade rows, co-op pick chips look, all other CSS, and the approved crest
+  files (`assets/ironblood-crest-option1.png` untouched).
+- Tests: added `tests/upgrade-selection.test.cjs` (4 tests): fresh boon and
+  boss upgrade rows idle with no `.selected`/`.chosen` and `upgradeSelIndex
+  === -1`; hover/focus/arrows/digits/Enter/Space and key-repeat/focused
+  button routing; pointer gating (unarmed mouseover and touch pointer move
+  select nothing, armed mouse pointer move/mouseover selects, re-render
+  disarms); tap marks the row selected before the pick; co-op chips idle and
+  `.done` only after a real pick.
+- Docs: updated `README.md`, `CHANGELOG.md` and this part.
+
+### Tests and checks
+
+- Full suite: 423 tests pass, 0 fail; the complexity guard passes.
+- Local Playwright checks at 1280x720 and 844x390 touch: freshly opened boon
+  pick and boss upgrade pick had all three rows idle (computed background
+  `rgb(20, 13, 14)`, CTA `rgb(14, 7, 8)`, no `.selected`/`.chosen`, focus on
+  body), including reopening the boon pick with the mouse resting over a
+  row; hover moved selection and `.selected` style; ArrowDown moved from
+  hovered row 2 to row 3 and Enter took row 3; ArrowDown + Space took boss
+  upgrade row 1; Digit2 took boon row 2 at once; touch tap took the tapped
+  boon and boss rows; co-op chips showed two idle `choosing...` chips and
+  only the picked chip became `.done`; zero console errors, page errors,
+  HTTP errors or failed requests. Screenshots:
+  `screenshots/audit11/local-1280x720-fresh-boon.png`,
+  `screenshots/audit11/local-1280x720-fresh-boss-upgrade.png`,
+  `screenshots/audit11/local-844x390-fresh-boon.png`,
+  `screenshots/audit11/local-844x390-fresh-boss-upgrade.png`.
+
+### Still open
+
+Real Discord sign-in, real peer-to-peer multiplayer rooms across two devices,
+real Android fullscreen/orientation lock and real iPhone Safari remain
+external checks that cannot be completed in the sandbox.
