@@ -393,6 +393,4 @@ test('boon slots render square icons with stack count, upgraded, synergy and too
   assert.equal(plain.includes('synergy-active'), false);
   assert.ok(plain.includes('<i class="boon-count">×1</i>'));
   assert.match(game, /boonsEl\.innerHTML = ids\.map\(id => boonSlotHtml\(id, counts\[id\], list, upgraded, weapon\)\)\.join\(''\);/);
-  // The old upgrade-chip helper stays intact for the existing upgrade tests.
-  assert.ok(functionSource(game, 'boonChipHtml').includes('<b class="boon-ico">'));
 });

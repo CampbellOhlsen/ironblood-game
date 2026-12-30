@@ -153,7 +153,7 @@ test('menu asks for mode first, then class and difficulty for solo and multiplay
   assert.equal(els.multiplayerBtn.classList.contains('hidden'), true);
   assert.equal(els.replayBoxEl.classList.contains('hidden'), false, 'replay box under solo only');
   assert.equal(els.soloModeBtn.classList.contains('on'), true);
-  assert.match(els.menuModeHintEl.textContent, /Press PLAY SOLO/);
+  assert.match(els.menuModeHintEl.textContent, /Press BEGIN THE SAGA/);
 
   ctx.onMenuModeClick({ target: { closest: () => ({ getAttribute: () => 'multiplayer' }) } });
   assert.equal(els.menuSetupEl.classList.contains('hidden'), false, 'class and difficulty appear after multiplayer');
@@ -224,10 +224,10 @@ test('first run shows the controls guide once with keys and touch buttons', () =
 
 /* ---------------- boss replay ---------------- */
 
-test('boss replay is its own PLAY SOLO option, lists only beaten bosses and changes no save or leaderboard', () => {
+test('boss replay is its own solo option, lists only beaten bosses and changes no save or leaderboard', () => {
   const box = html.slice(html.indexOf('id="replayBox"'), html.indexOf('id="replayBox"') + 900);
   assert.match(box, /REPLAY A DEFEATED BOSS/);
-  assert.match(box, /SEPARATE FROM PLAY SOLO/);
+  assert.match(box, /SEPARATE FROM THE SOLO SAGA/);
   assert.match(box, /NO SAVE CHANGES · NO LEADERBOARD ENTRY/);
   assert.match(html, /class="replay-box hidden" id="replayBox"/);
 
@@ -882,8 +882,7 @@ test('active synergies get gold trim and names, and near-finish boons are marked
   const ctx = boons();
   addGameFunctions(ctx, [
     'upgradeCardClass', 'upgradeCardOpenHtml', 'synergyNamesForBoon', 'synergiesFinishingFor',
-    'upgradeCardSynergyClass', 'upgradeCardSynergyBadges', 'upgradeCountHtml', 'upgradeNowHtml',
-    'upgradeFootHtml', 'upgradeFormOptionHtml', 'upgradeOptionHtml', 'boonUpgradeEffectText', 'boonTipText', 'boonChipHtml'
+    'upgradeCardSynergyClass', 'upgradeFormOptionHtml', 'upgradeOptionHtml', 'boonUpgradeEffectText', 'boonTipText'
   ]);
   const sword = ctx.api.WEAPONS.sword;
   // Near finish: holding whetstone x2 and fury x1, a fury card is marked as finishing Grindstone Fury.
@@ -907,17 +906,6 @@ test('active synergies get gold trim and names, and near-finish boons are marked
   assert.match(upHtml, /upgrade-new-tag/);
   const upText = upHtml.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
   assert.ok(/weapon damage/i.test(upText) && /hit strikes twice/i.test(upText) && /4TH/i.test(upText), 'upgrade card shows the new effect');
-  // HUD chip gets gold trim, synergy name, and upgraded tag/effect.
-  const baseChip = ctx.boonChipHtml('whetstone', 2, activeLp.upgrades, [], sword);
-  assert.match(baseChip, /class="boon synergy-active"/);
-  assert.match(baseChip, /SYNERGY · GRINDSTONE FURY/);
-  assert.ok(!baseChip.includes('boon-up-tag'));
-  assert.ok(baseChip.replace(/<[^>]+>/g, ' ').includes('sword damage'));
-  const upChip = ctx.boonChipHtml('whetstone', 2, activeLp.upgrades, ['whetstone'], sword);
-  assert.match(upChip, /boon-upgraded/);
-  assert.match(upChip, /UPGRADED/);
-  const chipText = upChip.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ');
-  assert.ok(chipText.includes('weapon damage') && chipText.includes('every 4th hit hits twice'), 'HUD chip shows the upgraded effect');
   assert.match(game, /renderUpgradeSynergies\(lp\);/);
   assert.match(game, /synergy-group-label/);
   assert.match(game, /function renderUpgradeSynergies\(lp\) \{[\s\S]*?ACTIVE SYNERGIES/);

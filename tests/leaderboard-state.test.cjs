@@ -32,6 +32,9 @@ function loadBoard(api, overrides) {
     game: { boardOpen: null, boardHighlight: null, endInfo: null },
     net: { mode: 'host' },
     lbSyncEl: { textContent: '' },
+    lbScrollEl: { scrollTop: 0 },
+    lbRenderedRows: 0,
+    renderRunBoard: () => {},
     lbSignInPrompt: fakeEl(),
     endSignInPrompt: fakeEl(),
     PROMPT_SIGNIN_BTNS: [promptBtn],
@@ -45,7 +48,7 @@ function loadBoard(api, overrides) {
   vm.createContext(ctx);
   vm.runInContext(
     gameSrc.slice(start, end) + '\n' + gameSrc.slice(promptStart, promptEnd) +
-      '\nglobalThis.__board = { getRuns: () => sharedRuns, getState: () => sharedBoardState, getStatuses: () => statuses, refreshSharedBoard, addSharedRun, submitSharedRun, syncSignInPrompts, signInPromptShown, endScreenCanPost, hasDiscordPostingSession };',
+      '\nglobalThis.__board = { getRuns: () => sharedRuns, getState: () => sharedBoardState, getStatuses: () => statuses, refreshSharedBoard, addSharedRun, submitSharedRun, syncSignInPrompts, signInPromptShown, endScreenCanPost, hasDiscordPostingSession, submitPendingEndRun, getPendingEndRun: () => pendingEndRun };',
     ctx
   );
   return { ctx, B: ctx.__board };
@@ -251,4 +254,72 @@ test('a 401 discord_sign_in_required response shows the prompt instead of failin
   assert.equal(B.endScreenCanPost({ pvp: true }, 'host'), false);
   assert.equal(B.endScreenCanPost({ practice: false, pvp: false }, 'guest'), false);
   assert.equal(B.endScreenCanPost({ practice: false, pvp: false }, 'host'), true);
+});
+
+test('signing in after a finished run posts the waiting run once and hides the prompt', async () => {
+  const submitted = [];
+  const api = {
+    mergeRuns: (local, remote) => local.concat(remote),
+    fetchRuns: async () => [],
+    submitRun: async (r, opts) => { submitted.push({ run: r, token: opts && opts.token }); return r; }
+  };
+  const store = new Map();
+  const localStorage = {
+    getItem: (k) => (store.has(k) ? store.get(k) : null),
+    setItem: (k, v) => store.set(k, String(v)),
+    removeItem: (k) => store.delete(k)
+  };
+  const { ctx, B } = loadBoard(api, {
+    save: { discordId: '', name: 'RUNE' },
+    localStorage,
+    loadRuns: () => []
+  });
+  ctx.game.boardOpen = 'menu';
+  ctx.game.endInfo = { practice: false, pvp: false };
+  B.syncSignInPrompts();
+  B.submitSharedRun(run('waiting-run', 500));
+  await flush();
+  assert.equal(submitted.length, 0, 'a signed-out run is not posted yet');
+  assert.equal(B.getPendingEndRun().id, 'waiting-run', 'the finished run waits for sign-in');
+  assert.equal(ctx.endSignInPrompt.hidden, false, 'the end prompt asks for sign-in');
+  // applyDiscordSignIn stores the verified id and token before calling the helper.
+  ctx.save.discordId = '123456789012345678';
+  const token = 'c'.repeat(32) + '.' + 's'.repeat(32);
+  localStorage.setItem('ironblood.discord.session', token);
+  assert.equal(B.submitPendingEndRun(), true, 'sign-in posts the waiting run');
+  await flush();
+  await flush();
+  assert.equal(submitted.length, 1, 'the waiting run is posted exactly once');
+  assert.equal(submitted[0].run.id, 'waiting-run');
+  assert.equal(submitted[0].token, token);
+  assert.equal(B.getPendingEndRun(), null, 'the waiting run is consumed');
+  assert.equal(ctx.endSignInPrompt.hidden, true, 'the prompt hides after the post');
+  assert.equal(B.submitPendingEndRun(), false, 'calling the helper again does nothing');
+  const signIn = gameSrc.slice(gameSrc.indexOf('function applyDiscordSignIn(user)'), gameSrc.indexOf('function signOutDiscord()'));
+  assert.match(signIn, /syncDiscordUi\(\);\s*submitPendingEndRun\(\);/, 'Discord sign-in drains the waiting run');
+});
+
+test('a 401 refusal keeps the finished run so a fresh sign-in can retry the post', async () => {
+  let mode = 'refuse';
+  const api = {
+    mergeRuns: (local, remote) => local.concat(remote),
+    fetchRuns: async () => [],
+    submitRun: async (r) => {
+      if (mode === 'refuse') { const err = new Error('discord sign-in required'); err.code = 'discord_sign_in_required'; throw err; }
+      return r;
+    }
+  };
+  const { ctx, B } = loadBoard(api);
+  ctx.game.boardOpen = 'menu';
+  ctx.game.endInfo = { practice: false, pvp: false };
+  B.submitSharedRun(run('refused-run', 400));
+  await flush();
+  assert.equal(ctx.endSignInPrompt.hidden, false, 'the refused run shows the prompt');
+  assert.equal(B.getPendingEndRun().id, 'refused-run', 'the refused run stays queued');
+  mode = 'ok';
+  assert.equal(B.submitPendingEndRun(), true, 'a fresh session retries the queued run');
+  await flush();
+  await flush();
+  assert.equal(B.getPendingEndRun(), null, 'a successful retry consumes the run');
+  assert.equal(ctx.endSignInPrompt.hidden, true, 'the prompt hides after the successful retry');
 });

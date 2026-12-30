@@ -137,15 +137,16 @@ test('third wave spawns safely inside the arena, away from every player and with
 test('first pick starts wave 2, second starts wave 3 and the last pick wakes the boss', () => {
   const seen = [], bosses = [];
   const g = { state: 'upgrade', stageWave: 0, stageActive: false, roundIndex: 4 };
-  const flow = load(['nextStagePhase', 'resumeAfterWaveUpgrade'], {
+  const flow = load(['resumeAfterWaveUpgrade'], {
     game: g,
     beginStageWave(w) { seen.push(w); g.stageWave = w; },
     beginBossFight(i) { bosses.push(i); }
   });
   flow.game.stageWave = 0;
-  flow.nextStagePhase();
+  flow.resumeAfterWaveUpgrade();
   assert.deepEqual(seen, [1]);
-  assert.equal(bosses.length, 0);
+  assert.equal(bosses.length, 0, 'boss stays asleep through wave 3');
+  assert.equal(flow.game.state, 'playing');
   flow.game.stageWave = 1;
   flow.game.state = 'upgrade';
   flow.resumeAfterWaveUpgrade();
@@ -161,7 +162,7 @@ test('first pick starts wave 2, second starts wave 3 and the last pick wakes the
   // beginStageWave clears any banner, shows touch controls, clamps the wave and notifies a co-op host.
   let spawns = [], snaps = 0, huds = 0, touch = [];
   const g2 = { roundIndex: 3, banner: { type: 'x' }, bannerQueue: [{}], stageActive: false, stageClearT: 5 };
-  const bw = load(['beginStageWave', 'beginHardWave'], {
+  const bw = load(['beginStageWave'], {
     game: g2, net: { mode: 'host' }, hudCache: {},
     spawnStageEnemies(index, wave) { spawns.push([index, wave]); g2.stageWave = wave; },
     setTouchVisible(on) { touch.push(on); },
@@ -179,8 +180,6 @@ test('first pick starts wave 2, second starts wave 3 and the last pick wakes the
   assert.deepEqual(touch, [true], 'the new wave shows the touch controls again');
   bw.beginStageWave(99);
   assert.deepEqual(spawns[1], [3, 2], 'out-of-range wave clamps to the final wave');
-  bw.beginHardWave();
-  assert.deepEqual(spawns[2], [3, 1], 'legacy hard-wave wrapper still starts wave 2');
   assert.match(game, /game\.stageWave = Math\.max\(0, Math\.min\(2, Math\.floor\(finiteOr\(sg\.wv, 0\)\)\)\);/);
   assert.match(game, /labels = \['WAVE I', 'WAVE II', 'WAVE III'\]/);
 });

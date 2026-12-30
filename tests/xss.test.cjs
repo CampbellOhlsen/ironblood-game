@@ -58,7 +58,7 @@ function loadGame(names, extra) {
 function stripStatic(page) {
   return String(page)
     .replace(/<script nonce="[^"]+">[\s\S]*?<\/script>/g, '')
-    .replace(/<style>[\s\S]*?<\/style>/g, '');
+    .replace(/<style\b[^>]*>[\s\S]*?<\/style>/g, '');
 }
 
 function assertInert(markup, label) {

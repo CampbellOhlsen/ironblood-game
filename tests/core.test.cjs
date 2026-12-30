@@ -881,6 +881,15 @@ test('resolvePlayerName rejects a blocked name and returns the fallback', () => 
   assert.deepEqual(C.resolvePlayerName('   ', 'BJORN', () => false), { name: 'BJORN', rejected: false });
 });
 
+test('resolvePlayerName bounds untrusted wire names before the filter', () => {
+  const seen = [];
+  const allow = (n) => { seen.push(String(n).length); return true; };
+  const raw = 'a'.repeat(200000) + 'x';
+  const out = C.resolvePlayerName(raw, 'BJORN', allow);
+  assert.deepEqual(out, { name: 'a'.repeat(14), rejected: false });
+  assert.deepEqual(seen, [14], 'the filter never scans the huge raw wire string');
+});
+
 test('cleanParty keeps valid members, classes and whole damage, capped at four', () => {
   assert.deepEqual(C.cleanParty(null, CLASS_IDS), []);
   assert.deepEqual(C.cleanParty('nope', CLASS_IDS), []);

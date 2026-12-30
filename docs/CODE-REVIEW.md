@@ -6,10 +6,12 @@ sprites, head-first sky rain, dash attack rule, button icons, Skarn spawn
 sprites, scrollable Saga Complete/ledger cards with Quit, guest snapshot list
 pooling, six legacy function rewrites, the presence Worker tests, and Part E:
 charge glow rework, Sigrún double-bit axe, block ring and F4 developer panel).
-Part AM at the end of this file records the latest state (glass warp strength
-cut by 20% to 0.008, 2026-12-30), after Part AL (audit round 1: compact HUD
-phone type and mode-chip fit, plus doc updates) and Part AK (round 15 final
-visual turn). Part R records audit round 11 (production
+Part AN at the end of this file records the latest state (audit round 2:
+Worker wave model and crit score cap, sign-in pending run post, bounded guest
+name check, CSP style nonce, account best-plus-newest-nine cap, dead helper
+removal and docs, 2026-12-30), after Part AM (glass warp strength cut by 20%
+to 0.008), Part AL (audit round 1: compact HUD phone type and mode-chip fit,
+plus doc updates) and Part AK (round 15 final visual turn). Part R records audit round 11 (production
 publish, live Discord sign-in button and signed-score leaderboard), Part Q
 records the round-11 Discord/save build and Part P records audit round 10;
 earlier Part A/B/C tables and inventory counts are kept as their original
@@ -4476,3 +4478,45 @@ The live glass warp is slightly less curved. Nothing else in the game changes.
 ### Still open
 
 Real-device touch feel, notch safe-area insets and Safari/Firefox rendering of the SVG backdrop-filter glass/bloom/fringe chain remain external checks, as do real Discord sign-in, two-device multiplayer, Android fullscreen/orientation lock and iPhone Safari.
+
+## Part AN — Audit round 2 (2026-12-30)
+
+Full audit round in fix order: algorithms/memory/concurrency/resources/data
+structures, code quality, tests and docs. Arena art, arena backgrounds,
+barriers, floors, boss upgrade card styling, mockups, gameplay balance,
+sprites, boon colours and the crest were not touched. The only visible change
+is two text labels (`BEGIN THE SAGA` setup hint and `SEPARATE FROM THE SOLO
+SAGA` replay tag); fresh screenshots at 1280x720 and 844x390 are stored under
+`screenshots/audit16/`.
+
+### Fixed
+
+- **Worker balance drift (`presence/worker.js`):** `waveSpec` / `waveEnemyHp` now mirror `Core.stageWaveSpec` for every cycle, party size and wave (opening 3 + wave + extra capped 6; fixed total 12 + 4×wave + min(10, 2×(cycle−1)) + party bonus capped 32; respawns 7 + extras capped 12; timed = total − opening − respawns with a ranged foe every third scheduled spawn; hpMul 1 / 1.24 / 1.46). Co-op party damage bounds now use those full wave totals, so valid co-op and late-cycle runs pass. New parity test compares the Worker with `Core.stageWaveSpec` for every wave shape.
+- **Score cap crit model:** `scoreCapValue` stays the crit-free base cap for the `cycle_too_high` cutoff; `runScoreCap` applies `critCapMul(picks) = 1.5 × (3 + 0.5 × max(0, picks − 5))` before the 1% margin and the 1e9 clamp. Cutoffs: solo normal rejects cycle 49 (48 accepted), solo hard rejects 38 (37 accepted); soak runs stay below the cap.
+- **Sign-in pending run (`js/game.js`):** `submitSharedRun` saves a finished run in `pendingEndRun` when signed out; a 401 `discord_sign_in_required` keeps it and shows the prompt; `applyDiscordSignIn` calls `submitPendingEndRun()`, which posts the waiting run once. Sign-out and a new run start clear it. Tests cover the signed-out queue, the 401 retry, the prompt hide and the sign-in wiring.
+- **Remote guest name cost (`js/core.js`, `js/namefilter.js`):** `resolvePlayerName` runs the filter on the bounded cleaned name; `isAllowed` caps input at 256 chars. Regression test uses a 200,000-char wire name.
+- **CSP style block (`presence/worker.js`):** popup and auth-error pages send a per-response `style-src 'nonce-…'` and carry the same `nonce` on their inline `<style>`. CSP nonce test added.
+- **Account cap off-by-one (`presence/worker.js`):** `accountNewestIds` skips best run ids and keeps the newest nine other runs, so `boardVisibleEntries` returns ten runs when the best run is also the newest.
+- **UI copy (`js/game.js`, `index.html`):** solo hint says `Class and difficulty chosen. Press BEGIN THE SAGA to begin the saga.`; replay tag says `SEPARATE FROM THE SOLO SAGA`. Tests updated.
+
+### Code quality
+
+- Removed eight unused production helpers in `js/game.js`: `parseSaveRaw`, `nextStagePhase`, `beginHardWave`, `upgradeFootHtml`, `upgradeCardSynergyBadges`, `upgradeCountHtml`, `upgradeNowHtml`, `boonChipHtml`. Tests that loaded them were narrowed to the live helpers (`resumeAfterWaveUpgrade`, `beginStageWave`, `boonSlotHtml`, `upgradeOptionHtml`); the 464-test suite and complexity guard pass, and no named function reaches 10 decisions.
+- Dead CSS classes were left in place in this round because style.css is shared with pending visual mockup work owned separately.
+
+### Docs
+
+- `README.md`: test count 464, core 81 / presence 29 / leaderboard-state 8, core coverage 96.66 / 98.80 / 91.36, loaded-module coverage 97.52 / 91.71 / 91.94 (game/art drawing modules are not instrumented), leaderboard width `min(94%, 82s)` and 96% phone width, current settings/audio controls, cleanup route live in production, optional Render note, audit round 2 summary.
+- `docs/API.md`: current `stageWaveSpec` / `stageWaveRespawns` rules, crit-aware `runScoreCap` and crit-free `scoreCapValue` cutoff examples (cycle 48 accepted / 49 rejected solo normal), coop damage wave totals, account best-plus-newest-nine rule, cleanup error codes (`bad_body`, `bad_json`, `bad_ids`), pending run post after sign-in, CSP style nonce.
+- `presence/README.md`: one current production status block (Worker 57,913 bytes, SHA-256 `a21e161c611f552e373434d64532def6e842a26a3d7be26d310173875b469bd2`), no conflicting round-14/round-5 blocks, current wave/cap/account/CSP notes, cleanup error codes.
+
+### Tests and checks
+
+- `npm test`: 464 pass, 0 fail. Complexity guard (`tests/complexity.test.cjs`, `tests/game-splits.test.cjs`): 8 pass, 0 fail.
+- `npm run test:coverage` (core only): 96.66 % lines, 98.80 % branches, 91.36 % functions. Full-suite instrumentation (loaded modules only): 97.52 % lines, 91.71 % branches, 91.94 % functions.
+- Browser probe at 1280x720 and 844x390 with zero console errors, screenshots under `screenshots/audit16/`.
+- Live deploy: GitHub Pages hashes match with 0 mismatches; production Worker redeployed and checked for CSP `style-src` nonce and `/health`; Discord update posted.
+
+### Still open
+
+Real Discord sign-in/sign-out round-trip with the owner's account, two-device multiplayer, real-device touch feel, Safari/Firefox glass/bloom/fringe rendering, Android fullscreen/orientation lock and iPhone Safari remain external checks. Dead CSS cleanup waits for the owner's pending mockup work so the stylesheet is not touched twice.

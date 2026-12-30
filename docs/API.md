@@ -83,8 +83,8 @@ ids add 0; boons without a `power` field use `0.15`).
 | Function / value | Meaning |
 |---|---|
 | `STAGE_WAVES` | 3: every stage has a normal wave, a harder middle wave and a final wave before its boss. |
-| `stageWaveSpec(cycle, partySize, wave)` | Wave spec for a stage. Opening foes start at 4, +1 for 2+ players, +1 for 4 players and +1 for cycle 3+, capped at 6; each later wave adds one foe up to the 6 cap. Up to 2 ranged foes with 3+ players or cycle 4+. Wave 0 keeps base multipliers, wave 1 applies `hpMul 1.24`, `dmgMul 1.12`, `speedMul 1.08`, `windupMul 0.88`, `recoverMul 0.92`, `gapMul 0.85`, and wave 2 applies `1.46`, `1.22`, `1.14`, `0.8`, `0.86`, `0.74`. |
-| `stageWaveRespawns(cycle, partySize, wave)` | Replacements allowed in one wave. Base 4, +1 for wave 1+, +1 for wave 2+, +1 for 2+ players and +1 for cycle 3+, capped at 6. A wave ends after its opening foes and replacement budget are spent. |
+| `stageWaveSpec(cycle, partySize, wave)` | Wave spec for a stage. Opening foes = 3 + wave + 1 for 2+ players + 1 for 4 players + 1 for cycle 4+, capped at 6. Fixed wave total = 12 + 4×wave + min(10, 2×(cycle−1)) + 2 for 2+ players + 2 for 4 players, capped at 32. Replacements = `stageWaveRespawns`; timed reinforcements = total − opening − replacements (never below 0), with ranged foes every third scheduled spawn. Spawn gap = max(1.4, 3.4 − 0.35×wave − min(0.9, 0.08×(cycle−1)) − min(0.6, 0.18×(players−1))) and the first spawn is 0.75× the gap. Wave 0 keeps base multipliers, wave 1 applies `hpMul 1.24`, `dmgMul 1.12`, `speedMul 1.08`, `windupMul 0.88`, `recoverMul 0.92`, `gapMul 0.85`, and wave 2 applies `1.46`, `1.22`, `1.14`, `0.8`, `0.86`, `0.74`. |
+| `stageWaveRespawns(cycle, partySize, wave)` | Replacements allowed in one wave: base 7, +1 for wave 1+, +1 for wave 2+, +1 for 2+ players, +1 for 4 players, +1 for cycle 3+, +1 for cycle 6+, capped at 12. A wave ends after its opening foes, replacements and timed reinforcements are spent. |
 | `placeStageSpawns(opts)` | Picks spawn points in spawn order from the arena's open floor. `opts`: `{ arena, players, radii, obstacles?, blockers?, minPlayerDist?, gap?, tries?, random? }`; defaults are clear `150` px from every player, `24` px beyond both enemy body radii between spawns and from live `blockers`, `48` random tries per enemy and `Math.random`. Candidates stay inside the ellipse inset by the enemy radius plus a 4 px wall pad, clear of static `obstacles` (`{ x, y, r? }`) by both body radii, and clear of live enemy `blockers` (`{ x, y, r? }`) by both radii plus the gap. If the bounded tries fail, a grid search picks the open point furthest from all players instead of a point near one. Used once per stage wave and for wave replacements on the host; the snapshot sends those positions to every co-op screen. |
 
 ### Charge hold and ready window
@@ -166,7 +166,7 @@ Round-9 save and network layer: `Core.parseSaveState` treats an explicit null or
 
 Round-8 save layer: `writeSave()` appends `version: Core.SAVE_VERSION` (now 4); old saves without a version migrate in place. `loadSave()` calls `Core.parseSaveState`; when `future` is true it backs up the raw value under `ironblood.save.future` (preserving any existing back-up is not overwritten; if the write fails the main key stays and `saveFutureProtected` blocks `writeSave` from overwriting it), removes the main key, resets to defaults, sets `saveFuture` and shows a `SAVE FROM A NEWER VERSION` title alert. Cross-tab `storage` events apply a future save as protected, and a `null` new value for the save key resets the menu via `freshSaveAfterClear`, sets `saveCleared` and shows `SAVED PROGRESS WAS CLEARED`; during an active run the run stays playable and a warning notice tells the player progress was cleared elsewhere. `onWindowBlur` and hidden `visibilitychange` call `resetInput()` and `pauseOnFocusLoss()` (pauses solo/host play, not guests or while the developer panel is open). Audio adds `resumeAudioContext()` on focus/visible and keeps mute state in sync across tabs.
 
-Round-7 save and failure layer: `loadSave()` calls `Core.parseSaveState`; when `damaged` is true it resets to defaults, removes `ironblood.save.v2`, sets `saveDamaged` and shows `#saveWarning` (`role="alert"`) with `SAVED PROGRESS WAS DAMAGED` and the plain-language reset copy. `writeSave()` still sets `saveWriteFailed` on quota/blocked storage; `#gameNotice` (`role="status"`, prefixed `game-notice`) now shows priority save failure > offline > transient flash. During play the quota message is `SAVE UNAVAILABLE — STORAGE IS FULL OR BLOCKED. PROGRESS IS NOT SAVED ON THIS DEVICE.` and clears after the next successful write; on a visible menu the note sits in `#menuStatus` instead. `onBrowserOffline()` / `onBrowserOnline()` drive `browserOffline`, `offlineMessage` and notices: solo and host play keep going with `OFFLINE — NO CONNECTION. PROGRESS SAVES ON THIS DEVICE.`; a guest lobby/raid/duel returns to the menu with `guestOfflineMessage()` (`OFFLINE — THE RAID ENDED. YOU CAN PLAY SOLO UNTIL YOU RECONNECT.`, `OFFLINE — THE DUEL ENDED. YOUR SOLO SAGA IS UNCHANGED.` or the joining variant); reconnecting flashes `BACK ONLINE.` and refreshes presence/board. `submitSharedRun` failures flash `SHARED LEDGER UNAVAILABLE — THIS RUN IS SAVED ON THIS DEVICE.`. PeerJS host setup has an 8-second `onHostOpenTimeout` watchdog (`clearHostOpenTimer`, `hostOpenFailed`, `failHostPeer`), unavailable-id exhaustion fails instead of hanging, guest broker errors use `BROKER_FAIL_NOTE` (`Could not reach the online service. Check your connection and leave to try again.`) and exit to a playable menu. `onHostOpenTimeout`, `guestOfflineMessage`, `activeNotice`, `renderGameNotice` and `flashGameNotice` are internal helpers checked by `tests/round7.test.cjs`.
+Round-7 save and failure layer: `loadSave()` calls `Core.parseSaveState`; when `damaged` is true it resets to defaults, removes `ironblood.save.v2`, sets `saveDamaged` and shows `#saveWarning` (`role="alert"`) with `SAVED PROGRESS WAS DAMAGED` and the plain-language reset copy. `writeSave()` still sets `saveWriteFailed` on quota/blocked storage; `#gameNotice` (`role="status"`, prefixed `game-notice`) now shows priority save failure > offline > transient flash. During play the quota message is `SAVE UNAVAILABLE — STORAGE IS FULL OR BLOCKED. PROGRESS IS NOT SAVED ON THIS DEVICE.` and clears after the next successful write; on a visible menu the note sits in `#menuStatus` instead. `onBrowserOffline()` / `onBrowserOnline()` drive `browserOffline`, `offlineMessage` and notices: solo and host play keep going with `OFFLINE — NO CONNECTION. PROGRESS SAVES ON THIS DEVICE.`; a guest lobby/raid/duel returns to the menu with `guestOfflineMessage()` (`OFFLINE — THE RAID ENDED. YOU CAN PLAY SOLO UNTIL YOU RECONNECT.`, `OFFLINE — THE DUEL ENDED. YOUR SOLO SAGA IS UNCHANGED.` or the joining variant); reconnecting flashes `BACK ONLINE.` and refreshes presence/board. `submitSharedRun` failures flash `SHARED LEDGER UNAVAILABLE — THIS RUN IS SAVED ON THIS DEVICE.`. When the end-of-run post is made while signed out, or the Worker refuses the session with `discord_sign_in_required`, the cleaned run stays in `pendingEndRun`; after a successful Discord sign-in, `applyDiscordSignIn` calls `submitPendingEndRun()` and posts that waiting run once. Sign-out and a fresh run start clear `pendingEndRun`. PeerJS host setup has an 8-second `onHostOpenTimeout` watchdog (`clearHostOpenTimer`, `hostOpenFailed`, `failHostPeer`), unavailable-id exhaustion fails instead of hanging, guest broker errors use `BROKER_FAIL_NOTE` (`Could not reach the online service. Check your connection and leave to try again.`) and exit to a playable menu. `onHostOpenTimeout`, `guestOfflineMessage`, `activeNotice`, `renderGameNotice` and `flashGameNotice` are internal helpers checked by `tests/round7.test.cjs`.
 
 ### Example (Node)
 
@@ -515,39 +515,47 @@ upsert.
 Run plausibility checks run after ownership (403 `run_owned`) and before the
 spam limits; an impossible run is rejected with HTTP 422 and nothing is
 stored or counted against the IP or name limits. The score cap
-`runScoreCap(cycle, partySize, bosses, diff)` comes from the game's own
+`scoreCapValue(cycle, partySize, bosses, diff)` comes from the game's own
 balance tables (`KILL_BONUS`, boss and wave enemy health, difficulty and wave
-multipliers, boon power). It models the most score a run can reach from its
-saved state (solo start at the saved boss, or co-op from boss 1; failed or
-cleared boss stages; 3 waves x 30 x full foe health, 50 x boss health + 5 x
-kill bonus, plus the victory survivor bonus 20 x remaining health), bounds
-health growth with `maxBoonPower` (whetstone picks, carried boons and boon
-upgrades), adds the `SCORE_CAP_MARGIN` 1% rounding margin, rounds up and never
-exceeds the client 1e9 clamp (`scoreCapValue` is the value before the clamp).
-Once the balance cap for a run reaches the 1e9 score clamp, every possible
-score would pass it, so that cycle cannot be verified: for example solo
-normal runs with 9-10 bosses cross the clamp at cycle 50, solo hard at cycle
-39, and four-player hard at cycle 164. Such runs are refused with
-`cycle_too_high`; cycles with a verifiable cap below 1e9 (up to cycle 49 for
-solo normal, 38 for solo hard) are accepted as usual. Error codes returned
-with HTTP 422: `cycle_too_high` (the balance cap for the cycle has reached
-the score clamp, so no score can be checked), `score_too_high` (score above
-the cap for the run's cycle, bosses, party size and difficulty),
+multipliers, boon power). It mirrors `Core.stageWaveSpec`: every wave uses its
+full opening, replacement and timed-reinforcement total, and every wave shape
+(cycle, party size, wave index) matches the game's own numbers. The model
+covers the most score a run can reach from its saved state (solo start at the
+saved boss, or co-op from boss 1; failed or cleared boss stages; 3 waves × 30 ×
+full foe health, 50 × boss health + 5 × kill bonus, plus the victory survivor
+bonus 20 × remaining health), bounds health growth with `maxBoonPower`
+(whetstone picks, carried boons and boon upgrades) and adds the
+`SCORE_CAP_MARGIN` 1% rounding margin, rounds up and never exceeds the client
+1e9 clamp. `runScoreCap` additionally applies the critical-hit and double-hit
+ceiling `critCapMul(picks) = 1.5 × (3 + 0.5 × max(0, picks − 5))` before the
+1% margin and the clamp, so valid crit-heavy runs are accepted. The base
+crit-free `scoreCapValue` is checked against the 1e9 clamp: once it reaches
+1e9, every possible score would pass, so that cycle cannot be verified.
+Examples (10 bosses cleared): solo normal reaches 1e9 at cycle 49 (cycle 48 is
+accepted), solo hard at cycle 38 (37 accepted), four-player hard at cycle 144
+(143 accepted), solo easy at cycle 63 and four-player normal at cycle 185.
+Such runs are refused with `cycle_too_high`; cycles with a verifiable base cap
+below 1e9 are accepted as usual. Error codes returned with HTTP 422:
+`cycle_too_high` (the base balance cap for the cycle has reached the score
+clamp, so no score can be checked), `score_too_high` (score above
+`runScoreCap` for the run's cycle, bosses, party size and difficulty),
 `score_mismatch` (score below `minKillScore` for its bosses),
 `time_mismatch` (run time before `MIN_RUN_AT_MS` = 2026-12-01 UTC or more than
 5 minutes in the future; `runAtTime` no longer clamps future timestamps so
 this check can see them), and `party_damage_mismatch` (co-op party damage
 total outside `coopDamageRange` for the cleared stages and the failed or
-cleared boss). `GET /leaderboard` applies the same checks to stored rows and
-hides any row that fails them. One Discord account keeps at most
-`ACCOUNT_RUNS_MAX` (10) runs on the board: its best run plus its newest nine
-other runs (`boardVisibleEntries`, `accountBestIds`, `accountNewestIds`). New
-posts are still accepted and stored, and older rows past the limit stay
+cleared boss; both bounds use the same full wave totals). `GET /leaderboard`
+applies the same checks to stored rows and hides any row that fails them. One
+Discord account keeps at most `ACCOUNT_RUNS_MAX` (10) runs on the board: its
+best run plus its newest nine other runs (`boardVisibleEntries`,
+`accountBestIds`, `accountNewestIds`; the newest list skips the best ids, so
+an account still has 10 visible runs when its best run is also its newest).
+New posts are still accepted and stored, and older rows past the limit stay
 hidden until they become the best or one of the newest nine again. GET scans
 at most `LEADERBOARD_SCAN_MAX` (5000) linked rows before applying the limit
 and returns the top 500. The plausibility and per-account helpers are exported
-on `__test` (`runScoreCap`, `scoreCapValue`, `maxBoonPower`, `minKillScore`,
-`runRejectError`, `coopDamageRange`, `boardVisibleEntries`,
+on `__test` (`runScoreCap`, `scoreCapValue`, `critCapMul`, `maxBoonPower`,
+`minKillScore`, `runRejectError`, `coopDamageRange`, `boardVisibleEntries`,
 `ACCOUNT_RUNS_MAX`, `LEADERBOARD_SCAN_MAX`, `SCORE_CAP_MARGIN`,
 `MIN_RUN_AT_MS`, ...).
 
@@ -556,11 +564,16 @@ on `__test` (`runScoreCap`, `scoreCapValue`, `maxBoonPower`, `minKillScore`,
 unique ids matching `^[A-Za-z0-9-]{4,48}$`, body up to 8192 UTF-8 bytes),
 deletes only those ids in chunks of 100 and returns `{ ok: true, deleted,
 count }`. Missing token = 503 `cleanup_disabled`, wrong token = 403
-`forbidden`, bad body = 400 `bad_request`, oversize = 413 `too_large`, other
-methods = 405 `method_not_allowed`; it is idempotent. The route is live in
+`forbidden`, bad body = 400 `bad_body`, `bad_json` or `bad_ids`, oversize = 413
+`too_large`, other methods = 405 `method_not_allowed`; it is idempotent. The route is live in
 production; cleanup of `presence/cleanup-round8.json` returned `{"ok":true,
 "deleted":30,"count":2}`, and the schema-setup purge then removed the 2
 unsigned rows (`WE WE`, `Sung Jin Woo`).
+
+OAuth popup and error pages send a Content-Security-Policy with a per-response
+nonce for both `script-src` and `style-src`; the inline `<style>` block carries
+the same `nonce` attribute, so the styled popup renders under CSP without
+`unsafe-inline`.
 
 In `js/game.js`, a failed shared fetch clears the cached shared runs and shows
 `SHARED LEDGER UNAVAILABLE — SHOWING SAVED RUNS ON THIS DEVICE`, so stale

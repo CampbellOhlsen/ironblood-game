@@ -81,8 +81,8 @@ function selectionCtx() {
   const ctx = boonVm();
   const names = [
     'upgradeCardClass', 'upgradeCardOpenHtml', 'synergyNamesForBoon', 'synergiesFinishingFor',
-    'upgradeCardSynergyClass', 'upgradeCardSynergyBadges', 'upgradeFootHtml', 'upgradeFormOptionHtml',
-    'upgradeOptionHtml', 'upgradeNowHtml', 'upgradeCountHtml', 'boonUpgradeEffectText',
+    'upgradeCardSynergyClass', 'upgradeFormOptionHtml',
+    'upgradeOptionHtml', 'boonUpgradeEffectText',
     'upgradeRowList', 'upgradeRowCanSelect', 'renderUpgradeOptions', 'markUpgradeRowSelected',
     'onUpgradeOptionsHover', 'onUpgradeOptionsMouseOver', 'onUpgradeOptionsPointerMove',
     'upgradeEnabledRows', 'upgradeRowChoiceIndex', 'upgradeSelectedRowPos',

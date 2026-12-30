@@ -67,7 +67,7 @@ function optionsCtx() {
   const ctx = boons();
   const names = [
     'upgradeCardClass', 'upgradeCardOpenHtml', 'synergyNamesForBoon', 'synergiesFinishingFor',
-    'upgradeCardSynergyClass', 'upgradeCardSynergyBadges', 'upgradeFootHtml', 'upgradeFormOptionHtml',
+    'upgradeCardSynergyClass', 'upgradeFormOptionHtml',
     'upgradeOptionHtml', 'boonUpgradeEffectText'
   ];
   vm.runInContext(names.map(n => functionSource(n)).join('\n'), ctx);

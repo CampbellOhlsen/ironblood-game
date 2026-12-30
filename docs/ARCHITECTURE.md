@@ -603,17 +603,15 @@ free of browser globals so Node can test them with no dependencies.
 Everything that needs a DOM, canvas, audio context or RTCPeerConnection is
 verified in the browser.
 
-Current suite: 260 tests pass; `js/core.js` coverage is 100 % lines, 99.36 %
-branches and 100 % functions (`tests/core.test.cjs` 80, `tests/ui.test.cjs`
-50, `tests/presence.test.cjs` 20, `tests/discord.test.cjs` 9, `tests/perf.test.cjs` 6,
-`tests/refactor.test.cjs` 8, `tests/spawn-safety.test.cjs` 6, `tests/settings.test.cjs` 8,
-`tests/leaderboard.test.cjs` 5, `tests/leaderboard-state.test.cjs` 4,
-`tests/readyflash.test.cjs` 3, `tests/art-splits.test.cjs` 6,
-`tests/boss-arena-splits.test.cjs` 4, `tests/game-splits.test.cjs` 7,
-`tests/small-splits.test.cjs` 3, `tests/sprite-fx-splits.test.cjs` 4,
-`tests/round3-integration.test.cjs` 4, `tests/round6.test.cjs` 7,
-`tests/round7.test.cjs` 8, `tests/round8.test.cjs` 3, `tests/round9.test.cjs` 7,
-`tests/round10.test.cjs` 7, `tests/complexity.test.cjs` 1).
+Latest full suite: 464 tests pass, 0 fail, with the per-file counts in
+[README.md](../README.md#testing); `js/core.js` coverage is 96.66 % lines,
+98.80 % branches and 91.36 % functions (`npm run test:coverage`, 81 core
+tests). The full-suite instrumentation covers only the loaded modules
+(`core.js`, `discord.js`, `leaderboard.js`, `presence.js`); the drawing and
+game-loop modules in `js/game.js` and `js/art.js` are checked by browser
+probes. The complexity guard (`tests/complexity.test.cjs`,
+`tests/game-splits.test.cjs`) adds 8 tests and keeps every named function
+under 10 decisions.
 `tests/round3-integration.test.cjs` covers save failure and recovery, cross-tab
 save syncing, stale guest input and snapshot rejection, and touch pointer
 ownership/release including window blur. `tests/round7.test.cjs` covers

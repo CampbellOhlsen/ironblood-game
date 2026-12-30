@@ -177,8 +177,12 @@
 
   function isAllowed(raw) {
     if (raw == null) return true;
-    var plain = fold(raw, false);
-    var alt = fold(raw, true);
+    // Displayed names are at most 14 characters; cap hostile wire input so
+    // regex passes stay cheap.
+    var text = String(raw);
+    if (text.length > 256) text = text.slice(0, 256);
+    var plain = fold(text, false);
+    var alt = fold(text, true);
     var variants = [plain, alt];
     for (var v = 0; v < variants.length; v++) {
       var name = stripAllowed(variants[v]);

@@ -41,7 +41,8 @@ and the active Client ID is `CLIENT_ID` there.
   unique ids matching `^[A-Za-z0-9-]{4,48}$`, and a body of at most 8192
   UTF-8 bytes. It returns `{ "ok": true, "deleted": N, "count": REMAINING }`;
   missing token gives 503 `cleanup_disabled`, a wrong token 403 `forbidden`,
-  a bad body 400 `bad_request`, an oversize body 413 `too_large`, and other
+  a bad body 400 `bad_body`, `bad_json` or `bad_ids`, an oversize body 413
+  `too_large`, and other
   methods 405 `method_not_allowed`. Re-running the same list is idempotent
   with `deleted: 0`. It deletes in chunks of 100 and never reads or returns
   other runs. The CORS allow header includes `authorization`. Schema setup
@@ -150,43 +151,37 @@ https://ironblood-presence-qga9kt.freebuff.site/auth/discord/callback
 | Worker secret | `LEADERBOARD_ADMIN_TOKEN` | long random admin secret for cleanup |
 | Game config | `CLIENT_ID` in `js/discord.js` | `1587314860222324758` |
 
-**Production status (2026-12-29, round 14):** `presence/worker.js` (40,556
+**Production status (2026-12-30, audit round 2):** `presence/worker.js` (57,913
 bytes, SHA-256
-`43cbc61e5561d6d54ff5f99301581d119ae6ffea921ce41898f93ede7c375264`),
+`a21e161c611f552e373434d64532def6e842a26a3d7be26d310173875b469bd2`),
 `presence/schema.sql` (1,482 bytes, SHA-256
 `11719bb89f5c32219630a4b728a7019c440fd486eea8340ccc2e124a2cb4e06f`) and
 `presence/manifest.json` (153 bytes, SHA-256
 `fe16b247f5c4312c34f4d4acf85fbb2629332a7bf76d7a8bba38b50b1375607d`) are
 deployed to the **production** environment and published. The production D1
-database `PRESENCE_DB` was seeded from the preview board; the known 30
-audit/soak rows were removed with `presence/cleanup-round8.json` and unsigned
-rows were purged during schema setup. `GET /leaderboard` now returns three
-signed runs (limit 500). The Worker verifies `DISCORD_CLIENT_ID` and
-`DISCORD_OAUTH2` on `/auth/discord/start` (302 to Discord with this exact
-production redirect URL), refuses an unlisted origin with 400, returns 403
-`origin_not_allowed` for an unlisted origin on `/auth/discord/session`, returns
-400 `invalid_code` for an unknown code from the game origin (additive `origin`
-column migration succeeded), and refuses unverified leaderboard posts with
-401 `discord_sign_in_required`. A local fake-D1 Worker test with a valid signed
-session token covers signed posting, ownership, atomic name reservation and
-hiding unsigned rows. A real signed-in sign-out round-trip is still waiting on
-a Discord login from the owner.
+database `PRESENCE_DB` holds the signed runs; the known audit/soak rows were
+removed with `presence/cleanup-round8.json` and unsigned rows were purged
+during schema setup. `GET /leaderboard` returns the signed runs (limit 500).
+The Worker verifies `DISCORD_CLIENT_ID` and `DISCORD_OAUTH2` on
+`/auth/discord/start` (302 to Discord with this exact production redirect
+URL), refuses an unlisted origin with 400, returns 403 `origin_not_allowed`
+for an unlisted origin on `/auth/discord/session`, returns 400 `invalid_code`
+for an unknown code from the game origin, and refuses unverified leaderboard
+posts with 401 `discord_sign_in_required`.
 
-**Production status (2026-12-29, round 5 audit):** `presence/worker.js`
-(56,237 bytes, SHA-256
-`a6ccda2bdd0f397b3593e3d58730804e3d82b9e62dd34bd08fa038641057d7e0`),
-`presence/schema.sql` (unchanged, 1,482 bytes) and `presence/manifest.json`
-(unchanged, 153 bytes) are deployed to the **production** environment and
-published. The Worker now checks each posted run against the game balance:
-`runScoreCap` (HP-bound cap, 1% margin, clamped to 1e9) rejects
-`score_too_high`; `scoreCapValue` >= 1e9 (the balance cap reaches the game's
-score clamp, e.g. cycle 999) rejects `cycle_too_high`; `minKillScore`
-rejects `score_mismatch`; `MIN_RUN_AT_MS` /
-5-minute future skew reject `time_mismatch`; co-op party damage outside
-`coopDamageRange` rejects `party_damage_mismatch` (all HTTP 422, after the
-403 `run_owned` ownership check and before the IP/name limits, nothing
-stored). `GET /leaderboard` hides stored rows that fail the same checks and
-shows at most 10 runs per Discord account (best + newest nine, scanning at
-most `LEADERBOARD_SCAN_MAX` 5000 rows). `GET /leaderboard` stays public,
-`POST` still requires a signed-in Discord session, and `run_owned` ownership
-is unchanged.
+The audit round 2 Worker mirrors `Core.stageWaveSpec` exactly (opening,
+fixed totals, replacement quota, timed reinforcements, ranged count, spawn
+gap and wave multipliers) for score caps and co-op party damage ranges.
+`scoreCapValue` is the crit-free base cap (checked against the 1e9 clamp for
+`cycle_too_high`); `runScoreCap` applies the critical/double-hit ceiling
+`critCapMul(picks) = 1.5 × (3 + 0.5 × max(0, picks − 5))` before the 1%
+margin, so valid crit-heavy runs pass. Co-op party damage bounds use the same
+full wave totals. Cutoffs now: solo normal rejects cycle 49 (48 accepted),
+solo hard rejects 38 (37 accepted), solo easy 63, four-player normal 185 and
+four-player hard 144. An account keeps 10 visible runs (its best plus its
+newest nine other runs, even when the best run is also the newest). OAuth
+popup and error pages send per-response nonces for both `script-src` and
+`style-src`, and the inline style carries that nonce. A local fake-D1 Worker
+test covers signed posting, ownership, atomic name reservation and hiding
+unsigned rows. A real signed-in sign-out round-trip is still waiting on a
+Discord login from the owner.

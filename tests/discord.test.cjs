@@ -658,7 +658,8 @@ test('discord sign-in fills and locks both name fields, survives reload, and sig
     syncNameFields: (nm, el) => { for (const f of [menuNameEl, lobbyNameEl]) if (f !== el) f.value = nm; },
     syncNameInputs: () => { for (const f of env.NAME_FIELDS) f.value = save.name || ''; },
     writeSave: () => { writes++; },
-    setDiscordStatus: (text, kind) => statuses.push({ text, kind })
+    setDiscordStatus: (text, kind) => statuses.push({ text, kind }),
+    submitPendingEndRun: () => false
   };
   const ctx = loadFns([
     'defaultSave', 'applyParsedSave', 'discordLocked', 'discordDisplayName', 'discordConfigured',

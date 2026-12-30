@@ -706,7 +706,7 @@ test('leaderboard worker stores shared runs from allowed origins and returns eve
   const run = {
     id: 'run-aaa-111', name: '<b>RUNE</b>  ', cls: 'astrid', cycle: 1, diff: 'normal',
     score: 27100, bosses: 1,
-    party: [{ name: 'A<', cls: 'halvar', dmg: 5000 }, { name: 'B', cls: 'nope', dmg: -5 }],
+    party: [{ name: 'A<', cls: 'halvar', dmg: 7000 }, { name: 'B', cls: 'nope', dmg: -5 }],
     at: Date.now() - 1000
   };
   const posted = await call('POST', '/leaderboard', run, 'https://campbellohlsen.github.io');
@@ -1299,14 +1299,17 @@ test('leaderboard worker caps scores from the game balance and rejects or hides 
   const base = (over) => Object.assign({ id: 'cap-run-1', name: 'RUNE', cls: 'sigrun', cycle: 1, diff: 'normal', score: 2000, bosses: 1, party: [], at: now }, over || {});
 
   // The cap follows cycle, bosses, difficulty and party size.
+  const baseC1B1 = T.scoreCapValue(1, 1, 1, 'normal');
   const capC1B1 = T.runScoreCap(1, 1, 1, 'normal');
-  assert.ok(capC1B1 > 1500000 && capC1B1 < 1700000, 'cycle 1, one boss, normal cap is about 1.59 million: ' + capC1B1);
+  assert.ok(baseC1B1 > 1700000 && baseC1B1 < 1850000, 'cycle 1, one boss, normal base cap is about 1.77 million: ' + baseC1B1);
+  assert.ok(capC1B1 >= baseC1B1 * 4, 'crit and double-hit allowance raises the score cap: ' + capC1B1);
   assert.ok(T.runScoreCap(1, 1, 10, 'normal') > T.runScoreCap(1, 1, 1, 'normal'));
   assert.ok(T.runScoreCap(2, 1, 5, 'normal') > T.runScoreCap(1, 1, 5, 'normal'));
   assert.ok(T.runScoreCap(1, 1, 5, 'hard') > T.runScoreCap(1, 1, 5, 'easy'));
   assert.ok(T.runScoreCap(1, 4, 5, 'normal') > T.runScoreCap(1, 2, 5, 'normal'));
   assert.equal(T.runScoreCap(999, 4, 10, 'hard'), 1000000000, 'the cap never exceeds the client clamp');
-  assert.equal(T.runScoreCap(1, 1, 10, 'normal'), 4369584);
+  assert.equal(T.scoreCapValue(1, 1, 10, 'normal'), 5030669);
+  assert.equal(T.runScoreCap(1, 1, 10, 'normal'), 104835693);
 
   // A huge score is refused for its cycle and never stored.
   const huge = await post(base({ id: 'cap-huge-1', score: 1e12 }), '198.51.100.11');
@@ -1336,7 +1339,7 @@ test('leaderboard worker caps scores from the game balance and rejects or hides 
   assert.equal(tooLow.data.error, 'score_mismatch');
 
   // Co-op party damage must fit the health the run can remove.
-  const coop = (over) => base(Object.assign({ id: 'cap-coop-1', score: 30000, party: [{ name: 'A', cls: 'bjorn', dmg: 3000 }, { name: 'B', cls: 'halvar', dmg: 1500 }] }, over || {}));
+  const coop = (over) => base(Object.assign({ id: 'cap-coop-1', score: 30000, party: [{ name: 'A', cls: 'bjorn', dmg: 3000 }, { name: 'B', cls: 'halvar', dmg: 3500 }] }, over || {}));
   const badLow = await post(coop({ id: 'cap-coop-low', party: [{ name: 'A', cls: 'bjorn', dmg: 3000 }, { name: 'B', cls: 'halvar', dmg: 1200 }] }), '198.51.100.16');
   assert.equal(badLow.status, 422);
   assert.equal(badLow.data.error, 'party_damage_mismatch');
@@ -1346,14 +1349,20 @@ test('leaderboard worker caps scores from the game balance and rejects or hides 
   const goodCoop = await post(coop({ id: 'cap-coop-ok', name: 'COOPOK' }), '198.51.100.18');
   assert.equal(goodCoop.status, 200);
   const range = T.coopDamageRange(1, 2, 'normal', 1);
-  assert.ok(range.min > 4000 && range.max < 12000, 'cycle 1 two-player one-boss health range is tight');
+  assert.ok(range.min > 5500 && range.max < 16000, 'cycle 1 two-player one-boss health range is tight');
+  const waveBoundary = await post(base({
+    id: 'cap-coop-wave', name: 'WAVEBOUND', score: 30000,
+    party: [{ name: 'A', cls: 'bjorn', dmg: Math.floor(range.min / 2) }, { name: 'B', cls: 'halvar', dmg: range.min - Math.floor(range.min / 2) }]
+  }), '198.51.100.22');
+  assert.equal(waveBoundary.status, 200, 'cleared co-op stage waves fit the health range');
 
   // Cycles whose balance cap reaches the 1e9 score clamp cannot be verified.
   assert.equal(T.runScoreCap(999, 1, 10, 'normal'), 1000000000);
   assert.ok(T.scoreCapValue(999, 1, 10, 'normal') > 1000000000);
   assert.equal(T.runRejectError(T.sanitizeRun(base({ cycle: 999, bosses: 10, score: 999999999 }), now), now), 'cycle_too_high');
   assert.equal(T.runRejectError(T.sanitizeRun(base({ cycle: 999, bosses: 10, score: 1000 }), now), now), 'cycle_too_high');
-  assert.equal(T.runRejectError(T.sanitizeRun(base({ cycle: 49, bosses: 10, score: 994679452 }), now), now), '', 'cycle 49 still has a verifiable cap');
+  assert.equal(T.runRejectError(T.sanitizeRun(base({ cycle: 48, bosses: 10, score: 992000000 }), now), now), '', 'cycle 48 still has a verifiable base cap');
+  assert.equal(T.runRejectError(T.sanitizeRun(base({ cycle: 49, bosses: 10, score: 994679452 }), now), now), 'cycle_too_high', 'cycle 49 reaches the score clamp');
   assert.equal(T.runRejectError(T.sanitizeRun(base({ cycle: 50, bosses: 10, score: 900000000 }), now), now), 'cycle_too_high');
   const maxed = await post(base({ id: 'cap-cycle-max', name: 'MAXED', cycle: 999, bosses: 10, score: 999999999 }), '198.51.100.21');
   assert.equal(maxed.status, 422);
@@ -1368,18 +1377,18 @@ test('leaderboard worker caps scores from the game balance and rejects or hides 
   assert.equal(ancient.status, 422);
   assert.equal(ancient.data.error, 'time_mismatch');
   assert.equal(db.ips.has('198.51.100.20'), false, 'a rejected run never consumes an IP slot');
-  assert.equal(db.rows.size, 2, 'only the accepted runs are stored');
+  assert.equal(db.rows.size, 3, 'only the accepted runs are stored');
 
   // Stored rows that do not fit their fields are hidden on GET.
   const storedBase = { name: 'RUNE', cls: 'sigrun', cycle: 1, diff: 'normal', score: 2000, bosses: 1, party: '[]', at: now - 1000, discord_id: '123456789012345678' };
   db.rows.set('stored-huge', Object.assign({ id: 'stored-huge' }, storedBase, { score: 900000000 }));
-  db.rows.set('stored-wrong-cycle', Object.assign({ id: 'stored-wrong-cycle' }, storedBase, { bosses: 9, score: 90000000 }));
+  db.rows.set('stored-wrong-cycle', Object.assign({ id: 'stored-wrong-cycle' }, storedBase, { bosses: 9, score: 500000000 }));
   db.rows.set('stored-future', Object.assign({ id: 'stored-future' }, storedBase, { at: now + 3600000 }));
   db.rows.set('stored-cycle-max', Object.assign({ id: 'stored-cycle-max' }, storedBase, { cycle: 999, bosses: 10, score: 1000000000 }));
   db.rows.set('stored-good', Object.assign({ id: 'stored-good' }, storedBase, { score: 5000, at: now - 2000 }));
   const list = await worker.fetch(new Request('https://presence.test/leaderboard'), env);
   const data = await list.json();
-  assert.deepEqual(data.runs.map((r) => r.id).sort(), ['cap-at-1', 'cap-coop-ok', 'stored-good'], 'invalid stored rows stay hidden and valid rows show');
+  assert.deepEqual(data.runs.map((r) => r.id).sort(), ['cap-at-1', 'cap-coop-ok', 'cap-coop-wave', 'stored-good'], 'invalid stored rows stay hidden and valid rows show');
 });
 
 test('leaderboard worker keeps the newest and best runs per Discord account and hides the rest', async () => {
@@ -1462,4 +1471,75 @@ test('presence client ignores an old in-flight beat after stop and restart', asy
   assert.equal(last.body.leave, true);
   last.resolve({ ok: true, json: async () => ({ count: 0, ttlMs: 20000 }) });
   await delay(5);
+});
+
+test('leaderboard worker wave balance matches Core.stageWaveSpec for every wave shape', async () => {
+  const mod = await loadWorker();
+  const T = mod.__test;
+  const Core = require(path.join(root, 'js/core.js'));
+  for (const cycle of [1, 2, 3, 4, 6, 10]) {
+    for (const party of [1, 2, 3, 4]) {
+      for (const wave of [0, 1, 2]) {
+        const core = Core.stageWaveSpec(cycle, party, wave);
+        const worker = T.waveSpec(cycle, party, wave);
+        assert.equal(worker.count, core.count, `count c${cycle} p${party} w${wave}`);
+        assert.equal(worker.ranged, core.rangedCount, `ranged c${cycle} p${party} w${wave}`);
+        assert.equal(worker.melee, core.count - core.rangedCount, `melee c${cycle} p${party} w${wave}`);
+        assert.equal(worker.respawns, core.respawnCap, `respawns c${cycle} p${party} w${wave}`);
+        assert.equal(worker.total, core.total, `total c${cycle} p${party} w${wave}`);
+        assert.equal(worker.scheduled, core.scheduled, `scheduled c${cycle} p${party} w${wave}`);
+        assert.equal(worker.hpMul, core.hpMul, `hpMul c${cycle} p${party} w${wave}`);
+      }
+    }
+  }
+  const wavesHp = [0, 1, 2].reduce((sum, w) => {
+    const hp = T.waveEnemyHp(1, 2, 'normal', 0, w);
+    return { minFull: sum.minFull + hp.minFull, full: sum.full + hp.full };
+  }, { minFull: 0, full: 0 });
+  assert.deepEqual(wavesHp, { minFull: 4617, full: 5420 }, 'two-player stage waves include openings, timed foes and replacements');
+  const range = T.coopDamageRange(1, 2, 'normal', 1);
+  assert.ok(range.min <= wavesHp.minFull + T.bossBaseMaxHp(0, 1, 2, 'normal', 3), 'cleared stage health fits inside the co-op range');
+  const base = T.scoreCapValue(1, 1, 10, 'normal');
+  const limit = T.runScoreCap(1, 1, 10, 'normal');
+  assert.ok(limit > base * 3, 'crit and double-hit ceiling allows legal critical damage');
+});
+
+test('leaderboard worker keeps ten runs for an account when the best run is also the newest', async () => {
+  const mod = await loadWorker();
+  const T = mod.__test;
+  const entries = [];
+  for (let i = 0; i < 12; i++) {
+    entries.push({ discord: 'owner-a', run: { id: 'recent-' + i, score: i === 11 ? 2000000 : 100000 + i, at: 1000 + i } });
+  }
+  entries.push({ discord: 'owner-b', run: { id: 'other-0', score: 50000, at: 2000 } });
+  const visible = T.boardVisibleEntries(entries).map((e) => e.run.id);
+  const own = visible.filter((id) => id.indexOf('recent-') === 0);
+  assert.equal(own.length, 10, 'best plus newest nine others, never nine total');
+  assert.ok(own.includes('recent-11'), 'the best run stays visible');
+  assert.ok(own.includes('recent-10') && own.includes('recent-2'), 'the newest nine non-best runs stay visible');
+  assert.equal(own.includes('recent-1') || own.includes('recent-0'), false, 'older runs past the limit are hidden');
+  assert.ok(visible.includes('other-0'), 'another account is unaffected');
+});
+
+test('Discord auth popup and error pages allow their own styled content under CSP', async () => {
+  const mod = await loadWorker();
+  const T = mod.__test;
+  const popup = T.popupResultPage('https://campbellohlsen.github.io', {
+    type: 'ironblood-discord-auth', ok: true, code: 'a'.repeat(32), nonce: 'n'.repeat(16)
+  });
+  const popupHtml = await popup.text();
+  const popupCsp = popup.headers.get('content-security-policy') || '';
+  const popupStyle = /style-src 'nonce-([^']+)'/.exec(popupCsp);
+  const popupScript = /script-src 'nonce-([^']+)'/.exec(popupCsp);
+  assert.ok(popupStyle && popupScript, 'CSP names nonces for scripts and styles');
+  assert.equal(popupStyle[1], popupScript[1], 'one nonce covers both tags');
+  assert.ok(popupHtml.includes('<style nonce="' + popupStyle[1] + '">'), 'popup style carries the CSP nonce');
+  assert.ok(popupHtml.includes('<script nonce="' + popupScript[1] + '">'), 'popup script keeps its nonce');
+  assert.equal(/unsafe-inline/.test(popupCsp), false, 'no unsafe-inline fallback');
+  const error = T.authErrorPage(400, 'bad sign-in');
+  const errorHtml = await error.text();
+  const errorCsp = error.headers.get('content-security-policy') || '';
+  const errorStyle = /style-src 'nonce-([^']+)'/.exec(errorCsp);
+  assert.ok(errorStyle, 'error page CSP allows a nonced style');
+  assert.ok(errorHtml.includes('<style nonce="' + errorStyle[1] + '">'), 'error page style carries the CSP nonce');
 });

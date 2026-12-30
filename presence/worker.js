@@ -359,24 +359,46 @@ function maxBoonPower(picks) {
 }
 function diffHpMul(diffId) { return DIFF_HP_MUL[diffId] || DIFF_HP_MUL.normal; }
 
-/** Stage wave layout from Core.stageWaveSpec and Core.stageWaveRespawns. */
+/** Stage wave layout mirroring Core.stageWaveSpec (js/core.js). */
+function waveInput(value) { return Math.max(1, Number(value) || 1); }
+function waveIndex(wave) { return Math.max(0, Math.min(2, Math.floor(Number(wave) || 0))); }
+function waveOpenExtra(nP, cyc) {
+  return (nP >= 2 ? 1 : 0) + (nP >= 4 ? 1 : 0) + (cyc >= 4 ? 1 : 0);
+}
+function wavePartyBonus(nP) { return (nP >= 2 ? 2 : 0) + (nP >= 4 ? 2 : 0); }
+function waveRespawnExtra(idx, nP, cyc) {
+  return (idx >= 1 ? 1 : 0) + (idx >= 2 ? 1 : 0) + (nP >= 2 ? 1 : 0) + (nP >= 4 ? 1 : 0) + (cyc >= 3 ? 1 : 0) + (cyc >= 6 ? 1 : 0);
+}
 function waveSpec(cycle, partySize, wave) {
-  const base = Math.min(6, 4 + (partySize >= 2) + (partySize >= 4) + (cycle >= 3));
-  const count = wave === 0 ? base : Math.min(6, base + wave);
-  const rangedCap = (partySize >= 3 || cycle >= 4) ? 2 : 1;
-  const ranged = Math.min(count - 1, rangedCap);
-  const respawns = Math.min(6, 4 + (wave >= 1) + (wave >= 2) + (partySize >= 2) + (cycle >= 3));
-  return { count, ranged, melee: count - ranged, respawns, hpMul: WAVE_HP_MUL[Math.max(0, Math.min(2, wave))] };
+  const cyc = waveInput(cycle), nP = waveInput(partySize), idx = waveIndex(wave);
+  const count = Math.min(6, 3 + idx + waveOpenExtra(nP, cyc));
+  const ranged = Math.min(count - 1, (nP >= 3 || cyc >= 4) ? 2 : 1);
+  const total = Math.min(32, 12 + idx * 4 + Math.min(10, (cyc - 1) * 2) + wavePartyBonus(nP));
+  const respawns = Math.min(12, 7 + waveRespawnExtra(idx, nP, cyc));
+  return { count, ranged, melee: count - ranged, respawns, total, scheduled: Math.max(0, total - count - respawns), hpMul: WAVE_HP_MUL[idx] };
 }
 
+/** Opening, scheduled and replacement health of one cleared wave. */
+function waveHpParts(spec, meleeHp, rangedHp) {
+  const opening = spec.melee * meleeHp + spec.ranged * rangedHp;
+  const schedRanged = Math.ceil(spec.scheduled / 3);
+  const scheduled = schedRanged * rangedHp + (spec.scheduled - schedRanged) * meleeHp;
+  const base = opening + scheduled;
+  const repl = spec.respawns;
+  return {
+    base,
+    full: base + repl * Math.max(meleeHp, rangedHp),
+    minFull: base + repl * Math.min(meleeHp, rangedHp)
+  };
+}
 /** Full and minimum health of one cleared wave (respawn mix can vary). */
 function waveEnemyHp(cycle, partySize, diffId, bossIndex, wave) {
-  const spec = waveSpec(cycle, partySize, wave);
-  const scale = ENEMY_SET_HP[bossIndex] * (1 + 0.075 * bossIndex) * (1 + 0.22 * (cycle - 1)) * (1 + 0.18 * (partySize - 1)) * diffHpMul(diffId) * spec.hpMul;
+  const cyc = waveInput(cycle), nP = waveInput(partySize);
+  const spec = waveSpec(cyc, nP, wave);
+  const scale = ENEMY_SET_HP[bossIndex] * (1 + 0.075 * bossIndex) * (1 + 0.22 * (cyc - 1)) * (1 + 0.18 * (nP - 1)) * diffHpMul(diffId) * spec.hpMul;
   const meleeHp = Math.max(1, Math.round(70 * scale));
   const rangedHp = Math.max(1, Math.round(50 * scale));
-  const initial = spec.melee * meleeHp + spec.ranged * rangedHp;
-  return { full: initial + spec.respawns * Math.max(meleeHp, rangedHp), minFull: initial + spec.respawns * Math.min(meleeHp, rangedHp) };
+  return waveHpParts(spec, meleeHp, rangedHp);
 }
 
 function bossBaseMaxHp(bossIndex, cycle, partySize, diffId, picks) {
@@ -392,6 +414,11 @@ function bossBaseMinHp(bossIndex, cycle, partySize, diffId, picks) {
 function stagePicks(cycle, partySize, start, stageIndex, picksIntoStage) {
   const carry = partySize > 1 ? 0 : Math.min(SAVE_BOONS_MAX, CYCLE_PICKS * (cycle - 1) + 4 * start);
   return carry + 4 * stageIndex + picksIntoStage;
+}
+
+/** Critical/double-hit ceiling for the boons a player can hold at that point. */
+function critCapMul(picks) {
+  return 1.5 * (3 + 0.5 * Math.max(0, picks - 5));
 }
 
 /** Highest score one stage can give: its cleared waves, boss and kill bonus. */
@@ -413,32 +440,42 @@ function victorySurvivor(cycle, partySize, kills, start, victory) {
 }
 
 /** Score ceiling for one run shape: './start' is the first boss of the run. */
-function scenarioCap(cycle, partySize, diffId, kills, start, victory) {
+function scenarioCap(cycle, partySize, diffId, kills, start, victory, withCrit) {
   const stages = victory ? kills : kills + 1;
   let total = 0;
-  for (let si = 0; si < stages; si++) total += stageScore(cycle, partySize, diffId, kills, start, victory, si);
+  for (let si = 0; si < stages; si++) {
+    const raw = stageScore(cycle, partySize, diffId, kills, start, victory, si);
+    const picks = stagePicks(cycle, partySize, start, si, 3);
+    total += withCrit ? raw * critCapMul(picks) : raw;
+  }
   return total + victorySurvivor(cycle, partySize, kills, start, victory);
 }
 
-function bestSoloCap(cycle, partySize, diffId, kills) {
+function bestSoloCap(cycle, partySize, diffId, kills, withCrit) {
   let best = 0;
-  for (let start = 0; start <= BOSS_COUNT - 1 - kills; start++) best = Math.max(best, scenarioCap(cycle, partySize, diffId, kills, start, false));
-  if (kills >= 1) best = Math.max(best, scenarioCap(cycle, partySize, diffId, kills, BOSS_COUNT - kills, true));
+  for (let start = 0; start <= BOSS_COUNT - 1 - kills; start++) best = Math.max(best, scenarioCap(cycle, partySize, diffId, kills, start, false, withCrit));
+  if (kills >= 1) best = Math.max(best, scenarioCap(cycle, partySize, diffId, kills, BOSS_COUNT - kills, true, withCrit));
   return best;
 }
 
-/** Balance cap before the 1e9 score clamp; cycles above the clamp cannot be checked. */
-function scoreCapValue(cycle, partySize, kills, diffId) {
+function scoreShape(cycle, partySize, kills, diffId, withCrit) {
   const n = Math.max(1, Math.min(4, Math.round(Number(partySize) || 1)));
   const k = Math.max(0, Math.min(BOSS_COUNT, Math.round(Number(kills) || 0)));
   const c = Math.max(1, Math.min(999, Math.round(Number(cycle) || 1)));
-  const raw = (n > 1 || k === BOSS_COUNT) ? scenarioCap(c, n, diffId, k, 0, k === BOSS_COUNT) : bestSoloCap(c, n, diffId, k);
-  return Math.ceil(raw * SCORE_CAP_MARGIN);
+  const full = k === BOSS_COUNT;
+  if (n > 1 || full) return scenarioCap(c, n, diffId, k, 0, full, withCrit);
+  return bestSoloCap(c, n, diffId, k, withCrit);
 }
 
-/** Highest score a run can reach from its cycle, bosses, party size and difficulty. */
+/** Base balance cap (no crits) for the cycle verifiability limit. */
+function scoreCapValue(cycle, partySize, kills, diffId) {
+  return Math.ceil(scoreShape(cycle, partySize, kills, diffId, false) * SCORE_CAP_MARGIN);
+}
+
+/** Highest score a run can reach with crits and double-hit boons. */
 function runScoreCap(cycle, partySize, kills, diffId) {
-  return Math.min(SCORE_CAP_MAX, scoreCapValue(cycle, partySize, kills, diffId));
+  const raw = scoreShape(cycle, partySize, kills, diffId, true);
+  return Math.min(SCORE_CAP_MAX, Math.ceil(raw * SCORE_CAP_MARGIN));
 }
 
 function minKillScore(kills) {
@@ -582,10 +619,12 @@ function accountBestIds(entries) {
   }
   return ids;
 }
-function accountNewestIds(entries) {
+function accountNewestIds(entries, bestIds) {
   const counts = new Map();
   const ids = new Set();
+  const best = bestIds || new Set();
   for (const e of entries.slice().sort(newestOrder)) {
+    if (best.has(e.run.id)) continue;
     const n = counts.get(e.discord) || 0;
     if (n >= ACCOUNT_RUNS_MAX - 1) continue;
     counts.set(e.discord, n + 1);
@@ -593,11 +632,12 @@ function accountNewestIds(entries) {
   }
   return ids;
 }
-/** Keep each account's best run and its newest others; hide the rest. */
+/** Keep each account's best run and its newest nine others; hide the rest. */
 function boardVisibleEntries(entries) {
   const sorted = entries.slice().sort(boardOrder);
-  const keep = accountNewestIds(sorted);
-  for (const id of accountBestIds(sorted)) keep.add(id);
+  const best = accountBestIds(sorted);
+  const keep = accountNewestIds(sorted, best);
+  for (const id of best) keep.add(id);
   return sorted.filter((e) => keep.has(e.run.id));
 }
 
@@ -820,7 +860,7 @@ function htmlResponse(body, status, nonce) {
       'cache-control': 'no-store',
       'x-content-type-options': 'nosniff',
       'referrer-policy': 'no-referrer',
-      'content-security-policy': "default-src 'none'; script-src 'nonce-" + scriptNonce + "'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+      'content-security-policy': "default-src 'none'; script-src 'nonce-" + scriptNonce + "'; style-src 'nonce-" + scriptNonce + "'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
     }
   });
 }
@@ -873,7 +913,7 @@ function popupResultPage(origin, payload) {
   const dataOrigin = escapeAttrDouble(origin);
   return htmlResponse(
     '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
-    '<title>IRONBLOOD sign-in</title><style>body{margin:0;padding:24px;background:#0b0c0c;color:#eadcc0;font:700 16px/1.5 Arial,sans-serif;text-align:center}' +
+    '<title>IRONBLOOD sign-in</title><style nonce="' + nonce + '">body{margin:0;padding:24px;background:#0b0c0c;color:#eadcc0;font:700 16px/1.5 Arial,sans-serif;text-align:center}' +
     '</style></head><body><p>' + (safe.ok ? 'Signed in with Discord. You can close this window.' : 'Discord sign-in did not finish. You can close this window.') + '</p>' +
     "<div id='ib-auth-result' data-payload='" + dataPayload + "' data-origin=\"" + dataOrigin + "\" hidden></div>" +
     '<script nonce="' + nonce + '">' + POPUP_SCRIPT + '</script></body></html>',
@@ -885,7 +925,7 @@ function authErrorPage(status, message) {
   const nonce = htmlNonce();
   return htmlResponse(
     '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
-    '<title>IRONBLOOD sign-in</title><style>body{margin:0;padding:24px;background:#0b0c0c;color:#eadcc0;font:700 16px/1.5 Arial,sans-serif;text-align:center}' +
+    '<title>IRONBLOOD sign-in</title><style nonce="' + nonce + '">body{margin:0;padding:24px;background:#0b0c0c;color:#eadcc0;font:700 16px/1.5 Arial,sans-serif;text-align:center}' +
     '</style></head><body><p>' + escapeHtmlText(message) + '</p><script nonce="' + nonce + '">' + ERROR_SCRIPT + '</script></body></html>',
     status, nonce
   );

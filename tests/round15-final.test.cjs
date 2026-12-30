@@ -313,7 +313,7 @@ test('menu rules: mode then class then difficulty, END CURRENT RUN directly unde
   const replayPos = html.indexOf('id="replayBox"');
   const panelEnd = html.indexOf('<div class="replay-box hidden" id="replayBox"');
   assert.ok(replayPos > 0 && panelEnd > 0);
-  assert.match(html, /<div class="replay-box hidden" id="replayBox" aria-label="Replay a defeated boss">[\s\S]*?SEPARATE FROM PLAY SOLO/);
+  assert.match(html, /<div class="replay-box hidden" id="replayBox" aria-label="Replay a defeated boss">[\s\S]*?SEPARATE FROM THE SOLO SAGA/);
   const replayBox = html.slice(replayPos, html.indexOf('</div>\n\n          <div class="press-hint">', replayPos));
   assert.equal(replayBox.includes('id="startBtn"'), false, 'replay entry is separate from the saga start');
   // Controls hint helper shows only before save.controlsShown and marks it seen on dismiss.

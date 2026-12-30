@@ -657,10 +657,6 @@ test('extra hard wave runs after wave 1, uses the boss enemy set and has no wave
   assert.equal(/game\.banner = \{/.test(stageWave[1]), false, 'pre-boss waves have no intro banner');
   assert.match(stageWave[1], /game\.banner = null; game\.bannerQueue = \[\];/);
   assert.match(stageWave[1], /if \(net\.mode === 'host'\) hostSendSnapshot\(\);/);
-  const hard = game.match(/function beginHardWave\(\)\s*\{([\s\S]*?)\n\}/);
-  assert.ok(hard, 'beginHardWave wrapper found');
-  assert.match(hard[1], /beginStageWave\(1\)/);
-  assert.match(game, /function nextStagePhase\(\) \{\s*const cur = Core\.stageWaveIndex\(game\.stageWave\);/);
   assert.match(game, /spawnStageEnemies\(index, 0\);/);
   assert.match(game, /game\.stageWave = 0;\n\s*spawnStageEnemies\(index, 0\);/);
   assert.match(game, /function startRound\(index, fromDeath\) \{[\s\S]*?game\.bannerQueue = \[\]; game\.banner = null;/);
@@ -1469,13 +1465,13 @@ test('leaderboard and run-end screens show a visible Discord sign-in prompt with
   assert.match(game, /lbEl\.classList\.remove\('hidden'\);[\s\S]{0,220}syncSignInPrompts\(\);/);
   assert.match(game, /fillEndScreenText\(info\);\n  syncSignInPrompts\(\);/);
   assert.match(game, /function showEndSignInPrompt\(refused\) \{\n  if \(refused\) \{\n    discordSessionRefused = true;\n    if \(typeof setDiscordStatus === 'function'\) setDiscordStatus\('Discord sign-in was not accepted\. Sign in again to post a score\.', 'err'\);\n  \}\n  endRunSignInPrompt = true;\n  leaderboardSignInNotice\(\);/);
-  assert.match(game, /if \(!save\.discordId \|\| !readDiscordToken\(\)\) \{ showEndSignInPrompt\(false\); return; \}/);
-  assert.match(game, /if \(err && err\.code === 'discord_sign_in_required'\) \{ showEndSignInPrompt\(true\); return; \}/);
+  assert.match(game, /if \(!save\.discordId \|\| !readDiscordToken\(\)\) \{ pendingEndRun = run; showEndSignInPrompt\(false\); return; \}/);
+  assert.match(game, /if \(err && err\.code === 'discord_sign_in_required'\) \{ pendingEndRun = run; showEndSignInPrompt\(true\); return; \}/);
   assert.match(game, /function onDiscordSignInClick\(\) \{\n  if \(discordPendingSignIn\) return;/);
   assert.equal(/function onDiscordSignInClick\(\) \{\n  if \(discordPendingSignIn \|\| discordLocked\(\)\)/.test(game), false, 'prompt button still works when the locked button is hidden');
   assert.match(game, /for \(const btn of PROMPT_SIGNIN_BTNS\) btn\.addEventListener\('click', onDiscordSignInClick\);/);
   assert.match(game, /discordSessionRefused = false;\n  endRunSignInPrompt = false;\n  if \(!writeDiscordToken\(info\.token\)\) \{\n    setDiscordStatus\('[^']+', 'err'\);\n    return false;\n  \}\n  save\.discordId = info\.id;/);
-  assert.match(game, /discordSessionRefused = false;\n  endRunSignInPrompt = false;\n  save\.discordId = '';/);
+  assert.match(game, /discordSessionRefused = false;\n  endRunSignInPrompt = false;\n  pendingEndRun = null;\n  save\.discordId = '';/);
 });
 
 test('main menu shows a real live player count with clear digits and safe fallback text', () => {

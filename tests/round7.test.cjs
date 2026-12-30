@@ -102,7 +102,7 @@ test('round 7: loadSave resets and flags damaged saves, removes the bad key, and
   const storage = fakeStorage({});
   const warningEl = { classList: fakeClassList(true) };
   const sandbox = loadFns(
-    ['loadBest', 'nameAllowed', 'defaultSave', 'saveParseOpts', 'parseSaveRaw', 'applyParsedSave', 'loadSave', 'saveAlertCopy', 'showSaveDamageWarning'],
+    ['loadBest', 'nameAllowed', 'defaultSave', 'saveParseOpts', 'applyParsedSave', 'loadSave', 'saveAlertCopy', 'showSaveDamageWarning'],
     {
       Core, localStorage: storage.localStorage, SAVE_KEY: 'ironblood.save.v2', FUTURE_SAVE_KEY: 'ironblood.save.future',
       UPGRADE_IDS: ['vigor'], CLASSES: [{ id: 'bjorn' }, { id: 'sigrun' }],

@@ -81,7 +81,7 @@ test('save write failure shows the quota note, keeps memory state, and clears af
     UPGRADE_IDS: ['vigor'], CLASSES: [{ id: 'bjorn' }, { id: 'sigrun' }],
     DIFFICULTIES: [{ id: 'normal' }], BOSS_COUNT: 10, __code: []
   };
-  for (const name of ['loadBest', 'saveBest', 'nameAllowed', 'noteSaveFailure', 'defaultSave', 'saveParseOpts', 'parseSaveRaw', 'applyParsedSave', 'loadSave', 'writeSave', 'setMenuStatus']) loadFunction(name, sandbox);
+  for (const name of ['loadBest', 'saveBest', 'nameAllowed', 'noteSaveFailure', 'defaultSave', 'saveParseOpts', 'applyParsedSave', 'loadSave', 'writeSave', 'setMenuStatus']) loadFunction(name, sandbox);
   vm.createContext(sandbox);
   vm.runInContext(sandbox.__code.join('\n'), sandbox);
   sandbox.save = sandbox.loadSave();
@@ -152,7 +152,7 @@ test('multi-tab storage sync adopts the other tab save on the menu and never clo
     refreshBestLabels() { calls.push('best'); }, paintSharedBoard() { calls.push('board'); },
     __code: []
   };
-  for (const name of ['loadBest', 'nameAllowed', 'defaultSave', 'saveParseOpts', 'parseSaveRaw', 'applyParsedSave', 'refreshStorageFx', 'applyExternalSaveLive', 'refreshMenuAfterStorageSync', 'applyExternalFutureSave', 'applyExternalDamagedSave', 'handleExternalParseFailure', 'applyExternalSave', 'onStorageSync', 'bindStorageSync', 'showSaveDamageWarning']) loadFunction(name, sandbox);
+  for (const name of ['loadBest', 'nameAllowed', 'defaultSave', 'saveParseOpts', 'applyParsedSave', 'refreshStorageFx', 'applyExternalSaveLive', 'refreshMenuAfterStorageSync', 'applyExternalFutureSave', 'applyExternalDamagedSave', 'handleExternalParseFailure', 'applyExternalSave', 'onStorageSync', 'bindStorageSync', 'showSaveDamageWarning']) loadFunction(name, sandbox);
   vm.createContext(sandbox);
   vm.runInContext(sandbox.__code.join('\n'), sandbox);
   sandbox.bindStorageSync();

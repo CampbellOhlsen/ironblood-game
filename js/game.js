@@ -1028,9 +1028,6 @@ function saveParseOpts() {
     nameAllowed: nameAllowed
   };
 }
-function parseSaveRaw(raw) {
-  return Core.parseSave(raw, saveParseOpts());
-}
 function applyParsedSave(out, s) {
   out.cycle = s.cycle;
   out.highestBoss = s.highestBoss;
@@ -1255,6 +1252,7 @@ let sharedRuns = [];
 let sharedBoardState = 'idle';
 let sharedFetchSeq = 0;
 let endRunSignInPrompt = false;
+let pendingEndRun = null;
 let discordSessionRefused = false;
 function isLocalBoardMode() {
   return !!(IB.Leaderboard && typeof IB.Leaderboard.isLocalMode === 'function' && IB.Leaderboard.isLocalMode());
@@ -1376,6 +1374,7 @@ function leaderboardSignInNotice() {
 }
 function finishSharedSubmit(saved, run) {
   endRunSignInPrompt = false;
+  pendingEndRun = null;
   addSharedRun(saved || run);
   // Reload the full board so a run posted while offline (or after a failed
   // boot fetch) brings the other shared runs and the real count back too.
@@ -1387,7 +1386,8 @@ function submitRemoteRun(run, api) {
   try { pending = api.submitRun(run, { token: readDiscordToken() }); } catch (err) { return; }
   if (!pending || typeof pending.then !== 'function') return;
   pending.then(function (saved) { finishSharedSubmit(saved, run); }).catch(function (err) {
-    if (err && err.code === 'discord_sign_in_required') { showEndSignInPrompt(true); return; }
+    if (err && err.code === 'discord_sign_in_required') { pendingEndRun = run; showEndSignInPrompt(true); return; }
+    pendingEndRun = null;
     if (typeof flashGameNotice === 'function') flashGameNotice('SHARED LEDGER UNAVAILABLE — THIS RUN IS SAVED ON THIS DEVICE.');
   });
 }
@@ -1395,8 +1395,18 @@ function submitSharedRun(run) {
   const api = IB.Leaderboard;
   if (!api || typeof api.submitRun !== 'function') return;
   if (isLocalBoardMode()) { submitLocalRun(run); return; }
-  if (!save.discordId || !readDiscordToken()) { showEndSignInPrompt(false); return; }
+  if (!save.discordId || !readDiscordToken()) { pendingEndRun = run; showEndSignInPrompt(false); return; }
   submitRemoteRun(run, api);
+}
+function submitPendingEndRun() {
+  const run = pendingEndRun;
+  if (!run) return false;
+  const api = IB.Leaderboard;
+  if (!api || typeof api.submitRun !== 'function' || isLocalBoardMode()) return false;
+  if (!save.discordId || !readDiscordToken()) return false;
+  pendingEndRun = null;
+  submitRemoteRun(run, api);
+  return true;
 }
 
 const game = {
@@ -2022,11 +2032,6 @@ function clearStageForWave() {
   projectiles = []; telegraphs = []; rings = [];
   if (net.mode === 'host') hostSendSnapshot();
 }
-function nextStagePhase() {
-  const cur = Core.stageWaveIndex(game.stageWave);
-  if (cur + 1 < Core.STAGE_WAVES) beginStageWave(cur + 1);
-  else beginBossFight(game.roundIndex);
-}
 function stageSpawnGapNow() { return Core.stageWaveSpawnGap(game.cycle || 1, players.length || 1, game.stageWave || 0); }
 function stageSpawnTick(dt) {
   if (!stageScheduledAllowed()) return;
@@ -2067,7 +2072,6 @@ function beginStageWave(wave) {
   if (net.mode === 'host') hostSendSnapshot();
 }
 /* Compatibility wrapper used by older callers and tests. */
-function beginHardWave() { beginStageWave(1); }
 function spawnPickup(x, y) {
   const k = { id: nextPickupId++, x, y, heal: PICKUP_HEAL, t: 0, life: PICKUP_LIFE, maxLife: PICKUP_LIFE, seed: rand(0, 6) };
   pickups.push(k);
@@ -3930,11 +3934,6 @@ function renderUpgradeHeader(lp, weapon, cls) {
   renderUpgradeSynergies(lp);
 }
 
-function upgradeFootHtml(weapon, owned, mine) {
-  if (mine) return `<span class="upgrade-picked">${boonNumHtml(`CHOSEN · NOW ×${owned + 1}`)}</span>`;
-  return `<span class="upgrade-own">${owned ? boonNumHtml(`STACK ×${owned} → ×${owned + 1}`) : 'NEW BOON'}</span>`;
-}
-
 function upgradeCardClass(lpPicked, mine) {
   if (mine) return lpPicked ? 'upgrade-card locked chosen' : 'upgrade-card chosen';
   return lpPicked ? 'upgrade-card locked' : 'upgrade-card';
@@ -3956,12 +3955,6 @@ function upgradeCardSynergyClass(list, id) {
   let cls = synergyNamesForBoon(list, id).length ? ' synergy-active' : '';
   if (synergiesFinishingFor(list, id).length) cls += ' finishes-synergy';
   return cls;
-}
-function upgradeCardSynergyBadges(list, id) {
-  const active = synergyNamesForBoon(list, id);
-  const near = synergiesFinishingFor(list, id).map(s => s.name);
-  return (active.length ? `<span class="synergy-chip synergy-active">ACTIVE · ${escapeHtml(active.join(' · '))}</span>` : '') +
-    (near.length ? `<span class="synergy-chip finishes-synergy">FINISHES SYNERGY · ${escapeHtml(near.join(' · '))}</span>` : '');
 }
 function upgradeFormOptionHtml(id, i, lp, weapon, lpPicked) {
   const baseId = id.slice(3), u = UPGRADE_BY_ID[baseId], ud = boonUpgradeDef(baseId);
@@ -3991,14 +3984,6 @@ function upgradeFormOptionHtml(id, i, lp, weapon, lpPicked) {
     `</span>` +
     `<span class="upgrade-cta">UPGRADE</span>` +
   `</button>`;
-}
-
-function upgradeCountHtml(owned) {
-  return owned ? ` <i class="upgrade-count">×${owned + 1}</i>` : '';
-}
-
-function upgradeNowHtml(weapon, owned, now) {
-  return owned ? `<span class="upgrade-now">NOW: ${boonNumHtml(now)}</span>` : '';
 }
 
 function upgradeOptionHtml(id, i, lp, weapon, lpPicked) {
@@ -4414,6 +4399,7 @@ function resetStartRunState(prac) {
   game.runTime = 0; game.time = 0; game.hitstop = 0; game.shake = 0; game.redFlash = 0; game.blockFlash = 0;
   game.allDownT = 0; game.endInfo = null;
   endRunSignInPrompt = false;
+  pendingEndRun = null;
   game.practice = prac; game.cycle = save.cycle;
   if (net.mode === 'solo') game.difficulty = save.difficulty;
   game.stageActive = false; game.stageClearT = 0; game.stageTotal = 0; game.stageKilled = 0; game.stageWave = 0;
@@ -6963,12 +6949,14 @@ function applyDiscordSignIn(user) {
   applyLinkedNameLocal(info.nm);
   syncNameInputs();
   syncDiscordUi();
+  submitPendingEndRun();
   return true;
 }
 function signOutDiscord() {
   if (!save || !save.discordId) return false;
   discordSessionRefused = false;
   endRunSignInPrompt = false;
+  pendingEndRun = null;
   save.discordId = '';
   writeDiscordToken('');
   if (typeof writeSave === 'function') writeSave();
@@ -7263,7 +7251,7 @@ function setModeBtn(el, on) {
 }
 function menuModeHintText(mode) {
   if (mode === 'multiplayer') return 'Class and difficulty chosen. Press MULTIPLAYER to choose a room mode.';
-  if (mode === 'solo') return 'Class and difficulty chosen. Press PLAY SOLO to begin the saga.';
+  if (mode === 'solo') return 'Class and difficulty chosen. Press BEGIN THE SAGA to begin the saga.';
   return 'Choose SOLO SAGA or MULTIPLAYER first.';
 }
 function menuPressHintText(mode) {
@@ -7574,24 +7562,6 @@ function boonTipText(nm, n, eff, up, syn, weapon) {
   const upText = up ? ` · UPGRADED: ${boonUpgradeEffectText(up, weapon)}` : '';
   const synText = syn.length ? ` · SYNERGY: ${syn.join(', ')}` : '';
   return `${nm} ×${n}: ${eff}${upText}${synText}`;
-}
-function boonChipHtml(id, n, list, upgraded, weapon) {
-  const u = UPGRADE_BY_ID[id];
-  if (!u) return '';
-  const nm = boonName(u, weapon);
-  const baseEff = boonDesc(u, weapon, n);
-  const syn = synergyNamesForBoon(list, id);
-  const up = upgraded.indexOf(id) !== -1 ? boonUpgradeDef(id) : null;
-  const eff = boonUpgradeEffectText(up, weapon) || baseEff;
-  const cls = 'boon' + (syn.length ? ' synergy-active' : '') + (up ? ' boon-upgraded' : '');
-  const upTag = up ? `<span class="boon-up-tag">UPGRADED</span>` : '';
-  const synTag = syn.length ? `<span class="boon-syn-tag">SYNERGY · ${escapeHtml(syn.join(' · '))}</span>` : '';
-  const tip = boonTipText(nm, n, baseEff, up, syn, weapon);
-  return `<span class="${cls}" style="--u-col:${u.color}" title="${escapeHtml(tip)}">` +
-    `<b class="boon-ico">${boonIconHtml(u, weapon)}</b>` +
-    `<span class="boon-txt"><span class="boon-name">${escapeHtml(nm)} <i>×${n}</i> ${upTag}</span>` +
-    synTag +
-    `<span class="boon-eff">${boonNumHtml(eff)}</span></span></span>`;
 }
 /** Compact Saga Plate boon slot: 48px framed icon with stack count and full tooltip. */
 function boonSlotHtml(id, n, list, upgraded, weapon) {

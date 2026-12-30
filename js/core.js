@@ -163,8 +163,10 @@
     const fb = cleanPlayerName(fallback) || 'VIKING';
     const clean = cleanPlayerName(raw);
     if (!clean) return { name: fb, rejected: false };
+    // Only the bounded, cleaned name can ever be shown, so the filter never
+    // scans a huge raw wire string from a guest.
     const allowed = typeof isAllowed === 'function';
-    if (allowed && (!isAllowed(raw) || !isAllowed(clean))) return { name: fb, rejected: true };
+    if (allowed && !isAllowed(clean)) return { name: fb, rejected: true };
     return { name: clean, rejected: false };
   }
 
