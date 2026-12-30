@@ -247,7 +247,9 @@ test('web app manifest opens fullscreen, locks landscape and uses the crest logo
   assert.match(html, /<button class="fullscreen-toggle hidden" id="fullscreenBtn" type="button" aria-label="Toggle fullscreen" title="Fullscreen" aria-pressed="false">/);
   const btnPos = html.indexOf('id="fullscreenBtn"');
   const audioPos = html.indexOf('id="audioToggle"');
-  assert.ok(btnPos > html.indexOf('id="pause"') && btnPos > html.indexOf('id="settingsOverlay"'), 'fullscreen button sits outside screens and after the settings panel');
+  const panelStart = html.indexOf('<div class="settings-overlay');
+  assert.ok(btnPos > html.indexOf('id="pause"') && btnPos > html.indexOf('id="settingsBtn"'), 'fullscreen button sits outside screens and after the settings button');
+  assert.ok(html.indexOf('id="settingsOverlay"') > html.indexOf('id="fullscreenBtn"'), 'settings panel is a full-viewport layer below the glass pass');
   const fsCss = sliceBetween(css, '/* ---------- small fullscreen button', '/* ---------- Saga Plates HUD');
   assert.match(fsCss, /#menu:not\(\.hidden\):not\(\.menu-mode-on\) ~ \.fullscreen-toggle \{/);
   assert.match(fsCss, /#menu:not\(\.hidden\)\.menu-mode-on ~ \.fullscreen-toggle \{ display: none; \}/);
@@ -262,7 +264,7 @@ test('web app manifest opens fullscreen, locks landscape and uses the crest logo
 });
 
 test('phone pause screen shows touch controls instead of keyboard and mouse keys', () => {
-  const pause = sliceBetween(html, '<!-- Pause screen -->', '<button class="audio-toggle" id="audioToggle"');
+  const pause = sliceBetween(html, '<!-- Pause screen -->', '<button class="settings-toggle" id="settingsBtn"');
   assert.match(pause, /<div class="pause-keys desktop-keys">/);
   assert.match(pause, /<div class="pause-keys touch-keys" aria-label="Touch controls">/);
   const desktopKeys = sliceBetween(pause, '<div class="pause-keys desktop-keys">', '<div class="pause-keys touch-keys"');

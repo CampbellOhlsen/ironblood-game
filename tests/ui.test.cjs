@@ -590,7 +590,7 @@ test('unseen boon history is weighted per player, saved locally and synced in co
   assert.match(core, /if \(!boonOwnLeft\(own, out\) \|\| rand\(\) >= \.75\) return boonTakeEither\(takeCommon, takeOwn\);/);
   assert.ok(!/rand\(\) < \.75[^\n]*seen/.test(core), 'common-card rule is unchanged');
   // Save format and migration.
-  assert.match(game, /musicVol: 100, sfxVol: 100, boonsSeen: \[\], boonsPicked: \[\] \};/);
+  assert.match(game, /musicVol: 70, sfxVol: 85, boonsSeen: \[\], boonsPicked: \[\] \};/);
   assert.match(game, /out\.boonsSeen = s\.boonsSeen;\n\s*out\.boonsPicked = s\.boonsPicked;/);
   const fresh = game.match(/function applyFreshSaga\(\)\s*\{([\s\S]*?)\n\}/);
   assert.ok(fresh, 'applyFreshSaga found');
@@ -1795,8 +1795,9 @@ test('connection, audio, tooling and accessibility hardening stays in place', ()
   assert.ok(fs.existsSync(path.join(root, 'js/vendor/peerjs.LICENSE.txt')), 'PeerJS MIT licence text ships with the vendored client');
   assert.match(read('js/vendor/peerjs.LICENSE.txt'), /Copyright \(c\) 2015 Michelle Bu and Eric Zhang/);
   // Toggle buttons keep a stable name and use aria-pressed for state.
-  assert.match(audio, /toggleBtn\.setAttribute\('aria-label', 'Mute sound'\);/);
-  assert.match(html, /id="bloodToggle" type="button" aria-label="Blood effects" title="Blood on" aria-pressed="true"/);
+  assert.match(audio, /toggleBtn\.setAttribute\('aria-label', 'Sound'\);/);
+  assert.match(audio, /toggleBtn\.setAttribute\('aria-pressed', muted \? 'false' : 'true'\);/);
+  assert.match(html, /id="bloodToggle" type="button" aria-label="Blood"[^>]*title="Blood on" aria-pressed="true"/);
   assert.equal(/btn\.setAttribute\('aria-label', on \?/.test(game), false);
   assert.match(css, /\.hud:not\(\.show\) \.hud-pause \{ visibility: hidden; \}/);
   assert.match(read('js/enemyart.js'), /const barGrads = new WeakMap\(\);/);

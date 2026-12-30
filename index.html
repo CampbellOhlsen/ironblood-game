@@ -492,68 +492,6 @@
       </div>
     </section>
 
-    <!-- One settings panel: SOUND, BLOOD, CRT, FRINGE and volume sliders. -->
-    <div class="settings-overlay hidden" id="settingsOverlay">
-      <section class="settings-card" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
-        <div class="settings-head">
-          <div class="settings-heading">
-            <div class="settings-kicker">IRON &amp; EMBER</div>
-            <h2 class="settings-title" id="settingsTitle">SETTINGS</h2>
-          </div>
-          <button class="settings-close" id="settingsCloseBtn" type="button" aria-label="Close settings" title="Close settings">
-            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 5l14 14M19 5L5 19" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="square"/></svg>
-          </button>
-        </div>
-        <div class="settings-grid">
-          <div class="settings-toggles" role="group" aria-label="Toggles">
-            <button class="audio-toggle" id="audioToggle" type="button" aria-label="Mute sound" title="Sound on" aria-pressed="false">
-              <svg class="audio-on" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.3 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-              <svg class="audio-off" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor"/><path d="M16 9.5l5 5M21 9.5l-5 5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
-              <span class="audio-toggle-label">SOUND: ON</span>
-            </button>
-
-            <button class="audio-toggle blood-toggle" id="bloodToggle" type="button" aria-label="Blood effects" title="Blood on" aria-pressed="true">
-              <svg class="blood-on" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3c3.6 4.2 6.2 7.5 6.2 10.6A6.2 6.2 0 0 1 12 20a6.2 6.2 0 0 1-6.2-6.4C5.8 10.5 8.4 7.2 12 3z" fill="currentColor"/><path d="M9.6 13.6c.2 1.9 1.1 3 2.8 3.3" fill="none" stroke="rgba(255,255,255,.55)" stroke-width="1.6" stroke-linecap="round"/></svg>
-              <svg class="blood-off" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3c3.6 4.2 6.2 7.5 6.2 10.6A6.2 6.2 0 0 1 12 20a6.2 6.2 0 0 1-6.2-6.4C5.8 10.5 8.4 7.2 12 3z" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M5.5 5.5l13 13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
-              <span class="audio-toggle-label">BLOOD: ON</span>
-            </button>
-
-            <button class="audio-toggle fx-toggle crt-toggle" id="crtToggle" type="button" aria-label="CRT overlay" title="CRT overlay on" aria-pressed="true">
-              <svg class="crt-on" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3" y="4" width="18" height="13" fill="none" stroke="currentColor" stroke-width="2"/><path d="M6 8h12M6 11h12M6 14h12" fill="none" stroke="currentColor" stroke-width="1.4" stroke-dasharray="2 1"/><path d="M9 20h6M12 17v3" fill="none" stroke="currentColor" stroke-width="2"/></svg>
-              <svg class="crt-off" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3" y="4" width="18" height="13" fill="none" stroke="currentColor" stroke-width="2"/><path d="M9 20h6M12 17v3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M4 4l16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
-              <span class="audio-toggle-label">CRT: ON</span>
-            </button>
-
-            <button class="audio-toggle fx-toggle fringe-toggle" id="fringeToggle" type="button" aria-label="Colour fringe" title="Colour fringe on" aria-pressed="true">
-              <svg class="fringe-on" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="9" cy="12" r="6" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="15" cy="12" r="6" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
-              <svg class="fringe-off" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="9" cy="12" r="6" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="15" cy="12" r="6" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M4 4l16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
-              <span class="audio-toggle-label">FRINGE: ON</span>
-            </button>
-          </div>
-          <div class="settings-volume" role="group" aria-label="Volume">
-            <!-- Music and effects volume; shown on the title screen and the pause screen while SOUND is on -->
-            <div class="vol-panel hidden" id="volPanel" role="group" aria-label="Volume">
-              <div class="vol-row">
-                <div class="vol-head">
-                  <label class="vol-label" for="musicVol">MUSIC</label>
-                  <span class="vol-value" id="musicVolVal" aria-hidden="true">100%</span>
-                </div>
-                <input class="vol-range" id="musicVol" type="range" min="0" max="100" step="1" value="100" aria-label="Music volume" aria-valuetext="100%">
-              </div>
-              <div class="vol-row">
-                <div class="vol-head">
-                  <label class="vol-label" for="sfxVol">EFFECTS</label>
-                  <span class="vol-value" id="sfxVolVal" aria-hidden="true">100%</span>
-                </div>
-                <input class="vol-range" id="sfxVol" type="range" min="0" max="100" step="1" value="100" aria-label="Sound effects volume" aria-valuetext="100%">
-              </div>
-            </div>
-          </div>
-        </div>
-        <div class="settings-hint">ESC CLOSES SETTINGS</div>
-      </section>
-    </div>
-
     <button class="settings-toggle" id="settingsBtn" type="button" aria-label="Settings" title="Settings" aria-haspopup="dialog" aria-controls="settingsOverlay" aria-expanded="false">
       <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 7h8M16 7h4M4 12h2M10 12h10M4 17h10M18 17h2" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"/><rect x="12" y="4.5" width="4" height="5" fill="currentColor"/><rect x="6" y="9.5" width="4" height="5" fill="currentColor"/><rect x="14" y="14.5" width="4" height="5" fill="currentColor"/></svg>
       <span class="settings-label">SETTINGS</span>
@@ -573,6 +511,90 @@
     </div>
   </main>
 
+  <!-- Round 14: full-viewport layer above the stage UI and below the glass pass. -->
+    <!-- Round 14: one OPTIONS / SETTINGS panel matching the approved mock. -->
+    <div class="settings-overlay hidden" id="settingsOverlay">
+      <section class="settings-card" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+        <header class="settings-head">
+          <img class="settings-crest" src="assets/logo-64.png" alt="" width="44" height="44" decoding="async">
+          <div class="settings-heading">
+            <div class="settings-kicker">OPTIONS</div>
+            <h2 class="settings-title" id="settingsTitle">SETTINGS</h2>
+          </div>
+          <button class="settings-close" id="settingsCloseBtn" type="button" aria-label="Close settings" title="Close settings">
+            <svg viewBox="0 0 40 40" aria-hidden="true" focusable="false"><path d="M12 12L28 28M28 12L12 28" fill="none" stroke="currentColor" stroke-width="4"/></svg>
+          </button>
+        </header>
+        <div class="settings-body" id="settingsBody">
+          <div class="settings-section settings-audio" role="group" aria-label="Audio">
+            <div class="settings-section-label">AUDIO</div>
+            <div class="settings-row settings-row-sound">
+              <span class="settings-row-label">SOUND</span>
+              <button class="settings-switch sound-switch" id="audioToggle" type="button" aria-label="Sound" title="Sound on" aria-pressed="true"><span class="switch-knob"></span></button>
+            </div>
+            <div class="settings-sliders vol-panel hidden" id="volPanel" role="group" aria-label="Volume">
+              <div class="vol-row">
+                <label class="vol-label" for="musicVol">MUSIC</label>
+                <input class="vol-range" id="musicVol" type="range" min="0" max="100" step="1" value="70" aria-label="Music volume" aria-valuetext="70%">
+                <span class="vol-value" id="musicVolVal" aria-hidden="true">70%</span>
+              </div>
+              <div class="vol-row">
+                <label class="vol-label" for="sfxVol">EFFECTS</label>
+                <input class="vol-range" id="sfxVol" type="range" min="0" max="100" step="1" value="85" aria-label="Sound effects volume" aria-valuetext="85%">
+                <span class="vol-value" id="sfxVolVal" aria-hidden="true">85%</span>
+              </div>
+            </div>
+          </div>
+          <div class="settings-divider" aria-hidden="true"></div>
+          <div class="settings-section settings-visuals" role="group" aria-label="Visuals">
+            <div class="settings-section-label visuals-label"><span>VISUALS</span><span class="settings-live-note">TOGGLE ANY EFFECT LIVE</span></div>
+            <div class="settings-effects" role="group" aria-label="Visual effects">
+              <div class="settings-fx-row">
+                <div class="settings-fx-copy">
+                  <span class="fx-label" id="bloodLabel">BLOOD</span>
+                  <span class="fx-note" id="bloodNote">Hit splatter and trails</span>
+                </div>
+                <button class="settings-switch" id="bloodToggle" type="button" aria-label="Blood" aria-describedby="bloodNote" title="Blood on" aria-pressed="true"><span class="switch-knob"></span></button>
+              </div>
+              <div class="settings-fx-row">
+                <div class="settings-fx-copy">
+                  <span class="fx-label" id="crtLabel">CRT SCREEN</span>
+                  <span class="fx-note" id="crtNote">Scanlines, vignette, roll bar, grain</span>
+                </div>
+                <button class="settings-switch" id="crtToggle" type="button" aria-label="CRT screen" aria-describedby="crtNote" title="CRT screen on" aria-pressed="true"><span class="switch-knob"></span></button>
+              </div>
+              <div class="settings-fx-row">
+                <div class="settings-fx-copy">
+                  <span class="fx-label" id="fringeLabel">COLOUR FRINGE</span>
+                  <span class="fx-note" id="fringeNote">Subtle edge colour split</span>
+                </div>
+                <button class="settings-switch" id="fringeToggle" type="button" aria-label="Colour fringe" aria-describedby="fringeNote" title="Colour fringe on" aria-pressed="true"><span class="switch-knob"></span></button>
+              </div>
+              <div class="settings-fx-row">
+                <div class="settings-fx-copy">
+                  <span class="fx-label" id="glassLabel">GLASS WARP</span>
+                  <span class="fx-note" id="glassNote">Curved CRT glass and bezel</span>
+                </div>
+                <button class="settings-switch" id="glassToggle" type="button" aria-label="Glass warp" aria-describedby="glassNote" title="Glass warp on" aria-pressed="true"><span class="switch-knob"></span></button>
+              </div>
+              <div class="settings-fx-row">
+                <div class="settings-fx-copy">
+                  <span class="fx-label" id="bloomLabel">BLOOM</span>
+                  <span class="fx-note" id="bloomNote">Soft glow on bright fire and gold</span>
+                </div>
+                <button class="settings-switch" id="bloomToggle" type="button" aria-label="Bloom" aria-describedby="bloomNote" title="Bloom on" aria-pressed="true"><span class="switch-knob"></span></button>
+              </div>
+            </div>
+          </div>
+        </div>
+        <footer class="settings-footer">
+          <span class="settings-save-note">CHANGES SAVE ON THIS DEVICE</span>
+          <span class="settings-close-hint"><span class="key-hint">ESC TO CLOSE</span><span class="tap-hint">TAP X TO CLOSE</span></span>
+        </footer>
+      </section>
+    </div>
+  <div id="glassFrame" class="glass-frame" aria-hidden="true"></div>
+
   <!-- Full-viewport effects: colour fringe (under) and CRT overlay (topmost, above all UI). -->
   <div id="fringeOverlay" class="fx-overlay" aria-hidden="true"></div>
   <svg class="fx-defs" width="0" height="0" aria-hidden="true" focusable="false">
@@ -586,6 +608,28 @@
         <feDisplacementMap id="ibFringeBlue" in="fringeBlue" in2="fringeMap" scale="-4.48" xChannelSelector="R" yChannelSelector="G" edgeMode="duplicate" result="fringeBlueShift"/>
         <feComposite in="fringeRedShift" in2="fringeGreen" operator="arithmetic" k1="0" k2="1" k3="1" k4="0" result="fringeRG"/>
         <feComposite in="fringeRG" in2="fringeBlueShift" operator="arithmetic" k1="0" k2="1" k3="1" k4="0"/>
+      </filter>
+    </defs>
+  </svg>
+
+  <!-- Round 14: one GPU post pass for the whole stage (warp + bloom variants). -->
+  <svg class="fx-defs glass-defs" width="0" height="0" aria-hidden="true" focusable="false">
+    <defs>
+      <filter id="ibGlassWarpBloom" filterUnits="userSpaceOnUse" x="0" y="0" width="1280" height="720" color-interpolation-filters="sRGB">
+        <feImage id="ibGlassMapWB" x="0" y="0" width="1280" height="720" preserveAspectRatio="none" result="map"/>
+        <feDisplacementMap id="ibGlassDispWB" in="SourceGraphic" in2="map" scale="192" xChannelSelector="R" yChannelSelector="G" edgeMode="duplicate" result="warped"/>
+        <feColorMatrix in="warped" type="matrix" values="2.08333 0 0 0 -1.08333  0 2.08333 0 0 -1.08333  0 0 2.08333 0 -1.08333  0 0 0 1 0" result="hi"/>
+        <feGaussianBlur id="ibGlassBlurWB" in="hi" stdDeviation="9" result="bloom"/>
+        <feComposite in="warped" in2="bloom" operator="arithmetic" k1="-0.6" k2="1" k3="0.6" k4="0"/>
+      </filter>
+      <filter id="ibGlassWarp" filterUnits="userSpaceOnUse" x="0" y="0" width="1280" height="720" color-interpolation-filters="sRGB">
+        <feImage id="ibGlassMapW" x="0" y="0" width="1280" height="720" preserveAspectRatio="none" result="map"/>
+        <feDisplacementMap id="ibGlassDispW" in="SourceGraphic" in2="map" scale="192" xChannelSelector="R" yChannelSelector="G" edgeMode="duplicate"/>
+      </filter>
+      <filter id="ibGlassBloom" filterUnits="userSpaceOnUse" x="0" y="0" width="1280" height="720" color-interpolation-filters="sRGB">
+        <feColorMatrix in="SourceGraphic" type="matrix" values="2.08333 0 0 0 -1.08333  0 2.08333 0 0 -1.08333  0 0 2.08333 0 -1.08333  0 0 0 1 0" result="hi"/>
+        <feGaussianBlur id="ibGlassBlurB" in="hi" stdDeviation="9" result="bloom"/>
+        <feComposite in="SourceGraphic" in2="bloom" operator="arithmetic" k1="-0.6" k2="1" k3="0.6" k4="0"/>
       </filter>
     </defs>
   </svg>

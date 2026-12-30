@@ -66,7 +66,7 @@ test('menu first screen and setup screen carry the approved pixel mockup copy an
     'REPLAY A DEFEATED BOSS'
   ]) assert.ok(menu.includes(text), 'menu includes ' + text);
   assert.match(menu, /Sign in with Discord/i);
-  assert.ok(html.includes('SOUND: ON') && html.includes('BLOOD: ON'), 'sound and blood toggles are present');
+  assert.ok(html.includes('id="audioToggle"') && html.includes('id="bloodToggle"') && html.includes('aria-label="Sound"') && html.includes('aria-label="Blood"'), 'sound and blood toggles are present in the settings panel');
   // Mode first; class and difficulty stay hidden until a mode is chosen.
   const modePos = menu.indexOf('id="modePick"');
   const setupPos = menu.indexOf('id="menuSetup"');

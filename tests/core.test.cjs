@@ -758,8 +758,8 @@ test('parseSave fills defaults for an empty object and rejects an array save', (
   const out = C.parseSave('{}', SAVE_OPTS);
   assert.deepEqual(out, {
     cycle: 1, highestBoss: 0, runActive: false, upgrades: [], name: '', nameRejected: false, discordId: '',
-    class: 'bjorn', difficulty: 'normal', blood: true, crt: true, fringe: true, bestScore: 0,
-    musicVol: 100, sfxVol: 100, boonsSeen: [], boonsPicked: []
+    class: 'bjorn', difficulty: 'normal', blood: true, crt: true, fringe: true, glass: true, bloom: true, bestScore: 0,
+    musicVol: 70, sfxVol: 85, boonsSeen: [], boonsPicked: []
   });
   assert.equal(C.parseSave('[]', SAVE_OPTS), null, 'an array is damage, not a save');
   assert.equal(C.parseSaveState('[]', SAVE_OPTS).damaged, true);
@@ -817,10 +817,12 @@ test('parseVolume keeps whole percents 0..100 and defaults to 100', () => {
   assert.equal(C.parseVolume(-5), 0);
 });
 
-test('parseSave loads saved volumes, clamps them and defaults old saves to 100', () => {
+test('parseSave loads saved volumes, clamps them and defaults old saves to 70/85', () => {
   const old = C.parseSave('{"cycle":2}', SAVE_OPTS);
-  assert.equal(old.musicVol, 100);
-  assert.equal(old.sfxVol, 100);
+  assert.equal(old.musicVol, 70);
+  assert.equal(old.sfxVol, 85);
+  assert.equal(old.glass, true, 'old saves default GLASS WARP on');
+  assert.equal(old.bloom, true, 'old saves default BLOOM on');
   const set = C.parseSave(JSON.stringify({ musicVol: 35, sfxVol: 0 }), SAVE_OPTS);
   assert.equal(set.musicVol, 35);
   assert.equal(set.sfxVol, 0);
@@ -828,7 +830,7 @@ test('parseSave loads saved volumes, clamps them and defaults old saves to 100',
   assert.equal(high.musicVol, 100);
   assert.equal(high.sfxVol, 80);
   const bad = C.parseSave(JSON.stringify({ musicVol: 'oops', sfxVol: -20 }), SAVE_OPTS);
-  assert.equal(bad.musicVol, 100);
+  assert.equal(bad.musicVol, 70);
   assert.equal(bad.sfxVol, 0);
 });
 

@@ -154,13 +154,13 @@ test('round 8: storage cleared while open resets the menu save with a clear aler
   const env = Object.assign(saveEnv(storage, stored), {
     game: { state: 'menu', best: 10, boardOpen: false }, nameMustPick: true,
     Sound: { setVolumes(m, s) { calls.push('vol:' + m + ':' + s); } },
-    reflectBloodToggle() { calls.push('blood'); }, syncDifficultyPicker() { calls.push('diff'); },
+    reflectBloodToggle() { calls.push('blood'); }, reflectCrtOverlay() { calls.push('crt'); }, reflectFringeOverlay() { calls.push('fringe'); }, reflectGlassWarp() { calls.push('glass'); }, reflectBloom() { calls.push('bloom'); }, syncDifficultyPicker() { calls.push('diff'); },
     syncNameInputs() { calls.push('name'); }, syncSecondaryClassPickers() { calls.push('class'); },
     refreshBestLabels() { calls.push('best'); }, paintSharedBoard() { calls.push('board'); },
     flashGameNotice(text, kind, ms) { notices.push({ text, kind, ms }); }
   });
   const sandbox = loadFns(
-    ['loadBest', 'nameAllowed', 'defaultSave', 'saveParseOpts', 'applyParsedSave', 'saveAlertCopy', 'showSaveDamageWarning', 'refreshMenuAfterStorageSync', 'freshSaveAfterClear', 'handleExternalSaveCleared', 'applyExternalFutureSave', 'applyExternalSave', 'onStorageSync'],
+    ['loadBest', 'nameAllowed', 'defaultSave', 'saveParseOpts', 'applyParsedSave', 'saveAlertCopy', 'showSaveDamageWarning', 'refreshStorageFx', 'applyExternalSaveLive', 'refreshMenuAfterStorageSync', 'freshSaveAfterClear', 'handleExternalSaveCleared', 'applyExternalFutureSave', 'applyExternalSave', 'onStorageSync'],
     env
   );
   sandbox.onStorageSync({ key: 'ironblood.save.v2', newValue: null });
@@ -171,14 +171,16 @@ test('round 8: storage cleared while open resets the menu save with a clear aler
   assert.equal(sandbox.save.cycle, 1);
   assert.deepEqual(Array.from(sandbox.save.upgrades), []);
   assert.equal(sandbox.save.blood, true);
-  assert.equal(sandbox.save.musicVol, 100);
-  assert.equal(sandbox.save.sfxVol, 100);
+  assert.equal(sandbox.save.musicVol, 70);
+  assert.equal(sandbox.save.sfxVol, 85);
+  assert.equal(sandbox.save.glass, true);
+  assert.equal(sandbox.save.bloom, true);
   assert.equal(sandbox.saveCleared, true);
   assert.equal(sandbox.saveWarningTitleEl.textContent, 'SAVED PROGRESS WAS CLEARED');
   assert.match(sandbox.saveWarningTextEl.textContent, /removed from this browser in another tab/);
   assert.equal(sandbox.saveWarningEl.classList.contains('hidden'), false);
   assert.equal(sandbox.game.best, 450, 'best score stays while its own key remains');
-  for (const call of ['vol:100:100', 'diff', 'name', 'class', 'best']) assert.ok(calls.indexOf(call) !== -1, 'menu refreshed: ' + call);
+  for (const call of ['vol:70:85', 'blood', 'crt', 'fringe', 'glass', 'bloom', 'diff', 'name', 'class', 'best']) assert.ok(calls.indexOf(call) !== -1, 'menu refreshed: ' + call);
 
   calls.length = 0;
   storage.store.delete('ironblood.best');

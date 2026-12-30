@@ -32,8 +32,18 @@
   const SAVE_VERSION = 4;
   /** Discord user ids are numeric snowflakes; empty means no linked account. */
   const DISCORD_ID_RE = /^\d{1,25}$/;
-  /** Default volume percent for music and sound effects. */
+  /** Legacy volume fallback (percent); new saves use the two defaults below. */
   const VOLUME_DEFAULT = 100;
+  /** Round 14 default music volume percent. */
+  const MUSIC_VOLUME_DEFAULT = 70;
+  /** Round 14 default sound effects volume percent. */
+  const SFX_VOLUME_DEFAULT = 85;
+  /** Round 14 CRT glass warp constants (renderer render_crt_glass.js). */
+  const GLASS_K = 0.010;
+  const GLASS_K4 = 0.010;
+  const GLASS_INSET = 4;
+  const GLASS_RADIUS = 40;
+  const GLASS_BEZEL = 4;
 
   /* ------------------------------------------------------------
      MATH AND FORMATTING
@@ -1372,9 +1382,30 @@
    * @param {*} v raw stored value (number or string)
    * @returns {number} whole percent 0..100; missing or invalid input gives 100
    */
-  function parseVolume(v) {
+  function parseVolume(v, fallback) {
     const n = parseInt(v, 10);
-    return isFinite(n) ? clamp(n, 0, 100) : VOLUME_DEFAULT;
+    return isFinite(n) ? clamp(n, 0, 100) : (fallback == null ? VOLUME_DEFAULT : fallback);
+  }
+
+  /**
+   * Inverse CRT glass warp: map a point on screen (logical 1280x720, or the
+   * given size) back to the source pixel sampled there. The centre is fixed
+   * and the edges pull outward with f = 1 + k*r^2 + 0.010*r^4 inside the
+   * 4 px inset glass. Used by the post-pass map and mouse/touch aim.
+   * @param {number} x screen x in logical pixels
+   * @param {number} y screen y in logical pixels
+   * @param {number} [w=1280] logical width
+   * @param {number} [h=720] logical height
+   * @returns {number[]} [sourceX, sourceY]
+   */
+  function glassWarpPoint(x, y, w, h) {
+    const gw = w || 1280, gh = h || 720;
+    const hw = gw / 2, hh = gh / 2;
+    const bx = Math.max(1, hw - GLASS_INSET), by = Math.max(1, hh - GLASS_INSET);
+    const u = (x - hw) / bx, v = (y - hh) / by;
+    const r2 = u * u + v * v;
+    const f = 1 + GLASS_K * r2 + GLASS_K4 * r2 * r2;
+    return [clamp(hw + u * f * hw, 0, gw), clamp(hh + v * f * hh, 0, gh)];
   }
 
   /**
@@ -1388,7 +1419,7 @@
    * @param {number} [opts.bossCount=10] highest boss index allowed
    * @param {number} [opts.nameMax=14] name length cap
    * @param {(name: string) => boolean} [opts.nameAllowed] blocked-name check
-   * @returns {{cycle: number, highestBoss: number, runActive: boolean, upgrades: string[], name: string, nameRejected: boolean, class: string, difficulty: string, blood: boolean, crt: boolean, fringe: boolean, bestScore: number, musicVol: number, sfxVol: number}|null}
+   * @returns {{cycle: number, highestBoss: number, runActive: boolean, upgrades: string[], name: string, nameRejected: boolean, class: string, difficulty: string, blood: boolean, crt: boolean, fringe: boolean, glass: boolean, bloom: boolean, bestScore: number, musicVol: number, sfxVol: number}|null}
    *   null when there is no usable save
    */
   function parseSaveJson(raw) {
@@ -1421,7 +1452,7 @@
       ['musicVol', 'number'], ['sfxVol', 'number'],
       ['upgrades', 'array'], ['boonsSeen', 'array'], ['boonsPicked', 'array'],
       ['class', 'string'], ['difficulty', 'string'], ['name', 'string'], ['discordId', 'string'],
-      ['runActive', 'boolean'], ['blood', 'boolean'], ['crt', 'boolean'], ['fringe', 'boolean'], ['controlsShown', 'boolean'], ['boonUpgrades', 'array']
+      ['runActive', 'boolean'], ['blood', 'boolean'], ['crt', 'boolean'], ['fringe', 'boolean'], ['glass', 'boolean'], ['bloom', 'boolean'], ['controlsShown', 'boolean'], ['boonUpgrades', 'array']
     ];
     for (const [key, want] of specs) if (saveFieldWrongType(s, key, want)) return true;
     if (Object.prototype.hasOwnProperty.call(s, 'version') && (s.version == null || parseSaveVersion(s.version) < 0)) return true;
@@ -1500,9 +1531,11 @@
       blood: s.blood !== false,
       crt: s.crt !== false,
       fringe: s.fringe !== false,
+      glass: s.glass !== false,
+      bloom: s.bloom !== false,
       bestScore: parseSaveBestScore(s.bestScore),
-      musicVol: parseVolume(s.musicVol),
-      sfxVol: parseVolume(s.sfxVol),
+      musicVol: parseVolume(s.musicVol, MUSIC_VOLUME_DEFAULT),
+      sfxVol: parseVolume(s.sfxVol, SFX_VOLUME_DEFAULT),
       boonsSeen,
       boonsPicked
     };
@@ -1684,7 +1717,7 @@
   }
 
   return {
-    GYS, NAME_MAX, CHARGE_HOLD_DELAY, CHARGE_READY_WINDOW, CHARGE_WARN_TIME, BOON_SCALE, BOON_POOLS, BOON_UNSEEN_MULT, SAVE_VERSION, SAVE_UPGRADES_MAX, VOLUME_DEFAULT, STAGE_WAVES, STAGE_LIVE_CAP, stageWaveIndex, PLAYER_MID_Y, playerMidPoint,
+    GYS, NAME_MAX, CHARGE_HOLD_DELAY, CHARGE_READY_WINDOW, CHARGE_WARN_TIME, BOON_SCALE, BOON_POOLS, BOON_UNSEEN_MULT, SAVE_VERSION, SAVE_UPGRADES_MAX, VOLUME_DEFAULT, MUSIC_VOLUME_DEFAULT, SFX_VOLUME_DEFAULT, GLASS_K, GLASS_K4, GLASS_INSET, GLASS_RADIUS, GLASS_BEZEL, STAGE_WAVES, STAGE_LIVE_CAP, stageWaveIndex, PLAYER_MID_Y, playerMidPoint,
     clamp, lerp, angDiff, formatScore, formatTime, escapeHtml, cleanPlayerName, cleanDiscordId, safeColor, normalizeRoomCode,
     resolvePlayerName, cleanParty, partyFromRun, freshSaga, canChangeClass, canChangeDifficulty, volumePanelKey,
     partyKey, leaderboardRunNote, inputSignature, needsFullSnapshot,
@@ -1697,6 +1730,7 @@
     inCircle, inLine, inCone, inRing, inFloorLine, inFloorCone, placeStageSpawns,
     aimScreenDir, screenToFloorAngle, floorToScreenAngle, floorMeleeHits, floorBlockFaces, chargeHoldStep, chargeReadyStep, chargeReadyFlashAlpha, chargeReadyFlashStart,
     projectileFlight, projectileShadowSpec,
+    glassWarpPoint,
     sortRuns, parseSave, parseSaveState, parseVolume
   };
 });

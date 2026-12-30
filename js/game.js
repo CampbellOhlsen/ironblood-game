@@ -1017,7 +1017,7 @@ function defaultPlayerName(slot, classId) {
   return CLASSES[(((slot | 0) % CLASSES.length) + CLASSES.length) % CLASSES.length].name;
 }
 function defaultSave() {
-  return { cycle: 1, upgrades: [], highestBoss: 0, runActive: false, bestScore: 0, name: '', discordId: '', class: 'bjorn', difficulty: 'normal', blood: true, crt: true, fringe: true, controlsShown: false, boonUpgrades: [], musicVol: 100, sfxVol: 100, boonsSeen: [], boonsPicked: [] };
+  return { cycle: 1, upgrades: [], highestBoss: 0, runActive: false, bestScore: 0, name: '', discordId: '', class: 'bjorn', difficulty: 'normal', blood: true, crt: true, fringe: true, glass: true, bloom: true, controlsShown: false, boonUpgrades: [], musicVol: 70, sfxVol: 85, boonsSeen: [], boonsPicked: [] };
 }
 function saveParseOpts() {
   return {
@@ -1044,6 +1044,8 @@ function applyParsedSave(out, s) {
   out.blood = s.blood;
   out.crt = s.crt !== false;
   out.fringe = s.fringe !== false;
+  out.glass = s.glass !== false;
+  out.bloom = s.bloom !== false;
   out.musicVol = s.musicVol;
   out.sfxVol = s.sfxVol;
   out.boonsSeen = s.boonsSeen;
@@ -7359,10 +7361,21 @@ function setTouchVisible(on) {
 
 /* Keep two open tabs from overwriting each other's saved name, Viking, difficulty,
    volume or saga progress. Storage events come from the other tab only. */
-function refreshMenuAfterStorageSync() {
+function refreshStorageFx() {
   if (typeof reflectBloodToggle === 'function') reflectBloodToggle();
   if (typeof reflectCrtOverlay === 'function') reflectCrtOverlay();
   if (typeof reflectFringeOverlay === 'function') reflectFringeOverlay();
+  if (typeof reflectGlassWarp === 'function') reflectGlassWarp();
+  if (typeof reflectBloom === 'function') reflectBloom();
+}
+function applyExternalSaveLive(s) {
+  save.musicVol = s.musicVol; save.sfxVol = s.sfxVol; save.blood = s.blood;
+  save.crt = s.crt !== false; save.fringe = s.fringe !== false;
+  save.glass = s.glass !== false; save.bloom = s.bloom !== false;
+  if (typeof refreshStorageFx === 'function') refreshStorageFx();
+}
+function refreshMenuAfterStorageSync() {
+  if (typeof refreshStorageFx === 'function') refreshStorageFx();
   if (typeof Sound !== 'undefined' && Sound && typeof Sound.setVolumes === 'function') Sound.setVolumes(save.musicVol, save.sfxVol);
   syncDifficultyPicker();
   syncNameInputs();
@@ -7415,8 +7428,7 @@ function applyExternalSave(raw) {
   if (!res || !res.value || res.damaged) { handleExternalParseFailure(); return; }
   const s = res.value;
   if (game.state !== 'menu') {
-    save.musicVol = s.musicVol; save.sfxVol = s.sfxVol; save.blood = s.blood;
-    save.crt = s.crt !== false; save.fringe = s.fringe !== false;
+    applyExternalSaveLive(s);
     return;
   }
   applyParsedSave(save, s);
@@ -10592,14 +10604,96 @@ function render() {
 /* ============================================================
    INPUT
    ============================================================ */
-function canvasPos(e) {
+/* Round 14: map a client point through the inverse glass warp back to the
+   layout point that the player sees under the cursor. With GLASS WARP off this
+   is the identity. Used for aim and for warped UI hit targets. */
+function glassUnwarpPoint(clientX, clientY) {
+  if (save.glass === false) return { x: clientX, y: clientY };
+  const frame = document.getElementById('glassFrame');
+  if (!frame) return { x: clientX, y: clientY };
+  const fr = frame.getBoundingClientRect();
+  const fw = fr.width, fh = fr.height;
+  if (!fw || !fh) return { x: clientX, y: clientY };
+  const vx = (clientX - fr.left) / fw * W;
+  const vy = (clientY - fr.top) / fh * H;
+  const src = Core.glassWarpPoint(vx, vy, W, H);
+  return { x: fr.left + src[0] / W * fw, y: fr.top + src[1] / H * fh };
+}
+function glassPointerGamePoint(clientX, clientY) {
   const r = canvas.getBoundingClientRect();
-  if (!r.width || !r.height) return;
+  if (!r.width || !r.height) return null;
+  const p = glassUnwarpPoint(clientX, clientY);
+  return [(p.x - r.left) / r.width * W, (p.y - r.top) / r.height * H];
+}
+/* Warped UI hit targets: a control drawn near the glass edge is painted closer
+   to the centre than its layout box. When a click or touch lands on empty
+   layout at the cursor but a button is drawn there, forward it to that button.
+   Native/layout clicks (keyboard, automation, centred controls) stay untouched. */
+const GLASS_HIT_SELECTOR = 'button, a[href], [role="button"]';
+const glassTouchTargets = new Map();
+function glassRedirectTarget(e) {
+  if (save.glass === false) return null;
+  const native = e.target && e.target.closest ? e.target.closest(GLASS_HIT_SELECTOR) : null;
+  if (native) return null;
+  const p = glassUnwarpPoint(e.clientX, e.clientY);
+  const hit = document.elementFromPoint(p.x, p.y);
+  if (!hit || !hit.closest) return null;
+  return hit.closest(GLASS_HIT_SELECTOR);
+}
+function glassForwardPointer(e, target) {
+  const p = glassUnwarpPoint(e.clientX, e.clientY);
+  e.preventDefault();
+  e.stopPropagation();
+  if (typeof PointerEvent !== 'function') return;
+  target.dispatchEvent(new PointerEvent(e.type, {
+    bubbles: true, cancelable: true, composed: true, pointerId: e.pointerId,
+    pointerType: e.pointerType, isPrimary: e.isPrimary, clientX: p.x, clientY: p.y,
+    button: e.button, buttons: e.buttons
+  }));
+}
+function glassTouchEnabled(e) { return e.isTrusted && e.pointerType !== 'mouse' && save.glass !== false; }
+function glassTouchDown(e) {
+  const target = glassRedirectTarget(e);
+  if (!target) return;
+  glassTouchTargets.set(e.pointerId, target);
+  glassForwardPointer(e, target);
+}
+function onGlassPointerCapture(e) {
+  if (!glassTouchEnabled(e)) return;
+  if (e.type === 'pointerdown') { glassTouchDown(e); return; }
+  const target = glassTouchTargets.get(e.pointerId);
+  if (!target) return;
+  if (e.type !== 'pointermove') glassTouchTargets.delete(e.pointerId);
+  glassForwardPointer(e, target);
+}
+function onGlassClickCapture(e) {
+  if (!e.isTrusted) return;
+  const target = glassRedirectTarget(e);
+  if (!target) return;
+  e.preventDefault(); e.stopPropagation();
+  target.click();
+}
+function bindGlassHitRouting() {
+  document.addEventListener('click', onGlassClickCapture, true);
+  const types = ['pointerdown', 'pointermove', 'pointerup', 'pointercancel'];
+  for (const type of types) document.addEventListener(type, onGlassPointerCapture, true);
+}
+function exposePostFx() {
+  if (!window.IB) return;
+  window.IB.PostFX = {
+    glassWarpPoint: Core.glassWarpPoint,
+    glassUnwarpPoint: glassUnwarpPoint,
+    glassPointerGamePoint: glassPointerGamePoint,
+    glassOn: function () { return save.glass !== false; },
+    bloomOn: function () { return save.bloom !== false; }
+  };
+}
+function canvasPos(e) {
+  const p = glassPointerGamePoint(e.clientX, e.clientY);
+  if (!p) return;
   const cam = cameraView();
-  const sx = (e.clientX - r.left) / r.width * W;
-  const sy = (e.clientY - r.top) / r.height * H;
-  input.mx = (sx - W / 2) / cam.zoom + W / 2;
-  input.my = (sy - H / 2 - cam.y) / cam.zoom + H / 2;
+  input.mx = (p[0] - W / 2) / cam.zoom + W / 2;
+  input.my = (p[1] - H / 2 - cam.y) / cam.zoom + H / 2;
 }
 
 function isModifiedKey(e) { return e.ctrlKey || e.metaKey || e.altKey; }
@@ -11357,6 +11451,7 @@ function bindEvents() {
   bindTouchJoystick();
   bindTouchAttackButtons();
   bindStorageSync();
+  bindGlassHitRouting();
   if (controlsDismissBtn) controlsDismissBtn.addEventListener('click', onControlsDismissClick);
 }
 
@@ -11563,6 +11658,78 @@ function updateFringeFilter() {
   document.body.classList.add('fringe-ready');
   return true;
 }
+/* ---- round 14: GLASS WARP + BLOOM, one whole-frame SVG post pass ----
+   backdrop-filter on #glassFrame samples the stage UI and effects below it
+   once. The warp map encodes the inverse barrel sampling offset; bloom is a
+   threshold -> 9 px blur -> 60% screen composite after the warp. The map is
+   tiny (160x90) and the blur/warp pixel scale is capped at 2x (2560x1440) so
+   the pass stays cheap on high-DPI screens and holds 60 fps. */
+const GLASS_MAP_W = 160, GLASS_MAP_H = 90, GLASS_DISPLACE_REF = 192;
+function glassByte(v) { return Math.max(0, Math.min(255, Math.round(v))); }
+function glassPostMapDataUrl(cw, ch, vw, vh) {
+  if (typeof document === 'undefined' || !document.createElement) return '';
+  const cv = document.createElement('canvas');
+  if (!cv || !cv.getContext) return '';
+  cv.width = cw; cv.height = ch;
+  const ctx = cv.getContext('2d');
+  if (!ctx) return '';
+  const img = ctx.createImageData(cw, ch);
+  const data = img.data;
+  const scaleX = vw / 1280, scaleY = vh / 720;
+  const resScale = Math.max(0.25, Math.min(2, scaleY));
+  const disp = GLASS_DISPLACE_REF * resScale;
+  for (let y = 0; y < ch; y++) {
+    const outY = (y + 0.5) / ch * vh;
+    for (let x = 0; x < cw; x++) {
+      const outX = (x + 0.5) / cw * vw;
+      const src = Core.glassWarpPoint(outX / scaleX, outY / scaleY, 1280, 720);
+      const dx = src[0] * scaleX - outX, dy = src[1] * scaleY - outY;
+      const i = (y * cw + x) * 4;
+      data[i] = glassByte(128 + dx / disp * 255);
+      data[i + 1] = glassByte(128 + dy / disp * 255);
+      data[i + 2] = 128;
+      data[i + 3] = 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  return cv.toDataURL ? cv.toDataURL('image/png') : '';
+}
+function setGlassFilter(filterId, mapId, dispId, blurId, w, h, disp, blur, url) {
+  const f = document.getElementById(filterId);
+  if (!f) return false;
+  f.setAttribute('x', '0'); f.setAttribute('y', '0');
+  f.setAttribute('width', String(w)); f.setAttribute('height', String(h));
+  const map = document.getElementById(mapId);
+  if (map) {
+    map.setAttribute('x', '0'); map.setAttribute('y', '0');
+    map.setAttribute('width', String(w)); map.setAttribute('height', String(h));
+    map.setAttribute('preserveAspectRatio', 'none');
+    map.setAttribute('href', url);
+    if (map.setAttributeNS) map.setAttributeNS('http://www.w3.org/1999/xlink', 'xlink:href', url);
+  }
+  const d = document.getElementById(dispId);
+  if (d) d.setAttribute('scale', disp);
+  const b = document.getElementById(blurId);
+  if (b) b.setAttribute('stdDeviation', blur);
+  return true;
+}
+function updateGlassPost() {
+  const w = Math.max(1, window.innerWidth || 1280);
+  const h = Math.max(1, window.innerHeight || 720);
+  const resScale = Math.max(0.25, Math.min(2, h / 720));
+  const blurScale = Math.max(0.25, Math.min(2, w / 1280));
+  const disp = (GLASS_DISPLACE_REF * resScale).toFixed(3);
+  const blur = (9 * blurScale).toFixed(3);
+  const url = glassPostMapDataUrl(GLASS_MAP_W, GLASS_MAP_H, w, h);
+  if (!url) return false;
+  setGlassFilter('ibGlassWarpBloom', 'ibGlassMapWB', 'ibGlassDispWB', 'ibGlassBlurWB', w, h, disp, blur, url);
+  setGlassFilter('ibGlassWarp', 'ibGlassMapW', 'ibGlassDispW', null, w, h, disp, blur, url);
+  setGlassFilter('ibGlassBloom', 'ibGlassMapB', null, 'ibGlassBlurB', w, h, disp, blur, url);
+  const f = document.getElementById('glassFrame');
+  if (f) f.setAttribute('data-post', Math.round(w) + 'x' + Math.round(h));
+  if (document.body && document.body.classList) document.body.classList.add('glass-ready');
+  return true;
+}
 function reflectFxToggleBtn(id, on, label, titleName) {
   const btn = document.getElementById(id);
   if (!btn) return;
@@ -11594,6 +11761,8 @@ function openSettingsPanel() {
   reflectBloodToggle();
   reflectCrtOverlay();
   reflectFringeOverlay();
+  reflectGlassWarp();
+  reflectBloom();
   syncSettingsSoundPanel();
   if (settingsCloseBtn) { try { settingsCloseBtn.focus(); } catch (err) { /* ignore */ } }
 }
@@ -11628,13 +11797,32 @@ function reflectCrtOverlay() {
   const on = save.crt !== false;
   const body = document.body;
   if (body && body.classList) body.classList.toggle('crt-off', !on);
-  reflectFxToggleBtn('crtToggle', on, 'CRT', 'CRT overlay');
+  reflectFxToggleBtn('crtToggle', on, 'CRT', 'CRT screen');
 }
 function reflectFringeOverlay() {
   const on = save.fringe !== false;
   const body = document.body;
   if (body && body.classList) body.classList.toggle('fringe-off', !on);
   reflectFxToggleBtn('fringeToggle', on, 'FRINGE', 'Colour fringe');
+}
+function reflectGlassWarp() {
+  const on = save.glass !== false;
+  const body = document.body;
+  if (body && body.classList) {
+    body.classList.toggle('glass-on', on);
+    body.classList.toggle('glass-off', !on);
+  }
+  reflectFxToggleBtn('glassToggle', on, 'GLASS WARP', 'Glass warp');
+  updateGlassPost();
+}
+function reflectBloom() {
+  const on = save.bloom !== false;
+  const body = document.body;
+  if (body && body.classList) {
+    body.classList.toggle('bloom-on', on);
+    body.classList.toggle('bloom-off', !on);
+  }
+  reflectFxToggleBtn('bloomToggle', on, 'BLOOM', 'Bloom');
 }
 function bindFxToggle(id, key, reflect) {
   reflect();
@@ -11649,11 +11837,22 @@ function bindFxToggle(id, key, reflect) {
 }
 function initCrtToggle() { bindFxToggle('crtToggle', 'crt', reflectCrtOverlay); }
 function initFringeToggle() { bindFxToggle('fringeToggle', 'fringe', reflectFringeOverlay); }
+function initGlassToggle() { bindFxToggle('glassToggle', 'glass', reflectGlassWarp); }
+function initBloomToggle() { bindFxToggle('bloomToggle', 'bloom', reflectBloom); }
 function initFxToggles() {
   initCrtToggle();
   initFringeToggle();
+  initGlassToggle();
+  initBloomToggle();
   updateFringeFilter();
-  if (typeof window !== 'undefined' && window.addEventListener) window.addEventListener('resize', updateFringeFilter);
+  updateGlassPost();
+  if (typeof window !== 'undefined' && window.addEventListener) {
+    window.addEventListener('resize', updateFringeFilter);
+    window.addEventListener('resize', updateGlassPost);
+  }
+  if (typeof ResizeObserver === 'function' && document.documentElement) {
+    try { new ResizeObserver(updateGlassPost).observe(document.documentElement); } catch (err) { /* ignore */ }
+  }
 }
 /* Volume levels live in the saga save (musicVol, sfxVol as percent 0..100).
    The sliders apply to the audio buses at once and save on every change. */
@@ -11717,6 +11916,7 @@ function bindBossTransformSync() {
 }
 function boot() {
   refreshSharedBoard();
+  exposePostFx();
   sizeCanvas();
   if (IB.Settings && typeof IB.Settings.beginSession === 'function') IB.Settings.beginSession();
   bindBossTransformSync();

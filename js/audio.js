@@ -54,8 +54,8 @@
   let unlocking = false;
   let ready = false;
   let muted = false;
-  let musicPct = 100;
-  let sfxPct = 100;
+  let musicPct = 70;
+  let sfxPct = 85;
   let totalPlays = 0;
   let toggleBtn = null;
   let labelEl = null;
@@ -67,6 +67,7 @@
   let musicValEl = null;
   let sfxValEl = null;
   let panelKey = null;
+  let lastPanelState = null;
 
   function loadMuted() {
     try { return localStorage.getItem(MUTE_KEY) === '1'; } catch (e) { return false; }
@@ -77,10 +78,12 @@
 
   function reflectMute() {
     if (!toggleBtn) return;
+    // Round 14 switch: aria-pressed true means SOUND is on. Keep .muted for
+    // any legacy hook, and .off drives the deep off-state switch style.
     toggleBtn.classList.toggle('muted', muted);
-    toggleBtn.setAttribute('aria-pressed', muted ? 'true' : 'false');
-    // Keep the toggle label stable; aria-pressed carries the on/off state.
-    toggleBtn.setAttribute('aria-label', 'Mute sound');
+    toggleBtn.classList.toggle('off', muted);
+    toggleBtn.setAttribute('aria-pressed', muted ? 'false' : 'true');
+    toggleBtn.setAttribute('aria-label', 'Sound');
     toggleBtn.title = muted ? 'Sound off' : 'Sound on';
     if (labelEl) labelEl.textContent = muted ? 'SOUND: OFF' : 'SOUND: ON';
   }
@@ -99,6 +102,7 @@
     saveMuted();
     applyMuteGain();
     reflectMute();
+    syncPanel(lastPanelState);
   }
 
   function onMuteStorage(e) {
@@ -460,6 +464,27 @@
     notifyVolumeChange();
   }
 
+  function sliderKeyDelta(key) {
+    if (key === 'ArrowRight' || key === 'ArrowUp') return 1;
+    if (key === 'ArrowLeft' || key === 'ArrowDown') return -1;
+    return 0;
+  }
+
+  /* Arrow keys step 5%, Home/End jump 0/100 (SPEC_SETTINGS.md). */
+  function onSliderKey(e, which) {
+    let next = null;
+    const d = sliderKeyDelta(e.key);
+    if (d) next = (which === 'music' ? musicPct : sfxPct) + d * 5;
+    else if (e.key === 'Home') next = 0;
+    else if (e.key === 'End') next = 100;
+    if (next == null) return;
+    e.preventDefault();
+    const pct = toPct(next);
+    const slider = which === 'music' ? musicSlider : sfxSlider;
+    if (slider) slider.value = String(pct);
+    onSliderInput(which);
+  }
+
   function initVolumeControls() {
     // Cache every element once: syncPanel() runs every animation frame.
     volPanel = document.getElementById('volPanel');
@@ -470,14 +495,21 @@
     musicValEl = document.getElementById('musicVolVal');
     sfxValEl = document.getElementById('sfxVolVal');
     reflectVolumes();
-    if (musicSlider) musicSlider.addEventListener('input', () => onSliderInput('music'));
-    if (sfxSlider) sfxSlider.addEventListener('input', () => onSliderInput('sfx'));
+    if (musicSlider) {
+      musicSlider.addEventListener('input', () => onSliderInput('music'));
+      musicSlider.addEventListener('keydown', (e) => onSliderKey(e, 'music'));
+    }
+    if (sfxSlider) {
+      sfxSlider.addEventListener('input', () => onSliderInput('sfx'));
+      sfxSlider.addEventListener('keydown', (e) => onSliderKey(e, 'sfx'));
+    }
   }
 
   /* Show the sliders only while SOUND is on and the title screen or the pause
      screen is open. When SOUND is off the panel is hidden; the saved levels
      stay in the save and come back when SOUND is on again. */
   function syncPanel(state) {
+    if (typeof state === 'string') lastPanelState = state;
     if (!volPanel) return;
     const menuOpen = !!menuEl && !menuEl.classList.contains('hidden');
     const pauseOpen = !!pauseEl && !pauseEl.classList.contains('hidden');

@@ -74,7 +74,7 @@ test('round 6: corrupt, truncated, oversize and type-swapped saves recover quick
   assert.equal(swapped.difficulty, 'normal');
   assert.equal(swapped.name, '');
   assert.ok(Number.isInteger(swapped.musicVol) && swapped.musicVol >= 0 && swapped.musicVol <= 100, 'huge volume becomes a safe bounded integer');
-  assert.equal(swapped.sfxVol, Core.VOLUME_DEFAULT);
+  assert.equal(swapped.sfxVol, Core.SFX_VOLUME_DEFAULT);
   assert.deepEqual(Array.from(swapped.boonsSeen), []);
   assert.deepEqual(Array.from(swapped.boonsPicked), []);
   assert.equal(swapped.bestScore, 1e9, 'huge finite best score clamps to the ceiling');

@@ -106,7 +106,13 @@ test('CRT and colour fringe default on and save as booleans with the saga settin
 
 test('CRT overlay is one fixed top layer with faint scanlines, vignette, edge shade, roll band and grain', () => {
   // Two full-viewport layers sit after the game stage, and the CRT layer is on top.
-  assert.match(html, /<\/main>\s*\n\s*<!-- Full-viewport effects: colour fringe \(under\) and CRT overlay \(topmost, above all UI\)\. -->\s*\n\s*<div id="fringeOverlay" class="fx-overlay" aria-hidden="true"><\/div>/);
+  // Round 14 adds the settings overlay and glass post layer after the stage; fringe and CRT still sit on top.
+  const mainEnd = html.indexOf('</main>');
+  const glassPos = html.indexOf('id="glassFrame"');
+  const fringePos0 = html.indexOf('id="fringeOverlay"');
+  const crtPos0 = html.indexOf('id="crtOverlay"');
+  assert.ok(mainEnd > 0 && glassPos > mainEnd && fringePos0 > glassPos && crtPos0 > fringePos0, 'post pass and overlays sit after the stage in order');
+  assert.match(html, /<div id="fringeOverlay" class="fx-overlay" aria-hidden="true"><\/div>/);
   assert.match(html, /<div id="crtOverlay" class="fx-overlay" aria-hidden="true">\s*\n\s*<div class="crt-roll"><\/div>\s*\n\s*<div class="crt-grain"><\/div>\s*\n\s*<\/div>/);
   const crt = /#crtOverlay \{([^}]*)\}/.exec(section);
   assert.ok(crt, '#crtOverlay rule');
@@ -255,18 +261,18 @@ test('CRT and fringe switches sit in the one settings panel, clear of the leader
   const crtPos = html.indexOf('id="crtToggle"'), fringePos = html.indexOf('id="fringeToggle"');
   const settingsPos = html.indexOf('id="settingsOverlay"'), volPos = html.indexOf('id="volPanel"');
   const fsPos = html.indexOf('id="fullscreenBtn"');
-  assert.ok(settingsPos > 0 && crtPos > settingsPos && fringePos > crtPos && fringePos < volPos, 'fx switches sit inside the settings panel');
-  assert.ok(fsPos > settingsPos, 'fullscreen button stays outside the settings panel');
-  assert.match(html, /<button class="audio-toggle fx-toggle crt-toggle" id="crtToggle" type="button" aria-label="CRT overlay" title="CRT overlay on" aria-pressed="true">/);
-  assert.match(html, /<button class="audio-toggle fx-toggle fringe-toggle" id="fringeToggle" type="button" aria-label="Colour fringe" title="Colour fringe on" aria-pressed="true">/);
-  assert.match(html, /id="crtToggle"[\s\S]*?<span class="audio-toggle-label">CRT: ON<\/span>/);
-  assert.match(html, /id="fringeToggle"[\s\S]*?<span class="audio-toggle-label">FRINGE: ON<\/span>/);
-  assert.equal((html.match(/class="audio-toggle fx-toggle/g) || []).length, 2, 'exactly two fx switches');
+  assert.ok(settingsPos > 0 && crtPos > settingsPos && fringePos > crtPos && volPos > settingsPos, 'fx switches and sliders sit inside the settings panel');
+  assert.ok(fsPos > 0 && fsPos < settingsPos, 'fullscreen button stays outside the settings panel, inside the stage');
+  assert.match(html, /<button class="settings-switch" id="crtToggle" type="button" aria-label="CRT screen" aria-describedby="crtNote" title="CRT screen on" aria-pressed="true">/);
+  assert.match(html, /<button class="settings-switch" id="fringeToggle" type="button" aria-label="Colour fringe" aria-describedby="fringeNote" title="Colour fringe on" aria-pressed="true">/);
+  assert.match(html, /id="crtToggle"[\s\S]*?<span class="switch-knob"><\/span>/);
+  assert.match(html, /id="fringeToggle"[\s\S]*?<span class="switch-knob"><\/span>/);
+  assert.equal((html.match(/class="settings-switch"/g) || []).length, 5, 'five effect switches plus the sound switch');
   // The panel shows both switches as pixel controls and never puts them over the HUD or touch controls.
-  assert.match(css, /\.settings-card \.audio-toggle,[\s\S]*?\.settings-card \.fx-toggle \{[^}]*display: inline-flex;/);
-  assert.match(css, /\.settings-card \.fx-toggle \{[^}]*display: inline-flex;/);
-  assert.match(css, /\.settings-card \.fx-toggle \.audio-toggle-label \{[^}]*display: inline-block;/);
-  assert.match(css, /\.settings-card \.fx-toggle\.off \{[^}]*color: #b09e84;/);
+  assert.match(css, /\.settings-card \.settings-switch,|\.settings-switch \{[^}]*width: calc\(64 \* var\(--u\)\);[^}]*height: calc\(32 \* var\(--u\)\);/s);
+  assert.match(css, /\.settings-switch::before \{[^}]*background: #8f1418;[^}]*border: calc\(3 \* var\(--u\)\) solid #b5382c;/s);
+  assert.match(css, /\.settings-switch\.off::before \{ background: #0a0606; border-color: #46372d; \}/);
+  assert.match(css, /\.settings-switch\.off \.switch-knob \{[^}]*background: #b09e84;/s);
   assert.equal(/\.hud\.show ~ \.fx-toggle/.test(css), false, 'no loose fx switch over the HUD/touch controls');
   assert.equal(/\.crt-off\s+#crtToggle|\.fringe-off\s+#fringeToggle/.test(section), false, 'switches stay clickable when their layer is off');
 
@@ -287,7 +293,7 @@ test('CRT and fringe switches sit in the one settings panel, clear of the leader
   ctx.initFringeToggle();
   assert.equal(buttons.crtToggle.label.textContent, 'CRT: ON');
   assert.equal(buttons.crtToggle.getAttribute('aria-pressed'), 'true');
-  assert.equal(buttons.crtToggle.title, 'CRT overlay on');
+  assert.equal(buttons.crtToggle.title, 'CRT screen on');
   assert.equal(buttons.fringeToggle.label.textContent, 'FRINGE: ON');
   assert.equal(buttons.fringeToggle.getAttribute('aria-pressed'), 'true');
   assert.equal(buttons.fringeToggle.title, 'Colour fringe on');
@@ -303,7 +309,7 @@ test('CRT and fringe switches sit in the one settings panel, clear of the leader
   assert.equal(buttons.crtToggle.classList.contains('off'), true);
   assert.equal(buttons.crtToggle.label.textContent, 'CRT: OFF');
   assert.equal(buttons.crtToggle.getAttribute('aria-pressed'), 'false');
-  assert.equal(buttons.crtToggle.title, 'CRT overlay off');
+  assert.equal(buttons.crtToggle.title, 'CRT screen off');
   assert.equal(ctx.save.fringe, true, 'CRT switch does not change fringe');
   // Turn fringe off.
   buttons.fringeToggle.click();
