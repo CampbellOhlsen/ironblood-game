@@ -85,7 +85,7 @@ function loadTransform(reducedMotion) {
 }
 
 function boss(key, over) {
-  return Object.assign({ key, phase: 2, state: 'recover', transformOn: true, faceX: 1 }, over || {});
+  return Object.assign({ key, phase: 2, state: 'recover', faceX: 1 }, over || {});
 }
 
 test('all ten boss overlays draw back and front without errors and allocate no gradients on warm frames', () => {
@@ -140,12 +140,11 @@ test('all ten overlays share one canvas gradient cache without warm allocations'
   assert.equal(log.linear, 0, 'a warm all-ten frame allocates no linear gradients');
 });
 
-test('phase 1, dying bosses and the F4 toggle-off state draw nothing', () => {
+test('phase 1 and dying bosses draw nothing; phase 2 always transforms', () => {
   const { api } = loadTransform(false);
   const states = [
-    { phase: 1, state: 'idle', transformOn: true },
-    { phase: 2, state: 'dying', transformOn: true },
-    { phase: 2, state: 'recover', transformOn: false }
+    { phase: 1, state: 'idle' },
+    { phase: 2, state: 'dying' }
   ];
   for (const key of BOSSES) {
     for (const state of states) {
@@ -157,6 +156,9 @@ test('phase 1, dying bosses and the F4 toggle-off state draw nothing', () => {
       assert.equal(log.fill + log.stroke + log.drawImage + log.radial + log.linear, 0, key + ' makes no paint calls');
     }
   }
+  const legacyLog = newLog();
+  api.drawBack(mockContext(legacyLog), boss('skarn', { phase: 2, state: 'recover', transformOn: false }), 4);
+  assert.ok(legacyLog.calls.length > 0, 'a legacy flag cannot turn the phase-2 overlay off');
 });
 
 test('reduced motion freezes overlay animation at T=0', () => {

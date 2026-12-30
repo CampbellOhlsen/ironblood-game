@@ -277,7 +277,6 @@ test('touch buttons keep their owning pointer across fingers and blur releases t
   const sandbox = {
     console, Math, CHARGE_HOLD_DELAY: 0.18,
     performance: { now: () => 1000 },
-    devPanelOpen: () => false,
     input: { keys: new Set(['KeyA']), mx: 0, my: 0, mouseDown: true, touchMoveX: 0, touchMoveY: 0, touchAttack: false, mouseBlock: false, touchBlock: true, tapQueued: 2 },
     net: { dashRequest: true },
     players: [{ netIsRemote: false, charging: true, chargeT: 2, chargeHoldT: 1, chargeReadyT: 1, chargeExpiredHold: true, tapQueued: 2, blocking: true, blockT: 1 }],

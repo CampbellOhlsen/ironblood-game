@@ -423,15 +423,14 @@
     const mst = IB.Draw && IB.Draw.markerStyle ? IB.Draw.markerStyle(r.style, 'ring') : null;
     return mst ? mst.color : (r.color || '#ff8a3a');
   }
-  function drawRingBlades(c, r, col) {
-    const radius = r.r;
+  function drawRingBlades(c, r, col, radius, age) {
     const n = clamp(Math.round(TAU * radius / 46), 8, 44);
     const sc = clamp((r.thickness || 20) / 17, .8, 1.7);
-    const spin = (r.age || 0) * 1.9;
+    const spin = age * 1.9;
     for (let i = 0; i < n; i++) {
       const a = spin + i / n * TAU;
       draw(c, 'wind', Math.cos(a) * (radius - 2), Math.sin(a) * (radius - 2), {
-        frame: Math.floor(((r.age || 0) * 20 + i * 3) % 6),
+        frame: Math.floor((age * 20 + i * 3) % 6),
         rot: a + Math.PI * .5,
         scale: sc,
         color: col,
@@ -442,17 +441,18 @@
   function drawRing(c, r, t) {
     if (!loaded.wind) return false;
     const col = ringColor(r);
-    const radius = r.r;
+    /* Match Art.drawRing's wire-rounded geometry so host and guest blades and
+       bands land on the same cells and animation frame. */
+    const x = Math.round(r.x), y = Math.round(r.y);
+    const radius = Math.round(r.r * 10) / 10;
+    const age = Math.round((r.age || 0) * 100) / 100;
     if (radius < 8) return false;
+    if (IB.Draw && IB.Draw.pixelRingBand) {
+      IB.Draw.pixelRingBand(c, x, y, radius, Math.max(6, (r.thickness || 20) * 1.6), col, .2, 'lighter');
+    }
     c.save();
-    c.translate(r.x, r.y); c.scale(1, GYS);
-    c.save();
-    c.globalCompositeOperation = 'lighter';
-    c.strokeStyle = rgba(col, .2);
-    c.lineWidth = Math.max(6, (r.thickness || 20) * 1.6);
-    c.beginPath(); c.arc(0, 0, radius, 0, TAU); c.stroke();
-    c.restore();
-    drawRingBlades(c, r, col);
+    c.translate(x, y); c.scale(1, GYS);
+    drawRingBlades(c, r, col, radius, age);
     c.restore();
     return true;
   }

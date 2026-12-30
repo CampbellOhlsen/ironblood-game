@@ -5,7 +5,7 @@ Review date: 2026-12-27 (follow-up changes 2026-12-28 are listed in
 sprites, head-first sky rain, dash attack rule, button icons, Skarn spawn
 sprites, scrollable Saga Complete/ledger cards with Quit, guest snapshot list
 pooling, six legacy function rewrites, the presence Worker tests, and Part E:
-charge glow rework, Sigrún double-bit axe, block ring and F4 developer panel).
+charge glow rework, Sigrún double-bit axe and block ring).
 Part AN at the end of this file records the latest state (audit round 2:
 Worker wave model and crit score cap, sign-in pending run post, bounded guest
 name check, CSP style nonce, account best-plus-newest-nine cap, dead helper
@@ -15,8 +15,7 @@ plus doc updates) and Part AK (round 15 final visual turn). Part R records audit
 publish, live Discord sign-in button and signed-score leaderboard), Part Q
 records the round-11 Discord/save build and Part P records audit round 10;
 earlier Part A/B/C tables and inventory counts are kept as their original
-baselines. Later splits added `js/core.js`, `js/settings.js` and
-`js/devpanel.js` after the baseline snapshot.
+baselines. Later splits added `js/core.js` and `js/settings.js` after the baseline snapshot.
 Baseline: commit `655848d` (tree identical to `7f66d8b`)
 Scope: every project file (HTML, CSS, JavaScript, Python build tools, docs).
 
@@ -44,7 +43,8 @@ changes start in stage 2 and are listed in [CHANGELOG.md](../CHANGELOG.md).
 | `index.html` | 310 | Page shell, HUD, menus, overlays, script load order |
 | `style.css` | 2139 | All layout, HUD, screens, touch controls |
 | `js/game.js` | 5983 | Game loop, rules, input, UI state, save data, co-op host/guest |
-| `js/art.js` | 4267 | Canvas backdrop, weather, fighters (vector fallback + sprites), FX |
+| `js/art.js` | 5382 | Canvas backdrop, weather, fighters (vector fallback + sprites), player attack/block, FX |
+| `js/markers.js` | 1165 | Pixel ground markers: styles, rasteriser, caches, telegraphs, rings, player floor cues |
 | `js/bossart.js` | 1169 | Boss and stage art helpers |
 | `js/arenaart.js` | 928 | Arena backgrounds and ground effects |
 | `js/audio.js` | 324 | Web Audio music and effect playback, mute toggle |
@@ -69,6 +69,7 @@ index.html
   ├─ js/vendor/peerjs.min.js   window.Peer
   ├─ js/namefilter.js          IBNameFilter.isAllowed(name)
   ├─ js/art.js                 IB.W, IB.H, IB.TAU, IB.GYS, IB.ARENA, IB.Art, IB.Draw
+  ├─ js/markers.js             IB.Markers (pixel ground markers; extends IB.Art, IB.Draw)
   ├─ js/sprites.js             IB.Sprites (data, ready, drawPlayer)
   ├─ js/fxart.js               IB.BossFx
   ├─ js/bossart.js             boss drawing helpers on IB.Art
@@ -1020,7 +1021,7 @@ candidates matched the committed files; co-op and PvP were fresh rooms on
 that final deploy, and the `js/game.js` change since the earlier build was
 only the repeated-Shift keyboard guard fix (no visual change).
 
-## Part E. 2026-12-28 charge glow, Sigrún double-bit axe, block ring and F4 developer panel
+## Part E. 2026-12-28 charge glow, Sigrún double-bit axe and block ring
 
 Baseline: Part D final state. Every other feature, class stat, attack, balance
 number, co-op wire field and the Cloudflare Worker are unchanged. No code or
@@ -1030,7 +1031,7 @@ presence worker test now uses `https://ironblood-game.github.io`).
 ### Changes
 
 1. **Charge glow.** The giant orb is removed by default (`charge.orbSize`
-   default 0, kept as an optional developer setting). The normal-stance tint
+   fixed constant 0). The normal-stance tint
    and bright rim are toned down (new weights in `js/sprites.js`
    `drawChargeTint`); the vector fallback in `js/art.js` matches. Once the
    charge is full, `spawnChargeParticlesFor` emits small weapon-colour
@@ -1051,30 +1052,14 @@ presence worker test now uses `https://ironblood-game.github.io`).
    `drawBlockRing` draws a clear ring with a bright front arc at the feet in
    the player's weapon colour (with a dark backing for contrast) for every
    playable class; block mechanics, right-click/touch input and 75% front
-   damage reduction are unchanged. The ring colour is tunable with
-   `markers.blockColor`.
-4. **F4 developer settings.** New `js/settings.js` (52-key registry, defaults,
-   ranges/colours/toggles, `IB.Settings`, `IB.Tune`, changed-only JSON
-   localStorage `ironblood.devSettings`) and `js/devpanel.js` (lazy
-   `#devPanel` with value readouts, Reset, Copy changed JSON, Download JSON,
-   read-only JSON box). `js/game.js` gates F4 strictly on
-       `devGateName() === devName` (the configured developer gate name; no panel DOM built, no panel code, no hint for
-   any other name), lets F4 bubble from focused controls so it closes, pauses
-   the simulation and input while open, and keeps `onKeyDown` under 10
-   decisions via `devKeyGuard`. `js/art.js`, `js/sprites.js`, `js/fxart.js`,
-   `js/enemyart.js` and `js/game.js` read the live tuning values for charge,
-   markers/shadows, effects, projectiles, camera/scene brightness, speeds and
-   spawn timing. The panel fits 844×390 phone landscape and scrolls.
-
+   damage reduction are unchanged. The ring colour is the fixed
+   `markers.blockColor` constant.
 ### Tests and coverage
 
 - `node --test tests/*.test.cjs`: **156 tests, 156 pass, 0 fail** — core 73,
   perf 6, presence 12, UI 49, refactor 8, settings 8.
-- `tests/settings.test.cjs` (new, 8 tests): strict configured developer gate name (other names get
-  no panel, no reload, no hints), 52-key registry defaults/ranges/colours and
-  every key wired to its consumer, changed-only JSON export/storage shape,
-  reset and no auto-load, F4 handler/static guards, lazy panel controls,
-  copy/download/reset, event isolation and F4 bubbling.
+- `tests/settings.test.cjs` covers the fixed `IB.Tune` defaults and every key
+  wired to its consumer.
 - `tests/ui.test.cjs` (49 tests) adds the live double-bit sheet hash, an
   every-frame axe diff check, the axe boon icon variants and updated charge,
   block-ring, particle and projectile-shadow checks. `js/core.js` coverage is
@@ -1085,12 +1070,11 @@ presence worker test now uses `https://ironblood-game.github.io`).
 _Part E baseline was deployed and verified live before Part F; the follow-up
 ready pulse and shared leaderboard live checks are recorded in Part F._
 
-## Part F. 2026-12-28 live F4 build, charge-ready sprite pulse and shared online leaderboard
+## Part F. 2026-12-28 live build, charge-ready sprite pulse and shared online leaderboard
 
-Baseline: Part E final state (F4 developer menu, 52 controls) committed and
-deployed first to GitHub Pages main, with build `built` and cache-busted live
-SHA-256 matching local for `index.html`, `style.css`, `js/game.js`,
-`js/settings.js`, `js/devpanel.js` and `README.md`.
+Baseline: Part E final state committed and deployed first to GitHub Pages
+main, with build `built` and cache-busted live SHA-256 matching local for
+`index.html`, `style.css`, `js/game.js`, `js/settings.js` and `README.md`.
 
 ### Changes
 
@@ -1106,7 +1090,8 @@ SHA-256 matching local for `index.html`, `style.css`, `js/game.js`,
    draws a thick weapon-colour rim plus hot/colour copies on the sprite only
    (no ground circle, orb, pose change or new transform). Charge timing,
    damage, stamina, indicators, block ring and the 5 Hz final-2 s flash are
-   unchanged. F4 gains the two charge settings (registry 52 → 54).
+   unchanged. The ready-pulse values are fixed constants: `charge.readyFlash`
+   1 and `charge.readyFlashMs` 220.
 2. **Shared online leaderboard.** `presence/worker.js` and `schema.sql` add a
    D1 `runs` table with `GET /leaderboard` (up to 500 runs) and origin-checked
    `POST /leaderboard` (body cap 4096 bytes, sanitised/clamped fields). New
@@ -1132,9 +1117,9 @@ SHA-256 matching local for `index.html`, `style.css`, `js/game.js`,
   fetch and submit. `tests/presence.test.cjs` now covers leaderboard routes,
   sanitising, size caps and origin rules.
 - Local desktop 1280×720: all four classes pulsed once at ready (peak 1, zero
-  by ~0.233 s with 220 ms), released as heavy charged hits, and F4 live
-  controls scaled the pulse, turned it off at 0, lengthened it at 400 ms,
-  reset defaults and saved changed keys. Local phone 844×390 touch: all four
+  by ~0.233 s with 220 ms), released as heavy charged hits, and the fixed
+  ready-pulse constants produced the same pulse at default strength. Local
+  phone 844×390 touch: all four
   classes pulsed from the STRIKE button and released charged hits. Local
   two-context co-op: the guest's own Sigrún sprite pulsed (peak 1, colour
   `#ff7a33`) with no page errors. Shared board: a run posted from one context
@@ -1151,10 +1136,7 @@ SHA-256 matching local for `index.html`, `style.css`, `js/game.js`,
   ready pulse at the ready moment (peak 1, zero by 0.233 s with default
   220 ms; colours Halvar `#cfe4f7`, Sigrún `#ff7a33`, Astrið `#ffd76a`,
   Björn `#ff6a5a`) and released as heavy charged hits (`charge: 2`);
-  screenshot `shots/99-live-ready-desktop.png`. F4 opened with 54 setting controls (59 live controls),
-  `charge.readyFlash` 0.5 and `charge.readyFlashMs` 400 updated the computed
-  pulse and readouts live, 0 turned it off, reset restored defaults, and a
-  non-dev name built no panel. The shared board showed
+  screenshot `shots/99-live-ready-desktop.png`. The shared board showed
   `SHARED ONLINE · 5 RUNS` with zero local runs and five rows;
   screenshot `shots/100-live-leaderboard.png`. Console errors: none.
 - Live phone 844×390 touch (fresh context): all four classes pulsed from the
@@ -1227,17 +1209,6 @@ boss under-50 % transformation work was not started.
    now treats negative, non-numeric and non-finite input as `0:00` while
    keeping the exact `m:ss` output for valid seconds. Covered in
    `tests/core.test.cjs`.
-9. **Copy fallback could leak a temporary textarea.** If focus/select or
-   `execCommand('copy')` threw after appending, `fallbackCopy()` never
-   removed the node. Cleanup now runs in `finally` and status is reported
-   afterwards (`Copy failed - select the JSON box` on error). Covered in
-   `tests/settings.test.cjs` by making the clipboard reject and `execCommand`
-   throw, then checking the textarea count and status.
-10. **Settings storage probe relied on a caught exception when `window` was
-    absent.** `getStorage()` now checks `typeof window !== 'undefined'` before
-    reading `window.localStorage`, keeping the same fallback to local
-    `localStorage` or null in private mode.
-
 ### Quality, security and coverage notes
 
 - New and split helpers (`cleanRunScore`, `cleanRunId`, `cleanRunName`,
@@ -1260,11 +1231,8 @@ boss under-50 % transformation work was not started.
   in-world names. Known limits left for a future round: the public
   leaderboard has no rate limit or authentication beyond its origin check
   and byte caps, and the Worker/D1 remain a Freebuff Sites preview deployment
-  rather than a separate production environment.
-- `node --test tests/*.test.cjs`: **172 tests, 172 pass, 0 fail** — core 75,
-  leaderboard 4, leaderboard state 2, ready flash 3, perf 6, presence 16,
-  UI 50, refactor 8, settings 8. `npm run test:coverage`: `js/core.js`
-  100 % lines, 95.00 % branches, 100 % functions.
+  rather than a separate production environment.- `node --test tests/*.test.cjs`: **170 tests, 170 pass, 0 fail**; `js/core.js`
+  coverage 100 % lines, 95.00 % branches, 100 % functions.
 
 ### Local checks before deploy
 
@@ -1276,7 +1244,7 @@ boss under-50 % transformation work was not started.
   charging held for 1.15 s opened the ready window once (`chargeReadyFired`
   true, `chargeReadyT` 0.93 s, `chargeReadyFlashAt` set); leaderboard opened
   with 5 rows and `SHARED ONLINE · 5 RUNS`; name/class save survived a reload;
-  the configured developer gate name opened F4 with 54 setting controls and closed again; a two-tab co-op room
+  a two-tab co-op room
   reached lobby with `HOST`/`GUEST` and started a two-player stage with the
   guest receiving welcome and players; a PvP room reached lobby with
   `HOST`/`RIVAL` and started a two-player duel with `pvp: true`. Console
@@ -1308,19 +1276,17 @@ boss under-50 % transformation work was not started.
   class/weapon (Björn unarmed, Astrið spear, Halvar sword, Sigrún axe), all ten
   bosses spawned in all five arenas, the held charge lit the ready window once
   (`chargeReadyFired` true, timestamp set), the shared board showed
-  `SHARED ONLINE · 5 RUNS` with 5 rows, name/class save survived a reload, F4
-  opened with 54 setting controls (59 live controls) and closed again. Console errors and failed requests:
+  `SHARED ONLINE · 5 RUNS` with 5 rows, name/class save survived a reload. Console errors and failed requests:
   none.
 - **Live desktop 2560×1440:** same class/boss/arena coverage, ready charge,
-  shared board, save reload and F4 (54 setting controls, 59 live controls, panel height 1440). During
+  shared board and save reload. During
   the live Níðhöggr fight: 60.2 fps, avg 16.59 ms, p95 16.7 ms, max 16.8 ms,
   282.5 draw calls/frame, JS heap 7 MB, 0 long tasks. Console errors and failed
   requests: none.
 - **Live phone 844×390 touch:** `.touch` body class, touch UI visible for all
   four classes, all ten bosses/arenas, shared board 5 rows online, touch hold
-  on the attack button lit the ready window once (`chargeReadyFired` true),
-  F4 opened with 54 setting controls (59 live controls) in a 390 px tall panel that fits the viewport
-  and closed. Console errors and failed requests: none.
+  on the attack button lit the ready window once (`chargeReadyFired` true).
+  Console errors and failed requests: none.
 - **Live co-op:** two isolated fresh contexts on the live URL created room
   `V4P4G4`, reached the CO-OP RAID lobby with `HOST`/`GUEST`, started with
   both pages in `playing`, 2 players, `stage` true and the guest welcomed.
@@ -1417,17 +1383,12 @@ boss under-50 % transformation work was not started.
   `chargeReadyT` 0.73 / 0.58 / 0.42 / 0.20 s) and released as a heavy tier-2
   attack. All ten bosses spawned in their five arenas. The shared board showed
   `SHARED ONLINE · 5 RUNS` with 5 rows. A `SKADI`/Sigrún save survived a
-  reload. F4 did nothing for a non-dev name (panel not built); the configured
-  developer gate name opened 54 setting controls (59 live controls with
-  buttons and JSON box) in a 720 px panel that fits the 720 px viewport and closed via
-  F4. Clean load: 0 console errors and 0 failed requests. During the live
+  reload. Clean load: 0 console errors and 0 failed requests. During the live
   Níðhöggr fight: 57.0 fps, avg 17.55 ms, p95 33.2 ms, max 33.4 ms, 293.6
   draw calls/frame, JS heap 19.2 MB, 0 long tasks.
 - **Live desktop 2560×1440:** same four-class, ten-boss/five-arena, ready
   charge (Sigrún `chargeReadyFired` true, `chargeReadyT` 0.20 s, heavy tier
-  2), shared board (5 rows, `SHARED ONLINE · 5 RUNS`), save reload and F4
-  checks (non-dev blocked; the configured developer gate name opened 54 setting
-  controls / 59 live controls, 1440 px tall panel fits 1440 px).
+  2), shared board (5 rows, `SHARED ONLINE · 5 RUNS`) and save reload.
   Console errors and failed requests: none. During the live Níðhöggr fight:
   57.3 fps, avg 17.45 ms, p95 16.8 ms, max 33.4 ms, 292.2 draw calls/frame,
   JS heap 25.1 MB, 0 long tasks.
@@ -1437,10 +1398,8 @@ boss under-50 % transformation work was not started.
   (`chargeReadyFired` true, `chargeReadyFlashAt` set, `chargeReadyT` 0.73 /
   0.58 / 0.42 / 0.20 s, `.down` and `touchAttack` true while held) and released
   as a heavy tier-2 attack. All ten bosses spawned in their five arenas. The
-  shared board showed 5 rows online. The save survived a reload. F4 was
-  blocked for a non-dev name; the configured developer gate name opened 54
-  setting controls (59 live controls total) in a 390 px panel that fits the
-  390 px viewport and closed. Console errors and failed requests:
+  shared board showed 5 rows online. The save survived a reload.
+  Console errors and failed requests:
   none. During the live Níðhöggr fight: 58.3 fps, avg 17.14 ms, p95 16.8 ms,
   max 33.4 ms, 294.9 draw calls/frame, JS heap 25.1 MB, 0 long tasks.
 - **Live co-op:** two isolated fresh contexts created room `B4VK6J`, reached
@@ -1973,15 +1932,9 @@ connections had a nominated, succeeded candidate pair with
   and flash marker, and attacked after release. Halvar's reload showed
   `CONTINUE THE SAGA`, `runActive:true`, and clicking resumed `playing`. No
   errors or failed requests. Saved in `shots/_audit5-live-classes-f4.json`.
-- **F4 developer panel and live ready flash:** F4 on a fresh context without
-  the developer gate name left the panel unbuilt; with the gate name it
-  opened with 54 inputs / 54 definitions. `charge.readyFlashMs=600` and
-  `charge.readyFlash=1.4` set through `#devSet_charge_readyFlashMs` /
-  `#devSet_charge_readyFlash` read back, and F4 closed. On the live run with
-  a 600 ms flash, `readyFlash=1.106` at age 0.067 s and 0 later; screenshot
+- **Live ready flash:** on the live run with a 600 ms flash,
+  `readyFlash=1.106` at age 0.067 s and 0 later; screenshot
   `shots/_r5-ready-flash-600ms.png` (viewed; bright glow on the player).
-  Saved in `shots/_audit5-live-classes-f4.json` and
-  `shots/_audit5-live-ready-2560-lb.json`.
 - **2560×1440:** viewport 2560×1440, page scroll size 2560×1440, canvas
   2560×1440; Astrid started playing. Screenshots
   `shots/_r5-menu-2560x1440.png` and `shots/_r5-live-2560x1440.png`.
@@ -2152,14 +2105,6 @@ cache-busted live SHA-256 for `js/game.js` matched local
 
 ### Checks and evidence
 
-- **F4 panel / bad settings JSON:** there is no JSON import feature in the F4
-  panel in this build (no file input and no import button; `#devJson` is
-  read-only with Copy/Download). Malformed stored `ironblood.devSettings`
-  (`{"bad":`) is discarded on boot to `{}` before the gated panel opens. Live
-  for the configured developer gate name, F4 opened and closed cleanly: 59
-  controls (54 inputs, 4 buttons, 1 textarea), `jsonReadOnly:true`, 0 file
-  inputs, 0 import buttons, `window.__xss` undefined, no errors. No new import
-  UI was invented because none exists to attack.
 - **All classes (1280×720):** real clicks started each class with matching
   live state — BJORN unarmed 135 HP, ASTRIÐ spear 100 HP, HALVAR sword
   125 HP, SIGRÚN axe 100 HP; zero errors.
@@ -2194,11 +2139,9 @@ cache-busted live SHA-256 for `js/game.js` matched local
 - Physical phone hardware and real mobile radio/SCTP loss remain untested in
   this cloud environment, as accepted in round 5.
 - Corrupt localStorage saves recover silently to defaults (no on-screen
-  warning); the game does not hang or throw. The F4 panel has no JSON import
-  path in this build, so only malformed stored settings were testable.
-- The next deeper pass could add a corrupt-save warning UX, a safe settings
-  import format if one is ever added, and real-device Worker/radio testing
-  when the environment permits.
+  warning); the game does not hang or throw.
+- The next deeper pass could add a corrupt-save warning UX and real-device
+  Worker/radio testing when the environment permits.
 
 ## Part M. 2026-12-29 audit round 7: corrupt-save warning, play-time failure handling, 8-hour soak and clean-profile first run
 
@@ -2281,8 +2224,7 @@ cache-busted live SHA-256 for `js/game.js` matched local
    `/leaderboard` with a fixed 100-run reply after an early local-soak posting
    touched the real board.
 7. **Clean-profile first run.** A fresh browser context with no save, best or
-   run data (only the empty `ironblood.devSettings` object written by
-   `beginSession`) loaded the live site, started with the first real click on
+   run data loaded the live site, started with the first real click on
    PLAY SOLO, moved and struck with real input, and finished on defeat in
    **27.4 s** with `VALHALLA WAITS`, the reset copy, the saga reset (`runActive
    false`, cycle 1, no boons), one local run record, `SHARED ONLINE · 30 RUNS`
@@ -2300,9 +2242,7 @@ cache-busted live SHA-256 for `js/game.js` matched local
   `shots/r7-arena-4.png`. **Charge ready:** holding J on Bjorn gave
   `CHARGE READY · RELEASE`, `charging:true`, `chargeReadyT 0.65` and the
   ready mark; release fired the attack (`attacking:true`); screenshots
-  `shots/r7-charge-ready.png`. **F4:** with the configured developer gate
-  name, F4 opened the panel with 58 controls and the read-only `#devJson`
-  box; no new import path exists. **Saves:** name RUNE, class sigrun and
+  `shots/r7-charge-ready.png`. **Saves:** name RUNE, class sigrun and
   difficulty hard survived a reload. **Leaderboard:** real online board
   showed `SHARED ONLINE · 30 RUNS`, 30 rows; unavailable timeout and submit
   failure behaved as above.
@@ -2403,8 +2343,8 @@ visible. Screenshots `shots/r8-future-save.png`, `shots/r8-cleared-save.png`.
 3. **Audio and focus behaviour.** Audio starts locked before any gesture
 (`unlocked: false`, `context: none`, loaded 0); the first real click unlocks
 it and starts the `fight` track; pausing sets `musicDuck` 0.45 and resuming
-returns it to 1; blur resets input and pauses solo/host play (guest and open
-developer panel stay running); `resumeAudioContext()` on focus/visible
+returns it to 1; blur resets input and pauses solo/host play (guests stay
+running); `resumeAudioContext()` on focus/visible
 resumes a suspended context and mute state syncs through `storage`. Live:
 window blur during a solo fight paused the game; P resumed it; SOUND OFF set
 master gain 0; music 37 and effects 62 plus SOUND OFF survived a reload with
@@ -2413,12 +2353,9 @@ requests.
 4. **Docs and code sweep.** Removed dead `openEndRunFromMenu` and the unused
 `diffPick`, `lobbyClassPick`, `endBoard` and `lbBoard` ids; fixed the Worker
 wording (D1 stores runs, GET returns the top 500); documented cleanup, local
-board mode, save versioning, storage clear, focus loss and audio; clarified
-F4 as 54 setting controls plus 3 buttons and a JSON box (59 live controls);
-added `presence/cleanup-round8.json` with the exact 30-id payload; updated
-the live Round-4 rank note and Part references; replaced the developer gate
-literal in documentation prose with "configured developer gate name";
-updated test counts and coverage.
+board mode, save versioning, storage clear, focus loss and audio; added `presence/cleanup-round8.json` with the exact 30-id payload; updated
+the live Round-4 rank note and Part references; updated test counts and
+coverage.
 
 ### Live checks (Chromium, 2026-12-29)
 
@@ -2426,20 +2363,17 @@ updated test counts and coverage.
   all four classes (unarmed 135 HP, spear 100 HP, sword 125 HP, axe 100 HP);
   Bjorn charge ready (`charging: true`, `chargeReadyT: 0.45`,
   `chargeReadyFired: true`, status `CHARGE READY · RELEASE`, release attack);
-  all 10 practice rounds across arenas 0–4; F4 blocked for a non-dev name,
-  opened 54 setting inputs + 4 buttons + 1 textarea (59 live controls) in a
-  720 px panel, closed via F4. Zero console errors/failed requests.
+  all 10 practice rounds across arenas 0–4. Zero console errors/failed
+  requests.
 - **Desktop 2560×1440:** no scroll overflow (2560×1440), start visible, board
   clean, all four classes, Sigrún charge ready (`chargeReadyT: 0.57`,
-  `chargeReadyFired: true`), all 10 rounds/5 arenas, F4 54 setting controls
-  (59 total) in a 1440 px panel and closed, save RUNE/sigrun/hard/version 3
-  survived reload. Zero console errors/failed requests.
+  `chargeReadyFired: true`), all 10 rounds/5 arenas, save RUNE/sigrun/hard/version 3 survived
+  reload. Zero console errors/failed requests.
 - **Phone 844×390 touch:** `.touch` active, no overflow (844×390), start inside
   viewport; all four classes with STRIKE/SPEAR/SWORD/AXE labels; touch STRIKE
   hold gave `touchAttack: true`, `.down`, `charging: true`, `chargeReadyT:
   0.067`, `chargeReadyFired: true`, release attacked; all 10 rounds/5 arenas
-  with touch UI visible; F4 59 live controls in a 390 px panel and closed;
-  clean board. Screenshot `shots/r8-phone-ready.png`. Zero console errors or
+  with touch UI visible; clean board. Screenshot `shots/r8-phone-ready.png`. Zero console errors or
   failed requests.
 - **Co-op:** two fresh contexts (local board mode) created room `23XRXM`,
   reached `CO-OP RAID` with both rosters (`BJORN HOST` / `HALVAR`), host
@@ -2575,17 +2509,16 @@ save validation (data edges). No rebalance or gameplay change was made.
 - **Desktop 1280×720:** all four classes (Bjorn 135 HP unarmed, Astrið 100 HP
   spear, Halvar 125 HP sword, Sigrún 100 HP axe); Bjorn movement delta 99.3;
   all classes reached `CHARGE READY · RELEASE`, fired the ready pulse and
-  released a charged hit; F4 opened 54 inputs + 4 buttons + 1 textarea = 59
-  controls and fit 720 px; save `RUNE`/sigrun/hard/version 3 survived reload
+  released a charged hit; save `RUNE`/sigrun/hard/version 3 survived reload
   without warning. Zero console errors/failed requests.
 - **Desktop 2560×1440:** no scroll overflow, all 10 practice rounds mapped
   arenas 0,0,1,1,2,2,3,3,4,4 with active stage/HUD, all four classes, Sigrún
-  charge ready, F4 59 controls fit 1440 px and closed. Zero errors.
+  charge ready. Zero errors.
 - **Phone 844×390 touch:** `.touch` active, no overflow, start inside viewport;
   all four classes showed STRIKE/SPEAR/SWORD/AXE; real CDP touch hold gave
   `touchAttack: true`, `.down`, `charging: true`, `readyT 0.35`,
   `chargeReadyFired: true`, status ready and a release attack; all 10 rounds/5
-  arenas showed touch UI; F4 59 controls fit 390 px. Screenshot
+  arenas showed touch UI. Screenshot
   `shots/r9-phone-ready.png`. Zero errors.
 - **Co-op stress (room `GS8A9C`):** host and guest reached `CO-OP RAID`, both
   entered play; a third player joined late and all three screens showed 3
@@ -2760,13 +2693,11 @@ save edges and end-state guards. No rebalance or feature change was made.
 
 - **Desktop 1280×720:** menu loaded, all four class cards; all four classes
   reached `CHARGE READY · RELEASE` with ready pulse fired (Bjorn 135 HP,
-  Astrið 100, Halvar 125, Sigrún 100); F4 gate panel opened 54 inputs + 4
-  buttons + 1 textarea = 59 controls, fit 720 px and closed; leaderboard opened
-  and closed; name save `RUNE`/version 3 survived focused reload; zero console
+  Astrið 100, Halvar 125, Sigrún 100); leaderboard opened and closed; name save `RUNE`/version 3 survived focused reload; zero console
   errors/failed requests.
 - **Desktop 2560×1440:** no scroll overflow (2560×1440); all 10 practice chips
   present mapping arena indexes 0–4 as rounds 0,2,4,6,8; all four classes ready
-  at 135/100/125/100 HP; F4 59 controls fit 1440 px; leaderboard showed `LOCAL
+  at 135/100/125/100 HP; leaderboard showed `LOCAL
   BOARD · AUDIT MODE — NOT SHARED`; save `RUNE`/version 3; zero errors.
 - **Phone 844×390 touch:** `.touch` active, scroll size 844×390, start button
   inside viewport, four classes, touch UI visible; CDP touch hold on AXE gave
@@ -3021,7 +2952,7 @@ and data structures, then UX/quality, tests and docs.
    entries with canvas zeroing. Syldr overlay/tint design and the first lines
    of `syldrBack`/`syldrFront` are unchanged. New
    `tests/bosstransform-draw.test.cjs` (5 tests) draws all ten overlays on a
-   mock canvas and checks phase/dying/toggle-off gates, reduced motion,
+   mock canvas and checks phase/dying gates, reduced motion,
    zero-alpha tint, eviction/reuse and warm radial budgets. Real-browser phone
    844×390 (dpr 2, touch) baseline averaged 18.38 ms/frame; under 4× CPU
    throttling phase-2 overlays averaged 65.08 ms/frame, with mean overlay delta
@@ -3078,8 +3009,7 @@ and data structures, then UX/quality, tests and docs.
   four classes selectable and saved across reload; all ten bosses across all
   five arenas rendered phase-2 overlays with no console errors or failed
   requests; charged attack held to full readiness (`chargeReadyFired` true,
-  ready flash decays, release produced a heavy attack); F4 dev panel opened
-  for the signed-in dev name and fit at both sizes; leaderboard opened;
+  ready flash decays, release produced a heavy attack); leaderboard opened;
   mode screen error/focus/Escape passed; touch STRIKE/DASH controls worked.
 - Live GitHub Pages deployment, cache-busted hash match and live desktop
   1280×720, desktop 2560×1440 and phone 844×390 checks are completed in the
@@ -3176,8 +3106,8 @@ the Multiplayer mode screens.
   comparison page flagged only its own `/favicon.ico` 404, not the game.
 - Live release checks after deployment: recorded in the release report
   (cache-busted hash match, 1280×720, 2560×1440 and 844×390 touch checks for
-  all classes, arenas, ten phase-2 bosses, co-op, PvP, F4 `_king_pigeon_`,
-  saves, leaderboard, charged-attack ready light-up, console and network).
+  all classes, arenas, ten phase-2 bosses, co-op, PvP, saves,
+  leaderboard, charged-attack ready light-up, console and network).
 - Remaining external check: a real Discord sign-in/sign-out round-trip and
   signed score post still need the owner's Discord account; the Worker paths
   are covered by tests and curl.

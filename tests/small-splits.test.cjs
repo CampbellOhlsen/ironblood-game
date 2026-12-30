@@ -1,6 +1,6 @@
 'use strict';
 
-// Round 2 complexity splits for audio.js, presence.js, leaderboard.js and settings.js.
+// Round 2 complexity splits for audio.js, presence.js and leaderboard.js.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -48,8 +48,8 @@ function functionComplexities(src) {
   return out;
 }
 
-test('audio, presence, leaderboard and settings functions stay under 10 decisions', () => {
-  for (const file of ['js/audio.js', 'js/presence.js', 'js/leaderboard.js', 'js/settings.js']) {
+test('audio, presence and leaderboard functions stay under 10 decisions', () => {
+  for (const file of ['js/audio.js', 'js/presence.js', 'js/leaderboard.js']) {
     const fns = functionComplexities(read(file));
     assert.ok(fns.length > 0, file + ' has functions');
     const over = fns.filter((f) => f.decisions >= 10);
@@ -62,9 +62,6 @@ test('audio, presence, leaderboard and settings functions stay under 10 decision
     }
     for (const name of ['mergeRuns', 'requestJson', 'submitRun']) {
       if (file === 'js/leaderboard.js') assert.ok(fns.some((f) => f.name === name && f.decisions < 10), name + ' split');
-    }
-    for (const name of ['normalize', 'formatValue']) {
-      if (file === 'js/settings.js') assert.ok(fns.some((f) => f.name === name && f.decisions < 10), name + ' split');
     }
   }
 });
@@ -174,32 +171,3 @@ test('audio split helpers still unlock, play sounds with cooldown, switch music 
   assert.ok(gains.length >= 3, 'gain helpers ran');
 });
 
-test('settings split helpers keep range, toggle, colour and unit formatting rules', () => {
-  const store = {};
-  const ctx = {
-    window: { IB: {}, localStorage: { getItem(k) { return store[k] || null; }, setItem(k, v) { store[k] = String(v); } } },
-    localStorage: { getItem(k) { return store[k] || null; }, setItem(k, v) { store[k] = String(v); } }
-  };
-  vm.createContext(ctx);
-  vm.runInContext(read('js/settings.js'), ctx);
-  const S = ctx.window.IB.Settings;
-  assert.equal(S.validate('charge.orbSize', '1.234'), 1.23);
-  assert.equal(S.validate('charge.orbSize', 'NaN'), null);
-  assert.equal(S.validate('charge.particles', 'on'), true);
-  assert.equal(S.validate('charge.particles', 'off'), false);
-  assert.equal(S.validate('charge.particles', 0), false);
-  assert.equal(S.validate('charge.tintColor', ' #AABBCC '), '#aabbcc');
-  assert.equal(S.validate('charge.tintColor', '#abc'), null);
-  assert.equal(S.validate('missing', 1), null);
-  const byKey = Object.fromEntries(S.defs.map((d) => [d.key, d]));
-  assert.equal(S.formatValue(byKey['charge.orbSize'], 1.5), '1.50×');
-  assert.equal(S.formatValue(byKey['camera.height'], 12.6), '13 px');
-  assert.equal(S.formatValue(byKey['charge.readyFlashMs'], 220), '220 ms');
-  assert.equal(S.formatValue(byKey['charge.fullWindow'], 4), '4.00 s');
-  assert.equal(S.formatValue(byKey['charge.particleCount'], 18), '18/s');
-  assert.equal(S.formatValue(byKey['charge.tintColor'], '#ffffff'), '#ffffff · auto');
-  assert.equal(S.formatValue(byKey['charge.tintColor'], '#112233'), '#112233');
-  assert.equal(S.formatValue(byKey['charge.particles'], true), 'ON');
-  assert.equal(S.formatValue(byKey['charge.particles'], false), 'OFF');
-  assert.equal(S.formatValue(null, 7), '7');
-});

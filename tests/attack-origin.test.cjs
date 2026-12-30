@@ -13,6 +13,7 @@ const Core = require('../js/core.js');
 const root = path.resolve(__dirname, '..');
 const game = fs.readFileSync(path.join(root, 'js/game.js'), 'utf8');
 const art = fs.readFileSync(path.join(root, 'js/art.js'), 'utf8');
+const markers = fs.readFileSync(path.join(root, 'js/markers.js'), 'utf8');
 
 function near(a, b, msg) {
   assert.ok(Math.abs(a - b) < 1e-9, (msg || 'value') + ': ' + a + ' !== ' + b);
@@ -179,12 +180,15 @@ test('attack arc and aim outline draw at the feet while ground markers stay at t
   assert.match(atk[1], /\/\/ Attack arc and aim outline sit on the floor at the feet, matching the sprite base\.\n\s*c\.translate\(p\.x, p\.y\);\n\s*c\.scale\(1, GYS\);/);
   // Vector fallback hand/slash centre matches the sprite middle.
   assert.match(art, /const HAND_CY = -64;/);
-  // Boss and stage-foe ground markers keep their feet anchors and floor squash.
+  // Boss and stage-foe ground markers keep their feet anchors and floor squash
+  // inside the 3 px pixel-grid geometry (pixBegin snaps the marker origin).
   for (const name of ['drawTelegraphCircle', 'drawTelegraphLine', 'drawTelegraphCone']) {
-    const fn = art.match(new RegExp('function ' + name + '\\(c, tg, st, p, col, hot\\)\\s*\\{([\\s\\S]*?)\\n  \\}'));
+    const fn = markers.match(new RegExp('function ' + name + '\\(c, tg, st, p, col, hot\\)\\s*\\{([\\s\\S]*?)\\n  \\}'));
     assert.ok(fn, name + ' found');
-    assert.match(fn[1], /c\.translate\(tg\.x, tg\.y\); c\.scale\(1, GYS\);/);
+    assert.match(fn[1], /pixBegin\(c, tg\.x, tg\.y\);/);
   }
+  assert.match(markers, /const (?:pixCirclePred|pixLinePred|pixConePred) = /);
+  assert.match(markers, /const dx = px, dy = py \/ GYS;/);
   // Enemy melee markers still land on the floor point, not at body middle.
   assert.match(game, /function enemyStartMelee\(e, tgt\) \{[\s\S]*?addGroundHit\(pt\.x, pt\.y, e\.meleeR, e\.windup, e\.dmg/);
 });

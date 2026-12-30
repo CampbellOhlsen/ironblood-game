@@ -171,7 +171,7 @@ Round-17 network and party layer: every snapshot player record carries `sq` (the
 
 Round-9 save and network layer: `Core.parseSaveState` treats an explicit null or unparseable version field as damaged while a missing version still migrates. Cross-tab `storage` events use `handleExternalParseFailure`/`applyExternalDamagedSave`: a corrupt save from another tab resets the menu to a fresh saga with `SAVED PROGRESS WAS DAMAGED` and removes the bad key, while a live run keeps its state. In a duel, `isPvpHostSilent()` only fires while the guest is `playing`, so hiding the host tab during the guest's pause does not end the duel; resuming the host calls `refreshHostPeerSeen()` to restart both peers' silence clocks. In a co-op raid, `isCoopHostSilent()`/`handleCoopHostLost()` return a guest to the menu with `The host connection was lost.` after 7 seconds without host snapshots while playing. `showGuestPause(false)` and `hideAllOverlays()` clear stale `guest`/`local-pause` classes and reset the quit label so the next guest pause opens cleanly. `registerHostConn()` replaces a closing stale link from the same peer through `replaceStaleConn()`.
 
-Round-8 save layer: `writeSave()` appends `version: Core.SAVE_VERSION` (now 4); old saves without a version migrate in place. `loadSave()` calls `Core.parseSaveState`; when `future` is true it backs up the raw value under `ironblood.save.future` (preserving any existing back-up is not overwritten; if the write fails the main key stays and `saveFutureProtected` blocks `writeSave` from overwriting it), removes the main key, resets to defaults, sets `saveFuture` and shows a `SAVE FROM A NEWER VERSION` title alert. Cross-tab `storage` events apply a future save as protected, and a `null` new value for the save key resets the menu via `freshSaveAfterClear`, sets `saveCleared` and shows `SAVED PROGRESS WAS CLEARED`; during an active run the run stays playable and a warning notice tells the player progress was cleared elsewhere. `onWindowBlur` and hidden `visibilitychange` call `resetInput()` and `pauseOnFocusLoss()` (pauses solo/host play, not guests or while the developer panel is open). Audio adds `resumeAudioContext()` on focus/visible and keeps mute state in sync across tabs.
+Round-8 save layer: `writeSave()` appends `version: Core.SAVE_VERSION` (now 4); old saves without a version migrate in place. `loadSave()` calls `Core.parseSaveState`; when `future` is true it backs up the raw value under `ironblood.save.future` (preserving any existing back-up is not overwritten; if the write fails the main key stays and `saveFutureProtected` blocks `writeSave` from overwriting it), removes the main key, resets to defaults, sets `saveFuture` and shows a `SAVE FROM A NEWER VERSION` title alert. Cross-tab `storage` events apply a future save as protected, and a `null` new value for the save key resets the menu via `freshSaveAfterClear`, sets `saveCleared` and shows `SAVED PROGRESS WAS CLEARED`; during an active run the run stays playable and a warning notice tells the player progress was cleared elsewhere. `onWindowBlur` and hidden `visibilitychange` call `resetInput()` and `pauseOnFocusLoss()` (pauses solo/host play, not guests). Audio adds `resumeAudioContext()` on focus/visible and keeps mute state in sync across tabs.
 
 Round-7 save and failure layer: `loadSave()` calls `Core.parseSaveState`; when `damaged` is true it resets to defaults, removes `ironblood.save.v2`, sets `saveDamaged` and shows `#saveWarning` (`role="alert"`) with `SAVED PROGRESS WAS DAMAGED` and the plain-language reset copy. `writeSave()` still sets `saveWriteFailed` on quota/blocked storage; `#gameNotice` (`role="status"`, prefixed `game-notice`) now shows priority save failure > offline > transient flash. During play the quota message is `SAVE UNAVAILABLE — STORAGE IS FULL OR BLOCKED. PROGRESS IS NOT SAVED ON THIS DEVICE.` and clears after the next successful write; on a visible menu the note sits in `#menuStatus` instead. `onBrowserOffline()` / `onBrowserOnline()` drive `browserOffline`, `offlineMessage` and notices: solo and host play keep going with `OFFLINE — NO CONNECTION. PROGRESS SAVES ON THIS DEVICE.`; a guest lobby/raid/duel returns to the menu with `guestOfflineMessage()` (`OFFLINE — THE RAID ENDED. YOU CAN PLAY SOLO UNTIL YOU RECONNECT.`, `OFFLINE — THE DUEL ENDED. YOUR SOLO SAGA IS UNCHANGED.` or the joining variant); reconnecting flashes `BACK ONLINE.` and refreshes presence/board. `submitSharedRun` failures flash `SHARED LEDGER UNAVAILABLE — THIS RUN IS SAVED ON THIS DEVICE.`. When the end-of-run post is made while signed out, or the Worker refuses the session with `discord_sign_in_required`, the cleaned run stays in `pendingEndRun`; after a successful Discord sign-in, `applyDiscordSignIn` calls `submitPendingEndRun()` and posts that waiting run once. Sign-out and a fresh run start clear `pendingEndRun`. PeerJS host setup has an 8-second `onHostOpenTimeout` watchdog (`clearHostOpenTimer`, `hostOpenFailed`, `failHostPeer`), unavailable-id exhaustion fails instead of hanging, guest broker errors use `BROKER_FAIL_NOTE` (`Could not reach the online service. Check your connection and leave to try again.`) and exit to a playable menu. `onHostOpenTimeout`, `guestOfflineMessage`, `activeNotice`, `renderGameNotice` and `flashGameNotice` are internal helpers checked by `tests/round7.test.cjs`.
 
@@ -208,11 +208,20 @@ skipped until a user gesture unlocks the context.
 
 Audio graph: `track gain -> duck gain (musicDuck) -> music bus (musicGain) -> master (mute) -> compressor -> destination`; effects go `sound gain -> effects bus (sfxGain) -> master`. At 100 % both buses are 1.0, so the mix is the same as before the sliders existed. The sliders live in `#volPanel` (`#musicVol`, `#sfxVol`) and show only while SOUND is on and the title screen or the pause screen is open. `syncPanel()` asks `IB.Core.volumePanelKey(state, muted, menuOpen, pauseOpen)`; when SOUND is off the panel gets `.hidden` (display none), so the layout closes up, and the saved levels stay in the save until SOUND is on again. The save fields are `musicVol` and `sfxVol` (percent 0–100) inside `ironblood.save.v2`; old saves without them load as 100 / 100. `initVolumeControls()` caches `#volPanel`, `#menu` and `#pause` once; `syncPanel()` runs from `syncState()` every animation frame without DOM lookups and only writes classes when the panel key changes.
 
-## 3. `IB.Art` and `IB.Draw` (`js/art.js`)
+## 3. `IB.Art`, `IB.Draw` (`js/art.js`) and `IB.Markers` (`js/markers.js`)
 
 `IB.Draw` holds low-level helpers: `W, H, TAU, GYS, ARENA, OUT, clamp, lerp,
-easeOut, easeInOut, mulberry32, reducedMotion, markerStyle, rgba, ell, line,
-tone, lgrad, rgrad, steel, rivet, stitch, chargeStateFor`.
+easeOut, easeInOut, mulberry32, reducedMotion, rgba, ell, line, tone, lgrad,
+rgrad, steel, rivet, stitch, chargeStateFor`, plus `markerStyle`,
+`pixelRingBand` and `MARKER_PIX` added by `js/markers.js`. `IB.Markers` owns
+the pixelated ground marker subsystem: marker styles, rasteriser/caches/memos,
+`drawTelegraph`, `drawRing`, `drawMarkerRim`, `drawMarkerRingRim`,
+`pixelRingBand`, `drawAttackOutline` and `drawBlockArc`. `js/markers.js` loads
+after `js/art.js` and before `js/fxart.js`, and extends `IB.Art` with those
+public marker functions and constants. Player guard/attack geometry and
+weapon palettes stay in `js/art.js`; its `drawPlayerBlockArc` wrapper computes
+`aim`, `blockArcGeometry(p)` and `blockRingPalette(p)` and passes them to
+`IB.Markers.drawBlockArc`.
 `chargeStateFor(p, t)` returns `null` unless the player is charging; otherwise
 `{ wid, k, ready, pal, weaponCol, pulse, readyT, remaining, warn, flash, readyFlash }`.
 `weaponCol` is the class's existing base charge weapon colour (`CHARGE_WEAPON`,
@@ -248,11 +257,13 @@ Arenas 1–4 use the `IB.ArenaArt` gradient cache described in section 7.
 | `drawBackdrop(c, t, arena)` | Arena background for elapsed `t`. |
 | `drawGroundFx(c, arena, t)` | Animated ground details (embers, water, runes). |
 | `drawWeather(c, t, opts)` | Moving rain/snow/ember overlay; `opts = { lowHp, redFlash, blockFlash, arena }`. Then draws the pre-baked arena overlay (static colour grade + grunge) as one image, or grunge alone with the menu backdrop. |
-| `drawTelegraph(c, tg)` / `drawMarkerRim(c, tg)` | Ground danger marker fill and its crisp outline pass. |
-| `drawRing(c, r, t)` / `drawMarkerRingRim(c, r)` | Expanding ring markers. |
+| `drawTelegraph(c, tg)` / `drawMarkerRim(c, tg)` | Ground danger marker fill and its crisp outline pass, rasterised on the 3 px screen grid with cached per-style `Path2D` layers and wire-quantised geometry memos. |
+| `drawRing(c, r, t)` / `drawMarkerRingRim(c, r)` | Expanding ring markers; bands draw as allocation-free stepped row spans at wire-rounded x/y/radius/age. |
 | `drawGhost(c, ghost)` | Dash afterimage. |
-| `drawPlayer(c, p, t, opts)` | Player body and weapon in the normal stance; `opts.showLabel` draws the co-op name tag. When the player is charging, the sprite receives the `chargeStateFor(p, t)` toned-down tint and colour rim through `IB.Sprites.drawPlayer` (an optional big orb is drawn only when `charge.orbSize > 0`; the vector fallback matches), so there is no pose change or ring. When `readyFlash > 0`, the sprite itself gets a brief brighter weapon-colour rim and hot tint (no ground circle, no orb, no pose change; the vector fallback brightens the torso only). While blocking, a weapon-colour ring and bright front arc are drawn at the feet (`drawBlockRing`); no shield sprite is drawn. |
-| `drawPlayerAttack(c, p, t)` | Attack arc/thrust/chop effect. |
+| `drawPlayer(c, p, t, opts)` | Player body and weapon in the normal stance; `opts.showLabel` draws the co-op name tag. When the player is charging, the sprite receives the `chargeStateFor(p, t)` toned-down tint and colour rim through `IB.Sprites.drawPlayer` (an optional big orb is drawn only when `charge.orbSize > 0`; the vector fallback matches), so there is no pose change or ring. When `readyFlash > 0`, the sprite itself gets a brief brighter weapon-colour rim and hot tint (no ground circle, no orb, no pose change; the vector fallback brightens the torso only). While blocking, a weapon-colour ring and bright front arc are drawn at the feet (`drawPlayerBlockArc`); no shield sprite is drawn. |
+| `drawPlayerAttack(c, p)` | Draws the stepped 3 px floor aim wedge or line first at the feet (`drawAttackOutline`), then the weapon arc/thrust/chop effect in the floor-squashed context. The charged release glow stroke is weapon swing FX on top of the aim wedge, not a ground marker. |
+| `drawAttackOutline(c, a, o, p)` | Pixel floor aim wedge/line and blocky outline at the feet; quantises angle/time/charge to the snapshot's 0.01 precision for host/guest cell parity. |
+| `drawPlayerBlockArc(c, p, t)` | Pixel guard ring, dashed cue, front arc, notches and chevron at the feet with the approved soft alpha/0.55 width scaling and a one-cell minimum thickness. |
 | `drawBoss(c, b, t)` / `drawBreath(c, b, t)` | Boss body and breath attack. The boss is translated exactly to `(b.x, b.y)`; there is no dying offset sway or hop, so death frames play in place. |
 | `drawBossSpawnFx(...)` | Boss spawn-in effect. |
 | `drawProjectile(c, p)` | Vector fallback when `IB.BossFx` has no strip. Draws the floor shadow at `(p.x, p.y)`, then the shot lifted by `Core.projectileFlight(p.age, p.seed).lift`; older trail points are lifted too. |
@@ -284,9 +295,9 @@ from `.6` to `1.9` source px (toned down from the earlier glow). Ready pulses
 colour `.55–.65`, hot `.18–.28`, rim `.62–.72`, thickness `1.7–2.2` source px;
 the last 2 s warn flash is hard 5 Hz: lit beat `colA 1`, `hotA .78`, rim `1`
 at `3.2` source px, dark beat `colA .06`, `hotA .01`, rim `.02` at `.5`
-source px. Developer settings `charge.glowOpacity`, `charge.glowStrength`,
+source px. Fixed tuning constants `charge.glowOpacity`, `charge.glowStrength`,
 `charge.edgeBrightness`, `charge.flashStrength` and `charge.tintColor` scale
-these values live. On the ready moment (`chg.readyFlash > 0`), `drawChargeTint`
+these values. On the ready moment (`chg.readyFlash > 0`), `drawChargeTint`
 adds a brief thick weapon-colour rim plus hot/colour copies on the sprite
 using the same cached rim/tint frames and `'lighter'` compositing; the ready
 pulse is weighted by `charge.readyFlash` and lasts `charge.readyFlashMs`
@@ -803,91 +814,62 @@ Snapshot versioning: fields are only added, never renamed without updating
 `applySnapshot()`, `buildSnapshot()` and this table.
 
 
-## 13. `IB.Settings`, `IB.Tune` and `IB.DevPanel` (`js/settings.js`, `js/devpanel.js`)
+## 13. `IB.Tune` (`js/settings.js`)
 
-`js/settings.js` defines the 55-key developer settings registry in `IB.Settings`:
-`storageKey`, `devName` (`_king_pigeon_`), `groups`, `defs` (each `{ group, key, label, type,
-default, min?, max?, step?, unit?, auto?, autoNote?, onLabel? }`), `tune`,
-`isDevName(name)` (true only for the exact verified Discord username `_king_pigeon_`), `get(key)`, `set(key, raw)`
-(clamped and rounded range, `#rrggbb` colour, boolean toggle), `reset()`,
-`beginSession()`, `validate(key, raw)`, `exportObject()`, `exportJson()`,
-`formatValue(def, value)` (range values with unit `ms` render as `"<n> ms"`),
-`onChange(fn)` and `changedKeys()`. Charge controls include
-`charge.readyFlash` (default 1, 0–2, step .05, unit `×`) and
-`charge.readyFlashMs` (default 220, 50–600, step 10, unit `ms`).
-Boss transformations use `boss.transformations` (toggle, default on, label
-`50% boss transformations`). Solo and host read it live through
-`bossTransformSettingOn()`; `syncBossTransformFlag()` writes `boss.transformOn`
-for non-guests and `snapBoss` carries it to guests as `tf` (`1` on, `0` off),
-which `applySnapshotBossFields` applies. `js/bosstransform.js` draws calm
-`drawBack` overlays before and `drawFront` overlays after the boss body, and
-`tintSprite` applies a subtle tint (0.12–0.16 wash for the nine non-Syldr
-bosses; Syldr's Ashen Veil reference is unchanged), only when `phase === 2`,
-not dying and `transformOn` is not false. The overlays use soft glows, mist,
-smoke, bubbles, ribbons, feathers and drifting motes; no `hotLine` cracks,
-`lightning()` bolts, chain links or crystal spikes are drawn. Each of the
-ten bosses has its own thematic calm design, and the overlays never change hit
-areas, timing or ground markers. Every radial and linear gradient is built
-once per canvas context in a 64-key bounded cache (`cachedGradient`, shared by
-the glow, mist, halo, orb/core and ember/shaft/veil/wave stores) and reused
-under translate/scale/transform with `globalAlpha`; Rán's cached unit wave
-gradient is rotated and scaled along each ribbon's moving endpoints. Warm
-frames therefore allocate zero radial and linear gradients for every boss and
-for all ten overlays drawn on one shared canvas context. The 48-frame tint
-canvas cache (`tintCache`) refreshes hits to true LRU order and zeroes evicted
-canvases. Gradient caches refresh hits only when full, and a failed gradient
-build restores the saved canvas state in `finally`.
+`js/settings.js` defines the frozen 55-key `IB.Tune` table. Values are the
+approved defaults (charge effects, marker/shadow colours, effect colours and
+sizes, projectile height/shadow/speed/size, camera/scene, speeds and spawn
+timing); the table is read-only, nothing in the file reads or writes storage,
+and there is no settings session or override registry. `tuneNum`, `tuneOn`,
+`tuneColor` and `tuneAuto` read the constants and fall back to defaults when
+`IB.Tune` is not loaded.
+
+Boss transformations are always on. `bossTfActive(b)` is phase 2 for a live
+boss and `bossTfImmune(b)` is true from the pending 50% trigger until the rage
+cast ends (never while dying). `snapBoss` still sends `tf: 1` for wire
+compatibility and sends `im: bossTfImmune(b) ? 1 : 0`;
+`applySnapshotBossFields` ignores the legacy `sb.tf` flag and sets
+`b.tfImmune = sb.im === 1` (missing `im` is not immune). Guests mirror the host
+state and never run boss hit or kill code locally. `js/bosstransform.js` draws
+calm `drawBack` overlays before and `drawFront` overlays after the boss body,
+and `tintSprite` applies a subtle tint (0.12–0.16 wash for the nine non-Syldr
+bosses; Syldr's Ashen Veil reference is unchanged) only when `phase === 2` and
+not dying. The overlays use soft glows, mist, smoke, bubbles, ribbons,
+feathers and drifting motes; no `hotLine` cracks, `lightning()` bolts, chain
+links or crystal spikes are drawn. Each of the ten bosses has its own thematic
+calm design, and the overlays never change hit areas, timing or ground markers.
+Every radial and linear gradient is built once per canvas context in a 64-key
+bounded cache (`cachedGradient`, shared by the glow, mist, halo, orb/core and
+ember/shaft/veil/wave stores) and reused under translate/scale/transform with
+`globalAlpha`; Rán's cached unit wave gradient is rotated and scaled along each
+ribbon's moving endpoints. Warm frames therefore allocate zero radial and
+linear gradients for every boss and for all ten overlays drawn on one shared
+canvas context. The 48-frame tint canvas cache (`tintCache`) refreshes hits to
+true LRU order and zeroes evicted canvases. Gradient caches refresh hits only
+when full, and a failed gradient build restores the saved canvas state in
+`finally`.
 
 50% transformation balance constants live together near the boss tuning in
 `js/game.js`: `BOSS_TRANSFORM_TAKEN_MUL = 0.75` (damage the transformed boss
 takes), `BOSS_TRANSFORM_DMG_MUL = 1.15` (damage the transformed boss deals)
 and `BOSS_TRANSFORM_SPEED_MUL = 1.06` (chase speed only). `bossTfActive(b)`
-is phase 2 with the toggle on; `bossTfImmune(b)` is true from the pending 50%
-trigger until the rage cast ends (never when the toggle is off or the boss is
-dying). `bossTransformDamage(b, raw)` is the single damage-taken choke point
-for melee, charged hits, boons and any damage-over-time: immune hits return
-0, transformed hits use 0.75× rounded down to at least 1, and phase-1 hits
-with the toggle on clamp at `floor(maxHp * .5)` so a trigger-frame burst
+is phase 2; `bossTfImmune(b)` is true from the pending 50% trigger until the
+rage cast ends (never while dying). `bossTransformDamage(b, raw)` is the single
+damage-taken choke point for melee, charged hits, boons and any damage over
+time: immune hits return 0, transformed hits use 0.75× rounded down to at
+least 1, and phase-1 hits clamp at `floor(maxHp * .5)` so a trigger-frame burst
 cannot skip or kill through the transformation. `hitBossWithMelee()` blocks
 immune hits with only the `IMMUNE` floating cue (`tfImmune` guest fx), no
 health, score, combo or damage-number change. `bossTransformOutMul(b)` feeds
 `bd()`, and `idleBossSpeed()` applies the 1.06× chase speed; cast times,
 attack tells, recovery windows and ground markers are untouched.
-`snapBoss` sends `im: bossTfImmune(b) ? 1 : 0` next to `tf`, and
-`applySnapshotBossFields` sets `b.tfImmune = sb.im === 1` (missing `im` is
-not immune); guests mirror the host state and never run boss hit or kill
-code locally. `tests/boss-phase2-balance.test.cjs` also guards the calm
-overlay style: the module contains no `hotLine`, `lightning`, chain, crystal
-or crack drawing, keeps the nine non-Syldr tints at 0.2 wash or below, keeps
-Fáfnir in red tones, and leaves Syldr's reference overlay and tint intact. With `boss.transformations` OFF, `bossTfActive`, `bossTfImmune`,
-the damage clamp, the damage-taken cut, the damage-output bump and the speed
-bump are all disabled. `js/art.js` draws `TRANSFORMING / IMMUNE TO DAMAGE`
-via `drawTransformShield()` / `drawBossImmuneLabel()` while `b.tfImmune` is
-set. Tests live in `tests/boss-phase2-balance.test.cjs`.
-`beginSession()` restores every default and clears stored overrides at page
-load, so changes last until reload. `IB.Tune` holds live key values read by
-`game.js`, `art.js`, `sprites.js`, `fxart.js` and `enemyart.js`
-(`tuneNum`/`tuneOn`/`tuneColor`/`tuneAuto` helpers fall back to the default
-when `IB.Tune` is not loaded). Only keys that differ from their defaults are
-stored, under `localStorage['ironblood.devSettings']`, as one JSON object
-`{ "<key>": { "default": <default>, "value": <value> } }`. `exportJson()`
-pretty-prints that object with two-space indentation (or `{}` when nothing
-changed).
-
-`js/devpanel.js` exposes `IB.DevPanel` with `toggle()`, `open()`, `close()`,
-`isOpen()`, `isBuilt()`, `refresh()`. The DOM (`#devPanel`) is built lazily on
-the first `open()`, which only the gated F4 handler calls after
-`isDevName(devGateName())`, where `devGateName()` returns the saved name only
-when a linked Discord account (`save.discordId`) is present. It contains 55 setting controls with `#devSet_<key>` ids,
-plus Reset/Copy/Download buttons and the read-only JSON box (60 live controls total),
-current-value `<span data-val-for="key">` readouts, Reset / Copy / Download
-buttons, the read-only `#devJson` box, and a scrolling group list. Panel
-events stop propagation so game input never sees them, while F4 keydown is
-allowed to bubble so F4 closes the panel from a focused control. While open,
-`frame()` in `game.js` pauses the simulation (only `netTick`, reset
-accumulator, one `render()`), and game key/pointer handlers return early
-through `devPanelOpen()`.
-
+`tests/boss-phase2-balance.test.cjs` also guards the calm overlay style: the
+module contains no `hotLine`, `lightning`, chain, crystal or crack drawing,
+keeps the nine non-Syldr tints at 0.2 wash or below, keeps Fáfnir in red tones,
+and leaves Syldr's reference overlay and tint intact. `js/art.js` draws
+`TRANSFORMING / IMMUNE TO DAMAGE` via `drawTransformShield()` /
+`drawBossImmuneLabel()` while `b.tfImmune` is set. Tests live in
+`tests/boss-phase2-balance.test.cjs`.
 
 ## 14. Round 19 passive boons, glass map and fringe constants
 
@@ -907,8 +889,14 @@ through `devPanelOpen()`.
 - **Pixel boss card:** `drawBossIntroCard(c, banner)` is a 1280x180 layer drawn at the banner origin, cached by `bossBannerCache` when an OffscreenCanvas is available, and is used only when `banner.type === 'intro' && /^BOSS /.test(banner.kicker)`. `drawBossBand` paints the level ragged band from y158 to y334 (columns cut by 4/8 px top/bottom teeth, 4 px black shadow strip below), a broken 4 px `rgba(150,121,74,.75)` line at y166, a 4 px `#b5382c` line at y322 and a `#8f1418` strip to the cut bottom; `drawBossKicker` draws the 32 px kicker at y186, `drawBossDiamonds` draws 4x4/8x4/4x4 diamonds offset by `kickerWidth/2 + 26 + 4`, `bossTitleLayout` fits the title to 1200 px at 112 px down to 24 px in 4 px steps, `drawBossTitle` centres it at y234 with `#3a0c0a` 4 px drop shadow, `#050303` outline and `#f1e5cb` fill, `drawBossDivider` draws the `#8f1418`/`#b5382c` rule with gold block at y280, and `drawBossSubtitle` draws 30 px `#c4b392` text at y304. Non-boss banners keep `drawBannerCloth` and the cloth tilt with VT323 text.
 - **Wave progression:** `Core.STAGE_LIVE_CAP_MAX = 15`, `Core.STAGE_BOSS_MAX = 10`, `Core.stageBossIndex(index)`, `Core.stageLiveCap(bossIndex) = min(15, 6 + bossIndex)`, `Core.stageWaveTotal(cycle, partySize, wave, bossIndex) = min(32, 12 + 4*wave + cycleBonus + partyBonus) + bossIndex`, `Core.stageWaveOpening(cycle, partySize, wave, bossIndex) = min(liveCap, 3 + wave + extra + floor(bossIndex/2))`; `Core.stageWaveSpec(cycle, partySize, wave, bossIndex)` returns `boss` and `liveCap` beside the existing fields. The boss increment is outside the 32 base cap, so every boss strictly raises each wave total for every party size and cycle. `js/game.js` passes the current stage boss index at every call site and `stageLiveCapNow()` clamps all live caps.
 - **Knockback cancel:** enemy melee telegraphs from `addGroundHit` are stored on `e.attackTg`; `isBossKnockbackTarget(target, isBoss)` excludes bosses; `cancelEnemyAttackOnKnockback(target, st)` marks a live windup/recover telegraph dead, clears `e.attackTg`, sets the enemy to idle with `staggerT >= 0.22` (`0.28` with `knockStagger`) and resets `cd` to the short `0.55` s cancel cooldown (not the rest of its windup+recover cycle); `applyKnockbackStagger(target, st, isBoss)` calls it for non-boss foes. `hitEnemyWithMelee` applies melee knockback before `applyEnemyStagger`; passive knockback uses the same helper. The host hit path applies it in co-op; PvP has no regular stage foes, so there is no enemy windup to cancel in a duel. `tests/round20.test.cjs` covers a real 1.8 s enemy cooldown dropping to 0.55 s, bosses staying immune, and the host-side helper.
-- **Player attack markers:** `Art.drawPlayerAttack(c, p)` translates to `(p.x, p.y)` before `c.scale(1, GYS)` so the attack arc and aim outline sit at the sprite feet; enemy/boss ground markers are unchanged.
+- **Player attack markers:** Round 20 put the attack arc and aim outline at the sprite feet. Round 21 supersedes the aim outline with the pixel floor wedge/line in section 16; the weapon swing FX still translates to `(p.x, p.y)` before `c.scale(1, GYS)`, and enemy/boss ground markers are unchanged.
 - **Doomspire cracks:** `doomFissureFx` in `js/arenaart.js` uses outline 8, glow 26, main 3.4, hot 1.4 and branch 1.5 px widths with the same fissure shapes and count; `tests/boss-arena-splits.test.cjs` pins the new render hash `1a75c6e4`.
 - **Boss intro DOM:** `drawOverlayLayer` toggles `#stage.boss-card-up` while a boss intro card is showing; CSS hides `.settings-toggle` and `.fullscreen-toggle` then, and hides `.hud-right` during the card at `max-height: 470px`.
 - **Worker mirror:** `presence/worker.js` `waveBoss(value)`, `waveLiveCap(bossIndex)` and `waveSpec(cycle, partySize, wave, bossIndex)` now mirror `Core.stageWaveSpec`, returning `liveCap` and `boss`; `waveEnemyHp` passes its boss index through so leaderboard score caps and co-op damage bounds include the raised wave totals. `tests/presence.test.cjs` compares every cycle/party/wave/boss shape and the late-boss range.
 - **Tests:** `tests/round20.test.cjs` (11 tests) covers the single font, muted palettes, ground sprite caching/reuse, boss card spec/scope/tilt, cracks, knockback cancel (including host/PvP context, passive knockback and boss immunity), wave totals/live caps at every boss, planner fit and player marker origin.
+
+## 16. Round 21 developer menu removal, boon upgrade shimmer and pixel ground markers
+
+- **Developer menu removed:** `js/devpanel.js`, its script tag, the F4 handler/guards and dev CSS/name gate are gone. `js/settings.js` is only the frozen `IB.Tune` table (55 defaults); F4 is a normal key with no `preventDefault`, and no developer settings are read from or written to storage. `tests/settings.test.cjs` covers the frozen defaults, normal F4 key and no dev storage key; `tests/boss-phase2-balance.test.cjs` covers the always-on 50% boss transformation rules and `tf`/`im` sync.
+- **Gold boon-upgrade shimmer:** `#upgrade .upgrade-card.boon-upgrade::before` uses `background-position: calc(var(--p) * 300% - 80%) 0` and `::after` `calc(var(--p) * 300% - 100%) 50%`; both passes are fully off the card at `--p = 0` and `--p = 1`, keeping the 2.75 s loop, 4 px gold frame, glow, lock and reduced-motion behaviour. `tests/round18-handoff.test.cjs` checks the sweep geometry.
+- **Pixel ground markers (`js/markers.js`):** `IB.Art.MARKER_PIX = 3`. The marker subsystem lives in `js/markers.js` (`IB.Markers`), loaded after `js/art.js` and before `js/fxart.js`. Enemy/boss circles, cones and lines rasterise into cached `Path2D`/run layers (`markerLayerCache` 256, `markerAnimCache` 256, `markerRimCache` 96) looked up through 8-slot preallocated numeric memos; expanding rings use allocation-free row spans (`pixAnnulusRow`/`pixAnnulus`), and the player guard ring/aim wedge use `pixArcBand`, `pixDashedRing`, `pixSectorFill`, `pixRectFill` and `pixStroke`. All marker draw geometry uses wire precision (x/y/radius 0.1, time/age/angle/dir/charge 0.01, line length rounded) and `fxart.drawRing` rounds the same way, so host and guest choose identical cells/frames; `snapPlayer` also carries `bt` (blockT 0.01) and `drawAttackOutline`/`blockArcGeometry` quantise their inputs. Colours, per-boss fills/ticks, soft alphas (`MARKER_ALPHA_SCALE = 0.62`), rim alpha `0.42` and hit geometry are unchanged; the old vector `softMarkerCtx` proxy is removed. Pixel cells have a deliberate one-cell minimum thickness (4.8 floor units for guard rings, 4.2 px for outlines). `tests/round21.test.cjs` covers stepped cells/no smooth ops, cache reuse, allocation-free expanding rings, host/guest parity (enemy/boss shapes, rings, guard ring, aim wedge/line), cone-style cache isolation, player floor cues, fxart winding rounding, block timer snapshot round-trip, all 11 styles/hit geometry and a 15-marker + 8-ring + player-cue stress run. A cloud-browser draw benchmark measured about 1.1 ms/frame at 1280x720 with 20 markers, 10 expanding rings, 50 blood splats and fighters.

@@ -483,7 +483,7 @@
     return b.__sprMv > 0.35;
   }
   function bossTransformTint(c, id, d, b, a, idx, flame, t) {
-    if (b.phase !== 2 || b.state === 'dying' || b.transformOn === false) return;
+    if (b.phase !== 2 || b.state === 'dying') return;
     if (!IB.BossTransform || typeof IB.BossTransform.tintSprite !== 'function') return;
     var f = frameAt(a, idx);
     var src = flame || images[id];

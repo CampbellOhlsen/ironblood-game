@@ -12,6 +12,7 @@ const Presence = require('../js/presence.js');
 const root = path.resolve(__dirname, '..');
 const game = fs.readFileSync(path.join(root, 'js/game.js'), 'utf8');
 const art = fs.readFileSync(path.join(root, 'js/art.js'), 'utf8');
+const markers = fs.readFileSync(path.join(root, 'js/markers.js'), 'utf8');
 const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
 const css = fs.readFileSync(path.join(root, 'style.css'), 'utf8');
 
@@ -324,8 +325,8 @@ test('round 6: keyboard, focus, screen-reader and reduced-motion fixes are wired
   assert.match(functionSource('chargeWarningFlash', art), /if \(reducedMotion\(\)\) return warn;/);
   assert.match(functionSource('chargeReadyFlashFor', art), /if \(reducedMotion\(\)\) return 0;/);
   assert.match(functionSource('blockArcGeometry', art), /reducedMotion\(\)/);
-  assert.match(functionSource('drawBlockCue', art), /setLineDash\(\[6, 6\]\)/);
-  assert.match(functionSource('drawBlockCue', art), /#fff4da/);
+  assert.match(functionSource('drawBlockCue', markers), /pixDashedRing\(c, R - 7\.5, 4\.2, 6, 6, '#fff4da'/);
+  assert.match(functionSource('drawBlockCue', markers), /#fff4da/);
   assert.match(functionSource('drawChargeReadyMark', art), /chg\.warn/);
   assert.match(functionSource('drawPlayerReadyCue', art), /drawChargeReadyMark\(c, p, chg\)/);
   assert.match(functionSource('drawPlayer', art), /drawPlayerReadyCue\(c, p, chg\)/);

@@ -1,6 +1,6 @@
 /* Tests for the 50% boss transformation balance change:
    immunity window, 0.75x damage taken, 1.15x damage dealt, 1.06x chase speed,
-   host-authoritative snapshot sync and the F4 toggle-off path.
+   host-authoritative snapshot sync.
    Run: node --test tests/boss-phase2-balance.test.cjs */
 'use strict';
 const test = require('node:test');
@@ -52,13 +52,11 @@ function sliceBetween(source, startText, endText) {
 
 function loadBalance() {
   const calls = { floating: [], sparks: [], fx: [], score: [], damages: [], strikes: [], numbers: [], combos: [], kills: 0, face: 0 };
-  let settingOn = true;
   const ctx = {
     BOSS_SPEED_TUNE: 0.95,
     game: { time: 0, shake: 0 },
     net: { mode: 'solo' },
     boss: null,
-    IB: { Settings: { get: (key) => (key === 'boss.transformations' ? settingOn : undefined) } },
     rand: () => 0,
     r1: (x) => x, r2: (x) => x,
     finiteOr: (v, fb) => (typeof v === 'number' && Number.isFinite(v) ? v : fb),
@@ -76,7 +74,6 @@ function loadBalance() {
     applyMeleeKnockback: () => 0,
     setBossFace: () => { calls.face++; },
     calls,
-    setSetting(v) { settingOn = !!v; }
   };
   vm.createContext(ctx);
   const helpers = sliceBetween(game, '/* ---- 50% transformation balance', 'function makeBoss(');
@@ -107,7 +104,7 @@ function makeBoss(over) {
   return Object.assign({
     key: 'skarn', x: 640, y: 420, radius: 40, aura: '#ff8a3d', color: '#ff8a3d', top: 166,
     hp: 1000, maxHp: 1000, phase: 1, state: 'idle', act: null, pendingRage: false,
-    transformOn: true, tfImmune: false, tfBlockT: -10, castT: 0, castDur: 0, recover: .4,
+    tfImmune: false, tfBlockT: -10, castT: 0, castDur: 0, recover: .4,
     events: [], dmgMul: 1, speed: 200, diffMoveMul: 1, moveMul: 1, faceX: 1,
     pace: 1, sinceAttack: 0, attackGap: 2.1, cd: 0
   }, over || {});
@@ -258,13 +255,11 @@ test('transformed boss is slightly stronger: 1.15x damage dealt and 1.06x chase 
   assert.equal(ctx.bd(makeBoss({ phase: 2, dmgMul: 1 }), 10), 12);
   assert.equal(ctx.bd(makeBoss({ phase: 2, dmgMul: 2 }), 20), 46);
   assert.equal(ctx.bd(makeBoss({ phase: 1, dmgMul: 1 }), 20), 20);
-  assert.equal(ctx.bd(makeBoss({ phase: 2, transformOn: false, dmgMul: 1 }), 20), 20);
-  // Chase speed: only phase 2 with transformation on gets the extra 1.06x.
-  const speedOn = ctx.idleBossSpeed(makeBoss({ phase: 2, transformOn: true }));
-  const speedOff = ctx.idleBossSpeed(makeBoss({ phase: 2, transformOn: false }));
-  const speedP1 = ctx.idleBossSpeed(makeBoss({ phase: 1, transformOn: true }));
+  // Chase speed: phase 2 always gets the extra 1.06x over the phase-2 base.
+  const speedOn = ctx.idleBossSpeed(makeBoss({ phase: 2 }));
+  const speedOff = 200 * 0.95 * 1.22;
+  const speedP1 = ctx.idleBossSpeed(makeBoss({ phase: 1 }));
   assert.ok(Math.abs(speedOn - speedOff * 1.06) < 1e-9);
-  assert.ok(Math.abs(speedOff - 200 * 0.95 * 1.22) < 1e-9);
   assert.ok(Math.abs(speedP1 - 200 * 0.95) < 1e-9);
   // Existing tells and recovery windows are not shortened: the recovery
   // cooldown formula still depends only on phase and pace.
@@ -278,84 +273,43 @@ test('transformed boss is slightly stronger: 1.15x damage dealt and 1.06x chase 
   assert.match(startRage, /startCast\(b, 'rage', 1\.2, /);
 });
 
-test('F4 toggle off disables immunity, reduced damage, damage buff and speed buff', () => {
-  const ctx = loadBalance();
-  const b = makeBoss({ phase: 2, state: 'recover', transformOn: false, dmgMul: 1, hp: 500, maxHp: 1000 });
-  assert.equal(ctx.bossTfActive(b), false);
-  assert.equal(ctx.bossTfImmune(b), false);
-  // No immunity even if the trigger flag is pending.
-  const pending = makeBoss({ phase: 1, state: 'idle', pendingRage: true, transformOn: false, hp: 500 });
-  assert.equal(ctx.bossTfImmune(pending), false);
-  assert.equal(ctx.bossTransformDamage(pending, 100), 100);
-  assert.equal(ctx.bossBlockedByTransform(pending), false, 'no immune cue when off');
-  // Phase 1 hits are not clamped at 50% when off.
-  const p1 = makeBoss({ phase: 1, state: 'idle', transformOn: false, hp: 520, maxHp: 1000 });
-  assert.equal(ctx.bossTransformDamage(p1, 300), 300);
-  // Phase 2 takes full damage, deals base damage and has base chase speed.
-  assert.equal(ctx.bossTransformDamage(b, 100), 100);
-  assert.equal(ctx.bd(b, 20), 20);
-  const offSpeed = ctx.idleBossSpeed(b);
-  assert.ok(Math.abs(offSpeed - 200 * 0.95 * 1.22) < 1e-9);
-  // A host-or-solo hit crosses 50% without immunity and can then kill the boss.
-  ctx.boss = p1;
-  ctx.game.time = 20;
-  const p = player();
-  ctx.hitBossWithMelee(p, p1, { damage: 40, charge: 0 }, {}, false);
-  assert.equal(p1.hp, 480);
-  assert.equal(p1.pendingRage, true);
-  assert.equal(p1.tfImmune, false);
-  ctx.hitBossWithMelee(p, p1, { damage: 60, charge: 0 }, {}, false);
-  assert.equal(p1.hp, 420);
-  assert.equal(ctx.calls.kills, 0, 'pending rage does not block damage when off');
-});
-
-test('host snapshot carries tf and im; guests mirror them and never apply boss damage locally', () => {
+test('host snapshot carries tf and im; guests mirror immunity and cannot disable the transformation', () => {
   const ctx = loadBalance();
   ctx.net.mode = 'solo';
-  ctx.setSetting(true);
   const b = makeBoss({ hp: 500, maxHp: 1000, pendingRage: true });
   ctx.boss = b;
   ctx.syncBossTransformFlag();
-  assert.equal(b.transformOn, true);
   assert.equal(b.tfImmune, true);
   let sb = ctx.snapBoss(b);
   assert.equal(sb.tf, 1);
   assert.equal(sb.im, 1);
-  // Cast rage keeps im=1; cast end clears it; transformOn stays 1.
+  // Cast rage keeps im=1; cast end clears it; tf stays 1 for the wire format.
   b.phase = 2; b.state = 'cast'; b.act = 'rage'; b.pendingRage = false;
   b.castT = 0; b.events = []; b.castDur = .5;
   assert.equal(ctx.snapBoss(b).im, 1);
   ctx.updateBossCast(b, 0.6);
   assert.equal(ctx.snapBoss(b).im, 0);
   assert.equal(ctx.snapBoss(b).tf, 1);
-  // Toggling off in the live fight flips both flags on the host and in the snapshot.
-  ctx.setSetting(false);
-  ctx.syncBossTransformFlag();
-  assert.equal(b.transformOn, false);
-  assert.equal(b.tfImmune, false);
-  sb = ctx.snapBoss(b);
-  assert.equal(sb.tf, 0);
-  assert.equal(sb.im, 0);
-  // Guest applies the host's flags from the snapshot (and missing im = not immune).
+  // Guest applies the host's phase and immunity flags from the snapshot.
   const guest = {};
-  ctx.applySnapshotBossFields(guest, { x: 640, y: 420, mhp: 1000, hp: 500, ph: 1, tf: 1, im: 1, st: 'idle', it: 0, ct: 0, cd: 0, ac: null, rc: 0, tm: 0, dsh: 0, f: 1, fl: 0, det: 0, bt: 0, bd: 0, bl: 0, bh: 0, mt: 0, cdv: null });
-  assert.equal(guest.transformOn, true);
+  const snapBase = { x: 640, y: 420, mhp: 1000, hp: 500, st: 'idle', it: 0, ct: 0, cd: 0, ac: null, rc: 0, tm: 0, dsh: 0, f: 1, fl: 0, det: 0, bt: 0, bd: 0, bl: 0, bh: 0, mt: 0, cdv: null };
+  ctx.applySnapshotBossFields(guest, Object.assign({}, snapBase, { ph: 1, tf: 1, im: 1 }));
   assert.equal(guest.tfImmune, true);
-  ctx.applySnapshotBossFields(guest, { x: 640, y: 420, mhp: 1000, hp: 500, ph: 2, tf: 1, im: 0, st: 'recover', it: 0, ct: 0, cd: 0, ac: null, rc: 0, tm: 0, dsh: 0, f: 1, fl: 0, det: 0, bt: 0, bd: 0, bl: 0, bh: 0, mt: 0, cdv: null });
-  assert.equal(guest.transformOn, true);
+  assert.equal(ctx.bossTfActive(guest), false);
+  ctx.applySnapshotBossFields(guest, Object.assign({}, snapBase, { ph: 2, tf: 1, im: 0, st: 'recover' }));
   assert.equal(guest.tfImmune, false);
-  ctx.applySnapshotBossFields(guest, { x: 640, y: 420, mhp: 1000, hp: 500, ph: 1, tf: 0, im: 0, st: 'idle', it: 0, ct: 0, cd: 0, ac: null, rc: 0, tm: 0, dsh: 0, f: 1, fl: 0, det: 0, bt: 0, bd: 0, bl: 0, bh: 0, mt: 0, cdv: null });
-  assert.equal(guest.transformOn, false);
+  assert.equal(ctx.bossTfActive(guest), true);
+  // An old tf=0 snapshot cannot turn the phase-2 transformation off.
+  ctx.applySnapshotBossFields(guest, Object.assign({}, snapBase, { ph: 2, tf: 0, im: 0, st: 'recover' }));
+  assert.equal(ctx.bossTfActive(guest), true);
   assert.equal(guest.tfImmune, false);
-  ctx.applySnapshotBossFields(guest, { x: 640, y: 420, mhp: 1000, hp: 500, ph: 2, tf: 1, st: 'cast', it: 0, ct: 0, cd: 0, ac: null, rc: 0, tm: 0, dsh: 0, f: 1, fl: 0, det: 0, bt: 0, bd: 0, bl: 0, bh: 0, mt: 0, cdv: null });
+  ctx.applySnapshotBossFields(guest, Object.assign({}, snapBase, { ph: 2, tf: 1, st: 'cast' }));
   assert.equal(guest.tfImmune, false, 'missing im is not immune');
-  // A guest never overwrites the host-synced flags with its own setting.
+  // A guest never overwrites the host-synced immunity flag.
   ctx.net.mode = 'guest';
-  ctx.setSetting(true);
-  const guestBoss = makeBoss({ transformOn: false, tfImmune: false });
+  const guestBoss = makeBoss({ tfImmune: false });
   ctx.boss = guestBoss;
   ctx.syncBossTransformFlag();
-  assert.equal(guestBoss.transformOn, false);
   assert.equal(guestBoss.tfImmune, false);
   // Guest local simulation does not run boss hit/kill code: only the host can
   // lower boss health, so two clients cannot both land a killing blow.

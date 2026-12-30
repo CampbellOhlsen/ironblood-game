@@ -15,6 +15,7 @@ const Core = require('../js/core.js');
 const game = read('js/game.js');
 const core = read('js/core.js');
 const art = read('js/art.js');
+const markers = read('js/markers.js');
 const arenaArt = read('js/arenaart.js');
 const css = read('style.css');
 const html = read('index.html');
@@ -616,15 +617,17 @@ test('player attack arc and floor aim outline originate at the feet while enemy 
   assert.match(core, /const PLAYER_MID_Y = 64;/);
   // Hit detection still starts at the sprite middle so reach is unchanged.
   assert.match(functionSource('meleeShapeHits', game), /const o = Core\.playerMidPoint\(px, py\), t = Core\.playerMidPoint\(tx, ty\);/);
-  // Enemy and boss ground markers keep their own anchor and squash.
+  // Enemy and boss ground markers keep their own anchor and floor-squashed geometry.
   for (const name of ['drawTelegraphCircle', 'drawTelegraphLine', 'drawTelegraphCone']) {
-    const fn = functionSource(name, art);
-    assert.match(fn, /c\.translate\(tg\.x, tg\.y\); c\.scale\(1, GYS\);/);
+    const fn = functionSource(name, markers);
+    assert.match(fn, /pixBegin\(c, tg\.x, tg\.y\);/);
   }
+  assert.match(markers, /function pixBegin\(c, x, y\) \{[\s\S]*?Math\.round\(qx \/ MARKER_PIX\)/);
+  assert.match(markers, /const dx = px, dy = py \/ GYS;/);
   assert.match(functionSource('enemyStartMelee', game), /addGroundHit\(pt\.x, pt\.y, e\.meleeR, e\.windup, e\.dmg/);
   // All four classes share the same drawPlayerAttack translate; the block arc and passive zone stay on the floor.
   for (const cls of ['bjorn', 'sigrun', 'halvar', 'astrid']) {
     assert.match(game, new RegExp("id: '" + cls + "'"));
   }
-  assert.match(functionSource('drawPlayerBlockArc', art), /c\.translate\(p\.x, p\.y\);\n    c\.scale\(1, GYS\);/);
+  assert.match(functionSource('drawBlockArc', markers), /pixBegin\(c, p\.x, p\.y\);/);
 });

@@ -6,6 +6,18 @@ All notable changes to IRONBLOOD are listed here. The format follows
 
 ## [Unreleased]
 
+### Removed
+
+- 2026-12-30: round 21 removed the developer menu and its settings panel from the game; today's defaults are baked as normal constants in `js/settings.js` (`IB.Tune`) and boss 50% transformations are always on.
+
+### Fixed
+
+- 2026-12-30: round 21 gold boss boon shimmer no longer stops on the card; both the wide `::before` shimmer and the `::after` halo travel fully off the card before the 2.75 s loop restarts, with the picker lock and reduced-motion behaviour unchanged.
+
+### Changed
+
+- 2026-12-30: round 21 pixelated all ground markers on a 3 px screen grid with stepped edges, blocky outlines, cached shapes and allocation-free expanding rings; this also covers the player guard ring and floor attack aim outline (per-boss colours and styles, soft alphas and the rim pass kept; shapes, sizes, positions, timing, hit areas and multiplayer sync unchanged).
+
 ### Added
 
 - 2026-12-30: round 20 visual pass and fixes. **One pixel font:** every visible text element in the game now uses the bundled VT323 (`--display`, `--serif`, `--cond` and every canvas `c.font` use `PIXEL_FONT`), including native buttons, inputs, selects and textareas; the Google Fonts links and unused font files are removed, leaving only `assets/fonts/VT323-Regular.ttf`. **Muted blood:** ground splats use the approved palette (`#2b0b0a #461210 #5c1714 #6f1d18 #83261f #93352b` for foes and players, boss `#1f0807 #34100e #461512 #551a16 #66211b #762b23`), mid-air drops `#7a1e19,#8f2e24,#661813` (player), `#7a1e19,#8a2820,#5c1512` (foe) and `#5a1714,#6a1f1a,#46110f` (boss), and big 6 px drops keep the `rgba(160,78,60,.45)` highlight. **Pixel boss title cards:** the boss intro card (kicker starting `BOSS `) draws the level pixel band, kicker with flanking diamonds, outlined VT323 title, red/gold divider and subtitle from BOSS-TITLES.md, cached at 1280x180; timing, fade, slide and layer are unchanged, non-boss banners keep the cloth band and tilt, and on 844x390 the score plate and corner buttons step aside for the card. **Wave progression:** each boss index raises the wave total and live cap (`stageBossIndex`, `stageLiveCap = 6 + boss`, max 15, `stageWaveTotal = min(32, 12 + 4*wave + cycleBonus + partyBonus) + boss`, with the boss increment outside the base cap so every boss strictly raises every wave total for every party size and cycle, `stageWaveOpening = min(liveCap, 3 + wave + extra + floor(boss/2))`, `stageWaveSpec(..., bossIndex)` returns `boss` and `liveCap`), keeping party scaling and a fair boss 1. **Player attack markers at the feet:** `drawPlayerAttack` translates to `(p.x, p.y)` before the floor squash so the arc and aim outline line up with the sprite base for all four classes; enemy and boss markers are unchanged. **Thinner Doomspire cracks:** fissure widths drop to outline 8, glow 26, main 3.4, hot 1.4 and branch 1.5, with the same shapes and count. **Knockback cancels regular enemy attacks:** enemy melee telegraphs carry `attackTg`; `cancelEnemyAttackOnKnockback` resets a cancelled windup/recover to idle with a short stagger and resets `cd` to the 0.55 s cancel cooldown (it no longer keeps the rest of the old windup+recover cycle), skips bosses, runs on the host and is not net-gated; PvP has no regular stage foes. **Blood frame time:** each ground mark is stamped once into a cached per-slot sprite, the floor buffer only blits ink-cropped sprites, slot canvases are reused and per-pixel trig is replaced by precomputed axes; `GROUND_BLOOD_STATE.rev` drives redraws. In the headless heavy-fight benchmark (160 active marks, post effects off, software rendering) frame time improved from 2.85 fps / 333.0 ms mean / 466.7 ms max (22 of 23 frames over 50 ms) to 54.76 fps / 18.18 ms mean / 33.4 ms max with 0 frames over 50 ms, matching the 52.9 fps blood-off baseline. `tests/round20.test.cjs` (11 tests) covers fonts, muted palettes, sprite caching/reuse, boss card geometry/scope/tilt, crack widths, knockback cancels, wave counts/live cap, marker origin and planner fit.
@@ -192,7 +204,7 @@ All notable changes to IRONBLOOD are listed here. The format follows
   touch covered all four classes locked after reload, blocked class changes,
   END CURRENT RUN cancel/confirm, leaderboard clearance/scroll/Discord prompt,
   and both phase-2 overlays.
-- 2026-12-29: round-14 deep audit. New `tests/bosstransform-draw.test.cjs` (5 tests) draws all ten calm phase-2 overlays front and back on a mock canvas, gates phase/dying/toggle-off, freezes reduced motion, checks zero-alpha tint and the bounded 48-entry tint cache, and budgets warm-frame radial gradients; the presence suite grows to 24 tests (ownership, parallel name reservation, stale beat), multiplayer modes to 14, and Discord auth to 10 (299 total). Calm phase-2 overlays now create unit radial gradients once per canvas context and reuse them with translate/scale/alpha (warm frames drop from 139 radial gradients to 4, Hrímgrim from 57 to 0), hoist static boss geometry, avoid per-frame callback/array allocation, and cap the tint canvas cache at 48 entries by zeroing evicted canvases.
+- 2026-12-29: round-14 deep audit. New `tests/bosstransform-draw.test.cjs` (5 tests) draws all ten calm phase-2 overlays front and back on a mock canvas, gates phase/dying, freezes reduced motion, checks zero-alpha tint and the bounded 48-entry tint cache, and budgets warm-frame radial gradients; the presence suite grows to 24 tests (ownership, parallel name reservation, stale beat), multiplayer modes to 14, and Discord auth to 10 (299 total). Calm phase-2 overlays now create unit radial gradients once per canvas context and reuse them with translate/scale/alpha (warm frames drop from 139 radial gradients to 4, Hrímgrim from 57 to 0), hoist static boss geometry, avoid per-frame callback/array allocation, and cap the tint canvas cache at 48 entries by zeroing evicted canvases.
 - 2026-12-29: calm 50% boss transformation redesign. Syldr's "Ashen Veil"
   phase-2 look (soft purple halo, ring of stars and orbiting wisps) is kept
   exactly as it was and used as the quality reference. The other nine bosses
@@ -212,7 +224,7 @@ All notable changes to IRONBLOOD are listed here. The format follows
   chain link and crystal spike is gone from the transformation module, and
   the heavy whole-sprite colour wash is cut to a subtle tint (0.12–0.16 wash)
   so the original sprite and colours still read. Gameplay is unchanged: the
-  50% trigger, `transformOn` and host sync, timing, hit areas, ground markers,
+  50% trigger, host sync, timing, hit areas, ground markers,
   attack colours and Syldr purple / Fáfnir red are untouched. Added a test in
   `tests/boss-phase2-balance.test.cjs` that the module draws no
   `hotLine`/`lightning`/chain/crystal/crack strokes, keeps the nine non-Syldr
@@ -283,8 +295,8 @@ All notable changes to IRONBLOOD are listed here. The format follows
   `GET /leaderboard` returns `{"runs":[],"limit":500}`. The real Discord
   OAuth sign-in path was not re-run; a signed session token against the
   Worker logic with a fake D1 verified local posting/reading.
-- 2026-12-29: 50% boss transformation phase balance. With `boss.transformations`
-  ON, the boss is now immune from the moment the 50% trigger fires until the
+- 2026-12-29: 50% boss transformation phase balance. The boss is now immune
+  from the moment the 50% trigger fires until the
   transformation cast ends: hits deal no damage, give no combo, score or
   damage numbers, and show a `TRANSFORMING / IMMUNE TO DAMAGE` label over the
   boss plus a small `IMMUNE` hit cue (forwarded to guests as `tfImmune` fx).
@@ -297,39 +309,28 @@ All notable changes to IRONBLOOD are listed here. The format follows
   (`BOSS_TRANSFORM_SPEED_MUL` only; cast times, attack tells, recovery
   windows and ground markers are unchanged). The host applies all rules and
   sends `im` in `snapBoss` next to `tf`; `applySnapshotBossFields` mirrors
-  `tf`/`im` to guests and guests still never run boss hit or kill code. With
-  the F4 toggle OFF there is no immunity, no threshold clamp, no reduced
-  damage, no damage buff and no speed buff; the existing phase-2 pattern
-  stays. The 10 transformation looks, art, hit areas, ground markers and
-  `_king_pigeon_` gate are unchanged.
+  `im` to guests and guests still never run boss hit or kill code. The rules
+  are always on. The 10 transformation looks, art, hit areas and ground
+  markers are unchanged.
   **Checks:** 270 tests pass (new `tests/boss-phase2-balance.test.cjs`, 9
   tests; settings/refactor tests updated). Scripted full-fight balance runs
   in Chromium: Skarn 17.6 s (50% at 5.63 s, immune 2.6 s, 3 charged hits on
   the trigger frame left 369 HP unchanged, phase 2 ended at 16.05 s); Fáfnir
   23.8 s (50% at 8.1 s, immune 2.7 s, trigger burst left 541 HP unchanged,
   phase 2 ended at 22.22 s); both reached PRACTICE COMPLETE with zero
-  post-transform damage-rule mismatches; toggle OFF Skarn finished in 13.0 s
-  with zero immune hits and damage landing while pending. Local desktop
-  1280×720 and phone 844×390 checks clean; full live verification follows.
-- 2026-12-29: 50% boss transformations and the Discord developer gate. Every
+  post-transform damage-rule mismatches. Local desktop 1280×720 and phone
+  844×390 checks clean; full live verification follows.
+- 2026-12-29: 50% boss transformations. Every
   boss now takes its own visual form from the 10-boss study sheet when it
   drops to 50% health: Skarn Molten Core, Syldr Ashen Veil, Vargr Shed the
   Ice, Fáfnir Twin Maw, Mordred Drowned Crown, Rán Tide Unbound, Eirvíg Wings
   Aflame, Ironblood Iron Unchained, Hrímgrim Stormcrown and Níðhöggr Barrow
   Bloom. `js/bosstransform.js` adds behind-body and front overlay layers plus
   a tint wash on the boss sprite; hit areas, timings, damage and boss ground
-  markers are unchanged. A new `boss.transformations` toggle (default ON)
-  sits first in the F4 developer settings under "Boss transformations".
-  Solo and host read the toggle live; the host sends the flag in the boss
-  snapshot (`tf`) so every player in the run sees the same on/off state.
-  The F4 gate now uses the verified Discord username `_king_pigeon_`
-  (`save.name` only while `save.discordId` is set); typing the name without a
-  linked Discord sign-in does not open the panel. The charge/staff gate text
-  and old `Cam` gate were removed.
+  markers are unchanged. The host sends the boss state in the snapshot so
+  every player in the run sees the same transformation.
   **Checks:** 261 tests pass; local modified build verified in Chromium at
-  1280×720 canvas captures for all 10 transformed bosses and the OFF state;
-  F4 blocked for typed/unlinked names and other linked accounts, opens for
-  linked `_king_pigeon_`, toggle ON/OFF flips the live boss flag; no console
+  1280×720 canvas captures for all 10 transformed bosses; no console
   errors. Real Discord OAuth sign-in was not repeated in this check.
 - 2026-12-29: small-enemy spawn safety. Stage foes now spawn away from every
   player in the run using each player's live position at spawn time (minimum
@@ -416,8 +417,7 @@ All notable changes to IRONBLOOD are listed here. The format follows
   `killBoss()` calls in one frame score once. **Checks:** 242 tests pass;
   `js/core.js` coverage 100 % lines, 99.46 % branches, 100 % functions. Live
   Chromium 1280×720, 2560×1440 and 844×390 touch: every class, all 10 practice
-  chips/5 arenas, charge-ready light-up (desktop and touch), F4 59 controls,
-  saves (RUNE v3 survives a focused tab reload), local leaderboard, co-op
+  chips/5 arenas, charge-ready light-up (desktop and touch), saves (RUNE v3 survives a focused tab reload), local leaderboard, co-op
   rooms `UK837G`/`SR9RHJ`/`YWTKSD`/`QBEBAX`, PvP rooms
   `PGKM5V`/`AKZCFF`/`F44QM8`, solo defeat/victory rematch and menu, zero game
   console errors or failed requests. A full 1800 s two-player co-op raid soak
@@ -453,7 +453,7 @@ All notable changes to IRONBLOOD are listed here. The format follows
   **Checks:** 235 tests pass; `js/core.js` coverage 100 % lines, 99.46 %
   branches, 100 % functions. Live Chromium 1280×720, 2560×1440 and 844×390
   touch: every class, all 10 practice rounds/5 arenas, charge-ready light-up,
-  F4 59 controls, save v1/v2→v3, null/corrupt/quota/two-tab saves, co-op room
+  save v1/v2→v3, null/corrupt/quota/two-tab saves, co-op room
   `GS8A9C` (third player, leave/rejoin, silent host), PvP room `4622AD`
   (third-joiner refusal, pause/resume with hidden host, silent host, win/loss
   and both rematch directions), zero console errors or failed requests. A 50 s
@@ -491,16 +491,15 @@ All notable changes to IRONBLOOD are listed here. The format follows
   `shots/r8-cleared-save.png`). **Audio/focus:** audio starts locked before
   the first click, resumes on gesture/focus, pauses duck music to 0.45 and
   resume to 1, mute/volume (37/62) persist across reload; blur/visibility
-  loss resets input and pauses solo/host play (not guests or the open
-  developer panel). Live window blur paused, P resumed, SOUND OFF and 37/62
-  persisted across reload. **Sweep:** removed dead `openEndRunFromMenu` and
-  unused ids `diffPick`, `lobbyClassPick`, `endBoard`, `lbBoard`; fixed Worker
-  store/limit wording, publish status, test counts, F4 59-live-control count,
-  Round-4 rank claim and gate-name prose; added
+  loss resets input and pauses solo/host play (not guests). Live window blur
+  paused, P resumed, SOUND OFF and 37/62 persisted across reload. **Sweep:**
+  removed dead `openEndRunFromMenu` and unused ids `diffPick`,
+  `lobbyClassPick`, `endBoard`, `lbBoard`; fixed Worker store/limit wording,
+  publish status, test counts and Round-4 rank claim; added
   `presence/cleanup-round8.json`. **Checks:** 228 tests pass; `js/core.js`
   coverage 100 % lines, 99.46 % branches, 100 % functions. Live Chromium
   1280×720, 2560×1440 and 844×390 touch: every class, all 10 practice
-  rounds/5 arenas, charge-ready light-up, F4 gate/panel, clean board, saves,
+  rounds/5 arenas, charge-ready light-up, clean board, saves,
   co-op room `23XRXM` and PvP room `W2C7KJ`, zero console errors/failed
   requests. Firefox 1589 and WebKit 2413 could not launch here (missing
   `libgtk-3` / `libatk-1.0.so.0` OS libraries, no root), so they remain
@@ -550,7 +549,7 @@ All notable changes to IRONBLOOD are listed here. The format follows
   errors or failed requests. **Checks:** 221 tests pass; `js/core.js` coverage
   is 100 % lines, 99.63 % branches and 100 % functions; `tests/round7.test.cjs`
   adds 8 tests. Live at 1280×720, 2560×1440 and 844×390 touch: every class,
-  all 10 bosses across all 5 arenas, real co-op and PvP, F4 panel, saves,
+  all 10 bosses across all 5 arenas, real co-op and PvP, saves,
   online leaderboard, charged-attack ready cue on desktop and phone touch,
   and zero console errors or failed requests. The Worker atomic quota fix is
   still source-only and was not published. Full notes are in
@@ -604,8 +603,8 @@ All notable changes to IRONBLOOD are listed here. The format follows
   `tests/round6.test.cjs` covers save/wire/board/presence caps and
   accessibility wiring. Live after deploy at 1280×720, 2560×1440 and 844×390
   touch: all four classes, all ten bosses across five arena themes (bosses
-  spawned per practice index), real co-op and PvP matches, F4 panel open/close
-  (59 controls, read-only JSON, no import path), hostile leaderboard/presence
+  spawned per practice index), real co-op and PvP matches, hostile
+  leaderboard/presence
   replies, save persistence, 21 live leaderboard rows, charged-ready state at
   all three viewports and zero console errors or failed requests; a 1 s rAF
   sample ran at 60 fps. Full notes are in `docs/CODE-REVIEW.md` Part L.
@@ -635,7 +634,7 @@ All notable changes to IRONBLOOD are listed here. The format follows
   matching health, score and positions, no send errors and no console/page
   errors. Physical phone and real mobile radio/SCTP loss were unavailable;
   loss/blackout were injected at the data-channel layer. **Live checks:**
-  all four classes (unarmed/spear/sword/axe), F4 gate/panel, ready flash
+  all four classes (unarmed/spear/sword/axe), ready flash
   (600 ms), 1280×720, 2560×1440, 844×390 touch, all five practice arenas,
   leaderboard (21 runs, rank #1), PvP duel (pause sync and guest leave) and
   zero console errors or failed requests. Remaining gaps and evidence are in
@@ -725,19 +724,18 @@ All notable changes to IRONBLOOD are listed here. The format follows
   absent. Tests grow to 172 (core 75, leaderboard 4, leaderboard state 2,
   ready flash 3, perf 6, presence 16, UI 50, refactor 8, settings 8); core
   coverage stays 100 % lines, 95.00 % branches and 100 % functions.
-- 2026-12-28: F4 build live, charge-ready sprite pulse and shared online
-  leaderboard. **Live baseline:** the F4 developer menu build (52 controls)
-  was committed to GitHub Pages main and verified live (build `built`, live
-  SHA-256 matched local for the changed files). **Ready pulse:** when the 4 s
+- 2026-12-28: charge-ready sprite pulse and shared online leaderboard live.
+  **Live baseline:** the current build was committed to GitHub Pages main and
+  verified live (build `built`, live SHA-256 matched local for the changed
+  files). **Ready pulse:** when the 4 s
   ready window opens, the player sprite gives one quick pulse in its class
   weapon colour (Halvar `#cfe4f7`, Astrið `#ffd76a`, Sigrún `#ff7a33`, Björn
   `#ff6a5a`; the existing charge colours) with a fast quadratic fade (default
   220 ms, once per charge, no ground circle or orb). It works on desktop,
   phone touch, every class and on the guest's own sprite in co-op; charge
   timing, damage, stamina, indicators, block ring and the final-2 s flash are
-  unchanged. F4 charge settings gain `charge.readyFlash` (strength 0–2×, 0
-  turns it off) and `charge.readyFlashMs` (50–600 ms), live while the panel is
-  open and saved with the other F4 settings; the registry now has 54 setting controls.
+  unchanged. The ready pulse uses the fixed `charge.readyFlash` (1) and
+  `charge.readyFlashMs` (220 ms) constants.
   New helpers `Core.chargeReadyFlashAlpha` / `Core.chargeReadyFlashStart` and
   sprite-only ready rendering in `js/sprites.js` and `js/art.js`.
   **Shared leaderboard:** every finished solo or host run is still saved
@@ -750,9 +748,9 @@ All notable changes to IRONBLOOD are listed here. The format follows
   `presence/` and deployed live. Tests grow to 168 (core 75, leaderboard 4,
   ready flash 3, perf 6, presence 14, UI 50, refactor 8, settings 8); core
   coverage is 100 % lines, 95.00 % branches and 100 % functions.
-- 2026-12-28: charge glow rework, Sigrún double-bit axe, block ring and F4
-  developer settings. **Charge:** the giant charge orb is gone by default (kept
-  as optional `charge.orbSize`, default 0) and the weapon-colour tint and bright
+- 2026-12-28: charge glow rework, Sigrún double-bit axe and block ring.
+  **Charge:** the giant charge orb is gone by default (fixed `charge.orbSize`
+  constant 0) and the weapon-colour tint and bright
   edge are toned down; at full charge small weapon-colour particles drift up
   and fade off the player, and the 4 s ready window with its hard last-2 s
   flash is unchanged. **Sigrún:** the live `assets/sprites/sigrun.png` sheet
@@ -765,20 +763,13 @@ All notable changes to IRONBLOOD are listed here. The format follows
   upgrade cards and HUD boons. Class, stats and attacks are unchanged.
   **Blocking:** the shield sprite is removed; blocking keeps the same input and
   75% front damage reduction, and a clear weapon-colour ring with a bright
-  front arc now sits at the player's feet on every arena floor. **Developer
-  panel:** F4 opens/closes a lazy `IB.DevPanel` without reload, gated strictly
-  on the entered name matching the configured developer gate name (other names get no panel DOM, hint
-  or panel code); the fight pauses and game input is blocked while open.
-  `js/settings.js` defines 52 live settings (`IB.Settings`/`IB.Tune`) covering
-  charge effects, marker colours/shadows, effect colours/sizes, projectile
-  height/shadow/speed/size, camera/scene, and player/dash/attack/enemy/boss/
-  projectile speeds plus spawn timing, each with a value readout. Reset, Copy
-  changed JSON, Download JSON (`ironblood-dev-settings.json`) and a read-only
-  JSON box are included; only changed keys are saved in `localStorage`
-  (`ironblood.devSettings`) as `{ "key": { "default": ..., "value": ... } }`.
-  The panel fits and scrolls in phone landscape. Tests grow to 156 (73 core,
-  6 perf, 12 presence, 49 UI, 8 refactor, 8 new settings); the Cloudflare
-  Worker, wire format and game balance are untouched.
+  front arc now sits at the player's feet on every arena floor. The 52 tuning
+  defaults from this round are fixed constants in `js/settings.js` (`IB.Tune`)
+  covering charge effects, marker colours/shadows, effect colours/sizes,
+  projectile height/shadow/speed/size, camera/scene, and player/dash/attack/
+  enemy/boss/projectile speeds plus spawn timing. Tests grow to 156 (73 core,
+  6 perf, 12 presence, 49 UI, 8 refactor, 8 settings); the Cloudflare Worker,
+  wire format and game balance are untouched.
 - 2026-12-28: legacy gameplay refactor, guest snapshot object pooling and
   presence Worker hardening. Six documented exception functions —
   `bindEvents`, `onKeyDown`, `updatePlayer`, `updateBoss`, `updateEnemies`

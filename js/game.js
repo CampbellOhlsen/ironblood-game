@@ -1660,7 +1660,7 @@ function partyFactor(n) { return 1 + 0.65 * (Math.max(1, n) - 1); }
 function scaledBossHp(base, n) { return Math.round(base * partyFactor(n)); }
 function partyFactorText(n) { return String(Math.round(partyFactor(n) * 100) / 100); }
 // Boss attack damage grows with the boss order number, the cycle and the
-// transformed (phase 2 with the F4 toggle on) damage-output bump.
+// transformed (phase 2) damage-output bump.
 function bossTransformOutMul(b) { return bossTfActive(b) ? BOSS_TRANSFORM_DMG_MUL : 1; }
 function bd(b, base) { return Math.max(1, Math.round(base * ((b && b.dmgMul) || 1) * bossTransformOutMul(b))); }
 function arenaForBoss(index) { return (BOSSES[index] && BOSSES[index].arena) || 0; }
@@ -2269,7 +2269,7 @@ function updatePickups(dt) {
 const BOSS_HP_TUNE = 1.32;
 const BOSS_DMG_TUNE = 1.02;
 const BOSS_SPEED_TUNE = 0.95;
-/* ---- 50% transformation balance (phase 2 while the F4 toggle is ON) ----
+/* ---- 50% transformation balance (always on in phase 2) ----
    One tuning block for the whole phase change. The boss is immune while the
    trigger is pending and during the rage cast; after the cast it takes less
    damage, deals more damage and chases slightly faster. Cast times, recovery
@@ -2307,16 +2307,12 @@ function bossSmokeColor(def) {
 function bossPatternsFor(def, cyc) {
   return def.patterns.slice(0, Math.min(def.patterns.length, def.baseCount + (cyc - 1)));
 }
-function bossTransformSettingOn() {
-  return !(IB.Settings && typeof IB.Settings.get === 'function' && IB.Settings.get('boss.transformations') === false);
-}
 function bossTfActive(b) {
-  return !!b && b.phase === 2 && b.transformOn !== false;
+  return !!b && b.phase === 2;
 }
-// The boss is immune from the 50% trigger (pendingRage) until the rage cast
-// ends. Turning the F4 toggle off cancels immunity immediately.
+// The boss is immune from the 50% trigger (pendingRage) until the rage cast ends.
 function bossTfImmune(b) {
-  if (!b || b.transformOn === false || b.state === 'dying') return false;
+  if (!b || b.state === 'dying') return false;
   if (b.pendingRage) return true;
   return b.phase === 2 && b.state === 'cast' && b.act === 'rage';
 }
@@ -2326,12 +2322,12 @@ function bossTfHpFloor(b) { return Math.max(1, Math.floor(b.maxHp * .5)); }
 function bossTransformDamage(b, raw) {
   if (bossTfImmune(b)) return 0;
   let dmg = bossTfActive(b) ? raw * BOSS_TRANSFORM_TAKEN_MUL : raw;
-  if (b.phase === 1 && b.transformOn !== false) {
+  if (b.phase === 1) {
     // The hit that reaches 50% can only take the boss down to the threshold,
     // so a burst of charged hits cannot skip or kill through the phase change.
     dmg = Math.min(dmg, Math.max(0, b.hp - bossTfHpFloor(b)));
   }
-  return Math.max(b.phase === 1 && b.transformOn !== false ? 0 : 1, Math.round(dmg));
+  return Math.max(b.phase === 1 ? 0 : 1, Math.round(dmg));
 }
 function bossTransformImmuneHit(b) {
   if (game.time - (b.tfBlockT == null ? -9 : b.tfBlockT) > .4) {
@@ -2379,7 +2375,6 @@ function enemyMeleeRoll(p, e, a, st) {
 }
 function syncBossTransformFlag() {
   if (!boss || net.mode === 'guest') return;
-  boss.transformOn = bossTransformSettingOn();
   boss.tfImmune = bossTfImmune(boss);
 }
 function makeBoss(index, partySize, cycle, partyPlayers, difficultyId) {
@@ -2407,7 +2402,7 @@ function makeBoss(index, partySize, cycle, partyPlayers, difficultyId) {
     patterns: bossPatternsFor(def, cyc),
     smokeC: bossSmokeColor(def),
     x: 640, y: 322,
-    hp: maxHp, maxHp, phase: 1, transformOn: bossTransformSettingOn(), tfImmune: false, tfBlockT: -10,
+    hp: maxHp, maxHp, phase: 1, tfImmune: false, tfBlockT: -10,
     state: 'intro', introT: 0,
     castT: 0, castDur: 0, events: [], recover: 0, timer: 0, cd: .25, act: null, attackCount: 0,
     sinceTeleport: BOSS_TELEPORT_MIN_GAP, teleportCd: 0, teleportCount: 0, lastTeleportAt: -999, teleportLog: [],
@@ -6853,7 +6848,7 @@ function tickPlayerTimers(p, dt) {
   if (p.hideBlockCd > 0) p.hideBlockCd = Math.max(0, p.hideBlockCd - dt);
 }
 
-/* Developer tuning readers (IB.Tune is optional so isolated test sandboxes work). */
+/* Tuning readers (IB.Tune holds frozen defaults; optional for isolated test sandboxes). */
 function tuneNum(key, def) {
   const T = (typeof IB !== 'undefined' && IB && IB.Tune) || null;
   const v = T ? T[key] : undefined;
@@ -9599,7 +9594,7 @@ function snapPlayer(p, full) {
     atk: snapPlayerAttack(p),
     cg: p.charging ? 1 : 0, cgt: r2(p.chargeT || 0), chd: r2(p.chargeHoldT || 0),
     crt: r2(p.chargeReadyT || 0), cex: p.chargeExpiredHold ? 1 : 0, stm: snapStam(p),
-    bl: snapFlag(p.blocking), bh: snapR2(p.blockHitT), bb: snapFlag(p.blockBroken),
+    bl: snapFlag(p.blocking), bh: snapR2(p.blockHitT), bt: snapR2(p.blockT), bb: snapFlag(p.blockBroken),
     ci: p.comboIndex, la: r2(p.lastAttackEnd), dt: r2(p.dashT), dc: r2(p.dashCd),
     dd: [r2(p.dashDir.x), r2(p.dashDir.y)], hi: r2(p.hurtInvuln), de: snapFlag(p.dead), det: r2(p.deathT), fl: r2(p.flashT)
   };
@@ -9610,7 +9605,7 @@ function snapPlayer(p, full) {
 /** @param {object} b current boss @returns {object} wire record */
 function snapBoss(b) {
   return {
-    k: b.key, x: r1(b.x), y: r1(b.y), hp: r1(b.hp), mhp: b.maxHp, ph: b.phase, tf: b.transformOn === false ? 0 : 1, im: bossTfImmune(b) ? 1 : 0, st: b.state,
+    k: b.key, x: r1(b.x), y: r1(b.y), hp: r1(b.hp), mhp: b.maxHp, ph: b.phase, tf: 1, im: bossTfImmune(b) ? 1 : 0, st: b.state,
     it: r2(b.introT), ct: r2(b.castT), cd: r2(b.castDur), ac: b.act || null, rc: r2(b.recover), tm: r2(b.timer),
     dsh: r2(b.dashT), f: b.faceX, fl: r2(b.flashT), det: r2(b.dieT), bt: r2(b.breathT), bd: r2(b.breathDir),
     bl: Math.round(b.breathLen), bh: r2(b.breathHalf), mt: r2(b.moveT),
@@ -10311,6 +10306,7 @@ function applySnapPlayerCharge(p, o) {
 }
 function applySnapPlayerBlock(p, o) {
   p.blocking = !!o.bl; p.blockBroken = !!o.bb; p.blockHitT = finiteOr(o.bh, 0);
+  if (o.bt != null) p.blockT = finiteOr(o.bt, p.blockT || 0);
   if (typeof o.stm === 'number') p.stam = finiteOr(o.stm, p.stam);
 }
 function localSnapPickOverride(p, old, o, s) {
@@ -10413,7 +10409,7 @@ function applySnapshotBossFields(b, sb) {
   b.x = finiteOr(sb.x, b.x); b.y = finiteOr(sb.y, b.y);
   if (typeof clampObjToArena === 'function') clampObjToArena(b, typeof bossArenaMargin === 'function' ? bossArenaMargin(b) : 58);
   b.maxHp = Math.max(1, finiteOr(sb.mhp, b.maxHp)); b.hp = Math.max(0, finiteOr(sb.hp, b.hp));
-  b.phase = Math.max(1, Math.min(2, Math.floor(finiteOr(sb.ph, b.phase)))); b.transformOn = sb.tf == null ? true : !!sb.tf;
+  b.phase = Math.max(1, Math.min(2, Math.floor(finiteOr(sb.ph, b.phase))));
   b.tfImmune = sb.im === 1; b.state = typeof sb.st === 'string' ? sb.st : 'idle';
   b.introT = finiteOr(sb.it, 0); b.castT = finiteOr(sb.ct, 0); b.castDur = Math.max(.05, finiteOr(sb.cd, .05));
   b.act = typeof sb.ac === 'string' ? sb.ac : ''; b.recover = Math.max(0, finiteOr(sb.rc, 0)); b.timer = finiteOr(sb.tm, 0);
@@ -11702,33 +11698,6 @@ function handlePlayingKey(e) {
   if (isArrowKey(e.code) || isAttackKey(e.code)) e.preventDefault();
 }
 
-/* F4 developer panel gate. It is tied to the verified Discord sign-in
-   username (_king_pigeon_); for every other player nothing runs and no hint
-   is shown. Panel code is only touched after the gate passes. */
-function devGateName() {
-  if (!save || !save.discordId || !save.name) return '';
-  return save.name;
-}
-function devPanelOpen() {
-  if (!IB.Settings || typeof IB.Settings.isDevName !== 'function') return false;
-  if (!IB.Settings.isDevName(devGateName())) return false;
-  return !!(IB.DevPanel && typeof IB.DevPanel.isOpen === 'function' && IB.DevPanel.isOpen());
-}
-function handleDevPanelKey(e) {
-  if (e.code !== 'F4') return false;
-  if (!IB.Settings || typeof IB.Settings.isDevName !== 'function') return false;
-  if (!IB.Settings.isDevName(devGateName())) return false;
-  e.preventDefault();
-  if (e.repeat) return true;
-  if (IB.DevPanel && typeof IB.DevPanel.toggle === 'function') IB.DevPanel.toggle();
-  resetInput();
-  return true;
-}
-
-function devKeyGuard(e) {
-  return handleDevPanelKey(e) || devPanelOpen();
-}
-
 function handleMultiplayerKey(e, tag) {
   // Mode picker: Escape goes back to the main menu; Enter on a card opens it.
   if (game.state !== 'modes') return false;
@@ -11787,7 +11756,6 @@ function handleButtonPauseKey(e) {
 }
 function onKeyDown(e) {
   if (isModifiedKey(e)) return;
-  if (devKeyGuard(e)) return;
   const tag = activeKeyTag(e);
   if (isTextFieldTag(tag)) { handleTextFieldKey(e, tag); return; }
   for (const guard of KEY_GUARDS) if (guard(e, tag)) return;
@@ -11803,7 +11771,7 @@ function onKeyUp(e) {
 }
 
 function pauseOnFocusLoss() {
-  if (game.state !== 'playing' || net.mode === 'guest' || devPanelOpen()) return;
+  if (game.state !== 'playing' || net.mode === 'guest') return;
   pauseHostGame();
 }
 function flushGuestNeutralInput() {
@@ -11855,7 +11823,6 @@ function onWindowMouseMove(e) {
 }
 
 function onWindowMouseDown(e) {
-  if (devPanelOpen()) return;
   if (game.state !== 'playing' || e.target !== canvas) return;
   if (e.button === 2) {
     // right mouse button: hold to block, release to drop the block
@@ -12194,7 +12161,6 @@ function joyMove(e) {
 }
 
 function joyStart(e) {
-  if (devPanelOpen()) return;
   if (joyState.id !== null) return;
   joyState.id = e.pointerId;
   const r = joyState.zone.getBoundingClientRect();
@@ -12223,7 +12189,6 @@ function bindTouchJoystick() {
 }
 
 function onAxePointerDown(e) {
-  if (devPanelOpen()) return;
   e.preventDefault();
   if (touchPointerIds.axe !== null) return;
   touchPointerIds.axe = e.pointerId;
@@ -12246,10 +12211,9 @@ function onAxePointerUp(e) {
   axeEnd(e);
 }
 
-function onDashPointerDown(e) { if (devPanelOpen()) return; e.preventDefault(); tryDash(); }
+function onDashPointerDown(e) { e.preventDefault(); tryDash(); }
 
 function onBlockPointerDown(e) {
-  if (devPanelOpen()) return;
   e.preventDefault();
   if (touchPointerIds.block !== null) return;
   touchPointerIds.block = e.pointerId;
@@ -12339,14 +12303,6 @@ function frame(now) {
   netTick();
   syncBossTransformFlag();
   if (game.state === 'upgrade') tickUpgradeLock(now);
-
-  // F4 dev panel: keep rendering live previews, but freeze attacks and movement.
-  if (devPanelOpen()) {
-    acc = 0;
-    syncFxWarmPlan();
-    render();
-    return;
-  }
 
   updateFrameSimulation(dt);
 
@@ -12773,20 +12729,10 @@ function prewarmCaches() {
   if (IB.ArenaArt && IB.ArenaArt.buildAll) IB.ArenaArt.buildAll();
   applyFxPlan(0);
 }
-function bindBossTransformSync() {
-  if (!IB.Settings || typeof IB.Settings.onChange !== 'function') return;
-  IB.Settings.onChange(function (key) {
-    if (key !== 'boss.transformations' && key != null) return;
-    syncBossTransformFlag();
-    if (net.mode === 'host') hostSendSnapshot();
-  });
-}
 function boot() {
   refreshSharedBoard();
   exposePostFx();
   sizeCanvas();
-  if (IB.Settings && typeof IB.Settings.beginSession === 'function') IB.Settings.beginSession();
-  bindBossTransformSync();
   if (Art.build) Art.build();
   bindEvents();
   initBloodToggle();

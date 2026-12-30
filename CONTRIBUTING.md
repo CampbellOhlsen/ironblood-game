@@ -28,9 +28,10 @@ Both call Node's built-in test runner and need no network.
 - Put pure rules in `js/core.js` and test them in `tests/core.test.cjs`.
 - Static markup, asset-anchor and security wiring checks go in
   `tests/ui.test.cjs`; the live Sigrún double-bit axe sheet, axe boon icons,
-  PNG feet anchors and wire sanitising helpers are covered there. Developer
-  settings gate, registry, JSON export and reset tests live in
-  `tests/settings.test.cjs`. Shared leaderboard client and Worker run tests
+  PNG feet anchors and wire sanitising helpers are covered there. Frozen
+  `IB.Tune` defaults, no-storage and F4 normal-key tests live in
+  `tests/settings.test.cjs`; always-on boss transformation tests live in
+  `tests/boss-phase2-balance.test.cjs`. Shared leaderboard client and Worker run tests
   live in `tests/leaderboard.test.cjs`; game-side shared board state tests live
   in `tests/leaderboard-state.test.cjs`; ready-flash helper, state and renderer
   tests live in `tests/readyflash.test.cjs`. The Worker presence and leaderboard
@@ -40,7 +41,7 @@ Both call Node's built-in test runner and need no network.
   protection, plus the token-guarded admin cleanup route). `tests/discord.test.cjs`
   (10 tests) also covers strict OAuth origins and login-code origin binding.
   `tests/bosstransform-draw.test.cjs` (9 tests) draws all ten calm phase-2
-  overlays on a mock canvas, checks phase/dying/toggle-off gates,
+  overlays on a mock canvas, checks phase/dying gates,
   reduced-motion freezing, zero-alpha tint, the 48-entry LRU tint cache and
   zero warm-frame radial/linear gradient allocations on per-boss and shared
   all-ten contexts, and asserts Fáfnir draws only soft glow and embers while

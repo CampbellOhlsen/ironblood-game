@@ -9,6 +9,7 @@ const vm = require('node:vm');
 
 const root = path.resolve(__dirname, '..');
 const artSrc = fs.readFileSync(path.join(root, 'js/art.js'), 'utf8');
+const markersSrc = fs.readFileSync(path.join(root, 'js/markers.js'), 'utf8');
 
 function stripForDecisions(src) {
   let out = '';
@@ -133,6 +134,7 @@ function loadArt() {
   };
   vm.createContext(sandbox);
   vm.runInNewContext(artSrc, sandbox);
+  vm.runInNewContext(markersSrc, sandbox);
   const IB = sandbox.window.IB;
   IB.BossFx = {
     ready() { return false; },
@@ -166,13 +168,13 @@ function player(weapon, over) {
   }, over || {});
 }
 
-test('every function in js/art.js is under 10 decisions by the Part A heuristic', () => {
-  const funcs = findFunctions(artSrc);
-  assert.ok(funcs.length > 100, 'art.js functions found');
+test('every function in js/art.js and js/markers.js is under 10 decisions by the Part A heuristic', () => {
+  const funcs = findFunctions(artSrc + '\n' + markersSrc);
+  assert.ok(funcs.length > 100, 'art/marker functions found');
   const over = funcs.filter((f) => f.decisions >= 10);
   assert.deepEqual(over, [], 'functions at 10+ decisions: ' + over.map((f) => f.name + '=' + f.decisions).join(', '));
-  for (const name of ['buildBackground', 'drawWeather', 'markerStamp', 'markerTexture', 'rimTick',
-    'combineLayers', 'drawTelegraph', 'weaponPose', 'chargeStateFor', 'drawPlayerAttack', 'drawPlayer',
+  for (const name of ['buildBackground', 'drawWeather', 'pixBuildCircle', 'pixBuildLine', 'pixBuildCone', 'pixTick',
+    'cachedPixelTemplate', 'drawTelegraph', 'weaponPose', 'chargeStateFor', 'drawPlayerAttack', 'drawPlayer',
     'skarnHammerAngle', 'drawSkarn', 'drawSyldr', 'drawFafnir', 'spawnSkarn', 'spawnMordred',
     'spawnRan', 'spawnIronblood', 'spawnHrimgrim', 'spawnNidhogg', 'drawBoss', 'drawBreath',
     'drawProjectile', 'drawParticle', 'drawBanner']) {

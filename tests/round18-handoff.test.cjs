@@ -17,6 +17,7 @@ const exists = (rel) => fs.existsSync(path.join(root, rel));
 const game = read('js/game.js');
 const core = read('js/core.js');
 const art = read('js/art.js');
+const markers = read('js/markers.js');
 const css = read('style.css');
 const Core = require('../js/core.js');
 
@@ -99,6 +100,7 @@ function loadArt() {
   };
   vm.createContext(sandbox);
   vm.runInNewContext(art, sandbox);
+  vm.runInNewContext(markers, sandbox);
   const IB = sandbox.window.IB;
   IB.BossFx = {
     ready() { return false; }, draw() {}, drawTelegraphUnder() {}, drawTelegraphOver() {},
@@ -206,25 +208,21 @@ test('A4: arena tint draws 18% soft-light, 6% overlay and a darkened 0.72 radial
   assert.match(game, /drawWeatherOverlay\(ctx\);\n  drawArenaTint\(ctx\);\n\}/);
 });
 
-test('A5: soft markers scale fill/line alpha by 0.62, width by 0.55 and rim alpha is 0.42', () => {
+test('A5: soft markers keep alpha 0.62, width 0.55, rim alpha 0.42 and pixel floors use them', () => {
   const IB = loadArt();
   const A = IB.Art;
   assert.equal(A.MARKER_ALPHA_SCALE, 0.62);
   assert.equal(A.MARKER_WIDTH_SCALE, 0.55);
   assert.equal(A.MARKER_MIN_WIDTH, 1.4);
   assert.equal(A.MARKER_RIM_ALPHA, 0.42);
-  assert.equal(A.softMarkerColor('rgba(255,136,68,0.8)', 0.62), 'rgba(255,136,68,0.496)');
-  assert.equal(A.softMarkerColor('#ff8844', 0.62), 'rgba(255,136,68,0.62)');
-  const raw = { lineWidth: 10, strokeStyle: '#ff8844', fillStyle: '#000000', globalAlpha: 1 };
-  const soft = A.softMarkerCtx(raw, 0.62, 0.55, 1.4);
-  soft.lineWidth = 10;
-  assert.equal(raw.lineWidth, 5.5);
-  soft.lineWidth = 1;
-  assert.equal(raw.lineWidth, 1.4, 'minimum width clamp');
-  soft.strokeStyle = 'rgba(255,136,68,0.8)';
-  assert.match(raw.strokeStyle, /0\.496/);
-  assert.match(art, /const mc = softMarkerCtx\(c, MARKER_ALPHA_SCALE, MARKER_WIDTH_SCALE, MARKER_MIN_WIDTH\);/);
-  assert.match(art, /c\.globalAlpha = MARKER_RIM_ALPHA;/);
+  // The old vector soft-marker proxy is gone; pixel markers bake the same constants.
+  assert.equal(/softMarkerCtx|softMarkerColor|softMarkerGet|softMarkerSet|softMarkerGradFn/.test(art), false);
+  assert.match(markers, /const PIX_SOFT = MARKER_ALPHA_SCALE;/);
+  assert.match(markers, /function drawMarkerRim\(c, tg\) \{[\s\S]*?drawPixelLayers\(c, layers, p, MARKER_RIM_ALPHA\);/);
+  assert.match(art, /function drawPlayerBlockArc\(c, p, t\) \{[\s\S]*?IB\.Markers\.drawBlockArc\(c, p, aim, blockArcGeometry\(p\), blockRingPalette\(p\)\);/);
+  assert.match(markers, /function drawBlockArc\(c, p, aim, geo, pal\) \{[\s\S]*?pixBegin\(c, p\.x, p\.y\);[\s\S]*?MARKER_WIDTH_SCALE[\s\S]*?MARKER_ALPHA_SCALE/);
+  assert.match(markers, /function drawAttackOutline\(c, a, o, p\) \{[\s\S]*?pixBegin\(c, p\.x, p\.y\);[\s\S]*?pixSectorFill\(c, len, half, angle, mkGlow, fillA\);/);
+  assert.match(markers, /drawPixelLayers\(c, layers, p, MARKER_RIM_ALPHA\);/);
   // Hit geometry lives in core.js and keeps its original shape math.
   assert.equal(Core.inCircle(10, 0, 0, 0, 20), true);
   assert.equal(Core.inCone(10, 0, 0, 0, 0, 0.5, 30), true);
@@ -233,9 +231,22 @@ test('A5: soft markers scale fill/line alpha by 0.62, width by 0.55 and rim alph
 
 test('A6: gold boss boon row keeps key 2, 4 px metal frame, halo, shimmer and reduced motion', () => {
   assert.match(css, /#upgrade \.upgrade-card\.boon-upgrade \{[\s\S]*?border: 4px solid transparent;[\s\S]*?linear-gradient\(135deg, #a17a3a 0%, #d8ab5c 12%, #fff0bf 28%/);
-  assert.match(css, /@keyframes boonGoldP \{[\s\S]*?0% \{ --p: 0; \}[\s\S]*?100% \{ --p: 1; \}/);
-  assert.match(css, /#upgrade \.upgrade-card\.boon-upgrade::before \{[\s\S]*?filter: blur\(12px\);[\s\S]*?background-size: 360% 100%;/);
-  assert.match(css, /#upgrade \.upgrade-card\.boon-upgrade::after \{[\s\S]*?filter: blur\(10px\);[\s\S]*?radial-gradient\(ellipse 55% 120%/);
+  assert.match(css, /@keyframes boonGoldP \{[\s\S]*?0% \{ --p: 0; \}[\s\S]*?15\.27% \{ --p: 1; \}[\s\S]*?100% \{ --p: 1; \}/);
+  assert.match(css, /animation: boonGoldP 2\.75s linear infinite;/);
+  assert.match(css, /#upgrade \.upgrade-card\.boon-upgrade::before \{[\s\S]*?filter: blur\(12px\);[\s\S]*?background-size: 360% 100%;[\s\S]*?background-position: calc\(var\(--p\) \* 300% - 80%\) 0;/);
+  assert.match(css, /#upgrade \.upgrade-card\.boon-upgrade::after \{[\s\S]*?filter: blur\(10px\);[\s\S]*?radial-gradient\(ellipse 55% 120%[\s\S]*?background-size: calc\(var\(--s\) \* 34\) 140%;[\s\S]*?background-position: calc\(var\(--p\) \* 300% - 100%\) 50%;/);
+  // Sweep range: both passes clear the whole card plus blur at desktop and phone widths.
+  // ::before: image width 3.6W, offset = (W - imageW) * P, P runs -0.8 -> 2.2.
+  for (const W of [522, 546, 690, 1214, 1600]) {
+    const imgW = W * 3.6;
+    assert.ok((W - imgW) * -0.8 >= W + 12, 'before shimmer starts fully off the right at W=' + W);
+    assert.ok((W - imgW) * 2.2 + imgW <= -12, 'before shimmer ends fully off the left at W=' + W);
+  }
+  // ::after: halo width S = 34 * --s, offset = (W - S) * P, P runs -1 -> 2.
+  for (const [W, S] of [[546.2, 184.96], [689.6, 235.73], [1214.4, 435.2]]) {
+    assert.ok((W - S) * -1 + S <= -10, 'after halo starts fully off the left at W=' + W);
+    assert.ok((W - S) * 2 >= W + 10, 'after halo ends fully off the right at W=' + W);
+  }
   assert.match(css, /#upgrade \.upgrade-card\.boon-upgrade\.selected,\n#upgrade \.upgrade-card\.boon-upgrade\.chosen \{/);
   assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{\n  #upgrade \.upgrade-card\.boon-upgrade \{ animation: none !important; \}/);
   assert.match(game, /class="upgrade-key">\$\{i \+ 1\}<\/span>/);

@@ -188,8 +188,8 @@ test('ten-boss saga: arena five, two new lords, stages, counts and cycle trigger
   assert.match(art, /hrimgrim: spawnHrimgrim, nidhogg: spawnNidhogg/);
   assert.match(art, /function spawnHrimgrim\(/);
   assert.match(art, /function spawnNidhogg\(/);
-  assert.match(art, /hrimgrim:\s*\{ color: '#f2c94c',[^}]*fill: 'galeward',\s*tick: 'bolt' \}/);
-  assert.match(art, /nidhogg:\s*\{ color: '#9fce58',[^}]*fill: 'barrow',\s*tick: 'root' \}/);
+  assert.match(read('js/markers.js'), /hrimgrim:\s*\{ color: '#f2c94c',[^}]*fill: 'galeward',\s*tick: 'bolt' \}/);
+  assert.match(read('js/markers.js'), /nidhogg:\s*\{ color: '#9fce58',[^}]*fill: 'barrow',\s*tick: 'root' \}/);
   assert.match(arenaArt, /function buildStorm\(c\)/);
   assert.match(arenaArt, /const canvases = \[null, null, null, null, null\];/);
   assert.match(arenaArt, /for \(let id = 1; id <= 4; id\+\+\)/);
@@ -346,7 +346,7 @@ test('untrusted message keys and ids cannot hit prototype lookups', () => {
   assert.match(game, /typeof handler === 'function'/);
   assert.match(game, /hasOwnProperty\.call\(SNAPSHOT_SCREENS, s\.st\)/);
   assert.match(game, /typeof fn === 'function'/);
-  assert.match(read('js/art.js'), /hasOwnProperty\.call\(MARKER_STYLES, key\)/);
+  assert.match(read('js/markers.js'), /hasOwnProperty\.call\(MARKER_STYLES, key\)/);
 });
 
 test('party HUD cache uses the tested Core.partyKey key and the victory note uses Core.leaderboardRunNote', () => {
@@ -384,36 +384,36 @@ test('co-op victory screens describe a fresh Cycle 1 raid, not a harder cycle wi
   assert.equal(/info\.victory \? 'NEW CYCLE' :/.test(game), false);
 });
 
-test('ground markers use cached Path2D layers with a plain-context fallback', () => {
-  const art = read('js/art.js');
-  for (const fn of ['makePathRecorder', 'combineLayers', 'cachedLayers', 'circleTextureLayers', 'circleRimLayers', 'lineTextureLayers', 'lineRimLayers', 'coneTextureLayers', 'coneRimLayers', 'drawMarkerLayers']) {
+test('ground markers use cached 3 px pixel layers with a plain-context fallback', () => {
+  const art = read('js/markers.js');
+  for (const fn of ['pixGrid', 'pixRaster', 'pixBoundary', 'pixRuns', 'pixFinishRange', 'pixBuildCircle', 'pixBuildLine', 'pixBuildCone', 'cachedPixelTemplate', 'drawPixelLayers', 'pixAnnulusRow', 'pixAnnulus']) {
     assert.match(art, new RegExp('function ' + fn + '\\('), fn + ' defined');
   }
-  assert.match(art, /const markerLayerCache = new Map\(\);/);
+  assert.match(art, /const markerLayerCache = new Map\(\), markerAnimCache = new Map\(\), markerRimCache = new Map\(\);/);
   assert.match(art, /const MARKER_CACHE_MAX = \d+;/);
-  assert.match(art, /typeof Path2D === 'undefined'/);
+  assert.match(art, /const MARKER_PIX = 3, CELL_HALF = MARKER_PIX \/ 2;/);
+  assert.match(art, /typeof Path2D !== 'undefined'/);
   const tg = art.match(/function drawTelegraph\(c, tg\)\s*\{([\s\S]*?)\n  \}/);
   assert.ok(tg, 'drawTelegraph found');
-  assert.match(tg[1], /const mc = softMarkerCtx\([^\n]*\);\n\s*if \(tg\.shape === 'circle'\) drawTelegraphCircle\(mc, tg, st, p, col, hot\);/);
+  assert.match(tg[1], /const draw = TELEGRAPH_PIX\[tg\.shape\];/);
+  assert.match(tg[1], /if \(IB\.BossFx && IB\.BossFx\.drawTelegraphUnder\) IB\.BossFx\.drawTelegraphUnder\(c, tg\);/);
   const circ = art.match(/function drawTelegraphCircle\(c, tg, st, p, col, hot\)\s*\{([\s\S]*?)\n  \}/);
   const line = art.match(/function drawTelegraphLine\(c, tg, st, p, col, hot\)\s*\{([\s\S]*?)\n  \}/);
   const cone = art.match(/function drawTelegraphCone\(c, tg, st, p, col, hot\)\s*\{([\s\S]*?)\n  \}/);
   assert.ok(circ && line && cone, 'telegraph shape helpers found');
-  assert.match(circ[1], /circleTextureLayers\(st, tg\.r\)/);
-  assert.match(circ[1], /circleRimLayers\(st, tg\.r\)/);
-  assert.match(line[1], /lineTextureLayers\(st, tg\.length, tg\.width\)/);
-  assert.match(line[1], /lineRimLayers\(st, tg\.length, tg\.width\)/);
-  assert.match(cone[1], /coneTextureLayers\(st, len, half\)/);
-  assert.match(cone[1], /coneRimLayers\(st, len, half\)/);
-  assert.match(circ[1], /markerTexture\(c, st, tg, p, 'circle'\)/);
-  assert.match(line[1], /markerTexture\(c, st, tg, p, 'line'\)/);
-  assert.match(cone[1], /markerTexture\(c, st, tg, p, 'cone'\)/);
-  // Round 18 A5: marker shapes draw through the softened context wrapper.
-  assert.match(art, /function softMarkerCtx\(/);
+  assert.match(circ[1], /circleTemplate\(st, tg\.r\)/);
+  assert.match(circ[1], /drawPixelTimer\(c, tg, st, p, base\)/);
+  assert.match(line[1], /lineTemplate\(st, L, W, ang\)/);
+  assert.match(line[1], /drawPixelLane\(c, tpl, tg, st, p, base\)/);
+  assert.match(cone[1], /coneTemplate\(st, len, half, dir\)/);
+  assert.match(cone[1], /coneDynamics\(tpl, dir, len, half, ps\)/);
+  assert.match(art, /pixBuildConeDynamics\(tpl, ps \/ 16\)/);
+  // Round 18 A5 alphas stay baked into the pixel layers; rim pass stays above fighters.
+  assert.equal(/softMarkerCtx/.test(read('js/art.js') + art), false);
   assert.match(art, /MARKER_ALPHA_SCALE = 0\.62, MARKER_WIDTH_SCALE = 0\.55, MARKER_MIN_WIDTH = 1\.4/);
   assert.match(art, /MARKER_RIM_ALPHA = 0\.42/);
-  assert.match(art, /rimTick\(c, st, /);
-  assert.match(art, /g\.path\.addPath\(info\.oa\.path\);/);
+  assert.match(art, /pixTick\(pt, st, /);
+  assert.match(art, /drawPixelLayers\(c, layers, p, MARKER_RIM_ALPHA\);/);
 });
 
 test('loading prewarm builds arena backdrops and only the first round FX plan before play', () => {
@@ -551,13 +551,15 @@ test('player attacks, aim, dash, lunge, block and weapon pose use the floor plan
   assert.ok(atk, 'drawPlayerAttack found');
   assert.match(atk[1], /c\.translate\(p\.x, p\.y\);\n\s*c\.scale\(1, GYS\);/);
   assert.match(art, /const PLAYER_MID_Y = \(IB\.Core && IB\.Core\.PLAYER_MID_Y\) \|\| 64;/);
-  const blk = art.match(/function drawPlayerBlockArc\(c, p, t\)\s*\{([\s\S]*?)\n  \}/);
-  assert.ok(blk && /c\.translate\(p\.x, p\.y\);\n\s*c\.scale\(1, GYS\);/.test(blk[1]));
+  const blockArt = read('js/markers.js');
+  const blk = blockArt.match(/function drawBlockArc\(c, p, aim, geo, pal\)\s*\{([\s\S]*?)\n  \}/);
+  assert.ok(blk && /pixBegin\(c, p\.x, p\.y\);/.test(blk[1]));
   const blockAim = art.match(/function blockAim\(p\)\s*\{([\s\S]*?)\n  \}/);
   assert.ok(blockAim && /if \(typeof p\.aimAngle === 'number' && isFinite\(p\.aimAngle\)\) return p\.aimAngle;/.test(blockAim[1]));
   assert.equal(/drawPlayerShield|function drawPlayerShield/.test(art), false, 'no blocking shield asset is drawn');
   assert.match(art, /function blockRingPalette\(p\) \{[\s\S]*?CHARGE_WEAPON\[wid\][\s\S]*?markers\.blockColor/);
-  assert.match(art, /function drawPlayerBlockArc\(c, p, t\) \{[\s\S]*?Dark backing ring[\s\S]*?c\.arc\(0, 0, R, 0, TAU\); c\.stroke\(\);[\s\S]*?mc\.arc\(0, 0, R, aim - half, aim \+ half, false\); mc\.stroke\(\);/);
+  assert.match(blockArt, /function drawBlockArc\(c, p, aim, geo, pal\) \{[\s\S]*?Dark backing ring[\s\S]*?pixAnnulus\(c, R, \(12 \+ 3 \* hit\)[\s\S]*?pixArcBand\(c, R, [\s\S]*?aim, half, pal\.hot/);
+  assert.match(art, /function drawPlayerBlockArc\(c, p, t\) \{[\s\S]*?IB\.Markers\.drawBlockArc\(c, p, aim, blockArcGeometry\(p\), blockRingPalette\(p\)\);/);
   // Weapon pose keeps floor angles (y squashed once), for thrusts and the resting arm.
   const pose = art.match(/function weaponPose\(p, t\)\s*\{([\s\S]*?)\n  \}/);
   assert.ok(pose, 'weaponPose found');
@@ -1125,9 +1127,8 @@ test('sky rain projectiles face down along travel for every falling attack and k
   assert.match(over, /drawProjectileShadow\(c, tg\.x, tg\.y, shR, \.22 \+ \.3 \* p\);/);
   assert.match(over, /const shR = clamp\(tg\.r \* \.22, 10, 34\) \* \(\.55 \+ \.45 \* p\);/);
   // The floor marker still draws the untouched circle at (tg.x, tg.y, tg.r).
-  assert.match(art, /function drawTelegraphCircle\(c, tg, st, p, col, hot\) \{[\s\S]*?circleTextureLayers\(st, tg\.r\)/);
-  assert.match(art, /function drawTelegraph\(c, tg\) \{[\s\S]*?drawTelegraphCircle\(mc, tg, st, p, col, hot\)/);
-  assert.match(art, /if \(IB\.BossFx && IB\.BossFx\.drawTelegraphOver\) IB\.BossFx\.drawTelegraphOver\(c, tg\);/);
+  assert.match(read('js/markers.js'), /function drawTelegraphCircle\(c, tg, st, p, col, hot\) \{[\s\S]*?circleTemplate\(st, tg\.r\)/);
+  assert.match(read('js/markers.js'), /if \(IB\.BossFx && IB\.BossFx\.drawTelegraphOver\) IB\.BossFx\.drawTelegraphOver\(c, tg\);/);
   // Both new bosses with sky rain use circle tells for the fall (smite / darkbolts).
   assert.match(game, /fx: 'lightning'/);
   assert.match(game, /fx: 'darkbolt'/);

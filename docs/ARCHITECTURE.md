@@ -17,18 +17,18 @@ index.html
        1. js/vendor/peerjs.min.js                  (co-op/PvP transport, MIT)
        2. js/namefilter.js    window.IBNameFilter  (blocked-name check)
        3. js/core.js          window.IB.Core       (pure rules, also CommonJS)
-       4. js/settings.js      window.IB.Settings / IB.Tune (dev settings registry + store)
-       5. js/art.js           window.IB.Art / IB.Draw (characters, markers, HUD art)
-       6. js/sprites.js       window.IB.Sprites    (sprite sheets + animator)
-       7. js/fxart.js         window.IB.BossFx     (pixel FX strips, shot shadows)
-       8. js/bossart.js       window.IB.BossArt    (boss body art)
-       9. js/arenaart.js      window.IB.ArenaArt   (arenas, weather)
-      10. js/enemysprites.js  window.IB.EnemySpritesData (generated data)
-      11. js/enemyart.js      window.IB.EnemyArt   (stage foes, pickups)
-      12. js/audio.js         window.IB.Audio      (Web Audio sound + music)
-      13. js/presence.js      window.IB.Presence   (online count heartbeat + menu badge)
-      14. js/leaderboard.js   window.IB.Leaderboard (shared online leaderboard client)
-      15. js/devpanel.js      window.IB.DevPanel   (lazy F4 settings panel)
+       4. js/settings.js      window.IB.Tune (fixed tuning constants, no storage)
+       5. js/art.js           window.IB.Art / IB.Draw (characters, blood, HUD art)
+       6. js/markers.js       window.IB.Markers (pixel ground markers; extends IB.Art / IB.Draw)
+       7. js/sprites.js       window.IB.Sprites    (sprite sheets + animator)
+       8. js/fxart.js         window.IB.BossFx     (pixel FX strips, shot shadows)
+       9. js/bossart.js       window.IB.BossArt    (boss body art)
+      10. js/arenaart.js      window.IB.ArenaArt   (arenas, weather)
+      11. js/enemysprites.js  window.IB.EnemySpritesData (generated data)
+      12. js/enemyart.js      window.IB.EnemyArt   (stage foes, pickups)
+      13. js/audio.js         window.IB.Audio      (Web Audio sound + music)
+      14. js/presence.js      window.IB.Presence   (online count heartbeat + menu badge)
+      15. js/leaderboard.js   window.IB.Leaderboard (shared online leaderboard client)
       16. js/game.js          simulation, input, UI, co-op, shared board, save
 ```
 
@@ -58,8 +58,7 @@ audio/presence/leaderboard modules to exist.
    PeerJS (vendor) ◄── used by game.js online co-op + PvP sections
    IB.Presence   ◄── menu badge; game.js calls refreshNow() on run start/menu return
    presence/worker.js (Cloudflare Worker + D1) ◄── called by IB.Presence
-   IB.Settings / IB.Tune ◄── read by game.js, art.js, sprites.js, fxart.js, enemyart.js
-   IB.DevPanel   ◄── calls IB.Settings; created only by the gated F4 handler
+   IB.Tune ◄── fixed constants read by game.js, art.js, sprites.js, fxart.js, enemyart.js
 ```
 
 Rules:
@@ -109,8 +108,8 @@ Rules:
   weapon-colour rising particles and the last 2 s flash hard on and off.
   Blocking draws a
   weapon-colour ring with a bright front arc at the player's feet
-  (`Art.drawBlockRing` in the `drawPlayer` path); the old shield sprite is
-  removed. Both read the developer tuning values through `IB.Tune`.
+  (`Art.drawPlayerBlockArc` in the `drawPlayer` path); the old shield sprite is
+  removed. Both read fixed tuning constants through `IB.Tune`.
 - **Shared online leaderboard:** `js/leaderboard.js` (`IB.Leaderboard`)
   fetches `GET /leaderboard` on boot and when the board opens, posts each
   finished solo/host run through `recordRun`/`submitRun`, and merges local
@@ -128,23 +127,14 @@ Rules:
   `LOCAL BOARD · AUDIT MODE — NOT SHARED`. The Worker source also has
   `POST /leaderboard/cleanup`, guarded by `Authorization: Bearer
   <LEADERBOARD_ADMIN_TOKEN>`, for deleting explicitly listed run ids.
-- **Developer settings:** `js/settings.js` holds the 55-key registry and
-  initialises every `IB.Tune` entry to its default at load. `IB.Settings.set`
-  clamps ranges, validates `#rrggbb` colours and toggles, writes only changed
-  keys to `localStorage['ironblood.devSettings']` as `{ key: { default, value } }`
-  and notifies listeners; `exportJson()` pretty-prints that object and
-  `reset()` clears storage and restores defaults. `js/devpanel.js` builds the
-  panel DOM lazily only when `IB.DevPanel.open()` is called by the F4 handler
-  only when `devGateName()` matches the configured developer gate — the
-  verified Discord username `_king_pigeon_` (`save.name` is used only while
-  `save.discordId` is set); other names never build the panel. Opening
-  pauses the fight: `frame()` runs only `netTick`, resets the accumulator,
-  renders once and returns while the panel is open, and game pointer/key
-  handlers early-return through `devPanelOpen()`. Panel events stop
-  propagation so slider drags never attack, and F4 keydown bubbles from
-  focused controls so F4 still closes the panel. The exported JSON is the
-  same text shown in `#devJson`, copied to the clipboard and downloaded as
-  `ironblood-dev-settings.json`. `IB.BossFx` owns the real enemy shot strips
+- **Fixed tuning constants:** `js/settings.js` defines the frozen 55-key
+  `IB.Tune` table. Values are today's defaults and nothing here reads or writes
+  storage. `IB.Tune` is read by `game.js`, `art.js`, `sprites.js`, `fxart.js`
+  and `enemyart.js` (`tuneNum`/`tuneOn`/`tuneColor`/`tuneAuto`). Boss 50%
+  transformations are always on: `bossTfActive`/`bossTfImmune` have no toggle,
+  `snapBoss` still sends `tf: 1` for wire compatibility and `im` carries the
+  immunity state, and `applySnapshotBossFields` ignores old `sb.tf` values.
+  `IB.BossFx` owns the real enemy shot strips
   (`spell_*`), Skarn's bone/skeleton strips and `FALL_ART` (head-first sky-rain
   rotation). `art.js`'s `spawnSkarn` draws those real sprites with a vector
   fallback. In `game.js`, `setBtnText` keeps button icons; `.end-scroll` +
@@ -176,7 +166,6 @@ frame(now)
   │     └─ host: hostSendSnapshot() at most every SNAP_MS (50 ms); full when
   │              IB.Core.needsFullSnapshot() says so (structure change or 1 s)
   ├─ if guest: data handler → applySnapshot (players, boss, entities, screen)
-  ├─ if dev panel open: netTick only, acc = 0, syncFxWarmPlan, render, return
   ├─ syncHud()                                  (DOM writes only on change)
   └─ render()                                   (canvas draw, depth-sorted)
 ```
@@ -547,11 +536,27 @@ by DPR):
 Screen shake is a canvas translate around steps 1–8. The HUD is DOM, not
 canvas, so it scales cleanly on phones.
 
-Ground markers (`Art.drawTelegraph`) build their texture and rim ticks into
-combined `Path2D` layers cached per style and geometry (circle radius, line
-or cone length and width, capped at 256 entries). On a canvas without
-`Path2D` the same shapes fall back to the direct `markerTexture` / `rimTick`
-loops. The cached layers keep the same shapes, colours and animation.
+Ground markers (`js/markers.js`, published as `Art.drawTelegraph`,
+`Art.drawRing`, `Art.drawMarkerRim`, `Art.drawMarkerRingRim` and
+`Art.drawAttackOutline`, plus the player guard ring) rasterise onto a fixed
+3 px screen-cell grid anchored at the snapped marker
+origin, with stepped cell runs and blocky one-cell outlines. Fill bands,
+per-boss motifs, the collapsing timer ring, cone dynamics and rim ticks are
+built once into `Path2D` layers cached per style and geometry
+(`markerLayerCache` 256, `markerAnimCache` 256, `markerRimCache` 96) and
+looked up through small fixed-slot numeric memos, so steady frames allocate
+no cache keys. Expanding ring bands are drawn directly as allocation-free
+horizontal cell spans per row (`pixAnnulusRow` / `pixAnnulus`), using the
+wire-rounded radius and age so host and guest clients choose the same cells
+and animation frame (`fxart.drawRing` uses the same rounded ring geometry).
+The player guard ring, its dashed cue and chevron, and the floor attack aim
+wedge/line use the same 3 px row-span cells (`pixArcBand`, `pixDashedRing`,
+`pixSectorFill`, `pixRectFill`, `pixStroke`) with the approved soft alpha and
+width scaling. On a canvas without `Path2D` the same cached cells fall back
+to `fillRect` runs. Shapes, sizes, timing, colours, soft alphas, rim pass and
+hit areas stay unchanged. A cloud-browser draw benchmark with 20 active
+markers, 10 expanding rings, 50 blood splats, fighters and the player's floor
+cues measured about 1.1 ms per canvas frame on the 1280x720 canvas.
 
 `js/arenaart.js` caches every live radial gradient per canvas context in a
 `WeakMap` (`cachedGrad`) keyed by shape, colour and radius (`radialGrad`).
@@ -588,7 +593,7 @@ the arena pixel diff records only rounding-level differences (max 3/255).
   refactor helpers ──► tests/refactor.test.cjs (structure, VM behaviour)
   save failure/recovery, multi-tab sync, stale co-op input/snapshot, touch ownership ──► tests/round3-integration.test.cjs
   round-9 save/network/rematch regressions ──► tests/round9.test.cjs (7 tests)
-  js/settings.js + js/devpanel.js ──► tests/settings.test.cjs (gate, registry, JSON, reset)
+  js/settings.js ──► tests/settings.test.cjs (frozen IB.Tune defaults, no storage)
   split helpers ──► tests/art-splits, boss-arena-splits, game-splits, small-splits, sprite-fx-splits
   all shipped JS + Worker ──► tests/complexity.test.cjs (every named function < 10 decisions)
   Worker limits ──► tests/presence.test.cjs (IP window, name cooldown, cleanup)
@@ -685,14 +690,11 @@ fallback), the live double-bit axe sheet hash and every-frame axe presence,
 the axe boon icon variants, the Skarn sheet feet anchor,
 connection/audio/accessibility hardening, and static security checks (no
 inline handlers, external scripts, `eval`, `new Function`, `document.write`
-or webhook URLs). `tests/settings.test.cjs` covers the strict configured
-developer Discord gate (including that no panel DOM or settings code runs for
-other names or typed names without a linked account), the
-55-key registry defaults/ranges/colours and consumer wiring, the
-`boss.transformations` toggle, host-to-guest `tf` and immunity `im` sync and
-the phase-2 balance rules, changed-only
-JSON export and localStorage shape, reset/reload behaviour and the lazy panel
-controls, isolation and F4 handling. See `docs/CODE-REVIEW.md` Part B for the
+or webhook URLs). `tests/settings.test.cjs` covers the frozen
+55-key `IB.Tune` defaults and consumer wiring, that F4 behaves as a normal
+key, and that no developer settings are read from or written to storage;
+`tests/boss-phase2-balance.test.cjs` covers the always-on 50% boss
+transformation rules and the host-to-guest `tf` and immunity `im` sync. See `docs/CODE-REVIEW.md` Part B for the
 2026-12-27 stage log, Part C for the 2026-12-28 quality pass, Part I for the
 2026-12-28 audit round 3, Part J for audit round 4 and Part K for audit
 round 5 (long tasks, arena pixel diff and relay-only co-op under loss) and
@@ -724,8 +726,7 @@ source-only Worker OAuth).
 | Save format | `js/core.js` `parseSave` + `SAVE_OPTS` in `js/game.js` |
 | Projectile visuals | `IB.Core.projectileFlight`, `js/fxart.js` `drawProjectile`/`drawProjectileShadow`, vector fallback in `js/art.js` |
 | Sigrún axe (double-bit is live) | `tools/make_sigrun_axes.py` writes the live `assets/sprites/sigrun.png` and portrait from `assets/sprites/sigrun_sword_base.png`; `tools/make_axe_boon_icons.py` writes `assets/icons/boons/axe/`; `CREDITS.md`/`CHANGELOG.md` note |
-| Developer settings / F4 panel | `js/settings.js` (55-key registry incl. `boss.transformations`, `charge.readyFlash`/`charge.readyFlashMs`, `IB.Tune` keys, storage, JSON), `js/devpanel.js` (lazy panel), `devGateName`/`devPanelOpen`/`handleDevPanelKey` and the `frame()` pause guard in `js/game.js`; tests in `tests/settings.test.cjs` |
-| 50% boss transformations | `js/bosstransform.js` (10 calm boss-specific back/front overlays and subtle sprite tints; Syldr Ashen Veil kept as reference; no crack/bolt/chain/crystal strokes), hooks in `js/art.js` (incl. `drawTransformShield`/`drawBossImmuneLabel` IMMUNE cue) and `js/sprites.js`, `boss.transformations` setting read by `bossTransformSettingOn()` and synced to guests as `snapBoss` fields `tf` and `im`; balance constants/functions in `js/game.js` (`BOSS_TRANSFORM_TAKEN_MUL` 0.75, `BOSS_TRANSFORM_DMG_MUL` 1.15, `BOSS_TRANSFORM_SPEED_MUL` 1.06, `bossTfImmune`, `bossTransformDamage`, `bossBlockedByTransform`, `bossTransformOutMul`, guest fx `tfImmune`); tests in `tests/boss-phase2-balance.test.cjs` |
+| 50% boss transformations | `js/bosstransform.js` (10 calm boss-specific back/front overlays and subtle sprite tints; Syldr Ashen Veil kept as reference; no crack/bolt/chain/crystal strokes), hooks in `js/art.js` (incl. `drawTransformShield`/`drawBossImmuneLabel` IMMUNE cue) and `js/sprites.js`, always on, with `snapBoss` fields `tf` (fixed 1 for wire compatibility) and `im` sent to guests; balance constants/functions in `js/game.js` (`BOSS_TRANSFORM_TAKEN_MUL` 0.75, `BOSS_TRANSFORM_DMG_MUL` 1.15, `BOSS_TRANSFORM_SPEED_MUL` 1.06, `bossTfImmune`, `bossTransformDamage`, `bossBlockedByTransform`, `bossTransformOutMul`, guest fx `tfImmune`); tests in `tests/boss-phase2-balance.test.cjs` |
 | Wire format | `snap*` helpers, `hostHandle*` / `HOST_HANDLERS` and `applySnapshot*` / `SNAPSHOT_SCREENS` in `js/game.js`, then `docs/API.md` |
 | Class lock / end current run / volume panel | `IB.Core.canChangeClass` / `volumePanelKey`; `hasRunInProgress`, `syncClassLock`, `syncRunControls`, `confirmEndRun`, `setSavedClass`, `hostHandleClass`, `js/audio.js` `syncPanel` |
 | Co-op name / lobby rules | `IB.Core.resolvePlayerName` / `cleanParty` / `partyFromRun`; `setSavedName`, `hostHandleJoin/Name/Class`, `renderRunBoard` |
@@ -746,6 +747,6 @@ source-only Worker OAuth).
 
 - **Single font and palette:** every `c.font` in `js/art.js` uses `PIXEL_FONT`; `style.css` routes all three font variables and native controls to VT323; only `assets/fonts/VT323-Regular.ttf` remains. `Art.BLOOD_SPLAT_PAL` and `BLOOD_COL` carry the muted palettes; ground splats are stamped once into per-slot cached sprites (`bloodMarkSprite`, `bloodInkRect`, `groundBloodRedraw`) and invalidated by `GROUND_BLOOD_STATE.rev`.
 - **Boss card and cracks:** `drawBossIntroCard` (band, kicker, diamonds, title, divider, subtitle) runs only for intro kickers starting with `BOSS `, is cached at 1280x180, and is the only banner without cloth tilt. `doomFissureFx` keeps the same shapes/count with thinner outline (8), glow (26), main (3.4), hot (1.4) and branch (1.5) strokes. `drawOverlayLayer` toggles `#stage.boss-card-up` so the score plate and corner buttons do not cover the card on short screens.
-- **Combat rules:** `Core.stageBossIndex`, `stageLiveCap`, `stageWaveTotal`, `stageWaveOpening` and `stageWaveSpec(..., bossIndex)` scale wave size and live cap from boss 1 to boss 10 while keeping the 32 base total cap, party scaling, and a +1 per-boss increment outside that cap so every boss strictly raises each wave total for every party size and cycle. Enemy melee telegraphs are stored on `e.attackTg`; `cancelEnemyAttackOnKnockback` / `applyKnockbackStagger` cancel regular enemy windup/recover to idle with stagger and the short 0.55 s cooldown reset (bosses skipped) on the host. `drawPlayerAttack` translates to the player's feet before the floor squash; enemy and boss markers are untouched.
+- **Combat rules:** `Core.stageBossIndex`, `stageLiveCap`, `stageWaveTotal`, `stageWaveOpening` and `stageWaveSpec(..., bossIndex)` scale wave size and live cap from boss 1 to boss 10 while keeping the 32 base total cap, party scaling, and a +1 per-boss increment outside that cap so every boss strictly raises each wave total for every party size and cycle. Enemy melee telegraphs are stored on `e.attackTg`; `cancelEnemyAttackOnKnockback` / `applyKnockbackStagger` cancel regular enemy windup/recover to idle with stagger and the short 0.55 s cooldown reset (bosses skipped) on the host. `drawPlayerAttack` draws the pixel floor aim wedge/line first at the feet, then translates to the player's feet before the floor squash for the weapon swing FX; enemy and boss markers are untouched (the charged release glow stroke is weapon FX, not a ground marker).
 - **Worker mirror:** `presence/worker.js` mirrors the boss-index wave scaling for score caps and co-op damage bounds; preview and production were redeployed and published on 2026-12-30.
 - **Tests:** `tests/round20.test.cjs` (11 tests) plus updated `attack-origin`, `ui`, `round18-handoff`, `boss-arena-splits`, `wave-pacing`, `refactor`, `longer-waves` and `wave-three` tests.

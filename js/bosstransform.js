@@ -428,7 +428,7 @@
     return cv;
   }
   function isOn(b) {
-    return !!(b && b.phase === 2 && b.state !== 'dying' && b.transformOn !== false);
+    return !!(b && b.phase === 2 && b.state !== 'dying');
   }
   function phaseK(b, isCalm) {
     if (isCalm) return 1;
