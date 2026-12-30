@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <meta name="theme-color" content="#070505">
+  <meta name="theme-color" content="#060404">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -492,52 +492,77 @@
       </div>
     </section>
 
-    <button class="audio-toggle" id="audioToggle" type="button" aria-label="Mute sound" title="Sound on" aria-pressed="false">
-      <svg class="audio-on" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.3 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-      <svg class="audio-off" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor"/><path d="M16 9.5l5 5M21 9.5l-5 5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
-      <span class="audio-toggle-label">SOUND: ON</span>
-    </button>
+    <!-- One settings panel: SOUND, BLOOD, CRT, FRINGE and volume sliders. -->
+    <div class="settings-overlay hidden" id="settingsOverlay">
+      <section class="settings-card" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+        <div class="settings-head">
+          <div class="settings-heading">
+            <div class="settings-kicker">IRON &amp; EMBER</div>
+            <h2 class="settings-title" id="settingsTitle">SETTINGS</h2>
+          </div>
+          <button class="settings-close" id="settingsCloseBtn" type="button" aria-label="Close settings" title="Close settings">
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 5l14 14M19 5L5 19" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="square"/></svg>
+          </button>
+        </div>
+        <div class="settings-grid">
+          <div class="settings-toggles" role="group" aria-label="Toggles">
+            <button class="audio-toggle" id="audioToggle" type="button" aria-label="Mute sound" title="Sound on" aria-pressed="false">
+              <svg class="audio-on" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.3 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+              <svg class="audio-off" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor"/><path d="M16 9.5l5 5M21 9.5l-5 5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
+              <span class="audio-toggle-label">SOUND: ON</span>
+            </button>
 
-    <button class="audio-toggle blood-toggle" id="bloodToggle" type="button" aria-label="Blood effects" title="Blood on" aria-pressed="true">
-      <svg class="blood-on" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3c3.6 4.2 6.2 7.5 6.2 10.6A6.2 6.2 0 0 1 12 20a6.2 6.2 0 0 1-6.2-6.4C5.8 10.5 8.4 7.2 12 3z" fill="currentColor"/><path d="M9.6 13.6c.2 1.9 1.1 3 2.8 3.3" fill="none" stroke="rgba(255,255,255,.55)" stroke-width="1.6" stroke-linecap="round"/></svg>
-      <svg class="blood-off" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3c3.6 4.2 6.2 7.5 6.2 10.6A6.2 6.2 0 0 1 12 20a6.2 6.2 0 0 1-6.2-6.4C5.8 10.5 8.4 7.2 12 3z" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M5.5 5.5l13 13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
-      <span class="audio-toggle-label">BLOOD: ON</span>
+            <button class="audio-toggle blood-toggle" id="bloodToggle" type="button" aria-label="Blood effects" title="Blood on" aria-pressed="true">
+              <svg class="blood-on" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3c3.6 4.2 6.2 7.5 6.2 10.6A6.2 6.2 0 0 1 12 20a6.2 6.2 0 0 1-6.2-6.4C5.8 10.5 8.4 7.2 12 3z" fill="currentColor"/><path d="M9.6 13.6c.2 1.9 1.1 3 2.8 3.3" fill="none" stroke="rgba(255,255,255,.55)" stroke-width="1.6" stroke-linecap="round"/></svg>
+              <svg class="blood-off" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3c3.6 4.2 6.2 7.5 6.2 10.6A6.2 6.2 0 0 1 12 20a6.2 6.2 0 0 1-6.2-6.4C5.8 10.5 8.4 7.2 12 3z" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M5.5 5.5l13 13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
+              <span class="audio-toggle-label">BLOOD: ON</span>
+            </button>
+
+            <button class="audio-toggle fx-toggle crt-toggle" id="crtToggle" type="button" aria-label="CRT overlay" title="CRT overlay on" aria-pressed="true">
+              <svg class="crt-on" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3" y="4" width="18" height="13" fill="none" stroke="currentColor" stroke-width="2"/><path d="M6 8h12M6 11h12M6 14h12" fill="none" stroke="currentColor" stroke-width="1.4" stroke-dasharray="2 1"/><path d="M9 20h6M12 17v3" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+              <svg class="crt-off" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3" y="4" width="18" height="13" fill="none" stroke="currentColor" stroke-width="2"/><path d="M9 20h6M12 17v3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M4 4l16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
+              <span class="audio-toggle-label">CRT: ON</span>
+            </button>
+
+            <button class="audio-toggle fx-toggle fringe-toggle" id="fringeToggle" type="button" aria-label="Colour fringe" title="Colour fringe on" aria-pressed="true">
+              <svg class="fringe-on" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="9" cy="12" r="6" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="15" cy="12" r="6" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
+              <svg class="fringe-off" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="9" cy="12" r="6" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="15" cy="12" r="6" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M4 4l16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
+              <span class="audio-toggle-label">FRINGE: ON</span>
+            </button>
+          </div>
+          <div class="settings-volume" role="group" aria-label="Volume">
+            <!-- Music and effects volume; shown on the title screen and the pause screen while SOUND is on -->
+            <div class="vol-panel hidden" id="volPanel" role="group" aria-label="Volume">
+              <div class="vol-row">
+                <div class="vol-head">
+                  <label class="vol-label" for="musicVol">MUSIC</label>
+                  <span class="vol-value" id="musicVolVal" aria-hidden="true">100%</span>
+                </div>
+                <input class="vol-range" id="musicVol" type="range" min="0" max="100" step="1" value="100" aria-label="Music volume" aria-valuetext="100%">
+              </div>
+              <div class="vol-row">
+                <div class="vol-head">
+                  <label class="vol-label" for="sfxVol">EFFECTS</label>
+                  <span class="vol-value" id="sfxVolVal" aria-hidden="true">100%</span>
+                </div>
+                <input class="vol-range" id="sfxVol" type="range" min="0" max="100" step="1" value="100" aria-label="Sound effects volume" aria-valuetext="100%">
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="settings-hint">ESC CLOSES SETTINGS</div>
+      </section>
+    </div>
+
+    <button class="settings-toggle" id="settingsBtn" type="button" aria-label="Settings" title="Settings" aria-haspopup="dialog" aria-controls="settingsOverlay" aria-expanded="false">
+      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 7h8M16 7h4M4 12h2M10 12h10M4 17h10M18 17h2" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"/><rect x="12" y="4.5" width="4" height="5" fill="currentColor"/><rect x="6" y="9.5" width="4" height="5" fill="currentColor"/><rect x="14" y="14.5" width="4" height="5" fill="currentColor"/></svg>
+      <span class="settings-label">SETTINGS</span>
     </button>
 
     <button class="fullscreen-toggle hidden" id="fullscreenBtn" type="button" aria-label="Toggle fullscreen" title="Fullscreen" aria-pressed="false">
       <svg class="fs-enter" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"/></svg>
       <svg class="fs-exit" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"/></svg>
     </button>
-
-    <button class="audio-toggle fx-toggle crt-toggle" id="crtToggle" type="button" aria-label="CRT overlay" title="CRT overlay on" aria-pressed="true">
-      <svg class="crt-on" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3" y="4" width="18" height="13" fill="none" stroke="currentColor" stroke-width="2"/><path d="M6 8h12M6 11h12M6 14h12" fill="none" stroke="currentColor" stroke-width="1.4" stroke-dasharray="2 1"/><path d="M9 20h6M12 17v3" fill="none" stroke="currentColor" stroke-width="2"/></svg>
-      <svg class="crt-off" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3" y="4" width="18" height="13" fill="none" stroke="currentColor" stroke-width="2"/><path d="M9 20h6M12 17v3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M4 4l16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
-      <span class="audio-toggle-label">CRT: ON</span>
-    </button>
-
-    <button class="audio-toggle fx-toggle fringe-toggle" id="fringeToggle" type="button" aria-label="Colour fringe" title="Colour fringe on" aria-pressed="true">
-      <svg class="fringe-on" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="9" cy="12" r="6" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="15" cy="12" r="6" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
-      <svg class="fringe-off" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="9" cy="12" r="6" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="15" cy="12" r="6" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M4 4l16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
-      <span class="audio-toggle-label">FRINGE: ON</span>
-    </button>
-
-    <!-- Music and effects volume; shown on the title screen and the pause screen while SOUND is on -->
-    <div class="vol-panel hidden" id="volPanel" role="group" aria-label="Volume">
-      <div class="vol-row">
-        <div class="vol-head">
-          <label class="vol-label" for="musicVol">MUSIC</label>
-          <span class="vol-value" id="musicVolVal" aria-hidden="true">100%</span>
-        </div>
-        <input class="vol-range" id="musicVol" type="range" min="0" max="100" step="1" value="100" aria-label="Music volume" aria-valuetext="100%">
-      </div>
-      <div class="vol-row">
-        <div class="vol-head">
-          <label class="vol-label" for="sfxVol">EFFECTS</label>
-          <span class="vol-value" id="sfxVolVal" aria-hidden="true">100%</span>
-        </div>
-        <input class="vol-range" id="sfxVol" type="range" min="0" max="100" step="1" value="100" aria-label="Sound effects volume" aria-valuetext="100%">
-      </div>
-    </div>
 
     <div class="rotate-hint" aria-hidden="true">
       <div class="rotate-inner">

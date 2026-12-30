@@ -210,8 +210,8 @@ test('web app manifest opens fullscreen, locks landscape and uses the crest logo
   assert.equal(manifest.orientation, 'landscape');
   assert.equal(manifest.start_url, './');
   assert.equal(manifest.scope, './');
-  assert.equal(manifest.background_color, '#070505');
-  assert.equal(manifest.theme_color, '#070505');
+  assert.equal(manifest.background_color, '#060404');
+  assert.equal(manifest.theme_color, '#060404');
   assert.ok(Array.isArray(manifest.icons) && manifest.icons.length >= 1, 'manifest lists icons');
   for (const icon of manifest.icons) {
     assert.equal(icon.type, 'image/png');
@@ -232,7 +232,7 @@ test('web app manifest opens fullscreen, locks landscape and uses the crest logo
   // Head wiring for install, standalone fullscreen and safe areas.
   assert.match(html, /<link rel="manifest" href="manifest\.webmanifest">/);
   assert.match(html, /<meta name="viewport" content="width=device-width, initial-scale=1\.0, viewport-fit=cover">/);
-  assert.match(html, /<meta name="theme-color" content="#070505">/);
+  assert.match(html, /<meta name="theme-color" content="#060404">/);
   assert.match(html, /<meta name="mobile-web-app-capable" content="yes">/);
   assert.match(html, /<meta name="apple-mobile-web-app-capable" content="yes">/);
   assert.match(html, /<meta name="apple-mobile-web-app-title" content="IRONBLOOD">/);
@@ -247,7 +247,7 @@ test('web app manifest opens fullscreen, locks landscape and uses the crest logo
   assert.match(html, /<button class="fullscreen-toggle hidden" id="fullscreenBtn" type="button" aria-label="Toggle fullscreen" title="Fullscreen" aria-pressed="false">/);
   const btnPos = html.indexOf('id="fullscreenBtn"');
   const audioPos = html.indexOf('id="audioToggle"');
-  assert.ok(btnPos > html.indexOf('id="pause"') && btnPos > html.indexOf('id="bloodToggle"') && btnPos < html.indexOf('id="volPanel"'), 'fullscreen button sits after pause and the audio toggles, before the volume panel');
+  assert.ok(btnPos > html.indexOf('id="pause"') && btnPos > html.indexOf('id="settingsOverlay"'), 'fullscreen button sits outside screens and after the settings panel');
   const fsCss = sliceBetween(css, '/* ---------- small fullscreen button', '/* ---------- Saga Plates HUD');
   assert.match(fsCss, /#menu:not\(\.hidden\):not\(\.menu-mode-on\) ~ \.fullscreen-toggle \{/);
   assert.match(fsCss, /#menu:not\(\.hidden\)\.menu-mode-on ~ \.fullscreen-toggle \{ display: none; \}/);
@@ -295,9 +295,9 @@ test('phone pause screen shows touch controls instead of keyboard and mouse keys
 
 test('rotate screen uses the pixel menu colours, fonts and square panel', () => {
   const block = sliceBetween(css, '/* ---------- pixel rotate screen', '/* ---------- phone landscape');
-  assert.match(block, /\.rotate-hint \{\s*background: #070505;/);
-  assert.match(block, /\.rotate-inner \{[^}]*background: #140d0e;[^}]*border: 3px solid #4a3229;[^}]*border-radius: 0;[^}]*box-shadow: 8px 8px 0 #000;[^}]*color: #efe2c6;/s);
-  assert.match(block, /\.rotate-title \{[^}]*font-family: "VT323", "Courier New", monospace;[^}]*font-weight: 700;[^}]*letter-spacing: \.12em;[^}]*color: #ff6a55;/s);
+  assert.match(block, /\.rotate-hint \{\s*background: #060404;/);
+  assert.match(block, /\.rotate-inner \{[^}]*background: #130c0c;[^}]*border: 3px solid #46372d;[^}]*border-radius: 0;[^}]*box-shadow: 8px 8px 0 #000;[^}]*color: #efe2c6;/s);
+  assert.match(block, /\.rotate-title \{[^}]*font-family: "VT323", "Courier New", monospace;[^}]*font-weight: 700;[^}]*letter-spacing: \.12em;[^}]*color: #d9c49b;/s);
   assert.match(block, /\.rotate-sub \{[^}]*font-family: "VT323", "Courier New", monospace;[^}]*letter-spacing: \.08em;[^}]*color: #d9c49b;/s);
   assert.match(block, /\.rotate-sigil \{[^}]*border: 3px solid #efe2c6;[^}]*border-radius: 0;/s);
   const hintHtml = sliceBetween(html, '<div class="rotate-hint" aria-hidden="true">', '</div>\n  </main>');
@@ -335,23 +335,23 @@ test('Saga Plates HUD groups one left plate, boss centre and one score plate wit
 
   const block = sliceBetween(css, '/* ---------- Saga Plates HUD', '/* ---------- phone pause menu');
   assert.match(block, /\.hud \{\s*font-family: "VT323", "Courier New", monospace;\s*color: #efe2c6;/);
-  assert.match(block, /\.hud-plate \{[^}]*padding: [^;]+;[^}]*background: #140d0e;[^}]*border: 3px solid #4a3229;[^}]*border-radius: 0;[^}]*box-shadow: 6px 6px 0 #000;[^}]*clip-path: none;/s);
-  assert.match(block, /\.bar \{[^}]*background: #070505;[^}]*border: 2px solid #e0705a;[^}]*border-radius: 0;[^}]*box-shadow: 2px 2px 0 #000;[^}]*overflow: hidden;[^}]*transform: none;/s);
-  assert.match(block, /\.bar i \{[^}]*background: #a3151a;/s);
-  assert.match(block, /\.bar\.boss \{ height: [^;]+; margin-top: [^;]+; border-color: #e0705a; \}/);
+  assert.match(block, /\.hud-plate \{[^}]*padding: [^;]+;[^}]*background: #130c0c;[^}]*border: 3px solid #46372d;[^}]*border-radius: 0;[^}]*box-shadow: 6px 6px 0 #000;[^}]*clip-path: none;/s);
+  assert.match(block, /\.bar \{[^}]*background: #060404;[^}]*border: 2px solid #b5382c;[^}]*border-radius: 0;[^}]*box-shadow: 2px 2px 0 #000;[^}]*overflow: hidden;[^}]*transform: none;/s);
+  assert.match(block, /\.bar i \{[^}]*background: #8f1418;/s);
+  assert.match(block, /\.bar\.boss \{ height: [^;]+; margin-top: [^;]+; border-color: #b5382c; \}/);
   assert.match(block, /\.bar\.hp\.low i \{ animation: lowPulse /);
-  assert.match(block, /\.bar\.stam\.low i \{ background: #ff6a55; animation: lowPulse /);
+  assert.match(block, /\.bar\.stam\.low i \{ background: #8f1418; animation: lowPulse /);
   assert.match(block, /\.hud-pause \{[^}]*flex: 0 0 44px;[^}]*width: 44px;[^}]*height: 44px;/s);
-  assert.match(block, /\.hud-state \{[^}]*color: #ff6a55;/s);
-  assert.match(block, /\.boss-trial \{[^}]*color: #ff6a55;/s);
-  assert.match(block, /\.boss-name\.rage \{ color: #ff6a55; \}/);
+  assert.match(block, /\.hud-state \{[^}]*color: #d9c49b;/s);
+  assert.match(block, /\.boss-trial \{[^}]*color: #d9c49b;/s);
+  assert.match(block, /\.boss-name\.rage \{ color: #d9c49b; \}/);
   assert.match(block, /\.boss-title \{[^}]*color: #d9c49b;/s);
-  assert.match(block, /\.score-label \{[^}]*color: #ff6a55;/s);
+  assert.match(block, /\.score-label \{[^}]*color: #d9c49b;/s);
   assert.match(block, /\.score-num \{[^}]*color: #efe2c6;/s);
   assert.match(block, /\.best-row \{[^}]*color: #d9c49b;/s);
-  assert.match(block, /\.boon-slot \{[^}]*flex: 0 0 auto;[^}]*width: 48px;[^}]*height: 48px;[^}]*background: #140d0e;[^}]*border: 3px solid #4a3229;[^}]*border-radius: 0;[^}]*box-shadow: 3px 3px 0 #000;/s);
+  assert.match(block, /\.boon-slot \{[^}]*flex: 0 0 auto;[^}]*width: 48px;[^}]*height: 48px;[^}]*background: #130c0c;[^}]*border: 3px solid #46372d;[^}]*border-radius: 0;[^}]*box-shadow: 3px 3px 0 #000;/s);
   assert.match(block, /\.boon-slot \.boon-count \{[^}]*font-family: "VT323", "Courier New", monospace;/s);
-  assert.match(block, /\.party-row \{[^}]*background: #140d0e;[^}]*border: 2px solid #4a3229;/s);
+  assert.match(block, /\.party-row \{[^}]*background: #130c0c;[^}]*border: 2px solid #46372d;/s);
   assert.match(block, /\.boons \{[^}]*flex-direction: row;[^}]*flex-wrap: wrap;/s);
   // Phone scaling and clearance from joystick / STRIKE / DASH / BLOCK.
   const phoneCss = css.slice(css.lastIndexOf('/* ---------- phone landscape'));

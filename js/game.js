@@ -803,6 +803,9 @@ const comboMultEl = document.getElementById('comboMult');
 const menuEl = document.getElementById('menu');
 const endEl = document.getElementById('end');
 const pauseEl = document.getElementById('pause');
+const settingsOverlay = document.getElementById('settingsOverlay');
+const settingsBtn = document.getElementById('settingsBtn');
+const settingsCloseBtn = document.getElementById('settingsCloseBtn');
 const lobbyEl = document.getElementById('lobby');
 const lobbyCard = document.getElementById('lobbyCard');
 const lobbyCodeEl = document.getElementById('lobbyCode');
@@ -996,7 +999,7 @@ const noticeTemp = { text: '', kind: 'err', until: 0 };
 let noticeTimer = 0;
 function noteSaveFailure() {
   saveWriteFailed = true;
-  if (menuStatusEl) { menuStatusEl.textContent = SAVE_FAIL_NOTE; menuStatusEl.style.color = '#ff8f6a'; }
+  if (menuStatusEl) { menuStatusEl.textContent = SAVE_FAIL_NOTE; menuStatusEl.style.color = '#efe2c6'; }
   if (typeof renderGameNotice === 'function') renderGameNotice();
 }
 const cleanPlayerName = Core.cleanPlayerName;
@@ -3552,7 +3555,7 @@ function killPlayerFromHit(p, guardBroken) {
   p.charging = false; p.chargeT = 0; p.chargeHoldT = 0; p.chargeReadyT = 0; p.chargeExpiredHold = false; p.tapQueued = 0; p.blocking = false; p.blockT = 0;
   if (guardBroken) p.blockBroken = true;
   game.shake = Math.max(game.shake, 22);
-  addFloating(p.x, p.y - 142, `${p.name} FALLS`, '#ff8f6a', 34);
+  addFloating(p.x, p.y - 142, `${p.name} FALLS`, '#efe2c6', 34);
   shardBurst(p.x, p.y - 50, p.color || '#8c2a1c', 14, 430);
   smokePuff(p.x, p.y - 20, '#5a3a30', 5, 36);
 }
@@ -4109,7 +4112,7 @@ function upgradePickInfo(p) {
 }
 function upgradePickChipHtml(p) {
   const info = upgradePickInfo(p);
-  return `<span class="upgrade-pick${p.upgradePick ? ' done' : ''}"><i style="background:${Core.safeColor(p.color, '#e0a84a')}"></i>${escapeHtml(p.name)}: ${info.label}</span>`;
+  return `<span class="upgrade-pick${p.upgradePick ? ' done' : ''}"><i style="background:${Core.safeColor(p.color, '#d9c49b')}"></i>${escapeHtml(p.name)}: ${info.label}</span>`;
 }
 
 function renderUpgradePicks() {
@@ -4117,7 +4120,7 @@ function renderUpgradePicks() {
 }
 
 function upgradeBoardRowHtml(r) {
-  const fbCol = r.kind === 'players' ? '#e0a84a' : (r.kind === 'env' ? '#8d8476' : '#c65a3a');
+  const fbCol = r.kind === 'players' ? '#d9c49b' : (r.kind === 'env' ? '#8c8377' : '#b5382c');
   const col = Core.safeColor(r.color, fbCol);
   return `<span class="ub-row"><i style="background:${col}"></i>${escapeHtml(r.name)} <b>${formatScore(r.amount)}</b> <em>${Math.round(finiteOr(r.share, 0) * 100)}%</em></span>`;
 }
@@ -4315,8 +4318,8 @@ function startRound(index, fromDeath) {
     resetPlayerAtSpawn(p);
     p.hurtInvuln = 1.0;
   }
-  boardEnsure(game.damage, 'enemies', 'stage', 'STAGE FOES', '#c65a3a');
-  boardEnsure(game.fightDamage, 'enemies', 'stage', 'STAGE FOES', '#c65a3a');
+  boardEnsure(game.damage, 'enemies', 'stage', 'STAGE FOES', '#b5382c');
+  boardEnsure(game.fightDamage, 'enemies', 'stage', 'STAGE FOES', '#b5382c');
   // Every boss is preceded by three longer waves of smaller foes: normal,
   // hard and final. The pickup timer carries across all three waves and
   // resets when the boss arrives, so the extra waves do not change boon pacing.
@@ -6671,12 +6674,12 @@ function clearRoomParam() {
 function setMenuStatus(msg, kind) {
   if (saveWriteFailed && !msg) { msg = SAVE_FAIL_NOTE; kind = 'err'; }
   menuStatusEl.textContent = msg || '';
-  menuStatusEl.style.color = kind === 'err' ? '#ff8f6a' : (kind === 'ok' ? '#b7e36b' : '');
+  menuStatusEl.style.color = kind === 'err' ? '#efe2c6' : (kind === 'ok' ? '#d9c49b' : '');
 }
 function setModeStatus(msg, kind) {
   if (!modeStatusEl) return;
   modeStatusEl.textContent = msg || '';
-  modeStatusEl.style.color = kind === 'err' ? '#ff8f6a' : (kind === 'ok' ? '#b7e36b' : '');
+  modeStatusEl.style.color = kind === 'err' ? '#efe2c6' : (kind === 'ok' ? '#d9c49b' : '');
 }
 function focusEl(el) {
   if (!el || typeof el.focus !== 'function') return;
@@ -7194,6 +7197,7 @@ function onMultiplayerModeClick(e) {
 }
 
 function hideAllOverlays() {
+  if (typeof hideSettingsPanel === 'function') hideSettingsPanel();
   menuEl.classList.add('hidden');
   if (typeof multiplayerEl !== 'undefined') multiplayerEl.classList.add('hidden');
   if (endRunConfirmEl) endRunConfirmEl.classList.add('hidden');
@@ -7473,7 +7477,7 @@ function rosterRowHtml(r, i) {
   else if (r.id === net.myId) tag = '<span class="roster-tag">YOU</span>';
   const cls = r.cl ? classFor(r.cl) : null;
   const clsTag = cls ? `<span class="roster-class">${escapeHtml(cls.name)}</span>` : '';
-  return `<div class="roster-row"><span class="roster-dot" style="background:${Core.safeColor(r.color, '#ffb066')}"></span><span class="roster-name">${escapeHtml(r.name)}</span>${clsTag}${rosterTeamTag(r.slot)}${tag}</div>`;
+  return `<div class="roster-row"><span class="roster-dot" style="background:${Core.safeColor(r.color, '#d9c49b')}"></span><span class="roster-name">${escapeHtml(r.name)}</span>${clsTag}${rosterTeamTag(r.slot)}${tag}</div>`;
 }
 function lobbyRosterHtml(list) {
   let html = '';
@@ -7531,12 +7535,12 @@ function renderPartyList() {
   let html = '';
   for (const p of players) {
     const pct = Math.max(0, Math.min(100, Math.round(finiteOr(p.hp / p.maxHp * 100, 0))));
-    const pcol = Core.safeColor(p.color, '#e0a84a');
+    const pcol = Core.safeColor(p.color, '#d9c49b');
     html += `<div class="party-row${p.isLocal ? ' self' : ''}${p.dead ? ' down' : ''}">` +
       `<span class="party-dot" style="background:${pcol}"></span>` +
       `<span class="party-name">${escapeHtml(p.name)}${p.isLocal ? ' (YOU)' : ''}</span>` +
       `<span class="party-hp">${partyHpText(p)}</span>` +
-      `<span class="party-bar"><i style="width:${pct}%;background:${p.dead ? '#5a3a30' : pcol}"></i></span>` +
+      `<span class="party-bar"><i style="width:${pct}%;background:${p.dead ? '#46372d' : pcol}"></i></span>` +
       `</div>`;
   }
   partyList.innerHTML = html;
@@ -7777,7 +7781,7 @@ function syncHudIdentity(lp) {
   if (hudCache.name !== nameKey) {
     hudCache.name = nameKey;
     hudPlayerName.textContent = lp.name;
-    hudPlayerName.style.color = lp.color;
+    hudPlayerName.style.color = '#efe2c6';
     hudSub.textContent = lp.title;
   }
   hudCache.idName = lp.name; hudCache.idTitle = lp.title; hudCache.idColor = lp.color; hudCache.idClass = lp.classId;
@@ -7877,7 +7881,7 @@ function syncHud() {
   syncHudScores();
 }
 function boardRowHtml(r, i) {
-  const fb = r.kind === 'players' ? '#e0a84a' : (r.kind === 'env' ? '#8d8476' : '#c65a3a');
+  const fb = r.kind === 'players' ? '#d9c49b' : (r.kind === 'env' ? '#8c8377' : '#b5382c');
   const col = Core.safeColor(r.color, fb);
   const pct = Math.round((finiteOr(r.share, 0)) * 100);
   const kindTag = r.kind === 'players' ? 'VIKING' : (r.kind === 'env' ? 'ARENA' : 'BOSS');
@@ -7922,7 +7926,7 @@ function runPartyHtml(party) {
       const mc = classFor(m.cls);
       const acc = (PALETTES[mc.palette] || PALETTES[0]).accent;
       return `<span class="lb-party-member">` +
-        `<span class="lb-party-name"><i style="background:${Core.safeColor(acc, '#e0a84a')}"></i>${escapeHtml(m.name)}</span>` +
+        `<span class="lb-party-name"><i style="background:${Core.safeColor(acc, '#d9c49b')}"></i>${escapeHtml(m.name)}</span>` +
         `<span class="lb-party-cls">${escapeHtml(mc.name)}</span>` +
         `<span class="lb-party-dmg">${formatScore(m.dmg)} DMG</span>` +
         `</span>`;
@@ -9412,7 +9416,7 @@ function sanitizeBoardRow(r) {
   return {
     kind,
     name: Core.cleanPlayerName(typeof r.name === 'string' ? r.name : '', 80),
-    color: r.color == null ? null : Core.safeColor(r.color, '#c65a3a'),
+    color: r.color == null ? null : Core.safeColor(r.color, '#b5382c'),
     amount: Math.max(0, Math.round(finiteOr(r.amount, 0))),
     share
   };
@@ -9437,7 +9441,7 @@ function sanitizeRosterRow(r, cap) {
     slot,
     id: finiteOr(r.id, -1),
     name: cleanPlayerName(typeof r.name === 'string' ? r.name : '', 32),
-    color: Core.safeColor(r.color, '#ffb066'),
+    color: Core.safeColor(r.color, '#d9c49b'),
     cl: CLASS_BY_ID[r.cl] ? r.cl : null
   };
 }
@@ -10798,6 +10802,7 @@ function handleMultiplayerKey(e, tag) {
 }
 
 function modalDialogEl() {
+  if (typeof settingsPanelOpen === 'function' && settingsPanelOpen()) return settingsOverlay;
   if (controlsIntroOpen()) return controlsIntroEl;
   if (isQuitConfirmOpen()) return quitConfirmEl;
   if (isEndRunConfirmOpen()) return endRunConfirmEl;
@@ -10826,7 +10831,7 @@ function handleModalTabKey(e) {
   if (target) { e.preventDefault(); target.focus(); }
   return true;
 }
-const KEY_GUARDS = [handleModalTabKey, handleQuitConfirmKey, handleEndRunConfirmKey, handleMultiplayerKey, handleJoiningKey, handleLeaderboardKey, handleDuelEndKey];
+const KEY_GUARDS = [handleModalTabKey, handleSettingsKey, handleQuitConfirmKey, handleEndRunConfirmKey, handleMultiplayerKey, handleJoiningKey, handleLeaderboardKey, handleDuelEndKey];
 
 function handleButtonPauseKey(e) {
   if (game.state === 'upgrade') { handleUpgradeChoiceKey(e); return true; }
@@ -10978,6 +10983,7 @@ function bindMenuModeButtons() {
 }
 function bindMenuEvent(el, ev, fn, opts) { if (el) el.addEventListener(ev, fn, opts); }
 function onMenuOverlayKeydown(e) {
+  if (settingsPanelOpen()) return;
   if (isTextFieldTag(activeKeyTag(e)) || e.repeat || e.code !== 'Escape') return;
   if (controlsIntroOpen()) { e.preventDefault(); hideControlsIntro(true); return; }
   if (game.state === 'menu' && menuMode) { e.preventDefault(); onMenuBackClick(); }
@@ -11343,6 +11349,7 @@ function bindEvents() {
   bindEndRunButtons();
   bindLobbyScreenButtons();
   bindPauseAndEndButtons();
+  bindSettingsPanel();
   bindNameInputs();
   bindDiscordButtons();
   bindDocumentClickBlur();
@@ -11565,6 +11572,58 @@ function reflectFxToggleBtn(id, on, label, titleName) {
   const lab = btn.querySelector('.audio-toggle-label');
   if (lab) lab.textContent = label + (on ? ': ON' : ': OFF');
 }
+/* ---- round 13: one settings panel for menu, play and pause ---- */
+function settingsPanelOpen() {
+  return !!settingsOverlay && !settingsOverlay.classList.contains('hidden');
+}
+function hideSettingsPanel() {
+  if (!settingsOverlay) return;
+  settingsOverlay.classList.add('hidden');
+  document.body.classList.remove('settings-open');
+  if (settingsBtn) settingsBtn.setAttribute('aria-expanded', 'false');
+}
+function openSettingsPanel() {
+  if (!settingsOverlay || settingsPanelOpen()) return;
+  if (game.state === 'playing') {
+    if (isGuest()) openGuestLocalPause(pauseEl.querySelector('.pause-card'));
+    else pauseHostGame();
+  }
+  settingsOverlay.classList.remove('hidden');
+  document.body.classList.add('settings-open');
+  if (settingsBtn) settingsBtn.setAttribute('aria-expanded', 'true');
+  reflectBloodToggle();
+  reflectCrtOverlay();
+  reflectFringeOverlay();
+  syncSettingsSoundPanel();
+  if (settingsCloseBtn) { try { settingsCloseBtn.focus(); } catch (err) { /* ignore */ } }
+}
+function syncSettingsSoundPanel() {
+  if (typeof Sound === 'undefined' || !Sound || typeof Sound.syncState !== 'function') return;
+  Sound.syncState(game.state);
+}
+function closeSettingsPanel() {
+  if (!settingsPanelOpen()) return;
+  hideSettingsPanel();
+  if (settingsBtn) { try { settingsBtn.focus(); } catch (err) { /* ignore */ } }
+}
+function handleSettingsKey(e) {
+  if (!settingsPanelOpen()) return false;
+  if (e.code === 'Escape' || e.key === 'Escape') { e.preventDefault(); closeSettingsPanel(); return true; }
+  if (e.code === 'Tab' || e.key === 'Tab') return false;
+  const tag = activeKeyTag(e);
+  if (tag === 'button' || tag === 'input') return false;
+  e.preventDefault();
+  return true;
+}
+function onSettingsScrimClick(e) {
+  if (e.target === settingsOverlay) closeSettingsPanel();
+}
+function bindSettingsPanel() {
+  if (settingsBtn) settingsBtn.addEventListener('click', openSettingsPanel);
+  if (settingsCloseBtn) settingsCloseBtn.addEventListener('click', closeSettingsPanel);
+  if (settingsOverlay) settingsOverlay.addEventListener('click', onSettingsScrimClick);
+}
+
 function reflectCrtOverlay() {
   const on = save.crt !== false;
   const body = document.body;

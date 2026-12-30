@@ -91,18 +91,18 @@ test('menu first screen and setup screen carry the approved pixel mockup copy an
 
 test('pixel palette, square borders, hard shadows and pixel overlays match the mockup', () => {
   for (const token of [
-    '#070505', '#0e0708', '#140d0e', '#4a3229', '#a3151a', '#e0705a', '#1f1315', '#ff6a55',
-    '#efe2c6', '#b09e84', '#d9c49b', '#fff3da', '#4752c4', '#8f97ff'
+    '#060404', '#0a0606', '#130c0c', '#1c1212', '#46372d', '#8c8377', '#8f1418', '#b5382c',
+    '#c4402f', '#efe2c6', '#b09e84', '#d9c49b', '#fff3da'
   ]) assert.ok(pixelCss.includes(token), 'palette token ' + token);
-  assert.match(pixelCss, /#menu \.menu-panel \{[^}]*background: #140d0e;[^}]*border: 3px solid #4a3229;[^}]*border-radius: 0;[^}]*box-shadow: 8px 8px 0 #000;/s);
-  assert.match(pixelCss, /#menu \.menu-class-card \{[^}]*background: #070505;[^}]*border: 2px solid #4a3229;[^}]*border-radius: 0;/s);
-  assert.match(pixelCss, /#menu \.menu-class-card\.on \{[^}]*background: #1f1315;[^}]*border: 3px solid #ff6a55;[^}]*box-shadow: 4px 4px 0 #000;/s);
-  assert.match(pixelCss, /#menu \.menu-name-row \.discord-btn \{[^}]*background: #4752c4;[^}]*border: 2px solid #8f97ff;[^}]*border-radius: 0;[^}]*color: #fff3da;/s);
+  assert.match(pixelCss, /#menu \.menu-panel \{[^}]*background: #130c0c;[^}]*border: 3px solid #46372d;[^}]*border-radius: 0;[^}]*box-shadow: 8px 8px 0 #000;/s);
+  assert.match(pixelCss, /#menu \.menu-class-card \{[^}]*background: #060404;[^}]*border: 2px solid #46372d;[^}]*border-radius: 0;/s);
+  assert.match(pixelCss, /#menu \.menu-class-card\.on \{[^}]*background: #1c1212;[^}]*border: 3px solid #b5382c;[^}]*box-shadow: 4px 4px 0 #000;/s);
+  assert.match(pixelCss, /#menu \.menu-name-row \.discord-btn \{[^}]*background: #1c1212;[^}]*border: 2px solid #46372d;[^}]*border-radius: 0;[^}]*color: #fff3da;/s);
   // Every menu overlay is re-skinned as one pixel design.
   for (const sel of ['#menu', '#multiplayer', '#joinPick', '#lobby', '#leaderboard', '#controlsIntro', '#pause']) {
     assert.ok(pixelCss.includes(sel + ',' ) || pixelCss.includes(sel + ' {') || pixelCss.includes(sel + ' .'), 'pixel style covers ' + sel);
   }
-  assert.match(pixelCss, /#menu \.replay-box \{[^}]*background: #140d0e;[^}]*border: 2px solid #4a3229;[^}]*border-radius: 0;[^}]*box-shadow: 4px 4px 0 #000;/s);
+  assert.match(pixelCss, /#menu \.replay-box \{[^}]*background: #130c0c;[^}]*border: 2px solid #46372d;[^}]*border-radius: 0;[^}]*box-shadow: 4px 4px 0 #000;/s);
   // Hit targets are at least 40px, including on the 844x390 phone-landscape rules.
   assert.ok((pixelCss.match(/min-height:\s*(?:max\()?40px/g) || []).length >= 12, '40px minimum targets across menu and overlays');
   assert.match(pixelCss, /@media \(max-width: 980px\), \(max-height: 470px\)/);

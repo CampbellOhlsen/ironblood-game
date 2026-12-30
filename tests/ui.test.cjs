@@ -849,7 +849,7 @@ test('PvP HUD shows both names and health bars, with rematch and safe menu exit 
   assert.match(game, /if \(duelRematchBtn\) duelRematchBtn\.addEventListener\('click', duelRematch\);/);
   assert.match(game, /if \(duelMenuBtn\) duelMenuBtn\.addEventListener\('click', \(\) => goToMenu\('', ''\)\);/);
   assert.match(css, /\.duel-actions \{\n\s*display: flex;\n\s*flex-wrap: wrap;/);
-  assert.match(css, /\.lobby-card\.pvp \.lobby-hint span \{ color: #ffb066; \}/);
+  assert.match(css, /\.lobby-card\.pvp \.lobby-hint span \{ color: #d9c49b; \}/);
   // Keyboard: Enter asks for a rematch, Escape leaves safely.
   const keys = game.match(/function handleDuelEndKey\(e, tag\)\s*\{([\s\S]*?)\n\}/);
   assert.ok(keys, 'handleDuelEndKey found');
@@ -1749,8 +1749,8 @@ test('guest wire data is sanitised before it reaches HTML style sinks or state',
   for (const fn of ['sanitizeBoardRow', 'sanitizeBoard', 'sanitizeRoster', 'sanitizeEndInfo']) {
     assert.match(game, new RegExp('function ' + fn + '\\('), fn + ' exists');
   }
-  assert.match(game, /color: r\.color == null \? null : Core\.safeColor\(r\.color, '#c65a3a'\),/);
-  assert.match(game, /color: Core\.safeColor\(r\.color, '#ffb066'\),/);
+  assert.match(game, /color: r\.color == null \? null : Core\.safeColor\(r\.color, '#b5382c'\),/);
+  assert.match(game, /color: Core\.safeColor\(r\.color, '#d9c49b'\),/);
   assert.match(game, /game\.endInfo = sanitizeEndInfo\(s\.en\);/);
   assert.match(game, /game\.fightBoard = sanitizeBoard\(s\.fb\);/);
   assert.match(game, /if \(!Object\.prototype\.hasOwnProperty\.call\(SNAPSHOT_SCREENS, s\.st\)\) return;/);
@@ -1758,13 +1758,13 @@ test('guest wire data is sanitised before it reaches HTML style sinks or state',
   assert.match(game, /game\.lobbyRoster = sanitizeRoster\(s\.ro\);/);
   assert.match(game, /if \(!Array\.isArray\(f\.o\) \|\| !Array\.isArray\(f\.n\)\) continue;/);
   // Every colour that came from stored/wire data passes through Core.safeColor at the sink.
-  assert.match(game, /roster-dot" style="background:\$\{Core\.safeColor\(r\.color, '#ffb066'\)\}/);
+  assert.match(game, /roster-dot" style="background:\$\{Core\.safeColor\(r\.color, '#d9c49b'\)\}/);
   assert.match(game, /party-dot" style="background:\$\{pcol\}"/);
-  assert.match(game, /const pcol = Core\.safeColor\(p\.color, '#e0a84a'\);/);
-  assert.match(game, /background:\$\{Core\.safeColor\(p\.color, '#e0a84a'\)\}/);
+  assert.match(game, /const pcol = Core\.safeColor\(p\.color, '#d9c49b'\);/);
+  assert.match(game, /background:\$\{Core\.safeColor\(p\.color, '#d9c49b'\)\}/);
   assert.match(game, /const col = Core\.safeColor\(r\.color, fbCol\);/);
   assert.match(game, /const col = Core\.safeColor\(r\.color, fb\);/);
-  assert.match(game, /Core\.safeColor\(acc, '#e0a84a'\)/);
+  assert.match(game, /Core\.safeColor\(acc, '#d9c49b'\)/);
   assert.match(game, /const cyc = Math\.max\(1, Math\.floor\(finiteOr\(info\.cycle, finiteOr\(save\.cycle, 1\)\)\)\);/);
   // A malformed snapshot cannot replace game.state with an unknown state.
   const snap = game.slice(game.indexOf('function applySnapshot(s) {'), game.indexOf('/** True when the guest has an open host connection. */'));

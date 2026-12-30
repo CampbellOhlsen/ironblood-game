@@ -304,7 +304,7 @@ test('round 6: keyboard, focus, screen-reader and reduced-motion fixes are wired
   assert.match(html, /id="combatState" role="status" aria-live="polite" aria-atomic="true"/);
   assert.ok((html.match(/<kbd>B<\/kbd>/g) || []).length >= 2, 'menu and pause controls show the B key');
   assert.match(css, /\.sr-only\s*\{/);
-  assert.match(css, /:where\(button, input, textarea, select, \[tabindex\]\):focus-visible\s*\{[^}]*outline: 3px solid #ffe6b0 !important/);
+  assert.match(css, /:where\(button, input, textarea, select, \[tabindex\]\):focus-visible\s*\{[^}]*outline: 3px solid #c4402f !important/);
   assert.match(css, /@media \(prefers-reduced-motion: reduce\)\s*\{\s*\*, \*::before, \*::after\s*\{[^}]*animation: none !important/);
 
   assert.match(functionSource('blockHeldLocal'), /input\.keys\.has\('KeyB'\)/);

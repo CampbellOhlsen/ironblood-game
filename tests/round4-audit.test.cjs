@@ -221,7 +221,7 @@ test('hostile snapshot rows and end copy strip format controls and cap lists', (
   const row = json(vm.runInContext(
     'sanitizeBoardRow({ kind: "evil", name: "<img src=x>\\u202E Al\\u200Bice\\u0000", color: "url(x)", amount: -50, share: 9 })',
     sandbox));
-  assert.deepEqual(row, { kind: 'env', name: 'img src=x Alice', color: '#c65a3a', amount: 0, share: 1 });
+  assert.deepEqual(row, { kind: 'env', name: 'img src=x Alice', color: '#b5382c', amount: 0, share: 1 });
   assert.equal(vm.runInContext('sanitizeBoardRow({ name: "A\\u202EB", amount: "NaN", share: "x" }).share', sandbox), 0);
 
   const board = json(vm.runInContext(
@@ -241,7 +241,7 @@ test('hostile snapshot rows and end copy strip format controls and cap lists', (
   assert.equal(roster.length, 4, 'roster keeps at most four seats');
   assert.equal(roster[0].name, 'Alice');
   assert.equal(roster[1].name, 'Bob');
-  assert.equal(roster[1].color, '#ffb066');
+  assert.equal(roster[1].color, '#d9c49b');
   assert.equal(roster[1].cl, null);
   assert.equal(roster[2].cl, 'freya');
   const sparse = json(vm.runInContext('sanitizeRoster([' +

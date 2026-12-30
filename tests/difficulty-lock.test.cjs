@@ -156,7 +156,7 @@ test('difficulty is locked while a saved run is mid-cycle (cycles, bosses, boons
   assert.match(source, /if \(!diff \|\| !canChangeDifficulty\(game\.state, difficultyLocked\(\)\)\) return;/);
   assert.match(css, /\.diff-pick\.locked \.diff-btn:not\(\.on\) \{ opacity: \.4; filter: grayscale\(\.68\); \}/);
   assert.match(css, /\.diff-pick\.locked \.diff-btn \{ cursor: not-allowed; \}/);
-  assert.match(css, /\.diff-pick\.locked \.class-pick-label \{ color: #ffd88a; \}/);
+  assert.match(css, /\.diff-pick\.locked \.class-pick-label \{ color: #d9c49b; \}/);
 });
 
 test('difficulty is locked in a mid-cycle multiplayer lobby for host and guest, and changes only before the run starts', () => {

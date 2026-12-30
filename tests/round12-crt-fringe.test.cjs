@@ -142,7 +142,7 @@ test('CRT overlay is one fixed top layer with faint scanlines, vignette, edge sh
   const roll = /#crtOverlay \.crt-roll \{([^}]*)\}/.exec(section);
   assert.ok(roll, 'crt-roll rule');
   assert.match(roll[1], /height: 10vh;/);
-  assert.match(roll[1], /rgba\(255, 255, 255, 0\.035\)/);
+  assert.match(roll[1], /rgba\(255, 243, 218, 0\.035\)/);
   assert.match(roll[1], /animation: crtRoll 9s linear infinite;/);
   assert.match(section, /@keyframes crtRoll \{\s*from \{ transform: translate3d\(0, -10vh, 0\); \}\s*to \{ transform: translate3d\(0, 110vh, 0\); \}\s*\}/);
 
@@ -250,33 +250,24 @@ test('reduced motion stops the roll band and grain, keeps scanlines and vignette
   assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{\s*\*, \*::before, \*::after \{\s*animation: none !important;/);
 });
 
-test('CRT and fringe switches sit in the menu and pause toggle rows, clear of the leaderboard and touch controls, and save on click', () => {
-  // Markup: both switches in the existing toggle row, after fullscreen and before the volume panel.
+test('CRT and fringe switches sit in the one settings panel, clear of the leaderboard and touch controls, and save on click', () => {
+  // Markup: both switches live inside the one settings panel, before the volume panel.
   const crtPos = html.indexOf('id="crtToggle"'), fringePos = html.indexOf('id="fringeToggle"');
-  const fsPos = html.indexOf('id="fullscreenBtn"'), volPos = html.indexOf('id="volPanel"');
-  assert.ok(crtPos > fsPos && fringePos > crtPos && fringePos < volPos, 'switches sit together in the toggle row');
+  const settingsPos = html.indexOf('id="settingsOverlay"'), volPos = html.indexOf('id="volPanel"');
+  const fsPos = html.indexOf('id="fullscreenBtn"');
+  assert.ok(settingsPos > 0 && crtPos > settingsPos && fringePos > crtPos && fringePos < volPos, 'fx switches sit inside the settings panel');
+  assert.ok(fsPos > settingsPos, 'fullscreen button stays outside the settings panel');
   assert.match(html, /<button class="audio-toggle fx-toggle crt-toggle" id="crtToggle" type="button" aria-label="CRT overlay" title="CRT overlay on" aria-pressed="true">/);
   assert.match(html, /<button class="audio-toggle fx-toggle fringe-toggle" id="fringeToggle" type="button" aria-label="Colour fringe" title="Colour fringe on" aria-pressed="true">/);
   assert.match(html, /id="crtToggle"[\s\S]*?<span class="audio-toggle-label">CRT: ON<\/span>/);
   assert.match(html, /id="fringeToggle"[\s\S]*?<span class="audio-toggle-label">FRINGE: ON<\/span>/);
   assert.equal((html.match(/class="audio-toggle fx-toggle/g) || []).length, 2, 'exactly two fx switches');
-  // Only menu and pause show the fx switches, so they are never on the leaderboard, HUD or touch controls.
-  assert.match(section, /\.fx-toggle \{ display: none; \}/);
-  assert.match(section, /#menu:not\(\.hidden\):not\(\.menu-mode-on\) ~ \.fx-toggle \{[^}]*display: inline-flex;/);
-  assert.match(section, /#pause:not\(\.hidden\) ~ \.fx-toggle \{[^}]*display: inline-flex;/);
-  assert.equal(/#leaderboard[^{]*~ \.fx-toggle/.test(css), false, 'no fx switch rule on the leaderboard');
-  assert.equal(/\.hud\.show ~ \.fx-toggle/.test(css), false, 'no fx switch over the HUD/touch controls');
-  assert.match(section, /#menu:not\(\.hidden\):not\(\.menu-mode-on\) ~ \.fx-toggle \{[^}]*display: inline-flex;[^}]*justify-content: center;[^}]*width: 40px;[^}]*height: 40px;/);
-  assert.match(section, /#menu:not\(\.hidden\):not\(\.menu-mode-on\) ~ \.fx-toggle svg \{ display: block; width: 18px; height: 18px; flex: none; \}/, 'menu switches use the compact CRT/fringe icons');
-  assert.match(section, /#menu:not\(\.hidden\):not\(\.menu-mode-on\) ~ \.fx-toggle \.audio-toggle-label \{ display: none; \}/);
-  assert.match(section, /#menu:not\(\.hidden\):not\(\.menu-mode-on\) ~ \.crt-toggle \{\s*left: max\(calc\(100% - var\(--s\) \* 19\.4 \+ 48px\), calc\(100% - var\(--s\) \* 15\.6\)\);\s*\}/);
-  assert.match(section, /#menu:not\(\.hidden\):not\(\.menu-mode-on\) ~ \.fringe-toggle \{\s*left: calc\(max\(calc\(100% - var\(--s\) \* 19\.4 \+ 48px\), calc\(100% - var\(--s\) \* 15\.6\)\) \+ 46px\);\s*\}/);
-  assert.match(section, /#pause:not\(\.hidden\) ~ \.crt-toggle \{ right: calc\(var\(--s\) \* 15\.15\); \}/);
-  assert.match(section, /#pause:not\(\.hidden\) ~ \.fringe-toggle \{ right: calc\(var\(--s\) \* 18\.35\); \}/);
-  assert.match(section, /#menu:not\(\.hidden\):not\(\.menu-mode-on\) ~ \.crt-toggle \{ left: calc\(100% - 260px\); \}/);
-  assert.match(section, /#menu:not\(\.hidden\):not\(\.menu-mode-on\) ~ \.fringe-toggle \{ left: calc\(100% - 62px\); \}/);
-  assert.match(section, /#pause:not\(\.hidden\) ~ \.crt-toggle \{ right: 154px; \}/);
-  assert.match(section, /#pause:not\(\.hidden\) ~ \.fringe-toggle \{ right: 200px; \}/);
+  // The panel shows both switches as pixel controls and never puts them over the HUD or touch controls.
+  assert.match(css, /\.settings-card \.audio-toggle,[\s\S]*?\.settings-card \.fx-toggle \{[^}]*display: inline-flex;/);
+  assert.match(css, /\.settings-card \.fx-toggle \{[^}]*display: inline-flex;/);
+  assert.match(css, /\.settings-card \.fx-toggle \.audio-toggle-label \{[^}]*display: inline-block;/);
+  assert.match(css, /\.settings-card \.fx-toggle\.off \{[^}]*color: #b09e84;/);
+  assert.equal(/\.hud\.show ~ \.fx-toggle/.test(css), false, 'no loose fx switch over the HUD/touch controls');
   assert.equal(/\.crt-off\s+#crtToggle|\.fringe-off\s+#fringeToggle/.test(section), false, 'switches stay clickable when their layer is off');
 
   // Click behaviour: both start on, flip the saved field, write the save and update the layer, button and label.

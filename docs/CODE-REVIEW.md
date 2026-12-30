@@ -4363,3 +4363,25 @@ Round 12 adds a faint full-viewport CRT overlay and a subtle radial colour fring
 
 Real Discord sign-in, real peer-to-peer multiplayer rooms across two devices, real Android fullscreen/orientation lock and real iPhone Safari remain external checks that cannot be completed in the sandbox. The SVG `backdrop-filter` fringe was verified in Chromium; Safari and Firefox rendering of an SVG url() backdrop filter was not tested here.
 
+## Part AI — Round 13 (2026-12-30)
+
+Round 13 adds one settings panel for menu, play and pause and recolours every UI surface in the approved Iron & Ember palette.
+
+### Changes
+
+- `index.html`: moved the existing `#audioToggle`, `#bloodToggle`, `#crtToggle`, `#fringeToggle` and `#volPanel` (`#musicVol`, `#sfxVol` and value labels) inside one `#settingsOverlay` / `.settings-card` dialog (`#130c0c`, 3 px `#46372d` border, hard shadow, VT323) with a `#settingsCloseBtn`. Added one `#settingsBtn` (`settings-toggle`, 40 px+, labelled SETTINGS) after the overlay and kept `#fullscreenBtn`, the room-code row, Discord sign-in and `#rotate-hint` in place. Removed the loose SOUND/BLOOD/CRT/FRINGE buttons from the menu and pause rows. Meta theme colour is `#060404`; `manifest.webmanifest` matches.
+- `style.css`: appended the Round 13 settings section (pixel panel, 44 px switches, 42 px phone toggles, 44–60 px slider strips, 40 px+ targets, panel visibility on menu/play/pause only, hidden during setup/boon/leaderboard/end/rotate, `body.settings-open` clearing HUD and touch controls, 844x390 fit rules) and mapped every UI colour to the approved palette (`#060404`, `#0e0808`, `#0a0606`, `#130c0c`, `#1c1212`, `#46372d`, `#8c8377`, `#8f1418`, `#b5382c`, `#c4402f` borders/outlines only, `#d9c49b`, `#efe2c6`, `#b09e84`, `#fff3da`, black shadows). Every text colour using alpha was made solid so small text reaches WCAG AA 4.5:1. `#ff6a55` and `#e0705a` no longer appear in UI CSS/JS tokens; per-boon colours, sprites and art files are untouched.
+- `js/game.js`: added `settingsPanelOpen`, `hideSettingsPanel`, `openSettingsPanel`, `syncSettingsSoundPanel`, `closeSettingsPanel`, `handleSettingsKey`, `onSettingsScrimClick` and `bindSettingsPanel`; `openSettingsPanel` pauses first for host/solo (`pauseHostGame`) and guest (`openGuestLocalPause`), sets `body.settings-open`, reflects toggles and calls `Sound.syncState(game.state)` so the sliders appear at once. `hideAllOverlays` and `modalDialogEl` account for the panel; Escape closes it and returns focus; keyboard passthrough is kept for focused buttons and range inputs while game keys are blocked. Updated inline UI tokens/fallbacks to palette colours and changed the HUD player name to bone.
+- `tests/round13-settings-palette.test.cjs` (6 tests): one settings button/panel replace loose toggles; opens from menu, pause and live play/guest; SOUND, music/effects, BLOOD, CRT and FRINGE save across reload with existing storage; sliders show only while SOUND is on; pixel style, 40 px targets, HUD/touch clearance and 844x390 fit rules; palette coverage for every surface, `#c4402f` border-only scan and retired-hex scan excluding per-boon colours, sprites and art. Updated superseded palette expectations in `tests/difficulty-lock.test.cjs`, `feature-turn.test.cjs`, `menu-restyle.test.cjs`, `round4-audit.test.cjs`, `round6-saga.test.cjs`, `round6.test.cjs`, `round8-rune-rail.test.cjs`, `round12-crt-fringe.test.cjs` and `ui.test.cjs`.
+- Docs: updated `README.md`, `CHANGELOG.md` and this part.
+
+### Tests and checks
+
+- Full suite: 434 tests pass, 0 fail; the complexity guard passes (every named function in `js/*.js` and `presence/worker.js` under 10 decisions; `openSettingsPanel` stays at 8).
+- Local and live Playwright probes (`screenshots/audit13/probe.cjs`) passed at 1280x720, 2560x1440 and 844x390 touch on the main menu, mode/class/difficulty setup, play HUD, pause, settings panel from menu/play/pause, how-to-fight, leaderboard, replay box, boon pick, synergy banner, boss upgrade, boss intro splash, boss phase-2 fight, Saga Complete and portrait rotate screen: zero console errors, zero failed requests, no overlap or cut-off, settings persistence across reload, sliders hidden with SOUND off, 40 px targets, no small-text contrast under 4.5:1 and no retired colours in computed styles.
+- Screenshots saved under `screenshots/audit13/` (`local-*` and `live-*`): settings panel, main menu, boon pick, leaderboard, HUD in the new palette, plus all other checked screens.
+
+### Still open
+
+Real Discord sign-in, real peer-to-peer multiplayer rooms across two devices, real Android fullscreen/orientation lock and real iPhone Safari remain external checks that cannot be completed in the sandbox. The SVG `backdrop-filter` fringe was verified in Chromium; Safari and Firefox rendering of an SVG reference in `backdrop-filter` is still unverified.
+

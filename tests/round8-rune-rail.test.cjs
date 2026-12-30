@@ -77,28 +77,28 @@ function optionsCtx() {
 test('Rune Rail uses the approved palette, sizes and hard shadows on desktop and phone', () => {
   const rail = css.slice(css.indexOf('ROUND 8 — RUNE RAIL'));
   assert.ok(rail.length > 4000, 'Rune Rail CSS block exists');
-  for (const hex of ['#070505', '#160b0c', '#050404', '#140d0e', '#1f1315', '#0e0708', '#efe2c6', '#b09e84', '#d9c49b', '#ff6a55', '#a3151a', '#e0705a']) {
+  for (const hex of ['#060404', '#0a0606', '#0e0808', '#130c0c', '#1c1212', '#46372d', '#8c8377', '#8f1418', '#b5382c', '#c4402f', '#efe2c6', '#b09e84', '#d9c49b', '#fff3da']) {
     assert.ok(rail.includes(hex), 'palette colour ' + hex);
   }
   assert.match(rail, /font-family: "VT323", "Courier New", monospace;/);
-  assert.match(rail, /#upgrade #upgradeKicker \{[^}]*font-size: calc\(var\(--s\) \* 1\.5625\);[^}]*color: #ff6a55;/);
+  assert.match(rail, /#upgrade #upgradeKicker \{[^}]*font-size: calc\(var\(--s\) \* 1\.5625\);[^}]*color: #d9c49b;/);
   assert.match(rail, /#upgrade #upgradeTitle \{[^}]*font-size: calc\(var\(--s\) \* 4\.0625\);[^}]*color: #efe2c6;/);
   assert.match(rail, /#upgrade \.upgrade-head-right \{[^}]*text-align: right;/);
-  assert.match(rail, /#upgrade \.up-chip-class \{[^}]*background: #1f1315; border: 3px solid #ff6a55;/);
-  assert.match(rail, /#upgrade \.up-chip-weapon \{[^}]*background: #140d0e; border: 3px solid #4a3229; color: #d9c49b;/);
+  assert.match(rail, /#upgrade \.up-chip-class \{[^}]*background: #1c1212; border: 3px solid #b5382c;/);
+  assert.match(rail, /#upgrade \.up-chip-weapon \{[^}]*background: #130c0c; border: 3px solid #46372d; color: #d9c49b;/);
   assert.match(rail, /#upgrade \.up-chip-synergy \{[^}]*border: 3px solid #d9c49b; color: #d9c49b;/);
   // Row geometry at 1280x720 (--s = 12.8px): 44px key, 8px bar, 84px well, 460px values, 150x48 button, 14px gaps.
   assert.match(rail, /#upgrade \.upgrade-options \{[^}]*gap: calc\(var\(--s\) \* 1\.09375\);/);
-  assert.match(rail, /#upgrade \.upgrade-card \{[^}]*flex-direction: row;[^}]*background: #140d0e;[^}]*border: 3px solid var\(--u-col, #d9c49b\);[^}]*border-radius: 0;/);
-  assert.match(rail, /#upgrade \.upgrade-card\.selected,[\s\S]*?background: #1f1315;[\s\S]*?border: 3px solid var\(--u-col, #d9c49b\);[\s\S]*?box-shadow: 7px 7px 0 #000;/);
+  assert.match(rail, /#upgrade \.upgrade-card \{[^}]*flex-direction: row;[^}]*background: #130c0c;[^}]*border: 3px solid var\(--u-col, #d9c49b\);[^}]*border-radius: 0;/);
+  assert.match(rail, /#upgrade \.upgrade-card\.selected,[\s\S]*?background: #1c1212;[\s\S]*?border: 3px solid var\(--u-col, #d9c49b\);[\s\S]*?box-shadow: 7px 7px 0 #000;/);
   assert.match(rail, /#upgrade \.upgrade-key \{[^}]*width: calc\(var\(--s\) \* 3\.4375\);[^}]*height: calc\(var\(--s\) \* 3\.4375\);/);
   assert.match(rail, /#upgrade \.upgrade-card\.selected \.upgrade-key,[\s\S]*?background: var\(--u-col, #d9c49b\);/);
   assert.match(rail, /#upgrade \.upgrade-bar \{[^}]*width: calc\(var\(--s\) \* \.625\);[^}]*background: var\(--u-col, #d9c49b\);/);
-  assert.match(rail, /#upgrade \.upgrade-rune \{\s*flex: 0 0 auto;\s*width: calc\(var\(--s\) \* 6\.5625\);\s*height: calc\(var\(--s\) \* 6\.5625\);[^}]*background: #0e0708;\s*border: 2px solid var\(--u-col, #d9c49b\);/);
+  assert.match(rail, /#upgrade \.upgrade-rune \{\s*flex: 0 0 auto;\s*width: calc\(var\(--s\) \* 6\.5625\);\s*height: calc\(var\(--s\) \* 6\.5625\);[^}]*background: #0a0606;\s*border: 2px solid var\(--u-col, #d9c49b\);/);
   assert.match(rail, /#upgrade \.upgrade-name \{[^}]*font-size: clamp\(24px, calc\(var\(--s\) \* 2\.65625\), 72px\);[^}]*color: #efe2c6;/);
   assert.match(rail, /#upgrade \.upgrade-values \{[^}]*flex: 0 0 calc\(var\(--s\) \* 35\.9375\);/);
   assert.match(rail, /#upgrade \.upgrade-cta \{[^}]*flex: 0 0 calc\(var\(--s\) \* 11\.71875\);[^}]*width: calc\(var\(--s\) \* 11\.71875\);[^}]*height: calc\(var\(--s\) \* 3\.75\);/);
-  assert.match(rail, /#upgrade \.upgrade-card\.selected \.upgrade-cta,[\s\S]*?background: #a3151a;[\s\S]*?border: 3px solid #e0705a;/);
+  assert.match(rail, /#upgrade \.upgrade-card\.selected \.upgrade-cta,[\s\S]*?background: #8f1418;[\s\S]*?border: 3px solid #b5382c;/);
   assert.match(rail, /#upgrade \.upgrade-hint \{[^}]*text-align: center;/);
   // Phone 844x390 keeps three rows on screen with >= 40px tap targets and no scroll.
   const phone = rail.slice(rail.indexOf('@media (max-width: 980px), (max-height: 470px)'));
@@ -172,7 +172,7 @@ test('stat plate shows the result value, gold label and detail line, and the cur
   assert.match(reach, /class="upgrade-plate-detail upgrade-desc">\+12% wider swings<\/span>/);
   // Plate CSS: deep well fill, 2px boon-colour border, boon-colour big number, gold label and detail.
   const rail = css.slice(css.indexOf('ROUND 8 — RUNE RAIL'));
-  assert.match(rail, /#upgrade \.upgrade-plate \{[^}]*background: #0e0708;[^}]*border: 2px solid var\(--u-col, #d9c49b\);[^}]*border-radius: 0;/);
+  assert.match(rail, /#upgrade \.upgrade-plate \{[^}]*background: #0a0606;[^}]*border: 2px solid var\(--u-col, #d9c49b\);[^}]*border-radius: 0;/);
   assert.match(rail, /#upgrade \.upgrade-plate-big \{[^}]*font-size: clamp\(22px, calc\(var\(--s\) \* 2\.34375\), 66px\);[^}]*color: var\(--u-col/);
   assert.match(rail, /#upgrade \.upgrade-plate-label \{[^}]*color: #d9c49b;/);
   assert.match(rail, /#upgrade \.upgrade-plate-detail \{[^}]*color: #d9c49b;/);

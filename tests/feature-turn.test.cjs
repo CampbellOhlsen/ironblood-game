@@ -873,8 +873,8 @@ test('Skewer spear thrusts pass through one foe and hit one behind it', () => {
 /* ---------------- upgrade screen and HUD cards ---------------- */
 
 test('active synergies get gold trim and names, and near-finish boons are marked on the choice', () => {
-  assert.match(css, /\.upgrade-card\.synergy-active \{[^}]*#ffd451/);
-  assert.match(css, /\.boon\.synergy-active \{[^}]*rgba\(255, 196, 80/);
+  assert.match(css, /\.upgrade-card\.synergy-active \{[^}]*#d9c49b/);
+  assert.match(css, /\.boon\.synergy-active \{[^}]*rgba\(217, 196, 155/);
   assert.match(css, /\.upgrade-card\.finishes-synergy \{/);
   assert.match(css, /\.synergy-chip\.finishes-synergy \{/);
   assert.match(html, /id="upgradeSynergies"/);
