@@ -3968,3 +3968,79 @@ notch), real Android Chrome home-screen install and orientation lock, and a
 real Discord sign-in remain external checks that cannot be completed in the
 sandbox.
 
+## Part AC — Round 7 (2026-12-30)
+
+Job: lock the difficulty while a run is active, in the menu and in a mid-cycle
+multiplayer lobby, the same way the class is locked.
+
+### Changes
+
+- `hasRunInProgress()` now counts carried boons as a run under way, not only
+  cycles, bosses and the stale-safe `runActive` flag: after the completed-saga
+  guard (`highestBoss >= BOSS_COUNT`), it returns true for `runActive`,
+  `highestBoss > 0`, `cycle > 1`, a non-empty `upgrades` list or a non-empty
+  `boonUpgrades` list. The existing class lock uses the same check, so both
+  locks move together. Completed sagas and fresh saves stay unlocked.
+- New `difficultyLocked()` returns true while `hasRunInProgress()` or, for a
+  guest, while the host's lobby lock flag (`net.hostRunLocked`) is set.
+  `Core.canChangeDifficulty(state, runInProgress)` allows changes only in
+  `menu` and `lobby` and never while a run is in progress; `setSavedDifficulty`
+  checks it, so locked clicks and programmatic calls cannot write the save or
+  change `game.difficulty`. Solo and host difficulties are kept in sync.
+- Title-screen picker: `syncDifficultyLock()` adds `.diff-pick.locked`, sets
+  `disabled` and `aria-disabled` on all three buttons, greys non-selected
+  buttons exactly like the locked class (`opacity .4`, `grayscale(.68)`,
+  `cursor: not-allowed`), keeps the chosen button highlighted, sets button
+  tooltips ("Locked until the run ends..."), hides the difficulty description
+  and shows `#diffLockNote` ("DIFFICULTY LOCKED UNTIL THE RUN ENDS") in gold.
+  `syncRunControls()`, `syncDifficultyPicker()`, storage sync and menu refresh
+  all re-apply the lock. `onDiffButtonsClick` also ignores disabled buttons.
+- Multiplayer: `renderLobby()` calls `syncLobbyDifficultyLock()`, which shows
+  `DIFFICULTY · <LABEL> · LOCKED UNTIL THE RUN ENDS` on the lobby badge while a
+  saved run is mid-cycle (host) or the host flag is set (guest) and leaves the
+  normal badge otherwise. Welcome messages and snapshots carry `rl` (host run
+  locked), reset on `resetNetToSolo()`. In a pre-run fresh host lobby
+  `setSavedDifficulty` still works before the raid starts, updates the host's
+  `game.difficulty`, re-renders the lobby and sends a snapshot; once the raid
+  is playing, paused, upgrading or ended, no state allows a change.
+- Run end: END CURRENT RUN (`confirmEndRun` -> `resetSagaProgress` ->
+  `refreshBestLabels` -> `syncRunControls`), victory (`highestBoss = BOSS_COUNT`)
+  and defeat (`resetSagaProgress`) all clear the run and unlock the picker,
+  while `save.difficulty` stays saved; a new choice writes normally and
+  persists after reload.
+
+### Tests and checks
+
+- Full suite: 402 tests pass, 0 fail; the complexity guard passes.
+- New `tests/difficulty-lock.test.cjs` (4 tests) covers: difficulty locked while
+  a saved run is mid-cycle (cycles, bosses, boons, `boonUpgrades` or
+  `runActive`, UI greyed/disabled/note/tooltip, refused writes, class lock
+  shared); locked in a mid-cycle multiplayer lobby for host and guest (badge,
+  title, refused writes) with a fresh host lobby still able to change before
+  the raid and blocked once playing, plus the `Core.canChangeDifficulty` state
+  table; unlocked after END CURRENT RUN, victory and defeat with the chosen
+  difficulty kept; fresh players not blocked, saving a new difficulty and
+  keeping it across reload.
+- Updated the `hasRunInProgress()` source assertion in `tests/ui.test.cjs` for
+  the added boon checks; existing class-lock tests pass unchanged.
+- Playwright local checks at 1280x720 and 844x390 touch: fresh setup shows
+  EASY/NORMAL/HARD enabled and the lock note hidden, a real click sets HARD and
+  it survives reload; mid-run setup shows `.diff-pick.locked`, disabled greyed
+  non-selected buttons, HARD selected, gold lock note inside the picker with no
+  overlap and no page scroll, class picker still locked, END CURRENT RUN
+  visible on menu home, forced clicks/calls do not change the save; END CURRENT
+  RUN confirm unlocks the picker, keeps HARD saved, and choosing EASY persists
+  after reload; a simulated mid-cycle host lobby and mid-cycle guest lobby show
+  `DIFFICULTY · HARD/NORMAL · LOCKED UNTIL THE RUN ENDS` with refused changes
+  and no overflow, while a fresh host lobby changes NORMAL -> HARD -> EASY
+  before the run and is blocked once playing; a solo defeat reaches the end
+  screen and the menu setup is unlocked with HARD saved. Zero console errors
+  and zero failed requests. Screenshots: `screenshots/audit7/`.
+
+### Still open
+
+Real Discord sign-in, real peer-to-peer multiplayer rooms across two devices
+(the lobby lock was checked with the host/guest lobby state in the page and the
+protocol fields in VM tests), real Android fullscreen/orientation lock and real
+iPhone Safari remain external checks that cannot be completed in the sandbox.
+

@@ -14,7 +14,7 @@ const STEP = 1 / 60;
 const SNAP_MS = 50, INPUT_MS = 50, MAX_PLAYERS = 4, FULL_SNAP_MS = 1000;
 
 /* Pure rules and helpers live in js/core.js so they can be unit tested in Node. */
-const { clamp, lerp, angDiff, formatScore, formatTime, escapeHtml, normalizeRoomCode, sortRuns, resolvePlayerName, cleanParty, partyFromRun, freshSaga, canChangeClass, inputSignature, needsFullSnapshot } = Core;
+const { clamp, lerp, angDiff, formatScore, formatTime, escapeHtml, normalizeRoomCode, sortRuns, resolvePlayerName, cleanParty, partyFromRun, freshSaga, canChangeClass, canChangeDifficulty, inputSignature, needsFullSnapshot } = Core;
 const rand = (a, b) => a + Math.random() * (b - a);
 const PLAYER_SPEED = 258;
 const DASH_SPEED = 850;
@@ -839,8 +839,11 @@ const endRunConfirmEl = document.getElementById('endRunConfirm');
 const endRunYesBtn = document.getElementById('endRunYesBtn');
 const endRunNoBtn = document.getElementById('endRunNoBtn');
 const hudDiffEl = document.getElementById('hudDiff');
+const diffPickEl = document.getElementById('diffPick');
+const diffPickLabelEl = document.getElementById('diffPickLabel');
 const diffButtonsEl = document.getElementById('diffButtons');
 const diffDescEl = document.getElementById('diffDesc');
+const diffLockNoteEl = document.getElementById('diffLockNote');
 const joinPickEl = document.getElementById('joinPick');
 const joinClassCardsEl = document.getElementById('joinClassCards');
 const joinPickConfirm = document.getElementById('joinPickConfirm');
@@ -1014,13 +1017,18 @@ function applyFreshSaga() {
   hudCache.boss = -1; hudCache.trial = ''; hudCache.boons = ''; hudCache.cycle = ''; hudCache.boonHint = ''; hudCache.bossName = '';
 }
 function resetSagaProgress() { applyFreshSaga(); }
-/** True while a saved solo run is under way and its Viking is locked. */
+/** True while a saved run is under way (cycles, bosses or boons) and its Viking and difficulty are locked. */
 function hasRunInProgress() {
   if (save.highestBoss >= BOSS_COUNT) return false;
   if (save.runActive === true) return true;
-  // A saved cycle in progress or partial boss progress locks the Viking even
-  // when an old or stale save left runActive false.
-  return save.highestBoss > 0 || save.cycle > 1;
+  // A saved cycle in progress, partial boss progress or carried boons lock
+  // the run even when an old or stale save left runActive false.
+  return save.highestBoss > 0 || save.cycle > 1 || (Array.isArray(save.upgrades) && save.upgrades.length > 0) || (Array.isArray(save.boonUpgrades) && save.boonUpgrades.length > 0);
+}
+/** True while difficulty must stay fixed: a saved run is mid-cycle or a guest lobby is locked by the host's run. */
+function difficultyLocked() {
+  if (hasRunInProgress()) return true;
+  return !!(net.mode === 'guest' && net.hostRunLocked);
 }
 
 /* Clear one player's run state: boons, leftover picks, health, stamina and
@@ -1323,7 +1331,7 @@ const net = {
   structSig: '', lastFullSnapAt: 0, lastInputSig: '', lastInputSentAt: 0,
   snapSeq: 0, lastSnapSeq: 0, inputSeq: 0,
   ackSupported: false, lastAckedInputSeq: 0, lastInputSentSeq: 0, inputUnackedSince: 0,
-  pvp: false, modeId: 'pve', lastHostSeenAt: 0
+  pvp: false, modeId: 'pve', lastHostSeenAt: 0, hostRunLocked: false
 };
 /* PvP room modes reuse the same host-authoritative netcode. 1v1 is the
    original two-player duel; 2v2 and ffa (1v1v1v1) add two more fighters. */
@@ -6765,12 +6773,32 @@ function syncClassLock() {
     card.title = classCardLockTitle(cls, locked);
   }
 }
+function difficultyLockTitleFor(diff, locked) {
+  if (!locked) return diff ? diff.desc : '';
+  return (diff ? diff.desc + ' ' : '') + 'Locked until the run ends. End the run to change difficulty.';
+}
+/** Lock or unlock the title-screen difficulty picker while a run is in progress. */
+function syncDifficultyLock() {
+  const locked = difficultyLocked();
+  if (diffPickEl) diffPickEl.classList.toggle('locked', locked);
+  if (diffPickLabelEl) diffPickLabelEl.textContent = '2 · CHOOSE YOUR DIFFICULTY';
+  if (diffDescEl) diffDescEl.classList.toggle('hidden', locked);
+  if (diffLockNoteEl) diffLockNoteEl.classList.toggle('hidden', !locked);
+  if (!diffButtonsEl) return;
+  for (const el of diffButtonsEl.querySelectorAll('.diff-btn')) {
+    const diff = DIFFICULTY_BY_ID[el.getAttribute('data-diff')];
+    el.disabled = locked;
+    el.setAttribute('aria-disabled', locked ? 'true' : 'false');
+    el.title = difficultyLockTitleFor(diff, locked);
+  }
+}
 /** Show the main-menu END CURRENT RUN button only while a saved run exists. */
 function syncRunControls() {
   const showEnd = game.state === 'menu' && hasRunInProgress();
   if (endRunBtn) endRunBtn.classList.toggle('hidden', !showEnd);
   if (menuEndNoteEl) menuEndNoteEl.classList.toggle('hidden', !showEnd);
   syncClassLock();
+  if (typeof syncDifficultyLock === 'function') syncDifficultyLock();
 }
 function showEndRunConfirm(on) {
   if (!endRunConfirmEl) return;
@@ -6816,6 +6844,7 @@ function setSavedClass(id) {
   syncNameInputs();
 }
 function syncDifficultyPicker() {
+  if (typeof syncDifficultyLock === 'function') syncDifficultyLock();
   if (!diffButtonsEl) return;
   const on = difficultyFor(save.difficulty).id;
   for (const el of diffButtonsEl.querySelectorAll('.diff-btn')) {
@@ -6827,11 +6856,15 @@ function syncDifficultyPicker() {
 }
 function setSavedDifficulty(id) {
   const diff = DIFFICULTY_BY_ID[id];
-  if (!diff) return;
+  if (!diff || !canChangeDifficulty(game.state, difficultyLocked())) return;
   save.difficulty = diff.id;
   writeSave();
-  if (net.mode === 'solo') game.difficulty = diff.id;
+  if (net.mode === 'solo' || net.mode === 'host') game.difficulty = diff.id;
   syncDifficultyPicker();
+  if (net.mode === 'host' && game.state === 'lobby' && typeof renderLobby === 'function') {
+    renderLobby(game.lobbyRoster, true);
+    if (typeof hostSendSnapshot === 'function') hostSendSnapshot();
+  }
 }
 /** Send a lobby class pick and refresh the roster on the guest or the host. */
 function publishLobbyClass(cls, lp) {
@@ -7176,6 +7209,15 @@ function lobbyRosterHtml(list) {
   for (let i = 0; i < maxPlayers(); i++) html += rosterRowHtml(list.find(x => x.slot === i), i);
   return html;
 }
+/** Lobby difficulty badge: locked until the run ends while a saved run is mid-cycle. */
+function syncLobbyDifficultyLock() {
+  if (!lobbyDifficultyEl) return;
+  const locked = !net.pvp && difficultyLocked();
+  lobbyDifficultyEl.classList.toggle('locked', locked);
+  lobbyDifficultyEl.title = locked ? 'Difficulty is locked until the run ends.' : '';
+  if (locked) lobbyDifficultyEl.textContent = 'DIFFICULTY · ' + difficultyFor(game.difficulty).label + ' · LOCKED UNTIL THE RUN ENDS';
+  else setLobbyDifficulty();
+}
 function renderLobby(roster, isHost) {
   const list = Array.isArray(roster) ? roster : [];
   lobbyCodeEl.textContent = net.code || '------';
@@ -7185,7 +7227,7 @@ function renderLobby(roster, isHost) {
   lobbyStartBtn.classList.toggle('hidden', !isHost);
   setBtnText(lobbyStartBtn, lobbyStartLabel, lobbyStartText());
   lobbyStartBtn.disabled = !lobbyStartAllowed(isHost, list.length);
-  setLobbyDifficulty();
+  syncLobbyDifficultyLock();
   if (lobbyHintEl) lobbyHintEl.innerHTML = lobbyHintHtml();
   lobbyRosterEl.innerHTML = lobbyRosterHtml(list);
   syncSecondaryClassPickers();
@@ -7982,7 +8024,7 @@ function resetNetToSolo() {
   net.snapSeq = 0; net.lastSnapSeq = 0; net.inputSeq = 0;
   net.ackSupported = false; net.lastAckedInputSeq = 0; net.lastInputSentSeq = 0; net.inputUnackedSince = 0;
   net.pvp = false; net.lastHostSeenAt = 0; net.hiddenAt = 0;
-  net.modeId = 'pve';
+  net.modeId = 'pve'; net.hostRunLocked = false;
   nextNetId = 1;
 }
 function shouldResetSagaOnLeave(wasHost, wasGuest, wasPvp, coopUnstarted) {
@@ -8218,7 +8260,7 @@ function safeSend(conn, msg) {
 function sendGuest(msg) { return safeSend(net.conn, msg); }
 
 function resendWelcome(conn, p) {
-  safeSend(conn, { t: 'welcome', id: p.netId, slot: p.slot, code: net.code, name: p.name, cl: p.classId || 'bjorn', df: game.difficulty, pv: net.pvp ? 1 : 0, md: net.modeId || 'pve', ak: 1 });
+  safeSend(conn, { t: 'welcome', id: p.netId, slot: p.slot, code: net.code, name: p.name, cl: p.classId || 'bjorn', df: game.difficulty, pv: net.pvp ? 1 : 0, md: net.modeId || 'pve', ak: 1, rl: (typeof hasRunInProgress === 'function' && hasRunInProgress()) ? 1 : 0 });
 }
 
 /** Refresh the lobby roster list and its status line. */
@@ -8670,7 +8712,7 @@ function buildSnapshot(full) {
     ki: game.kills, co: game.combo, ct: r2(game.comboTimer), mc: game.maxCombo, rt: r2(game.runTime),
     shake: r1(game.shake), rf: r2(game.redFlash), bf: r2(game.blockFlash || 0),
     cy: game.cycle, ar: game.arena, pr: game.practice == null ? -1 : game.practice,
-    df: difficultyFor(game.difficulty).id, uk: game.upgradeKind || '',
+    df: difficultyFor(game.difficulty).id, rl: (typeof hasRunInProgress === 'function' && hasRunInProgress()) ? 1 : 0, uk: game.upgradeKind || '',
     sg: { a: game.stageActive ? 1 : 0, tot: game.stageTotal, kil: game.stageKilled, cl: r2(game.stageClearT), wv: game.stageWave || 0 },
     ps: players.map(p => snapPlayer(p, full)),
     b: boss ? snapBoss(boss) : null,
@@ -8987,6 +9029,7 @@ function guestHandleWelcome(data) {
   restoreMenuButtons();
   game.state = 'lobby';
   game.difficulty = difficultyFor(data.df).id;
+  net.hostRunLocked = !!data.rl;
   const wel = guestWelcomeRoster(data);
   showLobby(wel, false);
   setLobbyStatus(net.pvp ? 'Joining the duel room...' : 'Joining the warband...', 'ok');
@@ -9203,6 +9246,7 @@ function applySnapshotMeta(s) {
   game.cycle = Math.max(1, Math.floor(finiteOr(s.cy, 1))); game.arena = Math.max(0, Math.floor(finiteOr(s.ar, 0)));
   game.practice = (typeof s.pr === 'number' && s.pr >= 0) ? Math.floor(s.pr) : null;
   game.difficulty = difficultyFor(s.df || game.difficulty).id;
+  net.hostRunLocked = !!s.rl;
   game.upgradeKind = typeof s.uk === 'string' ? s.uk : '';
   const sg = (s.sg && typeof s.sg === 'object') ? s.sg : {};
   game.stageActive = !!sg.a; game.stageTotal = Math.max(0, finiteOr(sg.tot, 0)); game.stageKilled = Math.max(0, finiteOr(sg.kil, 0));
@@ -10626,7 +10670,7 @@ function onLbSummaryClick() {
 
 function onDiffButtonsClick(e) {
   const btn = e.target && e.target.closest ? e.target.closest('.diff-btn') : null;
-  if (!btn || game.state !== 'menu') return;
+  if (!btn || btn.disabled || game.state !== 'menu') return;
   setSavedDifficulty(btn.getAttribute('data-diff'));
 }
 

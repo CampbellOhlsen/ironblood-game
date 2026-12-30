@@ -257,6 +257,17 @@
   }
 
   /**
+   * Difficulty can only change on the title setup or in an unstarted lobby,
+   * and never while a saved run is in progress.
+   * @param {string} state current game state
+   * @param {boolean} [runInProgress=false] true while a saved run is active
+   * @returns {boolean}
+   */
+  function canChangeDifficulty(state, runInProgress) {
+    return !runInProgress && (state === 'menu' || state === 'lobby');
+  }
+
+  /**
    * Signature of the guest input fields that decide whether a new held-input
    * packet is sent. Booleans are normalised to 0/1 so `true` and `1` match.
    * @param {{x?: number, y?: number, a?: number, atk?: *, blk?: *, tap?: number, d?: *}} msg
@@ -1618,7 +1629,7 @@
   return {
     GYS, NAME_MAX, CHARGE_HOLD_DELAY, CHARGE_READY_WINDOW, CHARGE_WARN_TIME, BOON_SCALE, BOON_POOLS, BOON_UNSEEN_MULT, SAVE_VERSION, SAVE_UPGRADES_MAX, VOLUME_DEFAULT, STAGE_WAVES, stageWaveIndex, PLAYER_MID_Y, playerMidPoint,
     clamp, lerp, angDiff, formatScore, formatTime, escapeHtml, cleanPlayerName, cleanDiscordId, safeColor, normalizeRoomCode,
-    resolvePlayerName, cleanParty, partyFromRun, freshSaga, canChangeClass, volumePanelKey,
+    resolvePlayerName, cleanParty, partyFromRun, freshSaga, canChangeClass, canChangeDifficulty, volumePanelKey,
     partyKey, leaderboardRunNote, inputSignature, needsFullSnapshot,
     cycleHpMul, cycleDmgMul, cycleSpeedMul, cycleUpText, coopVictoryCopy, stageWaveSpec, stageWaveRespawns,
     ARENA_FLOOR_DEFAULT, arenaFloorNorm, inArenaFloor, clampToArenaFloor,

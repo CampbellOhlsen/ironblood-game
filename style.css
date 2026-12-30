@@ -6064,3 +6064,25 @@ body.touch #pause .press-hint { display: none; }
   #upgrade:not(.hidden) ~ .audio-toggle svg,
   #upgrade:not(.hidden) ~ .fullscreen-toggle svg { width: 18px; height: 18px; }
 }
+
+/* ---------- difficulty lock (round 7): greyed like the locked class ---------- */
+.diff-pick.locked .class-pick-label { color: #ffd88a; }
+.diff-pick.locked .diff-btn { cursor: not-allowed; }
+.diff-pick.locked .diff-btn:not(.on) { opacity: .4; filter: grayscale(.68); }
+.diff-pick.locked .diff-btn:hover, .diff-pick.locked .diff-btn:focus-visible { border-color: rgba(182, 166, 136, .42); color: rgba(234, 220, 192, .8); transform: skewX(-4deg); outline: none; }
+.diff-pick.locked .diff-btn.on:hover, .diff-pick.locked .diff-btn.on:focus-visible { border-color: #ffd27a; color: #fff1cf; transform: skewX(-4deg); }
+.diff-lock-note {
+  font-family: var(--cond);
+  font-weight: 800;
+  font-size: calc(var(--s) * .74);
+  letter-spacing: .08em;
+  color: #ffd88a;
+  text-shadow: 0 1px 0 #000;
+  text-align: center;
+  min-height: calc(var(--s) * 1);
+}
+.lobby-difficulty.locked { color: #ffd88a; border-color: #ffd88a; max-width: 94%; text-align: center; }
+@media (max-width: 980px), (max-height: 470px) {
+  .diff-lock-note { font-size: clamp(9px, calc(var(--s) * .8), 12px); letter-spacing: .05em; }
+  .lobby-difficulty.locked { letter-spacing: .08em; font-size: clamp(8px, calc(var(--s) * .74), 11px); }
+}

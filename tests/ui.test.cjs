@@ -1216,7 +1216,7 @@ test('a saved solo run locks the Viking picker until death, Saga Complete or an 
   const fresh = game.match(/function applyFreshSaga\(\)\s*\{([\s\S]*?)\n\}/);
   assert.ok(fresh, 'applyFreshSaga found');
   assert.match(fresh[1], /save\.runActive = false;/);
-  assert.match(game, /function hasRunInProgress\(\) \{\n  if \(save\.highestBoss >= BOSS_COUNT\) return false;\n  if \(save\.runActive === true\) return true;\n  \/\/ A saved cycle in progress or partial boss progress locks the Viking even\n  \/\/ when an old or stale save left runActive false\.\n  return save\.highestBoss > 0 \|\| save\.cycle > 1;\n\}/);
+  assert.match(game, /function hasRunInProgress\(\) \{\n  if \(save\.highestBoss >= BOSS_COUNT\) return false;\n  if \(save\.runActive === true\) return true;\n  \/\/ A saved cycle in progress, partial boss progress or carried boons lock\n  \/\/ the run even when an old or stale save left runActive false\.\n  return save\.highestBoss > 0 \|\| save\.cycle > 1 \|\| \(Array\.isArray\(save\.upgrades\) && save\.upgrades\.length > 0\) \|\| \(Array\.isArray\(save\.boonUpgrades\) && save\.boonUpgrades\.length > 0\);\n\}/);
   const renderCards = game.match(/function renderClassCards\(\) \{([\s\S]*?)\n\}/);
   assert.ok(renderCards && /syncClassLock\(\);/.test(renderCards[1]), 'renderClassCards applies the lock before the menu refresh');
   assert.match(game, /if \(net\.mode === 'solo' && prac == null\) \{ save\.runActive = true; writeSave\(\); \}/);
