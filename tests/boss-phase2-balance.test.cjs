@@ -73,6 +73,7 @@ function loadBalance() {
     bossStrikeNumbers: (...a) => calls.numbers.push(a),
     meleeLifestealAndCombo: (...a) => calls.combos.push(a),
     killBoss: () => { calls.kills++; if (ctx.boss) ctx.boss.state = 'dying'; },
+    applyMeleeKnockback: () => 0,
     setBossFace: () => { calls.face++; },
     calls,
     setSetting(v) { settingOn = !!v; }

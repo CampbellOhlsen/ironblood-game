@@ -7972,3 +7972,88 @@ body.glass-on .glass-frame::after {
     height: 40px;
   }
 }
+
+/* ============================================================
+   ROUND 18 / A6: GOLD BOSS BOON UPGRADE ROW
+   Only .upgrade-card.boon-upgrade changes. Gold metal 4 px frame with
+   gold gradient on the border box and dark panel on the padding box.
+   Glow spills outside the card (no overflow hidden). One blurred ::before
+   shimmer and one moving ::after halo; direct children stay static above.
+   ============================================================ */
+@property --p {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 1;
+}
+@keyframes boonGoldP {
+  0% { --p: 0; }
+  15.27% { --p: 1; }
+  100% { --p: 1; }
+}
+#upgrade .upgrade-card.boon-upgrade {
+  position: relative;
+  isolation: isolate;
+  overflow: visible;
+  border: 4px solid transparent;
+  background:
+    linear-gradient(180deg, #1c1212 0%, #130c0c 100%) padding-box,
+    linear-gradient(135deg, #a17a3a 0%, #d8ab5c 12%, #fff0bf 28%, #f0d08c 44%, #c79a4c 58%, #ffe6a8 76%, #d8ab5c 90%, #a17a3a 100%) border-box;
+  box-shadow: 0 0 calc(var(--s) * 1.9) rgba(255, 213, 130, .42), inset 0 0 calc(var(--s) * 1.4) rgba(255, 226, 160, .16);
+  animation: boonGoldP 2.75s linear infinite;
+}
+#upgrade .upgrade-card.boon-upgrade.selected,
+#upgrade .upgrade-card.boon-upgrade.chosen {
+  border: 4px solid transparent;
+  background:
+    linear-gradient(180deg, #241716 0%, #170f0f 100%) padding-box,
+    linear-gradient(135deg, #b0853f 0%, #e3b866 12%, #fff6d4 28%, #f7d996 44%, #d4a552 58%, #ffedb6 76%, #e3b866 90%, #b0853f 100%) border-box;
+  box-shadow: 7px 7px 0 #000, 0 0 calc(var(--s) * 2.4) rgba(255, 216, 138, .55), inset 0 0 calc(var(--s) * 1.6) rgba(255, 228, 163, .20);
+}
+#upgrade .upgrade-card.boon-upgrade > * {
+  position: static;
+  z-index: 1;
+}
+#upgrade .upgrade-card.boon-upgrade::before {
+  display: block;
+  content: "";
+  position: absolute;
+  inset: -4px;
+  pointer-events: none;
+  z-index: 2;
+  mix-blend-mode: screen;
+  filter: blur(12px);
+  background: linear-gradient(105deg, rgba(255, 244, 208, 0) 0%, rgba(255, 244, 208, 0) 8%, rgba(255, 244, 208, .035) 30%, rgba(255, 247, 216, .11) 50%, rgba(255, 244, 208, .035) 70%, rgba(255, 244, 208, 0) 92%, rgba(255, 244, 208, 0) 100%);
+  background-size: 360% 100%;
+  background-repeat: no-repeat;
+  background-position: calc(var(--p) * 360% - 130%) 0;
+}
+#upgrade .upgrade-card.boon-upgrade::after {
+  content: "";
+  position: absolute;
+  inset: -16px;
+  pointer-events: none;
+  z-index: -1;
+  mix-blend-mode: screen;
+  filter: blur(10px);
+  opacity: .52;
+  background: radial-gradient(ellipse 55% 120% at 50% 50%, rgba(255, 220, 150, .95), rgba(255, 214, 130, .35) 55%, rgba(255, 214, 130, 0) 78%);
+  background-repeat: no-repeat;
+  background-size: calc(var(--s) * 34) 140%;
+  background-position: calc(var(--p) * 100% - 10%) 50%;
+}
+@media (prefers-reduced-motion: reduce) {
+  #upgrade .upgrade-card.boon-upgrade { animation: none !important; }
+  #upgrade .upgrade-card.boon-upgrade::before,
+  #upgrade .upgrade-card.boon-upgrade::after { display: none !important; animation: none !important; }
+}
+
+/* B2: picker lock — rows open greyed for 1.0 s with no gold glow or motion. */
+#upgrade.upgrade-locked .upgrade-card {
+  filter: grayscale(.85) saturate(.35) brightness(.8);
+  opacity: .55;
+  box-shadow: none !important;
+  cursor: default;
+}
+#upgrade.upgrade-locked .upgrade-card::before,
+#upgrade.upgrade-locked .upgrade-card::after { display: none !important; animation: none !important; }
+#upgrade.upgrade-locked .upgrade-card.boon-upgrade { animation: none !important; }

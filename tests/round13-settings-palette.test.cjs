@@ -386,7 +386,9 @@ test('settings panel and button use the Iron & Ember pixel style, 40px targets, 
 
 test('Iron & Ember palette is applied to every UI surface and retires #ff6a55 and #e0705a', () => {
   const palette = ['#060404', '#0e0808', '#130c0c', '#0a0606', '#1c1212', '#46372d', '#8c8377', '#8f1418', '#b5382c', '#c4402f', '#d9c49b', '#efe2c6', '#b09e84', '#fff3da'];
-  const allowed = new Set(palette.concat(['#000000', '#080606', '#c9f08a', '#566b31', '#2a0d0c'])); // #080606 = approved glass bezel (round 14); last three = approved HUD difficulty chips (round 15)
+  // Round 18 A6: approved gold boss-boon frame, glow and panel colours.
+  const goldPalette = ['#a17a3a', '#d8ab5c', '#fff0bf', '#f0d08c', '#c79a4c', '#ffe6a8', '#b0853f', '#e3b866', '#fff6d4', '#f7d996', '#d4a552', '#ffedb6', '#241716', '#170f0f'];
+  const allowed = new Set(palette.concat(['#000000', '#080606', '#c9f08a', '#566b31', '#2a0d0c'], goldPalette)); // #080606 = approved glass bezel (round 14); last three = approved HUD difficulty chips (round 15)
   // All approved colours are present and CSS uses only these (plus #000 hard shadows).
   for (const hex of palette) assert.ok(css.toLowerCase().includes(hex), 'palette colour present in CSS: ' + hex);
   const cssHexes = Array.from(new Set((css.match(/#[0-9a-fA-F]{6}\b/g) || []).map(h => h.toLowerCase())));
@@ -394,7 +396,8 @@ test('Iron & Ember palette is applied to every UI surface and retires #ff6a55 an
   const shortHexes = Array.from(new Set((css.match(/#[0-9a-fA-F]{3}\b/g) || []).map(h => h.toLowerCase())));
   assert.deepEqual(shortHexes.filter(h => h !== '#000'), [], 'only #000 shorthand is allowed for hard shadows');
   // All rgba() triples come from the approved palette or black.
-  const rgbAllowed = new Set(['6, 4, 4', '14, 8, 8', '19, 12, 12', '10, 6, 6', '28, 18, 18', '70, 55, 45', '140, 131, 119', '143, 20, 24', '181, 56, 44', '196, 64, 47', '217, 196, 155', '239, 226, 198', '176, 158, 132', '255, 243, 218', '0, 0, 0']);
+  const rgbAllowed = new Set(['6, 4, 4', '14, 8, 8', '19, 12, 12', '10, 6, 6', '28, 18, 18', '70, 55, 45', '140, 131, 119', '143, 20, 24', '181, 56, 44', '196, 64, 47', '217, 196, 155', '239, 226, 198', '176, 158, 132', '255, 243, 218', '0, 0, 0',
+    '255, 213, 130', '255, 226, 160', '255, 216, 138', '255, 228, 163', '255, 244, 208', '255, 247, 216', '255, 220, 150', '255, 214, 130']);
   for (const m of css.matchAll(/rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/g)) {
     assert.ok(rgbAllowed.has(m[1] + ', ' + m[2] + ', ' + m[3]), 'rgba triple from palette: ' + m[0]);
   }

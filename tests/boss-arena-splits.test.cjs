@@ -151,7 +151,7 @@ test('bossart keeps the five boss exports and produces identical draw calls afte
 
 test('arenaart keeps its API and produces identical build and live draw calls after the split', () => {
   const { IB, ctx, log, builds } = loadModule('js/arenaart.js');
-  assert.deepEqual(Object.keys(IB.ArenaArt).sort(), ['buildAll', 'drawBackdrop', 'drawGroundFx', 'drawWeather', 'drawWeatherGrade']);
+  assert.deepEqual(Object.keys(IB.ArenaArt).sort(), ['ARENA_FILES', 'arenaImageReady', 'arenaImgSrc', 'buildAll', 'drawBackdrop', 'drawGroundFx', 'drawWeather', 'drawWeatherGrade', 'preloadImages']);
   IB.ArenaArt.buildAll();
   assert.deepEqual(builds.map((b) => b.log.length), [2836, 8539, 2956, 2654], 'four static backdrops keep the same draw work');
   assert.equal(fnv(JSON.stringify(builds.map((b) => b.log))), 'b5748a4d', 'same RNG order and same pixels for every arena');

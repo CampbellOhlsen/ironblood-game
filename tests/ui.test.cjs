@@ -394,7 +394,7 @@ test('ground markers use cached Path2D layers with a plain-context fallback', ()
   assert.match(art, /typeof Path2D === 'undefined'/);
   const tg = art.match(/function drawTelegraph\(c, tg\)\s*\{([\s\S]*?)\n  \}/);
   assert.ok(tg, 'drawTelegraph found');
-  assert.match(tg[1], /if \(tg\.shape === 'circle'\) drawTelegraphCircle\(c, tg, st, p, col, hot\);/);
+  assert.match(tg[1], /const mc = softMarkerCtx\([^\n]*\);\n\s*if \(tg\.shape === 'circle'\) drawTelegraphCircle\(mc, tg, st, p, col, hot\);/);
   const circ = art.match(/function drawTelegraphCircle\(c, tg, st, p, col, hot\)\s*\{([\s\S]*?)\n  \}/);
   const line = art.match(/function drawTelegraphLine\(c, tg, st, p, col, hot\)\s*\{([\s\S]*?)\n  \}/);
   const cone = art.match(/function drawTelegraphCone\(c, tg, st, p, col, hot\)\s*\{([\s\S]*?)\n  \}/);
@@ -408,6 +408,10 @@ test('ground markers use cached Path2D layers with a plain-context fallback', ()
   assert.match(circ[1], /markerTexture\(c, st, tg, p, 'circle'\)/);
   assert.match(line[1], /markerTexture\(c, st, tg, p, 'line'\)/);
   assert.match(cone[1], /markerTexture\(c, st, tg, p, 'cone'\)/);
+  // Round 18 A5: marker shapes draw through the softened context wrapper.
+  assert.match(art, /function softMarkerCtx\(/);
+  assert.match(art, /MARKER_ALPHA_SCALE = 0\.62, MARKER_WIDTH_SCALE = 0\.55, MARKER_MIN_WIDTH = 1\.4/);
+  assert.match(art, /MARKER_RIM_ALPHA = 0\.42/);
   assert.match(art, /rimTick\(c, st, /);
   assert.match(art, /g\.path\.addPath\(info\.oa\.path\);/);
 });
@@ -553,7 +557,7 @@ test('player attacks, aim, dash, lunge, block and weapon pose use the floor plan
   assert.ok(blockAim && /if \(typeof p\.aimAngle === 'number' && isFinite\(p\.aimAngle\)\) return p\.aimAngle;/.test(blockAim[1]));
   assert.equal(/drawPlayerShield|function drawPlayerShield/.test(art), false, 'no blocking shield asset is drawn');
   assert.match(art, /function blockRingPalette\(p\) \{[\s\S]*?CHARGE_WEAPON\[wid\][\s\S]*?markers\.blockColor/);
-  assert.match(art, /function drawPlayerBlockArc\(c, p, t\) \{[\s\S]*?Dark backing ring[\s\S]*?c\.arc\(0, 0, R, 0, TAU\); c\.stroke\(\);[\s\S]*?c\.arc\(0, 0, R, aim - half, aim \+ half, false\); c\.stroke\(\);/);
+  assert.match(art, /function drawPlayerBlockArc\(c, p, t\) \{[\s\S]*?Dark backing ring[\s\S]*?c\.arc\(0, 0, R, 0, TAU\); c\.stroke\(\);[\s\S]*?mc\.arc\(0, 0, R, aim - half, aim \+ half, false\); mc\.stroke\(\);/);
   // Weapon pose keeps floor angles (y squashed once), for thrusts and the resting arm.
   const pose = art.match(/function weaponPose\(p, t\)\s*\{([\s\S]*?)\n  \}/);
   assert.ok(pose, 'weaponPose found');
@@ -1122,7 +1126,7 @@ test('sky rain projectiles face down along travel for every falling attack and k
   assert.match(over, /const shR = clamp\(tg\.r \* \.22, 10, 34\) \* \(\.55 \+ \.45 \* p\);/);
   // The floor marker still draws the untouched circle at (tg.x, tg.y, tg.r).
   assert.match(art, /function drawTelegraphCircle\(c, tg, st, p, col, hot\) \{[\s\S]*?circleTextureLayers\(st, tg\.r\)/);
-  assert.match(art, /function drawTelegraph\(c, tg\) \{[\s\S]*?drawTelegraphCircle\(c, tg, st, p, col, hot\)/);
+  assert.match(art, /function drawTelegraph\(c, tg\) \{[\s\S]*?drawTelegraphCircle\(mc, tg, st, p, col, hot\)/);
   assert.match(art, /if \(IB\.BossFx && IB\.BossFx\.drawTelegraphOver\) IB\.BossFx\.drawTelegraphOver\(c, tg\);/);
   // Both new bosses with sky rain use circle tells for the fall (smite / darkbolts).
   assert.match(game, /fx: 'lightning'/);
@@ -1542,8 +1546,8 @@ test('Sigrún axe boons use matching 32x32 axe icons while other weapons keep th
 test('Sigrún uses the chosen double-bit axe sheet in every frame with a matching class portrait', () => {
   const fsCrypto = require('node:crypto');
   const sha = (rel) => fsCrypto.createHash('sha256').update(fs.readFileSync(path.join(root, rel))).digest('hex');
-  const liveHash = '1147a1e63f563372dcfac28392089a09ffe29097fe450fcba65fce2efd0e4a3a';
-  const baseHash = '5a982b6773ca755321a4f9989d2656fc1d0630d3d28a950b78ae44ae901c3d9c';
+  const liveHash = '4cc129915907f3be4d7cb05442129698213139515a384a3b8cf82c1dc907f0d5';
+  const baseHash = '8f67d092c54237da2b8520ebc73bde21487f865fd88741a2715d3eee5abc9ea0';
   assert.equal(sha('assets/sprites/sigrun.png'), liveHash, 'live Sigrún sheet is the selected double-bit axe');
   assert.equal(sha('assets/sprites/candidates/sigrun_axe_double.png'), liveHash, 'live sheet matches the chosen candidate');
   assert.equal(sha('assets/sprites/sigrun_sword_base.png'), baseHash, 'original sword source sheet is kept for the tool');
@@ -1602,7 +1606,7 @@ test('Sigrún uses the chosen double-bit axe sheet in every frame with a matchin
     assert.equal(portPx[pi + 1], livePx[li + 1]);
     assert.equal(portPx[pi + 2], livePx[li + 2]);
     assert.equal(portPx[pi + 3], livePx[li + 3]);
-    if (portPx[pi + 3] && livePx[li] === 150 && livePx[li + 1] === 206 && livePx[li + 2] === 248) portraitDiff++;
+    if (portPx[pi + 3] && livePx[li] === 166 && livePx[li + 1] === 193 && livePx[li + 2] === 211) portraitDiff++;
   }
   assert.ok(portraitDiff > 0, 'class portrait contains the axe edge highlight');
   assert.match(read('tools/make_sigrun_axes.py'), /if i == HIT_FLASH_FRAME:[\s\S]*?out\.paste\(white_silhouette\(nxt\), \(0, i \* CH\)\)/);

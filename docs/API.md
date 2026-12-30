@@ -22,6 +22,11 @@ browser as `IB.Core` and in Node with `require('./js/core.js')`.
 | `BOON_SCALE` | `{ hp: 0.40, dmg: 0.28, speed: 0.07 }` | Boss gain per point of party boon power |
 | `VOLUME_DEFAULT` | `100` | Default volume percent for music and sound effects |
 | `SAVE_VERSION` | `4` | Current save schema version written by `writeSave`; older or missing versions migrate, newer versions are reported as `future` |
+| `BOON_POOLS` | object | Per-class `{ own: [[id, weight], ...], common: [id, ...] }` pools. Every pool has at most one boon per stat (`BOON_STATS`) and keeps at least three distinct stats; all four pools include `knockback`. |
+| `BOON_STATS` / `BOON_UPGRADE_STATS` | object | Stat keys each base boon and upgrade grants (`damage`, `reach`, `area`, `armour`, `attackSpeed`, `moveSpeed`, `maxHealth`, `dashRecharge`, `healing`, `criticalChance`, `bossDamage`, `stagger`, `knockback`). Upgrades keep the same stat set as their base boon. |
+| `BOON_MERGES` | object | Class-specific old-id -> kept-id merge map used by `parseSave` (halvar reach->sweep, hide->parry; astrid whetstone->pierce; sigrun bane->stagger; bjorn whetstone->counter). |
+| `boonStats(id)` | string[] | Stat keys for a boon id (empty array when unknown). |
+| `remapBoonId(classId, id)` / `remapBoonList(classId, list)` | string / string[] | Map a removed/merged boon id to its replacement for that class, keeping other ids unchanged. |
 | `SAVE_UPGRADES_MAX` | `500` | Cap on carried boon entries kept by `parseSave` and the solo save paths (`saveSoloKeptPick`/`saveSoloWavePick`), so a long session stops growing the save at the same point as a reload |
 | `BOON_POOLS` | `{ bjorn, astrid, halvar, sigrun }` | `{ own: [[id, weight], ...], common: [id, ...] }` |
 
@@ -77,6 +82,8 @@ ids add 0; boons without a `power` field use `0.15`).
 | `BOON_UNSEEN_MULT` | number | 2. Weight multiplier for a boon id not in the player's seen list. |
 | `boonSet(list)` | `Set` | Set of valid boon ids from a list. |
 | `cleanBoonList(raw, validIds, cap)` | string[] | Unique valid boon ids in first-seen order, capped (used for saved offered/picked history and guest history validation). |
+
+`parseSave` resolves `class` before `upgrades` and `boonUpgrades`, then maps both lists through `BOON_MERGES` for that class, keeping duplicate stacks under the merged id and dropping unknown ids. `boonsSeen`/`boonsPicked` are not remapped. Co-op snapshot player records carry `kx`/`ky` push velocity for enemies and bosses; knockback constants live in `js/game.js`.
 
 ### Stage waves
 

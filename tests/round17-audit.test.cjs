@@ -330,7 +330,7 @@ test('round 17: welcome and snapshots carry ack support, input seq and hidden-gu
   assert.deepEqual(calls, ['cancel', 'move', 'move']);
 
   const wakeNet = { mode: 'guest', welcome: true, lastHostSeenAt: 1, inputUnackedSince: 555, hiddenAt: 0 };
-  const wake = loadFns(['noteVisibleWake'], { net: wakeNet, performance: { now: () => 9000 } });
+  const wake = loadFns(['noteVisibleWake'], { net: wakeNet, game: { state: 'playing' }, holdUpgradeLock() {}, performance: { now: () => 9000 } });
   wake.noteVisibleWake();
   assert.equal(wakeNet.lastHostSeenAt, 9000);
   assert.equal(wakeNet.inputUnackedSince, 0, 'waking gives the guest a fresh 7 s ack window');

@@ -195,6 +195,7 @@ test('round 2 integration: the real game flow plays from the menu through three 
       const killed = { stageKilled: game.stageKilled, stageTotal: game.stageTotal, respawnsLeft: game.stageRespawnsLeft, scheduledLeft: game.stageScheduledLeft };
       const choices = (players[0].upgradeChoices || []).slice();
       const screen = { state: game.state, kind: game.upgradeKind, choices };
+      endUpgradeLock();
       pickUpgrade(0);
       const after = {
         state: game.state, wave: game.stageWave, stageActive: game.stageActive,
@@ -208,6 +209,7 @@ test('round 2 integration: the real game flow plays from the menu through three 
     out.bossDying = { bossState: boss.state, bossHp: boss.hp };
     finishBossDeath(boss);
     out.bossReward = { state: game.state, kind: game.upgradeKind, choices: (players[0].upgradeChoices || []).slice() };
+    endUpgradeLock();
     pickUpgrade(0);
     out.nextStage = {
       state: game.state, roundIndex: game.roundIndex, wave: game.stageWave, stageActive: game.stageActive,

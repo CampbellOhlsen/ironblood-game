@@ -121,12 +121,13 @@ test('every row uses its boon colour from UPGRADES[].color for the bar, border, 
   const expected = {
     whetstone: '#ffb066', fury: '#ff8a4a', boots: '#b7e36b', reach: '#7fd6ff', vigor: '#ffd166',
     wind: '#d9c8ff', thirst: '#ff7777', ruin: '#ffe27a', hide: '#a9b6bf', bane: '#ff9d5c',
-    sweep: '#ffe08a', parry: '#9fd8ff', pierce: '#7ff0d0', stagger: '#ffb56a', counter: '#b7e36b'
+    sweep: '#ffe08a', parry: '#9fd8ff', pierce: '#7ff0d0', stagger: '#ffb56a', counter: '#b7e36b',
+    knockback: '#f0a35e'
   };
   const api = boons().api;
   const sword = api.WEAPONS.sword;
   const ctx = optionsCtx();
-  assert.equal(api.UPGRADES.length, 15);
+  assert.equal(api.UPGRADES.length, 16);
   for (const u of api.UPGRADES) {
     assert.equal(u.color, expected[u.id], u.id + ' keeps its colour');
     const out = ctx.upgradeOptionHtml(u.id, 0, { upgrades: [], upgradePick: null }, sword, false);
@@ -232,8 +233,8 @@ test('boss upgrade rows show stack kind line, CURRENT line, upgraded plate and U
   const fury = ctx.upgradeOptionHtml('up:fury', 1, lp, sword, false);
   assert.match(fury, /BOSS UPGRADE · YOUR ×1 STACKS/);
   assert.match(fury, /class="upgrade-now">CURRENT · \+20% attack speed<\/span>/);
-  assert.match(fury, /class="upgrade-plate-big">\+35%<\/b><span class="upgrade-plate-label">ATTACK SPEED<\/span>/);
-  assert.match(fury, /UPGRADED<\/b> · \+10% MOVE SPEED<\/span>/);
+  assert.match(fury, /class="upgrade-plate-big">\+45%<\/b><span class="upgrade-plate-label">ATTACK SPEED<\/span>/);
+  assert.match(fury, /UPGRADED<\/b> · PER STACK<\/span>/);
   const ruin = ctx.upgradeOptionHtml('up:ruin', 2, lp, sword, false);
   assert.match(ruin, /class="upgrade-plate-big">×3<\/b><span class="upgrade-plate-label">CRITICAL DAMAGE<\/span>/);
   assert.match(ruin, /BOSS UPGRADE · YOUR ×1 STACKS/);

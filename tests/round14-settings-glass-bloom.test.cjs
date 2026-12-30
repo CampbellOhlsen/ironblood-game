@@ -16,7 +16,7 @@ const game = read('js/game.js');
 const audio = read('js/audio.js');
 const html = read('index.html');
 const css = read('style.css');
-const glassCss = css.slice(css.indexOf('GLASS WARP + BLOOM — one whole-viewport post pass'));
+const glassCss = css.slice(css.indexOf('GLASS WARP + BLOOM — one whole-viewport post pass'), css.indexOf('ROUND 18 / A6: GOLD BOSS BOON UPGRADE ROW') > 0 ? css.indexOf('ROUND 18 / A6: GOLD BOSS BOON UPGRADE ROW') : css.length);
 const glassSection = css.slice(css.indexOf('ROUND 14 — SETTINGS PANEL'), css.indexOf('ROUND 15 · COMPACT HUD LAYOUT A'));
 const settingsStart = html.indexOf('id="settingsOverlay"');
 const settingsOpenTag = html.lastIndexOf('<div', settingsStart);

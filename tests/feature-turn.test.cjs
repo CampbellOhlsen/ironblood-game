@@ -95,12 +95,12 @@ function addGameFunctions(ctx, names) {
 const SYNERGY_SPECS = [
   ['grindstoneFury', 'GRINDSTONE FURY', { whetstone: 2, fury: 2 }],
   ['redFrenzy', 'RED FRENZY', { thirst: 2, fury: 2 }],
-  ['shieldWall', 'SHIELD WALL', { hide: 2, parry: 2 }],
+  ['shieldWall', 'SHIELD WALL', { parry: 4 }],
   ['kingsbane', 'KINGSBANE', { ruin: 2, bane: 2 }],
-  ['whirlwind', 'WHIRLWIND', { reach: 3, sweep: 3 }],
-  ['giantFeller', 'GIANT FELLER', { stagger: 2, bane: 2 }],
+  ['whirlwind', 'WHIRLWIND', { sweep: 6 }],
+  ['giantFeller', 'GIANT FELLER', { stagger: 4 }],
   ['windrider', 'WINDRIDER', { boots: 2, wind: 2 }],
-  ['riposteMaster', 'RIPOSTE MASTER', { counter: 2, parry: 2 }],
+  ['riposteMaster', 'RIPOSTE MASTER', { counter: 4 }],
   ['skewer', 'SKEWER', { pierce: 3, reach: 3 }],
   ['jarlsBulwark', "JARL'S BULWARK", { vigor: 3, hide: 3 }],
   ['doomgrinder', 'DOOMGRINDER', { whetstone: 2, fury: 2, ruin: 2 }],
@@ -203,7 +203,7 @@ test('first run shows the controls guide once with keys and touch buttons', () =
   assert.match(game, /if \(controlsIntroOpen\(\)\) \{ e\.preventDefault\(\); hideControlsIntro\(true\); return; \}/);
   assert.match(game, /function boot\(\)[\s\S]*?showControlsIntroIfNeeded\(\)/);
   assert.match(game, /function showMenu\(\)[\s\S]*?showControlsIntroIfNeeded\(\)/);
-  const opts = { upgradeIds: ['whetstone'], classIds: ['bjorn'], difficultyIds: ['normal'], bossCount: 10 };
+  const opts = { upgradeIds: ['whetstone', 'counter'], classIds: ['bjorn'], difficultyIds: ['normal'], bossCount: 10 };
   const oldSave = Core.parseSave('{}', opts);
   assert.equal('controlsShown' in oldSave, false, 'old save shape stays compatible');
   assert.equal('boonUpgrades' in oldSave, false);
@@ -214,11 +214,11 @@ test('first run shows the controls guide once with keys and touch buttons', () =
   assert.equal(out.boonUpgrades.length, 0);
   const fresh = Core.parseSave(JSON.stringify({ version: 4, upgrades: ['whetstone'], boonUpgrades: ['whetstone'], controlsShown: false }), opts);
   assert.equal(fresh.controlsShown, false);
-  assert.deepEqual(fresh.boonUpgrades, ['whetstone']);
+  assert.deepEqual(fresh.boonUpgrades, ['counter'], 'old Bjorn whetstone upgrade maps to counter');
   const out2 = {};
   apply.applyParsedSave(out2, fresh);
   assert.equal(out2.controlsShown, false);
-  assert.deepEqual(out2.boonUpgrades, ['whetstone']);
+  assert.deepEqual(out2.boonUpgrades, ['counter']);
   assert.match(game, /controlsShown: false, boonUpgrades: \[\]/);
 });
 
@@ -255,10 +255,11 @@ test('boss replay is its own solo option, lists only beaten bosses and changes n
   const recordCalls = [];
   const save = { upgrades: ['old'], boonUpgrades: [], highestBoss: 2, class: 'bjorn' };
   let writes = 0;
-  const ctx2 = load(['pushSavedUpgrade', 'saveSoloKeptPick', 'saveSoloWavePick', 'recordEndRun', 'recordEndRunForInfo', 'endScreenCanPost'], {
+  const ctx2 = load(['pushSavedUpgrade', 'localPickerFor', 'saveSoloKeptPick', 'saveSoloWavePick', 'recordEndRun', 'recordEndRunForInfo', 'endScreenCanPost'], {
     Core,
     game: { practice: 0, roundIndex: 2, cycle: 1, difficulty: 'normal' },
     net: { mode: 'solo' }, save, BOSS_COUNT: 10, UPGRADE_BY_ID: { whetstone: {}, fury: {} },
+    remapUpgradeChoiceFor: (p, id) => id,
     writeSave() { writes++; },
     getLocalPlayer: () => ({ classId: 'bjorn', name: 'BJORN' }),
     recordEndRunName: () => 'BJORN', recordEndRunClass: () => 'bjorn',
@@ -430,6 +431,7 @@ test('wave clear opens a boon choice and resumes into the next wave or the boss 
     markBoonOffered: (p, c) => markCalls.push(c.join(',')),
     applyBossUpgradeOffers: p => offers.push(p),
     performance: { now: () => 123 }, resetInput() {}, setTouchVisible() {}, renderUpgradeScreen() {},
+    beginUpgradeLock() {}, holdUpgradeLock() {}, tickUpgradeLock() { return false; }, upgradeInputLocked() { return false; }, endUpgradeLock() {},
     upgradeEl: { classList: { remove: c => hidden.push(c) } }, hostSendSnapshot() {}, upgradeRenderKey: ''
   });
   ctx.beginWaveUpgradePhase();
@@ -451,6 +453,7 @@ test('wave clear opens a boon choice and resumes into the next wave or the boss 
     rollUpgradesFor: () => ['fury', 'wind', 'boots'], markBoonOffered() {},
     applyBossUpgradeOffers: p => offers2.push(p), performance: { now: () => 1 },
     resetInput() {}, setTouchVisible() {}, renderUpgradeScreen() {},
+    beginUpgradeLock() {}, holdUpgradeLock() {}, tickUpgradeLock() { return false; }, upgradeInputLocked() { return false; }, endUpgradeLock() {},
     upgradeEl: { classList: { remove() {} } }, hostSendSnapshot() {}, upgradeRenderKey: ''
   });
   ctx2.beginUpgradePhase();
@@ -462,10 +465,11 @@ test('wave clear opens a boon choice and resumes into the next wave or the boss 
   let writes = 0, bossAt = -1;
   const nextWaves = [];
   const upEl = fakeEl();
-  const ctx3 = load(['pushSavedUpgrade', 'saveSoloWavePick', 'resumeAfterWaveUpgrade', 'finishWaveUpgrade'], {
+  const ctx3 = load(['pushSavedUpgrade', 'localPickerFor', 'saveSoloWavePick', 'resumeAfterWaveUpgrade', 'finishWaveUpgrade'], {
     Core, net: { mode: 'solo' },
     game: { state: 'upgrade', upgradeKind: 'wave', stageWave: 0, stageActive: false, roundIndex: 2, practice: null, upgradeChoices: ['a'] },
     save: { upgrades: [], boonUpgrades: [], highestBoss: 2 }, UPGRADE_BY_ID: { vigor: {}, wind: {}, fury: {} },
+    remapUpgradeChoiceFor: (p, id) => id, endUpgradeLock() {},
     writeSave() { writes++; }, upgradeEl: upEl,
     beginStageWave(w) { nextWaves.push(w); }, beginBossFight(i) { bossAt = i; }
   });
@@ -502,10 +506,10 @@ test('wave clear opens a boon choice and resumes into the next wave or the boss 
 
   // Boss reward upgrade pick saves to boonUpgrades and advances the saga.
   let writes2 = 0;
-  const ctx4 = load(['pushSavedUpgrade', 'saveSoloKeptPick'], {
+  const ctx4 = load(['pushSavedUpgrade', 'localPickerFor', 'saveSoloKeptPick'], {
     Core, net: { mode: 'solo' }, game: { practice: null, roundIndex: 2 }, BOSS_COUNT: 10,
     save: { upgrades: ['whetstone', 'fury'], boonUpgrades: [], highestBoss: 2 },
-    UPGRADE_BY_ID: { whetstone: {}, fury: {}, vigor: {} }, writeSave() { writes2++; }
+    UPGRADE_BY_ID: { whetstone: {}, fury: {}, vigor: {} }, remapUpgradeChoiceFor: (p, id) => id, writeSave() { writes2++; }
   });
   ctx4.saveSoloKeptPick('up:whetstone');
   assert.deepEqual(ctx4.save.boonUpgrades, ['whetstone']);
@@ -521,27 +525,28 @@ test('wave clear opens a boon choice and resumes into the next wave or the boss 
 
 /* ---------------- boons and boss upgrades ---------------- */
 
-test('all 15 boons have powerful upgraded forms that change their effects', () => {
+test('all 16 boons have powerful upgraded forms that change their effects', () => {
   const api = boons().api;
-  assert.equal(api.UPGRADES.length, 15);
-  assert.equal(api.UPGRADE_IDS.length, 15);
-  assert.equal(api.UPGRADE_CHOICE_IDS.length, 30);
+  assert.equal(api.UPGRADES.length, 16);
+  assert.equal(api.UPGRADE_IDS.length, 16);
+  assert.equal(api.UPGRADE_CHOICE_IDS.length, 32);
   const checks = {
     whetstone: (u, b) => Math.abs((u.dmg - b.dmg) - 0.5) < 1e-9,
-    fury: (u, b) => Math.abs((u.atkSpd - b.atkSpd) - 0.35) < 1e-9 && Math.abs((u.speed - b.speed) - 0.10) < 1e-9,
-    boots: (u, b) => Math.abs((u.speed - b.speed) - 0.25) < 1e-9 && u.dashCd < b.dashCd,
-    reach: (u, b) => Math.abs((u.range - b.range) - 0.35) < 1e-9 && Math.abs((u.arc - b.arc) - 0.25) < 1e-9 && Math.abs((u.dmg - b.dmg) - 0.10) < 1e-9,
-    vigor: (u, b) => u.hp - b.hp === 50 && u.armorN - b.armorN === 1,
-    wind: (u, b) => u.dashStamGain === 15 && u.dashCd < b.dashCd,
+    fury: (u, b) => Math.abs((u.atkSpd - b.atkSpd) - 0.45) < 1e-9 && Math.abs(u.speed - b.speed) < 1e-9,
+    boots: (u, b) => Math.abs((u.speed - b.speed) - 0.30) < 1e-9 && Math.abs(u.dashCd - b.dashCd) < 1e-9,
+    reach: (u, b) => Math.abs((u.range - b.range) - 0.35) < 1e-9 && Math.abs((u.arc - b.arc) - 0.25) < 1e-9 && Math.abs(u.dmg - b.dmg) < 1e-9,
+    vigor: (u, b) => u.hp - b.hp === 60 && u.armorN === b.armorN,
+    wind: (u, b) => u.dashStamGain === 0 && u.dashCd < b.dashCd,
     thirst: (u, b) => Math.abs(u.partyHeal - 0.08) < 1e-9 && b.partyHeal === 0,
     ruin: (u, b) => u.boonUp.ruin === true && u.critMult === 3 && b.critMult === 2,
     hide: (u, b) => u.hideBlock === true && b.hideBlock === false && u.hideBlockCdMax === 10,
-    bane: (u, b) => Math.abs((u.bane - b.bane) - 0.5) < 1e-9,
-    sweep: (u, b) => Math.abs((u.arc - b.arc) - 0.35) < 1e-9 && Math.abs((u.dmg - b.dmg) - 0.10) < 1e-9,
+    bane: (u, b) => Math.abs((u.bane - b.bane) - 0.5) < 1e-9 && u.staggerBoss === b.staggerBoss,
+    sweep: (u, b) => Math.abs((u.arc - b.arc) - 0.35) < 1e-9 && Math.abs((u.range - b.range) - 0.15) < 1e-9 && Math.abs(u.dmg - b.dmg) < 1e-9,
     parry: (u, b) => Math.abs((u.parry - b.parry) - 0.2) < 1e-9 && u.blockStamMul < b.blockStamMul,
-    pierce: (u, b) => Math.abs((u.pierce - b.pierce) - 0.3) < 1e-9 && Math.abs((u.atkSpd - b.atkSpd) - 0.15) < 1e-9,
-    stagger: (u, b) => Math.abs((u.stagger - b.stagger) - 0.3) < 1e-9 && Math.abs((u.staggerBoss - b.staggerBoss) - 0.15) < 1e-9,
-    counter: (u, b) => Math.abs((u.counter - b.counter) - 0.4) < 1e-9 && u.counterTUp === true
+    pierce: (u, b) => Math.abs((u.pierce - b.pierce) - 0.4) < 1e-9 && Math.abs(u.atkSpd - b.atkSpd) < 1e-9,
+    stagger: (u, b) => Math.abs((u.stagger - b.stagger) - 0.3) < 1e-9 && Math.abs((u.staggerBoss - b.staggerBoss) - 0.15) < 1e-9 && Math.abs((u.bane - b.bane) - 0.5) < 1e-9,
+    counter: (u, b) => Math.abs((u.counter - b.counter) - 0.4) < 1e-9 && u.counterTUp === true,
+    knockback: (u, b) => Math.abs((u.knockback - b.knockback) - 0.6) < 1e-9 && u.knockStagger === true
   };
   for (const id of api.UPGRADE_IDS) {
     const up = api.BOON_UPGRADES[id];
@@ -636,12 +641,12 @@ test('all twelve named synergies activate at their listed stack counts and add b
     const cut = full.slice(1);
     assert.ok(!api.statsFor(cut, null, []).syn[id], id + ' flag off one short');
   }
-  const ww = api.statsFor(boonList({ reach: 3, sweep: 3 }), null, []);
+  const ww = api.statsFor(boonList({ sweep: 6 }), null, []);
   near(ww.syn.whirlwindArea, 1.6);
   const wwCtx = boons();
   const wwOut = {};
   wwCtx.attackShapeRange(wwOut, { range: 100, arc: 1.2, width: 30 }, ww, 'cone');
-  near(wwOut.range, 100 * ww.range * 1.6, 'Whirlwind adds area for all six reach and sweep copies');
+  near(wwOut.range, 100 * ww.range * 1.6, 'Whirlwind adds area for all six merged sweep copies');
   assert.ok(wwOut.arc > 1.2 && wwOut.arc <= 3.05);
   const plainOut = {};
   wwCtx.attackShapeRange(plainOut, { range: 100, arc: 1.2, width: 30 }, { range: 1, arc: 1 }, 'cone');
@@ -785,9 +790,10 @@ test('Shield Wall reflects 15% of a blocked hit and Riposte Master parries witho
     Math: math0, parryHitEffects() { parries++; }, addFloating() {}, sparkBurst() {}, Sound: { sfx() {} },
     BLOCK_HEAVY_DMG: 22, STAM_MAX: 100, STAM_DELAY: 0.35, BLOCK_STAM_COST: 12
   });
-  const stRip = { parry: 0.3, counter: 0.5, counterTUp: false, syn: { riposteMaster: true }, hideBlock: false };
+  const stRip = { parry: 0, counter: 0.5, counterTUp: false, syn: { riposteMaster: true }, hideBlock: false };
   assert.equal(rp.tryRiposteParry({}, stRip, () => 0), true);
   assert.equal(rp.tryRiposteParry({}, stRip, () => 0.5), false);
+  assert.equal(rp.tryRiposteParry({}, { parry: 0.3, syn: { riposteMaster: true } }, () => 0), false, 'parry alone does not riposte');
   assert.equal(rp.tryRiposteParry({}, { parry: 0.3, syn: {} }, () => 0), false);
   const pr = { hp: 100, maxHp: 100, dead: false, x: 0, y: 0, counterT: 0, stats: stRip };
   const handled = rp.playerHitSpecial(pr, 20, 20, 1, 10, 10, true, null);
@@ -796,7 +802,7 @@ test('Shield Wall reflects 15% of a blocked hit and Riposte Master parries witho
   assert.equal(pr.counterT, 2.5, 'parry turns on the Counter window');
   assert.equal(parries, 1);
   assert.ok(rp.attackCounterBonus(stRip, pr) > 0, 'Counter bonus is live after the parry');
-  const prUp = { hp: 100, maxHp: 100, dead: false, x: 0, y: 0, counterT: 0, stats: { parry: 0.3, syn: { riposteMaster: true }, counterTUp: true, hideBlock: false } };
+  const prUp = { hp: 100, maxHp: 100, dead: false, x: 0, y: 0, counterT: 0, stats: { parry: 0, counter: 1, syn: { riposteMaster: true }, counterTUp: true, hideBlock: false } };
   assert.equal(rp.playerHitSpecial(prUp, 20, 20, 1, 10, 10, true, null), true);
   assert.equal(prUp.counterT, 4, 'Counter Strike upgrade extends the parry window');
   const prNoSyn = { hp: 100, maxHp: 100, dead: false, x: 0, y: 0, counterT: 0, stats: { parry: 0.3, syn: {}, hideBlock: false } };

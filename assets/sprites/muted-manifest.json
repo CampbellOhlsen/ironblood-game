@@ -1,0 +1,455 @@
+{
+ "formula": "HANDOFF A3 muted grade",
+ "files": {
+  "astrid.png": {
+   "w": 95,
+   "h": 3080,
+   "cw": 95,
+   "ch": 70,
+   "frames": 44,
+   "alphaSha256": "95fbf891eeab5cab832dd01cdcaaf11d5a9aaa67291d8e8d6da8c308a5fd9aa8",
+   "origRgbSha256": "722deec2dd0c9ae232a12d231cd96b0664ee0537038d9f86843cbd4ed6283a8c",
+   "mutedRgbSha256": "f803bc34f346a74d3664ee2cc0ae873b4763a24b69a37dfe76662f8572748797"
+  },
+  "bjorn.png": {
+   "w": 74,
+   "h": 2052,
+   "cw": 74,
+   "ch": 54,
+   "frames": 38,
+   "alphaSha256": "602506c8754fb674c533dec72c2c2aad4c0d1ddbd9deaf7a7adb7c34b5f344cb",
+   "origRgbSha256": "bb82929800c2803354fea717eeaaa1499c0f9cb63c116e3e08c6c3d08780b086",
+   "mutedRgbSha256": "59a9aaa6a58df4951793a89fed37342a16bbcb5e1e591a944c807007e0a7a715"
+  },
+  "eirvig.png": {
+   "w": 100,
+   "h": 3159,
+   "cw": 100,
+   "ch": 117,
+   "frames": 27,
+   "alphaSha256": "197878fef478b7bc22462bf1aa62d6f7e46dc684b717b49d4ce2a780c2429dc9",
+   "origRgbSha256": "e169261692e5581a129395ac7bcda3c49f6e9b0009627465962232a92ed755ac",
+   "mutedRgbSha256": "f33d772f1cf0c19b2c80767a3be3f6d54c28f7bc04ebffd464b6a842bfec1cdf"
+  },
+  "fafnir.png": {
+   "w": 124,
+   "h": 1593,
+   "cw": 124,
+   "ch": 59,
+   "frames": 27,
+   "alphaSha256": "6e5644069cff45114b53c8c5eef1c7fd192883afbd05b97e0a210c7d187fba7a",
+   "origRgbSha256": "233879f1bb38ce7003fbd82171fb18471a504725702fb05a69c00fe81743a3d5",
+   "mutedRgbSha256": "0cd92348bc6e4d769b652860edf59f512f88895e47563c871ae5b462fff49c78"
+  },
+  "halvar.png": {
+   "w": 121,
+   "h": 3075,
+   "cw": 121,
+   "ch": 75,
+   "frames": 41,
+   "alphaSha256": "c3a6157f4c52b775937204a3f7862b2d8ebbe36034eb3185dc2a7e61515cdb97",
+   "origRgbSha256": "cb598e3f18cecdbf23211af01fef6c50b2776d00756fa447deecc9ab035b498f",
+   "mutedRgbSha256": "391f28adda76ccf606c3ddfb6cb140231319517424b316cbffe3175854425c42"
+  },
+  "hrimgrim.png": {
+   "w": 188,
+   "h": 5300,
+   "cw": 188,
+   "ch": 100,
+   "frames": 53,
+   "alphaSha256": "251466c3fd7bc79033767608a38f17a67ef7faefa60d17102377114de87dd6ea",
+   "origRgbSha256": "dffc981ffe155ce0b950dc64c23768e3d498e934d941b73e7a11a90696f9514c",
+   "mutedRgbSha256": "83df631d10fff27cfd64477a4f2c3490ee881f18017f0f4d6b4d6539183fa8cd"
+  },
+  "ironblood.png": {
+   "w": 177,
+   "h": 4472,
+   "cw": 177,
+   "ch": 172,
+   "frames": 26,
+   "alphaSha256": "cde1648148524f74163dc8b9ed453580be29794844a51083443463a27ecbe0f7",
+   "origRgbSha256": "8021666b272db5fd6e262d1d90836ee795a69b94a23427f99d8fbfae259d634b",
+   "mutedRgbSha256": "1e5a41588d36680a2b3d6d26e8366c5843d4eccda890421f79037b4391b65f25"
+  },
+  "mordred.png": {
+   "w": 109,
+   "h": 2736,
+   "cw": 109,
+   "ch": 72,
+   "frames": 38,
+   "alphaSha256": "0941ebc2aa1ffb163ed3cbb960e38cb2f7dd6b426538b6fb58f2306bcc1c547e",
+   "origRgbSha256": "29b3defe466b236cfd234df7b127a295b6b3b83da22109de45bc1cceac92845b",
+   "mutedRgbSha256": "517f8bdcf91ca869777479fdc7f549f45ea8fcb3f0853c5ff54dc0a1a6f2d287"
+  },
+  "nidhogg.png": {
+   "w": 138,
+   "h": 3550,
+   "cw": 138,
+   "ch": 71,
+   "frames": 50,
+   "alphaSha256": "4e5ebcf90508715b6d29c77869bc067f6df0e647a80398b199bd2bb647e3d761",
+   "origRgbSha256": "cea396039d3a4d2e4b1f51a9e5376c6fd766b86aa3c934fb8f9377101ee4824e",
+   "mutedRgbSha256": "78f342feb4782e82eb0c411f645ec14041297600344e8f3e1001ec78655ebde5"
+  },
+  "ran.png": {
+   "w": 89,
+   "h": 2346,
+   "cw": 89,
+   "ch": 51,
+   "frames": 46,
+   "alphaSha256": "32cb55c4cc94d8c97a56e9ce17ad8157ea76d44eb236d7fd660f619dc6056e3a",
+   "origRgbSha256": "983745259fb2f3701cc203798e1bdba5dc55f8c89b682f2ca3acd16bfe07177c",
+   "mutedRgbSha256": "7e89465e4cf1c0731af03480b50bd94d14fdb09d898acd7747d49af09c24c62f"
+  },
+  "sigrun.png": {
+   "w": 90,
+   "h": 3250,
+   "cw": 90,
+   "ch": 65,
+   "frames": 50,
+   "alphaSha256": "99277c91a5d26b566888ceb2e685712031c79aac0ec66164be7fc88c2a579927",
+   "origRgbSha256": "f86290803a57485a27ddeb685c3018c45a0308ae2d84f48d8e25f9228f8c0787",
+   "mutedRgbSha256": "2c169244b9f0994bad7b246d04d0acb58353141b36331c53f151bc66da9a2bef"
+  },
+  "sigrun_sword_base.png": {
+   "w": 90,
+   "h": 3250,
+   "cw": 90,
+   "ch": 65,
+   "frames": 50,
+   "alphaSha256": "4d40015740f399180a20adb31d61e24fde6d6eb872c6adead7d7bae5fbca57df",
+   "origRgbSha256": "36638959154f1e755c460ff582c43003a80131c485ea8ca2797d63b5db9dd08a",
+   "mutedRgbSha256": "cdcc7299744e18e6b9a47efec0e4e8a18e6484f7ef34ed89540e30f2545a3a5f"
+  },
+  "skarn.png": {
+   "w": 60,
+   "h": 3240,
+   "cw": 60,
+   "ch": 162,
+   "frames": 20,
+   "alphaSha256": "3475cea148c3e948abceca5cc69397c64ee9a5cb3b0055d5ecbf9dc3d5f7a674",
+   "origRgbSha256": "483accd51e67455b0f098f5817772aab93ff59cbbdad97adef61fb5f3bb8c198",
+   "mutedRgbSha256": "f7fe3cc0a1255cdbcd5fc333840987362fd9082992e9572cd7a52d775dcbf12c"
+  },
+  "syldr.png": {
+   "w": 92,
+   "h": 3640,
+   "cw": 92,
+   "ch": 70,
+   "frames": 52,
+   "alphaSha256": "8bfdb0fe6c334227d52fec73069de17df9827966d2c61fd52e42b0efe93324a5",
+   "origRgbSha256": "f958528430d9e543bfacfee94069cfdfac548d60b1e4b5af73acc2ff9a476b8c",
+   "mutedRgbSha256": "7da3e8f8d9bc1f667ab99eeefec617c317609338695b82004c9ef227b880e250"
+  },
+  "vargr.png": {
+   "w": 49,
+   "h": 870,
+   "cw": 49,
+   "ch": 30,
+   "frames": 29,
+   "alphaSha256": "16e17c0434bff538141cb2384bcd22729f15476451f57e2145c8fd2ec3cdc8d8",
+   "origRgbSha256": "bd2eb77b28400bcd3331de8bc035cd9bc627b9bee7ac39ed5082a157cc8313f5",
+   "mutedRgbSha256": "de0e2fd5e95d84d29772b974515cde00fb1d2529fb47c5918512c4dd924241ba"
+  },
+  "enemies/acolyte.png": {
+   "w": 98,
+   "h": 2117,
+   "cw": 98,
+   "ch": 73,
+   "frames": 29,
+   "alphaSha256": "3c9c9e224f6676c927a13fda422f23d04b8b20e9a1208cad5eac056dc6e1622a",
+   "origRgbSha256": "4cbb290ac7395ad1c9fe0b25bb33c269b4ddfd8c6f9733ece8217c8f01396b5d",
+   "mutedRgbSha256": "a658cd1dc54784f278fe3e720d1a89294964cb59ba85e4422e5000f2cc01f2f6"
+  },
+  "enemies/archer.png": {
+   "w": 70,
+   "h": 1666,
+   "cw": 70,
+   "ch": 49,
+   "frames": 34,
+   "alphaSha256": "470e22e52c32942c92c7e039e8687188bd2761ad0739996b26028fa8fbe443c5",
+   "origRgbSha256": "956d471b73e2a21ed24057d8dac755997612a9814faee853309dcbe1da65197b",
+   "mutedRgbSha256": "cb7c1aab44c93199c9cf4afd94f2b5f9445216953719744bebbccaed2f048a82"
+  },
+  "enemies/armored_golem.png": {
+   "w": 35,
+   "h": 864,
+   "cw": 35,
+   "ch": 36,
+   "frames": 24,
+   "alphaSha256": "4d05e745656b421fd8a8765b4bf19e7a240f08d4ee62d5ecc6fa4de3d8e1ae51",
+   "origRgbSha256": "4d9f027ca8718c072e887e21c56e984619b7d131f7f17dc298713fba2b598c7f",
+   "mutedRgbSha256": "71d262ca92fd46d17122b960d67508d59fec881e22ee9ad72cec3541f6971b41"
+  },
+  "enemies/ash_bat.png": {
+   "w": 25,
+   "h": 780,
+   "cw": 25,
+   "ch": 30,
+   "frames": 26,
+   "alphaSha256": "36ed50b962658d7f84c46f594b73e0ceb75cd9ea15d8f7ab99f589bd261202fa",
+   "origRgbSha256": "e2f346f8bd0fd72bcf9e873d2f32ded216827e0ced43152a285b735c65cf2d46",
+   "mutedRgbSha256": "8d8b49e0bee0abd2bb1dab952566c462f39e4a9f228c15feefa926813b67ce32"
+  },
+  "enemies/bat.png": {
+   "w": 76,
+   "h": 2183,
+   "cw": 76,
+   "ch": 59,
+   "frames": 37,
+   "alphaSha256": "2db3c57db74bc918ea9b29cb0e26d2153d97b105757c5d90d080567bc02bd1c7",
+   "origRgbSha256": "aaacbdc2c8ad6cb3d6ec4d9b647713eac4b1d091fa0f0979478b9e3e0e9c4cf4",
+   "mutedRgbSha256": "77df89b1549452823b22d9359af8d005de410166a070122451b9e7133adb1b47"
+  },
+  "enemies/bilge_rat.png": {
+   "w": 26,
+   "h": 437,
+   "cw": 26,
+   "ch": 19,
+   "frames": 23,
+   "alphaSha256": "d4603ba8712733ef50d1bd94353be80d64952e1b77c0b99c951634e30eaeedb6",
+   "origRgbSha256": "309fefde6be836a07dd1360df9239f9e1c9f19d6d30fbb9741b154f29dfec9e4",
+   "mutedRgbSha256": "422a0efb7a82aad105f4bc37b9fad8b35d9ee585152613e1cb06fe82533b4f7b"
+  },
+  "enemies/canine_black.png": {
+   "w": 49,
+   "h": 750,
+   "cw": 49,
+   "ch": 30,
+   "frames": 25,
+   "alphaSha256": "2372f7c4312b1b4f47897159e516b80b73518c5bb40cf2ea164804eab2440200",
+   "origRgbSha256": "e366022709e284954485d1f62de6dffbef68badd13c603c90978924c99f074e0",
+   "mutedRgbSha256": "92220fd4658bb4021865f548a1b86a6668d6489588137a59be7556d4e4bc8676"
+  },
+  "enemies/canine_brown.png": {
+   "w": 49,
+   "h": 750,
+   "cw": 49,
+   "ch": 30,
+   "frames": 25,
+   "alphaSha256": "2372f7c4312b1b4f47897159e516b80b73518c5bb40cf2ea164804eab2440200",
+   "origRgbSha256": "9a2f401285c77ff070b0456a4ba111e78b47014ee934bafd55657608548b08b5",
+   "mutedRgbSha256": "f3450ae866f1dc877a0cb633344c0b66affacacdfdfc83ea8320ba7610ffec6c"
+  },
+  "enemies/crab.png": {
+   "w": 31,
+   "h": 525,
+   "cw": 31,
+   "ch": 21,
+   "frames": 25,
+   "alphaSha256": "f8610676f2eacf9bad51fe83ebec5f473c051be1a5df0934f9a9b5ff0283aa18",
+   "origRgbSha256": "51da289d642c131e512bf9436ef29a788afd406be6c9b71f31ed902737759aec",
+   "mutedRgbSha256": "72322839fd33f92bbe32348fa2226061e9f613824b255b44a6fbf9dbfd04218d"
+  },
+  "enemies/eye.png": {
+   "w": 60,
+   "h": 1260,
+   "cw": 60,
+   "ch": 45,
+   "frames": 28,
+   "alphaSha256": "e194da6e5495869a68ac7f9c20d9b5b3bdc004fe42797daed0ae6ccec090ed27",
+   "origRgbSha256": "7ee41c673d31229deb1a5d98c82ccd6605772a3bc9c419a1aeda2c76c54efdaa",
+   "mutedRgbSha256": "e08dd6269b22b683e0ea809d92e88f78d2dccd00c0b139caff575e2236e9b042"
+  },
+  "enemies/fireworm.png": {
+   "w": 81,
+   "h": 2436,
+   "cw": 81,
+   "ch": 58,
+   "frames": 42,
+   "alphaSha256": "f7470abb19ccf9fef99f01f785948a8d0db6ff33a25d807248e4e47b66500f46",
+   "origRgbSha256": "c3e2b80f91bc424fb1db87a9e978881a7f6f7c9baa18fa38f5e829dfdf6bfff5",
+   "mutedRgbSha256": "b239eb8034d26028dc6e2d72929707a5ceb614b3d16682aa702f19cfa1016045"
+  },
+  "enemies/ghost.png": {
+   "w": 50,
+   "h": 1632,
+   "cw": 50,
+   "ch": 68,
+   "frames": 24,
+   "alphaSha256": "170f5c1c9ea5218d694d48aac35af97ca25e1ff2a39bf07e79618275e27c2502",
+   "origRgbSha256": "5d4ea049361b0e49360f60fe1790dd8e9ab395e8d4620301417147bf8496dd86",
+   "mutedRgbSha256": "9e2399c7769af1bb1d3ab16875b92ea9df9a7154e5ff33f1939662de1394192d"
+  },
+  "enemies/goblin.png": {
+   "w": 59,
+   "h": 1204,
+   "cw": 59,
+   "ch": 43,
+   "frames": 28,
+   "alphaSha256": "21b0688254685e02997080032181fe889ff272607a87099b99613773bb47b67f",
+   "origRgbSha256": "1948108594f5ca033aa26ab77e0ea1a1b61f94fde3dd9e959603091b27a13c4b",
+   "mutedRgbSha256": "131febf080a73c6fc815b6dd7493a53de688ca8d0db6c9bbb032bd6cbb42f7f6"
+  },
+  "enemies/golem.png": {
+   "w": 35,
+   "h": 900,
+   "cw": 35,
+   "ch": 36,
+   "frames": 25,
+   "alphaSha256": "f3ace4d83f1cc33a2a1de1f75accce8931b25093146d005dfe6b6b68b9c2b8e3",
+   "origRgbSha256": "8e03814c39143db304476219c8d80e16d26caa1ec252d2d0df9378b3688edee2",
+   "mutedRgbSha256": "aa9bb3eebba2df9f600a31dee3e58e2349993e9ba13e7f7d82713cc921b85f3a"
+  },
+  "enemies/mimic.png": {
+   "w": 73,
+   "h": 1680,
+   "cw": 73,
+   "ch": 48,
+   "frames": 35,
+   "alphaSha256": "200a11d254cc5189bdbcb84cbe993585fc4d6a16d796bd8aa83460c64f27903c",
+   "origRgbSha256": "72abcdcdb0e0b9bb47d6832859bbc794cd76acc5df023cf72437f14132905870",
+   "mutedRgbSha256": "b1c4c6aa3fec80156e5c2ad30a2721e2dd01c9f562c7fff4ea595526ec75e31c"
+  },
+  "enemies/mushroom.png": {
+   "w": 68,
+   "h": 1176,
+   "cw": 68,
+   "ch": 49,
+   "frames": 24,
+   "alphaSha256": "9d9c00dafd1b2cbf3ecb7b79ae8af17d73e3c5e21802d15bd38088a958e7c2c4",
+   "origRgbSha256": "eafa202b8199010e50d0b00005b21101561fd31e780570cc73504be4805a4ba1",
+   "mutedRgbSha256": "a2d7afbdd7ba4719f6f6318ae5446e0430d9a7c4ee505d8b8483643b66f3279c"
+  },
+  "enemies/pebble.png": {
+   "w": 31,
+   "h": 680,
+   "cw": 31,
+   "ch": 34,
+   "frames": 20,
+   "alphaSha256": "e46aa98250980e0b1fb5bdef9b0163a6bb4256750b2c1a83940a4ec7fb69f0ab",
+   "origRgbSha256": "0702c5033ad8ec114256c450f2a017f8db780de1b9e6e3f51c35091be1929939",
+   "mutedRgbSha256": "846b6552f8c9784308abc1364bad4f8d819c9ca7234bc201c6cd4fd07ef91c5f"
+  },
+  "enemies/rat.png": {
+   "w": 63,
+   "h": 936,
+   "cw": 63,
+   "ch": 26,
+   "frames": 36,
+   "alphaSha256": "9fa13538c585032e4a95cb40130cbf5b13696d7e26054c98b7631ac82df337be",
+   "origRgbSha256": "a05801cf8b01bba759fe2a2e26c37e167f07e90811b98a115e6551f46dd330bc",
+   "mutedRgbSha256": "0699afe93c5a72af51c7379e0cfe2b7e4aa8ab3e6aff138792a5698d4104660c"
+  },
+  "enemies/seer.png": {
+   "w": 171,
+   "h": 4060,
+   "cw": 171,
+   "ch": 140,
+   "frames": 29,
+   "alphaSha256": "755deb81fd7af372c4922de046e6ea474eee23f323a1db5a9f5b46db9994b3b0",
+   "origRgbSha256": "a3886db30f5a5806e3af92fd88f8b694098b464166a3c8bc2870f6d69e8e395e",
+   "mutedRgbSha256": "a16eabf00d7ab62cd164c14dd89ee4d3ce61e96bcd3483fab22e8d8ba6cede04"
+  },
+  "enemies/skel.png": {
+   "w": 100,
+   "h": 1260,
+   "cw": 100,
+   "ch": 63,
+   "frames": 20,
+   "alphaSha256": "b6c51580762853e6c8899ee0a7a179c5393c3330e0ff5f8d633e7a4e6c033813",
+   "origRgbSha256": "02c13dda02e927c330f425de3e2b75405ffa0099adaa4a12ec29e9cf2ff968e6",
+   "mutedRgbSha256": "817a767a334a1abcb1df8ae28756d23d64580033d6de36ac41a849c1855ab2f6"
+  },
+  "enemies/skull.png": {
+   "w": 22,
+   "h": 1290,
+   "cw": 22,
+   "ch": 43,
+   "frames": 30,
+   "alphaSha256": "68b140a58be399edc751fbee5e52076d70ea3d76f32529c59dd8d38a9ec280fa",
+   "origRgbSha256": "17d07debad2576a560aabf8476ff0765324e2f9da52ed77316296e4df18232fd",
+   "mutedRgbSha256": "82ca85628db5cd1668b4b1725ca5ab6638ae998fdf93b68857650151829cada9"
+  },
+  "enemies/slag.png": {
+   "w": 34,
+   "h": 486,
+   "cw": 34,
+   "ch": 27,
+   "frames": 18,
+   "alphaSha256": "9c4238733995415ae7ddbf566053079e442a6a766c66ed4577d2c395a12a36ff",
+   "origRgbSha256": "7e63d99cc268713f0a7958ef146519421a4298c525287a0441e7ce8c1ebf4adf",
+   "mutedRgbSha256": "f094312ddfddcced2e7f3d27fb74d0ea2521b2613752be2282e65479c930c287"
+  },
+  "enemies/slime.png": {
+   "w": 115,
+   "h": 1950,
+   "cw": 115,
+   "ch": 39,
+   "frames": 50,
+   "alphaSha256": "e1bc59d9a267585a9e9b4396caac1d9a9e34f826f9261ca91bfe5644973d6d8a",
+   "origRgbSha256": "a963aadd98a1c8726d7edfc7cf5273444f63f39a0b7bf6d82d545e162d4cd37d",
+   "mutedRgbSha256": "d40d15c263bb28c9a3b7d140bb2a27467921e6dac2a083be354d50a223ec3529"
+  },
+  "enemies/spiked_slime.png": {
+   "w": 34,
+   "h": 682,
+   "cw": 34,
+   "ch": 31,
+   "frames": 22,
+   "alphaSha256": "f5ab91c107aacf88ca739ec9b2c54506cdf9ef909d4a5f9ae4af6063fb250304",
+   "origRgbSha256": "676ddf0e2781d7ccbc54f26a5e64208501e833489907253c3d24da2efa806118",
+   "mutedRgbSha256": "271c6458e621009b91a2771973735fd75189fb3e18c8f5ab910dce00e0744445"
+  },
+  "enemies/wolfgray.png": {
+   "w": 49,
+   "h": 750,
+   "cw": 49,
+   "ch": 30,
+   "frames": 25,
+   "alphaSha256": "2372f7c4312b1b4f47897159e516b80b73518c5bb40cf2ea164804eab2440200",
+   "origRgbSha256": "90f9f7e67bd3488898b3315df840c972879a8e513b5262284963bd301809b9dc",
+   "mutedRgbSha256": "a201474ede3e624eaff09c0b2505ac7b9a3d19251607af9b560022a8fb57a72d"
+  },
+  "enemies/wolfwhite.png": {
+   "w": 49,
+   "h": 750,
+   "cw": 49,
+   "ch": 30,
+   "frames": 25,
+   "alphaSha256": "2372f7c4312b1b4f47897159e516b80b73518c5bb40cf2ea164804eab2440200",
+   "origRgbSha256": "166e0a563862687d3d285db4a1f2292c2f54ef2bb7da2ae0b2d1e0ce65893c6c",
+   "mutedRgbSha256": "3d5e59cbc4a6c4931daa2cf1b0cdd5d84c376d1e8d2665757fa0415c8aef3752"
+  },
+  "enemies/wraith.png": {
+   "w": 166,
+   "h": 4495,
+   "cw": 166,
+   "ch": 145,
+   "frames": 31,
+   "alphaSha256": "36877cd50ef80f9d039eafeda010a815cc197313795c79adba1368515a7983e0",
+   "origRgbSha256": "203f1412d0750d8653ec872544d919b064d8b6b7f550a1de4330fe30da0ceef2",
+   "mutedRgbSha256": "7e8c89f723d6bdf87b169e8e70e6556b73240d659cf49f5c0c6da7bf1fefa55f"
+  },
+  "candidates/sigrun_axe_bearded.png": {
+   "w": 90,
+   "h": 3250,
+   "cw": 90,
+   "ch": 65,
+   "frames": 50,
+   "alphaSha256": "0d340511716849c419a40ff346925937fcc97408b17879d8294fe20dd82692f7",
+   "origRgbSha256": "72d47209059c7436b40ced6a5e2152832806f78ffa5dedbddd1bd1b34af2e513",
+   "mutedRgbSha256": "48f3d4135791b0ec72cdf8ffc9ac8ee2c14db37d9dfefc931677d29cfc01b5bc"
+  },
+  "candidates/sigrun_axe_dane.png": {
+   "w": 90,
+   "h": 3250,
+   "cw": 90,
+   "ch": 65,
+   "frames": 50,
+   "alphaSha256": "be95aceb0e75a19641cdd4f2636a0788def06985a37be6d47fddd36ab62b5087",
+   "origRgbSha256": "d7c40cb8caa077ce79abf97ac502847239c4f55d81ea6e3600261870a7e29d38",
+   "mutedRgbSha256": "567859d9148a8b71dd18d0058e5d9512e4e1caf4edf921083b1008981bd714d4"
+  },
+  "candidates/sigrun_axe_double.png": {
+   "w": 90,
+   "h": 3250,
+   "cw": 90,
+   "ch": 65,
+   "frames": 50,
+   "alphaSha256": "99277c91a5d26b566888ceb2e685712031c79aac0ec66164be7fc88c2a579927",
+   "origRgbSha256": "f86290803a57485a27ddeb685c3018c45a0308ae2d84f48d8e25f9228f8c0787",
+   "mutedRgbSha256": "2c169244b9f0994bad7b246d04d0acb58353141b36331c53f151bc66da9a2bef"
+  }
+ }
+}

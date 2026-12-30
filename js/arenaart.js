@@ -1312,6 +1312,7 @@
      PUBLIC API
      ============================================================ */
   function buildAll() {
+    preloadImages();
     for (let id = 1; id <= 4; id++) {
       if (canvases[id]) continue;
       const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
@@ -1321,16 +1322,49 @@
     }
   }
 
-  function drawBackdrop(c, arena, t) {
-    if (arena < 1 || arena > 4) return;
-    if (!canvases[arena]) buildAll();
-    if (!canvases[arena]) return;
-    c.drawImage(canvases[arena], 0, 0);
+  /* Approved mockup-17 arena art: five 1280x720 PNGs under assets/arena/.
+     When one has loaded it replaces the procedural backdrop for that arena;
+     the old procedural scene stays as the instant-paint fallback. */
+  const ARENA_FILES = ['ashen', 'frozen', 'drowned', 'doom', 'storm'];
+  const arenaImgs = [null, null, null, null, null];
+  const arenaImgFailed = [false, false, false, false, false];
+  function arenaImgSrc(id) { return 'assets/arena/arena-' + id + '-' + ARENA_FILES[id] + '.png'; }
+  function preloadImages() {
+    if (typeof Image !== 'function') return false;
+    let any = false;
+    for (let id = 0; id < ARENA_FILES.length; id++) {
+      if (arenaImgs[id] || arenaImgFailed[id]) continue;
+      const im = new Image();
+      im.onload = function () { arenaImgs[id] = im; };
+      im.onerror = function () { arenaImgFailed[id] = true; };
+      im.src = arenaImgSrc(id);
+      any = true;
+    }
+    return any;
+  }
+  function arenaImageReady(id) { return !!(arenaImgs[id] && arenaImgs[id].complete !== false); }
+
+  function validArenaId(id) { return Number.isInteger(id) && id >= 0 && id <= 4; }
+  function drawLiveOverlay(c, arena, t) {
     if (arena === 1) frozenLive(c, t);
     else if (arena === 2) drownedLive(c, t);
     else if (arena === 3) doomLive(c, t);
-    else stormLive(c, t);
+    else if (arena === 4) stormLive(c, t);
+  }
+  function drawBackdrop(c, arena, t) {
+    const id = Math.round(Number(arena) || 0);
+    if (!validArenaId(id)) return false;
+    if (arenaImageReady(id)) {
+      c.drawImage(arenaImgs[id], 0, 0);
+      return true;
+    }
+    if (id === 0) return false;
+    if (!canvases[id]) buildAll();
+    if (!canvases[id]) return true;
+    c.drawImage(canvases[id], 0, 0);
+    drawLiveOverlay(c, id, t);
+    return true;
   }
 
-  IB.ArenaArt = { buildAll, drawBackdrop, drawGroundFx, drawWeather, drawWeatherGrade };
+  IB.ArenaArt = { buildAll, preloadImages, arenaImageReady, arenaImgSrc, ARENA_FILES, drawBackdrop, drawGroundFx, drawWeather, drawWeatherGrade };
 })();

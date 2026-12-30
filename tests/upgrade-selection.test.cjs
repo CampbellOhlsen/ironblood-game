@@ -94,6 +94,7 @@ function selectionCtx() {
   ctx.upgradeSelIndex = -1;
   ctx.UPGRADE_CHOICE_KEYS = { Digit1: 0, Numpad1: 0, Digit2: 1, Numpad2: 1, Digit3: 2, Numpad3: 2 };
   ctx.game = { state: 'upgrade' };
+  ctx.upgradeInputLocked = () => false;
   ctx.upgradeOptions = fakeOptions();
   ctx.upgradePicks = { innerHTML: '' };
   ctx.players = [];

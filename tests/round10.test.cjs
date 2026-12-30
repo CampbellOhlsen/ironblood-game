@@ -169,6 +169,7 @@ test('round 10: hidden host skips upgrade auto-pick and shifts the deadline afte
     net: { mode: 'host', pvp: false, conns: new Map(), lastSnapAt: 0, hiddenAt: 20000 },
     game: { state: 'upgrade', upgradeAt: 1000 },
     hostAutoPick() { picks++; },
+    holdUpgradeLock() {},
     resetInput() {},
     pauseOnFocusLoss() {},
     flushGuestNeutralInput() {}

@@ -455,6 +455,7 @@ Part M.
   arrays of plain objects.
 - **Hot-path collections** remove items by in-place compaction (write index +
   `length = n`) or swap-pop, never by allocating a filtered array each frame.
+- **Round-18 rules:** `BOON_STATS` / `BOON_UPGRADE_STATS` enforce one boon per stat in each class pool (with `BOON_MERGES` and `remapBoonId` mapping old saves by class while keeping stacks), and the new stacking `knockback` boon sits in every common pool. Melee knockback is host-authoritative: `applyMeleeKnockback` sets floor-plane decaying `pushX`/`pushY` on enemies and bosses (bosses resist and are capped, enemies stagger), `stepPushVelocity` integrates and arena-clamps it, and `kx`/`ky` are synced in snapshots. Wave and boss pickers open with `beginUpgradeLock(now)` for 1,000 ms of visible unpaused time (`tickUpgradeLock` holds on pause/hidden tab); `upgradeInputLocked` gates clicks and keys (the game has no gamepad input handler), while `hostPickChoice` enforces the same lock for guest picks. Synergies refitted for the merged pools: `giantFeller` requires stagger 4 (`stagger` absorbs Sigrún's Giant's Bane) and `riposteMaster` requires counter 4 (block parry chance scales with Counter stacks).
 - **Rule tables** are constants: `BOON_POOLS`, `BOON_SCALE`, `UPGRADES`,
   `BOSSES`, `ARENAS`, `DIFFICULTIES`, `ENEMY_BASE`.
 - **Scratch objects** are reused between frames: `drawList`, `labelOptsOn`,
@@ -603,7 +604,7 @@ free of browser globals so Node can test them with no dependencies.
 Everything that needs a DOM, canvas, audio context or RTCPeerConnection is
 verified in the browser.
 
-Latest full suite: 464 tests pass, 0 fail, with the per-file counts in
+Latest full suite: 474 tests pass, 0 fail, with the per-file counts in
 [README.md](../README.md#testing); `js/core.js` coverage is 96.66 % lines,
 98.80 % branches and 91.36 % functions (`npm run test:coverage`, 81 core
 tests). The full-suite instrumentation covers only the loaded modules

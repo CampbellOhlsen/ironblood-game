@@ -120,16 +120,16 @@ const PALETTES = [
 const CLASSES = [
   { id: 'bjorn', name: 'BJORN', role: 'BERZERKER', weapon: 'unarmed', palette: 0,
     desc: 'Bare-knuckle brawler. +35 health, +15% attack speed, +10% movement speed.',
-    mods: { hp: 35, atkSpd: 1.15, speed: 1.10 } },
+    mods: { hp: 35, atkSpd: 1.15, speed: 1.10, knockback: 190 } },
   { id: 'astrid', name: 'ASTRIÐ', role: 'SPEAR HUNTRESS', weapon: 'spear', palette: 1,
     desc: 'Reach fighter. +18% reach, +10% movement speed, +10% critical chance.',
-    mods: { range: 1.18, speed: 1.10, critAdd: .10 } },
+    mods: { range: 1.18, speed: 1.10, critAdd: .10, knockback: 90 } },
   { id: 'halvar', name: 'HALVAR', role: 'SWORD-SKALD', weapon: 'sword', palette: 2,
     desc: 'Hardy swordsman. +12% damage, +25 health, takes 10% less damage.',
-    mods: { dmg: 1.12, hp: 25, armor: .10 } },
+    mods: { dmg: 1.12, hp: 25, armor: .10, knockback: 120 } },
   { id: 'sigrun', name: 'SIGRÚN', role: 'RUNE-KNIGHT', weapon: 'axe', palette: 3,
     desc: 'Swift duelist. +25% critical chance, +12% attack speed, dash recharges 20% faster.',
-    mods: { critAdd: .25, atkSpd: 1.12, dashCd: .8 } }
+    mods: { critAdd: .25, atkSpd: 1.12, dashCd: .8, knockback: 150 } }
 ];
 const CLASS_BY_ID = Object.create(null);
 for (const c of CLASSES) CLASS_BY_ID[c.id] = c;
@@ -355,8 +355,8 @@ const UPGRADES = [
     desc: (w, n) => `+${35 * n}% damage to a boss below half health`,
     apply: (st) => { st.bane += .35; } },
   { id: 'sweep', name: (w) => (w.id === 'sword' ? 'SWEEPING EDGE' : `${w.label} SWEEP`), color: '#ffe08a', power: .14,
-    desc: (w, n) => `+${22 * n}% wider attack area`,
-    apply: (st) => { st.arc += .22; } },
+    desc: (w, n) => `+${18 * n}% reach · +${22 * n}% wider attack area`,
+    apply: (st) => { st.range += .18; st.arc += .22; } },
   { id: 'parry', name: (w) => (w.id === 'sword' ? 'SWORD PARRY' : 'GUARD STANCE'), color: '#9fd8ff', power: .12,
     desc: (w, n) => `Take ${Math.min(60, 12 * n)}% less damage`,
     apply: (st) => { st.parry += .12; } },
@@ -364,33 +364,38 @@ const UPGRADES = [
     desc: (w, n) => `+${18 * n}% damage`,
     apply: (st) => { st.pierce += .18; } },
   { id: 'stagger', name: (w) => (w.id === 'axe' ? 'STAGGERING CLEAVE' : 'STAGGERING BLOW'), color: '#ffb56a', power: .16,
-    desc: (w, n) => `+${Math.min(90, 18 * n)}% chance to stagger a foe · +${8 * n}% damage to bosses`,
-    apply: (st) => { st.stagger += .18; st.staggerBoss += .08; } },
+    desc: (w, n) => `+${Math.min(90, 18 * n)}% chance to stagger a foe · +${8 * n}% boss damage · +${35 * n}% damage to a boss below half health`,
+    apply: (st) => { st.stagger += .18; st.staggerBoss += .08; st.bane += .35; } },
   { id: 'counter', name: (w) => (w.id === 'unarmed' ? 'COUNTER STRIKE' : 'RIPOSTE'), color: '#b7e36b', power: .14,
     desc: (w, n) => `+${25 * n}% damage for 2.5 s after you are hit`,
-    apply: (st) => { st.counter += .25; } }
+    apply: (st) => { st.counter += .25; } },
+  { id: 'knockback', name: 'RAMSHEAD CHARGE', color: '#f0a35e', power: .14,
+    desc: (w, n) => `+${25 * n}% knockback on melee hits`,
+    apply: (st) => { st.knockback += .25; } }
 ];
 const UPGRADE_BY_ID = Object.create(null);
 for (const u of UPGRADES) UPGRADE_BY_ID[u.id] = u;
 const UPGRADE_IDS = UPGRADES.map(u => u.id);
-/* Upgraded boss-reward forms for every one of the 15 boons. Effects are
-   implemented in the boon stat/synergy helpers and combat code below. */
+/* Upgraded boss-reward forms for every one of the 16 boons. Each upgrade
+   stays inside its boon's own stat (and any unique proc), so a boss upgrade
+   never adds a second boon for a stat a character already has. */
 const BOON_UPGRADES = {
   whetstone: { power: .36, desc: () => '+50% weapon damage · every 4th hit hits twice' },
-  fury: { power: .36, desc: () => '+35% attack speed · +10% movement speed' },
-  boots: { power: .30, desc: () => '+25% movement speed · dash recharges 25% faster' },
-  reach: { power: .30, desc: () => '+35% reach · +25% wider swings · +10% damage' },
-  vigor: { power: .34, desc: () => '+50 max health · take 18% less damage' },
-  wind: { power: .30, desc: () => 'Dash recharges 40% faster · dash restores 15 stamina' },
+  fury: { power: .36, desc: () => '+45% attack speed' },
+  boots: { power: .30, desc: () => '+30% movement speed' },
+  reach: { power: .30, desc: () => '+35% reach · +25% wider swings' },
+  vigor: { power: .34, desc: () => '+60 max health' },
+  wind: { power: .30, desc: () => 'Dash recharges 45% faster' },
   thirst: { power: .36, desc: () => 'Heal the whole party for 8% of melee damage dealt' },
   ruin: { power: .38, desc: () => 'Critical hits deal 3 times damage' },
   hide: { power: .36, desc: () => 'Blocks one big hit every 10 s' },
-  bane: { power: .30, desc: () => '+50% damage to a boss below half health · +15% damage to bosses' },
-  sweep: { power: .28, desc: () => '+35% wider attack area · +10% damage' },
+  bane: { power: .30, desc: () => '+50% damage to a boss below half health' },
+  sweep: { power: .28, desc: () => '+35% wider attack area · +15% reach' },
   parry: { power: .28, desc: () => 'Take 20% less damage · blocked hits cost 50% less stamina' },
-  pierce: { power: .30, desc: () => '+30% damage · +15% attack speed' },
-  stagger: { power: .30, desc: () => '+30% stagger chance · +15% damage to bosses' },
-  counter: { power: .30, desc: () => '+40% damage for 4 s after you are struck' }
+  pierce: { power: .30, desc: () => '+40% damage' },
+  stagger: { power: .30, desc: () => '+30% stagger chance · +15% boss damage · +50% damage to a boss below half health' },
+  counter: { power: .30, desc: () => '+40% damage for 4 s after you are struck' },
+  knockback: { power: .30, desc: () => '+60% knockback · briefly staggers small foes' }
 };
 const UPGRADE_CHOICE_IDS = UPGRADE_IDS.concat(UPGRADE_IDS.map(id => 'up:' + id));
 function isBoonUpgradeChoice(id) {
@@ -461,36 +466,40 @@ const BOON_FLAVOUR = {
   parry: 'Turn the blow aside.',
   pierce: 'Drive it through.',
   stagger: 'Knock them off balance.',
-  counter: 'Answer every hit.'
+  counter: 'Answer every hit.',
+  knockback: 'The wall remembers your name.'
 };
 const BOON_PLATE_LABELS = {
   whetstone: 'WEAPON DAMAGE', fury: 'ATTACK SPEED', boots: 'MOVE SPEED', reach: 'REACH',
   vigor: 'MAX HEALTH', wind: 'DASH RECHARGE', thirst: 'HEAL PER HIT', ruin: 'CRITICAL CHANCE',
   hide: 'LESS DAMAGE', bane: 'BOSS DAMAGE', sweep: 'ATTACK AREA', parry: 'LESS DAMAGE',
-  pierce: 'WEAPON DAMAGE', stagger: 'STAGGER CHANCE', counter: 'COUNTER DAMAGE'
+  pierce: 'WEAPON DAMAGE', stagger: 'STAGGER CHANCE', counter: 'COUNTER DAMAGE',
+  knockback: 'KNOCKBACK'
 };
 const BOON_PLATE_DETAILS = {
   whetstone: 'PER STACK', fury: 'PER STACK', boots: 'PER STACK', reach: '',
   vigor: 'PER STACK', wind: 'FASTER RECHARGE', thirst: 'PER HIT', ruin: 'DEAL DOUBLE DAMAGE',
   hide: 'FROM ALL HITS', bane: 'BELOW HALF HEALTH', sweep: 'WIDER SWINGS', parry: 'BLOCK REDUCTION',
-  pierce: 'PER STACK', stagger: '', counter: 'FOR 2.5 S AFTER A HIT'
+  pierce: 'PER STACK', stagger: 'BOSS DAMAGE', counter: 'FOR 2.5 S AFTER A HIT',
+  knockback: 'ON MELEE HITS'
 };
 const BOON_UPGRADE_PLATES = {
   whetstone: { big: '4TH', label: 'HIT STRIKES TWICE', detail: '+50% WEAPON DAMAGE' },
-  fury: { big: '+35%', label: 'ATTACK SPEED', detail: '+10% MOVE SPEED' },
-  boots: { big: '+25%', label: 'MOVE SPEED', detail: 'DASH RECHARGES 25% FASTER' },
-  reach: { big: '+35%', label: 'REACH', detail: '+25% WIDER SWINGS · +10% WEAPON DAMAGE' },
-  vigor: { big: '+50', label: 'MAX HEALTH', detail: 'TAKE 18% LESS DAMAGE' },
-  wind: { big: '40%', label: 'DASH RECHARGE', detail: 'DASH RESTORES 15 STAMINA' },
+  fury: { big: '+45%', label: 'ATTACK SPEED', detail: 'PER STACK' },
+  boots: { big: '+30%', label: 'MOVE SPEED', detail: 'PER STACK' },
+  reach: { big: '+35%', label: 'REACH', detail: '+25% WIDER SWINGS' },
+  vigor: { big: '+60', label: 'MAX HEALTH', detail: 'PER STACK' },
+  wind: { big: '45%', label: 'DASH RECHARGE', detail: 'FASTER RECHARGE' },
   thirst: { big: '8%', label: 'PARTY HEAL', detail: 'HEALS THE WHOLE PARTY' },
   ruin: { big: '×3', label: 'CRITICAL DAMAGE', detail: 'CRITICAL HITS DEAL 3 TIMES DAMAGE' },
   hide: { big: '1', label: 'BIG HIT BLOCKED', detail: 'EVERY 10 S' },
-  bane: { big: '+50%', label: 'BOSS DAMAGE', detail: 'BELOW HALF HEALTH · +15% BOSS DAMAGE' },
-  sweep: { big: '+35%', label: 'ATTACK AREA', detail: '+10% WEAPON DAMAGE' },
+  bane: { big: '+50%', label: 'BOSS DAMAGE', detail: 'BELOW HALF HEALTH' },
+  sweep: { big: '+35%', label: 'ATTACK AREA', detail: '+15% REACH' },
   parry: { big: '20%', label: 'LESS DAMAGE', detail: 'BLOCKED HITS COST 50% LESS STAMINA' },
-  pierce: { big: '+30%', label: 'WEAPON DAMAGE', detail: '+15% ATTACK SPEED' },
-  stagger: { big: '+30%', label: 'STAGGER CHANCE', detail: '+15% DAMAGE TO BOSSES' },
-  counter: { big: '+40%', label: 'COUNTER DAMAGE', detail: 'FOR 4 S AFTER YOU ARE STRUCK' }
+  pierce: { big: '+40%', label: 'WEAPON DAMAGE', detail: 'PER STACK' },
+  stagger: { big: '+30%', label: 'STAGGER CHANCE', detail: '+15% BOSS DAMAGE · +50% BELOW HALF HEALTH' },
+  counter: { big: '+40%', label: 'COUNTER DAMAGE', detail: 'FOR 4 S AFTER YOU ARE STRUCK' },
+  knockback: { big: '+60%', label: 'KNOCKBACK', detail: 'BRIEFLY STAGGERS SMALL FOES' }
 };
 function boonFlavourFor(id) { return BOON_FLAVOUR[id] || ''; }
 function boonBigFromText(text) {
@@ -533,25 +542,26 @@ function upgradeCtaHtml(mine, i) {
 }
 
 function emptyStats() {
-  return { dmg: 1, atkSpd: 1, speed: 1, range: 1, arc: 1, hp: 0, dashCd: 1, dashN: 0, lifesteal: 0, crit: 0, critN: 0, critMult: 2, armor: 0, armorN: 0, bane: 0, pierce: 0, parry: 0, stagger: 0, staggerBoss: 0, counter: 0,
+  return { dmg: 1, atkSpd: 1, speed: 1, range: 1, arc: 1, hp: 0, dashCd: 1, dashN: 0, lifesteal: 0, crit: 0, critN: 0, critMult: 2, armor: 0, armorN: 0, bane: 0, pierce: 0, parry: 0, stagger: 0, staggerBoss: 0, counter: 0, knockback: 0, knockStagger: false, knockbackBase: 120,
     boonUp: {}, syn: {}, dashCdMul: 1, blockStamMul: 1, dashStamGain: 0, partyHeal: 0, hideBlock: false, hideBlockCdMax: 10, counterTUp: false };
 }
 const BOON_UPGRADE_EFFECTS = {
   whetstone: st => { st.dmg += .5; },
-  fury: st => { st.atkSpd += .35; st.speed += .10; },
-  boots: st => { st.speed += .25; st.dashCdMul *= .75; },
-  reach: st => { st.range += .35; st.arc += .25; st.dmg += .10; },
-  vigor: st => { st.hp += 50; st.armorN += 1; },
-  wind: st => { st.dashCdMul *= .6; st.dashStamGain = 15; },
+  fury: st => { st.atkSpd += .45; },
+  boots: st => { st.speed += .30; },
+  reach: st => { st.range += .35; st.arc += .25; },
+  vigor: st => { st.hp += 60; },
+  wind: st => { st.dashCdMul *= .55; },
   thirst: st => { st.partyHeal = .08; },
-  bane: st => { st.bane += .5; st.staggerBoss += .15; },
-  sweep: st => { st.arc += .35; st.dmg += .10; },
+  bane: st => { st.bane += .5; },
+  sweep: st => { st.arc += .35; st.range += .15; },
   hide: st => { st.hideBlock = true; },
   parry: st => { st.parry += .2; st.blockStamMul *= .5; },
-  pierce: st => { st.pierce += .3; st.atkSpd += .15; },
-  stagger: st => { st.stagger += .3; st.staggerBoss += .15; },
+  pierce: st => { st.pierce += .4; },
+  stagger: st => { st.stagger += .3; st.staggerBoss += .15; st.bane += .5; },
   counter: st => { st.counter += .4; st.counterTUp = true; },
-  ruin: st => { st.boonUp.ruin = true; }
+  ruin: st => { st.boonUp.ruin = true; },
+  knockback: st => { st.knockback += .6; st.knockStagger = true; }
 };
 function applyBoonUpgradeStats(st, upgraded) {
   if (!Array.isArray(upgraded)) return;
@@ -567,9 +577,10 @@ function applyBoonSynergies(st, list) {
   const active = typeof Core.activeSynergies === 'function' ? Core.activeSynergies(list) : [];
   for (const s of active) st.syn[s.id] = true;
   if (st.syn.whirlwind) {
+    // Merged Sweeping Edge carries reach; old saves may still carry reach.
     let copies = 0;
     for (const id of (Array.isArray(list) ? list : [])) if (id === 'reach' || id === 'sweep') copies++;
-    st.syn.whirlwindArea = 1 + .10 * copies;
+    st.syn.whirlwindArea = 1 + .10 * Math.min(6, copies);
   }
 }
 function applyBoonStats(st, list) {
@@ -596,6 +607,7 @@ function applyClassOffenseMods(st, m) {
   if (m.speed) st.speed *= m.speed;
   if (m.range) st.range *= m.range;
   if (m.hp) st.hp += m.hp;
+  if (m.knockback) st.knockbackBase = m.knockback;
 }
 function applyClassDefenseMods(st, m) {
   if (m.armor) st.armor = Math.min(.9, 1 - (1 - st.armor) * (1 - m.armor));
@@ -712,7 +724,11 @@ function chargedAttackStats(p, tier, k) {
     slow: base.slow, lunge: base.lunge * (1 + .3 * kk)
   };
 }
+function remapBoonIdFor(p, id) {
+  return typeof Core.remapBoonId === 'function' ? Core.remapBoonId(p && p.classId, id) : id;
+}
 function applyBoonUpgrade(p, baseId) {
+  baseId = remapBoonIdFor(p, baseId);
   if (!p || !UPGRADE_BY_ID[baseId]) return;
   if (!Array.isArray(p.boonUpgrades)) p.boonUpgrades = [];
   if (p.boonUpgrades.indexOf(baseId) === -1) p.boonUpgrades.push(baseId);
@@ -722,8 +738,16 @@ function applyBoonUpgrade(p, baseId) {
   p.maxHp = newMax;
   if (!p.dead && gain > 0) p.hp = Math.min(p.maxHp, p.hp + gain);
 }
+function remapUpgradeChoiceFor(p, id) {
+  if (typeof id !== 'string') return id;
+  const classId = p && p.classId;
+  if (typeof Core.remapBoonId !== 'function') return id;
+  if (id.indexOf('up:') === 0) return 'up:' + Core.remapBoonId(classId, id.slice(3));
+  return Core.remapBoonId(classId, id);
+}
 function applyUpgrade(p, id) {
   if (!p) return;
+  id = remapUpgradeChoiceFor(p, id);
   if (isBoonUpgradeChoice(id)) { applyBoonUpgrade(p, id.slice(3)); return; }
   const u = UPGRADE_BY_ID[id];
   if (!u) return;
@@ -1770,7 +1794,7 @@ function createEnemyVisual(kind, x, y, seed, setIndex, wave) {
     setIndex: parts.idx, color: look.color, dark: look.dark, shotY: look.shotY,
     shotFx: look.shotFx,
     x, y, r: stats.r, hp: stats.hp, maxHp: stats.hp, faceX: 1, state: 'idle', stateT: 0, windup: stats.windup, recover: stats.recover,
-    spawnT: 0, staggerT: 0,
+    spawnT: 0, staggerT: 0, pushX: 0, pushY: 0,
     walkT: 0, moving: false, flashT: 0, seed: s, meleeR: stats.meleeR, speed: stats.speed, dmg: stats.dmg,
     rangeMin: stats.rangeMin, rangeMax: stats.rangeMax, projSpeed: stats.projSpeed, shotRange: stats.shotRange, cd: 0,
     orbit: enemyVisualOrbit(s)
@@ -2011,6 +2035,7 @@ function separateEnemy(e, dt) {
 function updateEnemy(e, dt) {
   tickEnemyTimers(e, dt);
   if (advanceEnemySpawn(e, dt)) return;
+  stepPushVelocity(e, dt, 30);
   dt *= Math.max(.05, tuneNum('speed.enemy', 1));
   if (e.staggerT > 0) { e.staggerT -= dt; e.moving = false; return; }
   e.stateT += dt;
@@ -2289,7 +2314,7 @@ function makeBoss(index, partySize, cycle, partyPlayers, difficultyId) {
     breathT: 0, breathDir: 0, breathLen: 440, breathHalf: .36, fireAcc: 0,
     faceX: 1, moveT: 0, chargeDir: null, chargeHitIds: {}, dashT: 0, dashDur: 0, dashSpeed: 0, trailT: 0,
     dashHitR: 84, dashDmg: 26, dashCol: '#8b7862',
-    slamTarget: null, blockT: -10, rageChain: 0
+    slamTarget: null, blockT: -10, rageChain: 0, pushX: 0, pushY: 0
   });
 }
 
@@ -2810,9 +2835,17 @@ function spawnDeathBurst(b) {
 const BLOOD_MAX = 96;
 const BLOOD_POOL = [];
 for (let i = 0; i < BLOOD_MAX; i++) {
-  BLOOD_POOL.push({ on: false, x: 0, y: 0, vx: 0, vy: 0, life: 0, maxLife: 1, size: 2, col: '#b3170f', grav: 780 });
+  BLOOD_POOL.push({ on: false, x: 0, y: 0, vx: 0, vy: 0, life: 0, maxLife: 1, size: 2, col: '#b3170f', grav: 780, kind: 'foe', big: false, splatR: 20, floorY: 560 });
 }
 let bloodNext = 0, bloodAlive = 0;
+/* ---- pixel ground blood (HANDOFF A2): a fixed pool of 80 floor splats,
+   oldest replaced first. Marks live 12-20 s and fade in stepped bands. ---- */
+const GROUND_BLOOD_MAX = 80;
+const GROUND_BLOOD = [];
+for (let i = 0; i < GROUND_BLOOD_MAX; i++) {
+  GROUND_BLOOD.push({ on: false, x: 0, y: 0, r: 20, ang: 0, seed: 1, kind: 'foe', life: 0, maxLife: 1, band: 0 });
+}
+const GROUND_BLOOD_STATE = { next: 0, alive: 0, serial: 0, bandSum: 0 };
 const BLOOD_COL = {
   player: ['#ff5a3a', '#ff7a55', '#f03a24'],
   foe: ['#ef3320', '#ff4a30', '#c21c12'],
@@ -2826,6 +2859,36 @@ function bloodPalette(kind) {
 function clearBlood() {
   for (let i = 0; i < BLOOD_MAX; i++) BLOOD_POOL[i].on = false;
   bloodAlive = 0; bloodNext = 0;
+  for (let i = 0; i < GROUND_BLOOD_MAX; i++) GROUND_BLOOD[i].on = false;
+  GROUND_BLOOD_STATE.next = 0; GROUND_BLOOD_STATE.alive = 0; GROUND_BLOOD_STATE.bandSum = 0;
+  GROUND_BLOOD_STATE.serial++;
+  if (IB.Art && IB.Art.clearGroundBlood) IB.Art.clearGroundBlood();
+}
+function groundBloodBand(life, maxLife) {
+  const k = Math.max(0, Math.min(1, life / maxLife));
+  return k > 0.85 ? 0 : (k > 0.68 ? 1 : (k > 0.51 ? 2 : (k > 0.34 ? 3 : (k > 0.17 ? 4 : 5))));
+}
+function addGroundBlood(x, y, d) {
+  const s = GROUND_BLOOD[GROUND_BLOOD_STATE.next];
+  GROUND_BLOOD_STATE.next = (GROUND_BLOOD_STATE.next + 1) % GROUND_BLOOD_MAX;
+  if (s.on) GROUND_BLOOD_STATE.bandSum -= s.band;
+  else GROUND_BLOOD_STATE.alive++;
+  const pt = clampPointToArena(x, y, 18);
+  s.on = true; s.x = pt.x; s.y = pt.y; s.r = d.splatR; s.ang = d.landsAng != null ? d.landsAng : Math.atan2(d.vy, d.vx);
+  s.seed = 1 + ((Math.random() * 997) | 0); s.kind = d.kind || 'foe';
+  s.maxLife = rand(12, 20); s.life = s.maxLife; s.band = 0;
+  GROUND_BLOOD_STATE.serial++;
+  return s;
+}
+function updateGroundBlood(dt) {
+  for (let i = 0; i < GROUND_BLOOD_MAX; i++) {
+    const s = GROUND_BLOOD[i];
+    if (!s.on) continue;
+    s.life -= dt;
+    if (s.life <= 0) { s.on = false; if (GROUND_BLOOD_STATE.alive > 0) GROUND_BLOOD_STATE.alive--; GROUND_BLOOD_STATE.bandSum -= s.band; s.band = 0; continue; }
+    const b = groundBloodBand(s.life, s.maxLife);
+    if (b !== s.band) { GROUND_BLOOD_STATE.bandSum += b - s.band; s.band = b; }
+  }
 }
 function bloodKind(raw) {
   if (raw === 'player') return 'player';
@@ -2846,43 +2909,62 @@ function bloodDropSize(boss, kind, big, bloodSz) {
 function bloodGravity(boss) {
   return boss ? 860 : 780;
 }
+function bloodSpawnOpts(opts) {
+  const o = opts || {};
+  return { dmg: Math.max(1, o.dmg || 10), heavy: !!o.heavy, crit: !!o.crit, kind: bloodKind(o.kind) };
+}
+function bloodSplatRadius(boss, big, bloodSz) {
+  const base = boss ? rand(40, 58) : (big ? rand(30, 44) : rand(14, 26));
+  return base * Math.max(.5, Math.min(1.25, bloodSz));
+}
+function spawnOneBloodDrop(x, y, dir, o, pal, boss, big, speedK, bloodSz) {
+  const d = BLOOD_POOL[bloodNext]; bloodNext = (bloodNext + 1) % BLOOD_MAX;
+  if (!d.on) bloodAlive++;
+  const a = dir + rand(-.62, .62);
+  const s = rand(90, 380) * speedK * (big ? 1.22 : 1);
+  d.on = true;
+  d.x = x + rand(-7, 7); d.y = y + rand(-7, 7);
+  d.vx = Math.cos(a) * s;
+  d.vy = Math.sin(a) * s * .6 - rand(80, 210) * (big ? 1.15 : 1);
+  d.life = rand(.3, .5); d.maxLife = d.life;
+  d.size = bloodDropSize(boss, o.kind, big, bloodSz);
+  d.col = pal[(Math.random() * pal.length) | 0];
+  d.grav = bloodGravity(boss);
+  d.kind = o.kind; d.big = big;
+  d.splatR = bloodSplatRadius(boss, big, bloodSz);
+  d.landsAng = a;
+  d.floorY = Math.max(250, Math.min(670, y + rand(44, 82)));
+}
 function spawnBlood(x, y, dir, opts) {
   if (!save.blood) return 0;
-  opts = opts || {};
-  const dmg = Math.max(1, opts.dmg || 10), heavy = !!opts.heavy, crit = !!opts.crit;
-  const kind = bloodKind(opts.kind);
-  const pal = bloodPalette(kind);
+  const o = bloodSpawnOpts(opts);
+  const pal = bloodPalette(o.kind);
   const bloodSz = Math.max(.05, tuneNum('fx.bloodSize', 1));
-  const n = bloodDropCount(kind, dmg, heavy, crit);
-  const boss = kind === 'boss';
-  const speedK = 1 + Math.min(.9, dmg / 110);
-  const big = heavy || crit;
-  for (let i = 0; i < n; i++) {
-    const d = BLOOD_POOL[bloodNext]; bloodNext = (bloodNext + 1) % BLOOD_MAX;
-    if (!d.on) bloodAlive++;
-    const a = dir + rand(-.62, .62);
-    const s = rand(90, 380) * speedK * (big ? 1.22 : 1);
-    d.on = true;
-    d.x = x + rand(-7, 7); d.y = y + rand(-7, 7);
-    d.vx = Math.cos(a) * s;
-    d.vy = Math.sin(a) * s * .6 - rand(80, 210) * (big ? 1.15 : 1);
-    d.life = rand(.3, .5); d.maxLife = d.life;
-    d.size = bloodDropSize(boss, kind, big, bloodSz);
-    d.col = pal[(Math.random() * pal.length) | 0];
-    d.grav = bloodGravity(boss);
-  }
+  const n = bloodDropCount(o.kind, o.dmg, o.heavy, o.crit);
+  const boss = o.kind === 'boss';
+  const speedK = 1 + Math.min(.9, o.dmg / 110);
+  const big = o.heavy || o.crit;
+  for (let i = 0; i < n; i++) spawnOneBloodDrop(x, y, dir, o, pal, boss, big, speedK, bloodSz);
   return n;
+}
+function updateBloodDrop(d, dt) {
+  d.life -= dt;
+  const damp = Math.exp(-.7 * dt);
+  d.vx *= damp; d.vy = d.vy * damp + d.grav * dt;
+  d.x += d.vx * dt; d.y += d.vy * dt;
+  const fy = d.floorY || 600;
+  const land = d.life <= 0 || (d.vy > 0 && d.y >= fy);
+  if (!land) return;
+  if (save.blood) addGroundBlood(d.x, d.floorY || d.y, d);
+  d.on = false;
+  if (bloodAlive > 0) bloodAlive--;
 }
 function updateBlood(dt) {
   for (let i = 0; i < BLOOD_MAX; i++) {
-    const d = BLOOD_POOL[i];
-    if (!d.on) continue;
-    d.life -= dt;
-    if (d.life <= 0) { d.on = false; if (bloodAlive > 0) bloodAlive--; continue; }
-    const damp = Math.exp(-.7 * dt);
-    d.vx *= damp; d.vy = d.vy * damp + d.grav * dt;
-    d.x += d.vx * dt; d.y += d.vy * dt;
+    if (!BLOOD_POOL[i].on) continue;
+    updateBloodDrop(BLOOD_POOL[i], dt);
   }
+  updateGroundBlood(dt);
 }
 
 function updateParticles(dt) {
@@ -3108,6 +3190,7 @@ function hitBossWithMelee(p, b, a, st, heavy) {
   bossStrikeNumbers(b, pts, heavy, cg, crit);
   meleeHitCallouts(b, flags, 196, 170, 198);
   meleeLifestealAndCombo(p, st, dealt);
+  if (b.hp > 0) applyMeleeKnockback(p, b, st, heavy, true);
   if (b.hp <= 0) killBoss();
   else checkPhase(b);
 }
@@ -3134,6 +3217,46 @@ function applyEnemyStagger(e, st, cg) {
     addFloating(e.x + rand(-8, 8), e.y - 132, 'STAGGER', '#ffe27a', 22);
   }
 }
+const KNOCKBACK_DECAY = 9.5;
+const KNOCKBACK_HEAVY_MUL = 1.2;
+const KNOCKBACK_BOSS_RESIST = .18;
+const KNOCKBACK_BOSS_CAP = 46;
+function meleeKnockbackDistance(p, st, heavy) {
+  const base = (p && p.stats && p.stats.knockbackBase) || (classFor(p && p.classId).mods.knockback || 120);
+  const bonus = 1 + ((st && st.knockback) || 0);
+  return base * bonus * (heavy ? KNOCKBACK_HEAVY_MUL : 1);
+}
+/** Push target away from a point on the floor plane. Sets decaying velocity. */
+function pushTargetFromPoint(p, target, dist) {
+  let fx = target.x - p.x, fy = (target.y - p.y) / GYS;
+  let d = Math.hypot(fx, fy);
+  if (d < .001) { const a = (p && p.aimAngle) || 0; fx = Math.cos(a); fy = Math.sin(a); d = 1; }
+  const v = dist * KNOCKBACK_DECAY;
+  target.pushX = (target.pushX || 0) + fx / d * v;
+  target.pushY = (target.pushY || 0) + fy / d * v * GYS;
+  return { x: fx / d, y: fy / d };
+}
+function applyKnockbackStagger(target, st) {
+  if (target.hp <= 0 || target.state !== 'idle') return;
+  const stagger = st && st.knockStagger ? .28 : .12;
+  target.staggerT = Math.max(target.staggerT || 0, stagger);
+}
+function applyMeleeKnockback(p, target, st, heavy, isBoss) {
+  if (!p || !target || target.hp <= 0) return 0;
+  let dist = meleeKnockbackDistance(p, st, heavy);
+  if (isBoss) dist = Math.min(KNOCKBACK_BOSS_CAP, dist * KNOCKBACK_BOSS_RESIST);
+  pushTargetFromPoint(p, target, dist);
+  if (!isBoss) applyKnockbackStagger(target, st);
+  return dist;
+}
+function stepPushVelocity(obj, dt, margin) {
+  const px = obj.pushX || 0, py = obj.pushY || 0;
+  if (Math.abs(px) < .5 && Math.abs(py) < .5) { obj.pushX = 0; obj.pushY = 0; return; }
+  obj.x += px * dt; obj.y += py * dt;
+  const k = Math.exp(-KNOCKBACK_DECAY * dt);
+  obj.pushX = px * k; obj.pushY = py * k;
+  if (clampObjToArena(obj, margin)) { obj.pushX *= .15; obj.pushY *= .15; }
+}
 function hitEnemyWithMelee(p, e, a, st, heavy) {
   const cg = a.charge || 0;
   const dx = e.x - p.x, dy = e.y - p.y, ang = Math.atan2(dy, dx);
@@ -3150,6 +3273,7 @@ function hitEnemyWithMelee(p, e, a, st, heavy) {
   meleeHitCallouts(e, rolled, 0, 150, 174);
   meleeLifestealAndCombo(p, st, dealt);
   applyEnemyStagger(e, st, cg);
+  if (e.hp > 0) applyMeleeKnockback(p, e, st, heavy, false);
   if (e.hp <= 0) killEnemy(e);
 }
 function killEnemy(e) {
@@ -3607,8 +3731,8 @@ function counterWindowFor(p) {
   return p && p.stats && p.stats.counterTUp ? 4 : 2.5;
 }
 function tryRiposteParry(p, st, rand) {
-  if (!st || !st.syn || !st.syn.riposteMaster || !(st.parry > 0)) return false;
-  return (rand || Math.random)() < Math.min(.6, st.parry);
+  if (!st || !st.syn || !st.syn.riposteMaster || !(st.counter > 0)) return false;
+  return (rand || Math.random)() < Math.min(.6, st.counter * .6);
 }
 function parryHitEffects(p, sx, sy) {
   const mul = blockStamMulFor(p);
@@ -3784,8 +3908,10 @@ function bossUpgradeChoicesFor(p) {
   if (!p || !Array.isArray(p.upgrades)) return [];
   const done = Array.isArray(p.boonUpgrades) ? p.boonUpgrades : [];
   const held = [];
-  for (const id of p.upgrades) {
-    if (UPGRADE_BY_ID[id] && held.indexOf('up:' + id) === -1 && done.indexOf(id) === -1) held.push('up:' + id);
+  const doneMapped = done.map(id => Core.remapBoonId(p.classId, id));
+  for (const rawId of p.upgrades) {
+    const id = Core.remapBoonId(p.classId, rawId);
+    if (UPGRADE_BY_ID[id] && held.indexOf('up:' + id) === -1 && doneMapped.indexOf(id) === -1) held.push('up:' + id);
   }
   for (let i = held.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
@@ -3816,7 +3942,6 @@ function beginUpgradePhase() {
     if (!waveKind) applyBossUpgradeOffers(p);
   }
   game.upgradeChoices = (players[0] && players[0].upgradeChoices) || [];
-  game.upgradeAt = performance.now();
   upgradeSelIndex = -1;
   if (!waveKind) {
     game.banner = null;
@@ -3827,11 +3952,56 @@ function beginUpgradePhase() {
   setTouchVisible(false);
   renderUpgradeScreen();
   upgradeEl.classList.remove('hidden');
+  // B2: the picker opens greyed and locked for 1.0 s once it is fully shown.
+  const shownAt = performance.now();
+  game.upgradeAt = shownAt;
+  beginUpgradeLock(shownAt);
   if (net.mode === 'host') hostSendSnapshot();
 }
 
 let upgradeRenderKey = '';
 let upgradeSelIndex = -1;
+/* ---- B2: one-second picker lock ----
+   Every boon / boss upgrade picker opens greyed and ignores clicks, taps,
+   number keys and Enter/Space for 1.0 s. The timer counts
+   only visible, unpaused time; hidden tab or paused state holds it. */
+const UPGRADE_LOCK_MS = 1000;
+const upgradeLock = { left: 0, last: 0, active: false };
+function upgradeLockNow() {
+  return typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now();
+}
+function syncUpgradeLockUi() {
+  if (upgradeEl && upgradeEl.classList) upgradeEl.classList.toggle('upgrade-locked', !!upgradeLock.active);
+}
+function beginUpgradeLock(now) {
+  upgradeLock.left = UPGRADE_LOCK_MS;
+  upgradeLock.last = typeof now === 'number' ? now : upgradeLockNow();
+  upgradeLock.active = true;
+  syncUpgradeLockUi();
+}
+function endUpgradeLock() {
+  upgradeLock.left = 0; upgradeLock.active = false;
+  syncUpgradeLockUi();
+}
+function holdUpgradeLock(now) {
+  upgradeLock.last = typeof now === 'number' ? now : upgradeLockNow();
+}
+function tickUpgradeLock(now) {
+  if (!upgradeLock.active) return false;
+  if (game.state === 'paused') { holdUpgradeLock(now); return true; }
+  if (game.state !== 'upgrade') { endUpgradeLock(); return false; }
+  if (detailDocHidden()) { holdUpgradeLock(now); return true; }
+  const dt = Math.max(0, now - upgradeLock.last);
+  upgradeLock.last = now;
+  upgradeLock.left = Math.max(0, upgradeLock.left - dt);
+  if (upgradeLock.left <= 0) { endUpgradeLock(); return false; }
+  return true;
+}
+function upgradeInputLocked(now) {
+  const t = typeof now === 'number' ? now : upgradeLockNow();
+  if (game.state !== 'upgrade') return false;
+  return tickUpgradeLock(t);
+}
 function upgradeWeaponFor(lp) { return (lp && lp.weapon) || WEAPONS.sword; }
 function upgradeChoicesFor(lp) { return (lp && lp.upgradeChoices) || []; }
 function upgradeFightBoard() {
@@ -3857,7 +4027,7 @@ const SYNERGY_EFFECTS = {
   redFrenzy: 'BELOW HALF HEALTH: +30% ATTACK SPEED · +30% HEALING',
   shieldWall: 'BLOCKED HITS REFLECT 15% DAMAGE',
   kingsbane: 'CRITICAL HITS DEAL +25% TO A BOSS BELOW HALF HEALTH',
-  whirlwind: 'REACH AND SWEEP GRANT +10% AREA PER COPY',
+  whirlwind: 'SWEEPING EDGE GRANTS +10% AREA PER COPY',
   giantFeller: 'STAGGERED FOES TAKE +20% DAMAGE',
   windrider: 'DASHES STRIKE FOES AND BOSSES FOR 60% DAMAGE',
   riposteMaster: 'BLOCKS CAN PARRY: NO DAMAGE, FULL COUNTER WINDOW',
@@ -4153,6 +4323,7 @@ function guestPickUpgrade(lp, choice, i) {
 }
 function pickUpgrade(i) {
   if (game.state !== 'upgrade') return;
+  if (upgradeInputLocked()) return;
   const lp = getLocalPlayer();
   const choice = ((lp && lp.upgradeChoices) || [])[i];
   if (!choice || !lp || lp.upgradePick) return;
@@ -4163,6 +4334,7 @@ function pickUpgrade(i) {
 
 function hostPickChoice(p, i) {
   if (net.mode === 'guest' || game.state !== 'upgrade') return null;
+  if (upgradeInputLocked()) return null;
   const choice = ((p && p.upgradeChoices) || [])[i];
   return p && choice && !p.upgradePick ? choice : null;
 }
@@ -4205,10 +4377,14 @@ function pushSavedUpgrade(id) {
   save.upgrades.push(id);
   return true;
 }
+function localPickerFor() {
+  return typeof players !== 'undefined' && players.length ? players[0] : null;
+}
 function saveSoloKeptPick(keptPick) {
   // Only a solo run stacks the pick into the saga save. Co-op boons live for
   // one run only and never rise into the host's saved saga.
   if (!keptPick || game.practice != null || net.mode !== 'solo') return;
+  keptPick = remapUpgradeChoiceFor(localPickerFor(), keptPick);
   if (keptPick.indexOf('up:') === 0) {
     const base = keptPick.slice(3);
     if (!UPGRADE_BY_ID[base]) return;
@@ -4224,6 +4400,7 @@ function saveSoloKeptPick(keptPick) {
   writeSave();
 }
 function saveSoloWavePick(keptPick) {
+  keptPick = remapUpgradeChoiceFor(localPickerFor(), keptPick);
   if (!keptPick || game.practice != null || net.mode !== 'solo' || !UPGRADE_BY_ID[keptPick]) return;
   if (!pushSavedUpgrade(keptPick)) return;
   writeSave();
@@ -4240,6 +4417,7 @@ function finishWaveUpgrade(keptPick) {
   game.upgradeChoices = [];
   game.upgradeKind = '';
   upgradeRenderKey = '';
+  endUpgradeLock();
   upgradeEl.classList.add('hidden');
   resumeAfterWaveUpgrade();
 }
@@ -4250,6 +4428,7 @@ function finishUpgradePhase() {
   saveSoloKeptPick(keptPick);
   game.upgradeChoices = [];
   upgradeRenderKey = '';
+  endUpgradeLock();
   upgradeEl.classList.add('hidden');
   game.roundIndex++;
   startRound(game.roundIndex, true);
@@ -6100,6 +6279,7 @@ function updateBoss(b, dt) {
   tickBossTimers(b, dt);
   if (b.state === 'intro') { updateBossIntro(b, dt); return; }
   if (b.state === 'dying') { updateBossDying(b, dt); return; }
+  stepPushVelocity(b, dt, bossArenaMargin(b));
   dt *= Math.max(.05, tuneNum('speed.boss', 1));
   updateBossBreath(b, dt);
   if (tryStartPendingRage(b)) return;
@@ -8830,7 +9010,8 @@ function removePlayerFromRaid(p) {
 function snapEnemy(e) {
   return {
     i: e.id, k: e.kind, x: r1(e.x), y: r1(e.y), hp: r1(e.hp), mhp: e.maxHp, fx: e.faceX, st: e.state,
-    stt: r2(e.stateT), mv: e.moving ? 1 : 0, wt: r2(e.walkT), fl: r2(e.flashT), sd: r2(e.seed || 0), sp: r2(e.spawnT || 0)
+    stt: r2(e.stateT), mv: e.moving ? 1 : 0, wt: r2(e.walkT), fl: r2(e.flashT), sd: r2(e.seed || 0), sp: r2(e.spawnT || 0),
+    kx: r1(e.pushX || 0), ky: r1(e.pushY || 0)
   };
 }
 
@@ -8877,7 +9058,8 @@ function snapBoss(b) {
     it: r2(b.introT), ct: r2(b.castT), cd: r2(b.castDur), ac: b.act || null, rc: r2(b.recover), tm: r2(b.timer),
     dsh: r2(b.dashT), f: b.faceX, fl: r2(b.flashT), det: r2(b.dieT), bt: r2(b.breathT), bd: r2(b.breathDir),
     bl: Math.round(b.breathLen), bh: r2(b.breathHalf), mt: r2(b.moveT),
-    cdv: b.chargeDir ? [r2(b.chargeDir.x), r2(b.chargeDir.y)] : null
+    cdv: b.chargeDir ? [r2(b.chargeDir.x), r2(b.chargeDir.y)] : null,
+    kx: r1(b.pushX || 0), ky: r1(b.pushY || 0)
   };
 }
 
@@ -9661,6 +9843,7 @@ function applySnapshotBossFields(b, sb) {
   b.dashT = Math.max(0, finiteOr(sb.dsh, 0)); b.faceX = finiteOr(sb.f, b.faceX) || 1; b.flashT = Math.max(0, finiteOr(sb.fl, 0)); b.dieT = Math.max(0, finiteOr(sb.det, 0));
   b.breathT = Math.max(0, finiteOr(sb.bt, 0)); b.breathDir = finiteOr(sb.bd, 0); b.breathLen = Math.max(0, finiteOr(sb.bl, 0)); b.breathHalf = Math.max(0, finiteOr(sb.bh, 0)); b.moveT = finiteOr(sb.mt, 0);
   b.chargeDir = Array.isArray(sb.cdv) ? { x: finiteOr(sb.cdv[0], 0), y: finiteOr(sb.cdv[1], 0) } : null;
+  b.pushX = finiteOr(sb.kx, 0); b.pushY = finiteOr(sb.ky, 0);
   b.pendingRage = false;
   if (Array.isArray(b.events)) b.events.length = 0; else b.events = [];
 }
@@ -9688,6 +9871,7 @@ function applySnapEnemyFields(e, o) {
   e.faceX = finiteOr(o.fx, e.faceX) || 1; e.state = typeof o.st === 'string' ? o.st : 'idle'; e.stateT = Math.max(0, finiteOr(o.stt, 0));
   e.moving = !!o.mv; e.walkT = finiteOr(o.wt, 0); e.flashT = Math.max(0, finiteOr(o.fl, 0));
   e.spawnT = typeof o.sp === 'number' && isFinite(o.sp) ? o.sp : ENEMY_SPAWN_T * Math.max(.05, tuneNum('spawn.timing', 1));
+  e.pushX = finiteOr(o.kx, 0); e.pushY = finiteOr(o.ky, 0);
 }
 function buildSnapEnemy(prevEnemies, o) {
   const kind = o.k === 'ranged' ? 'ranged' : 'melee';
@@ -9933,6 +10117,8 @@ function applySnapshotUpgrade(s, prevState) {
   }
   upgradeEl.classList.remove('hidden');
   renderUpgradeScreen();
+  // B2: guests get the same 1.0 s lock from the moment their picker is shown.
+  if (prevState !== 'upgrade') beginUpgradeLock(performance.now());
 }
 
 function applySnapshotPaused(s, prevState) {
@@ -10513,7 +10699,7 @@ function drawFloorBackdrop(c, floorB) {
   }
 }
 function drawGroundLayer(c) {
-  Art.drawBlood(c, BLOOD_POOL);
+  Art.drawGroundBlood(c, GROUND_BLOOD, GROUND_BLOOD_STATE, game.arena);
   for (let i = 0; i < telegraphs.length; i++) Art.drawTelegraph(c, telegraphs[i]);
   for (let i = 0; i < rings.length; i++) Art.drawRing(c, rings[i], game.time);
   for (let i = 0; i < afterimages.length; i++) Art.drawGhost(c, afterimages[i]);
@@ -10537,6 +10723,7 @@ function drawFighterLayer(c, EA) {
   if (IB.BossFx && IB.BossFx.drawBursts) IB.BossFx.drawBursts(c, bursts);
 }
 function drawOverlayLayer(c) {
+  Art.drawBloodAir(c, BLOOD_POOL);
   Art.drawParticles(c, particles);
   Art.drawFloatingTexts(c, texts);
   Art.drawBanner(c, game.banner, game.time);
@@ -10569,6 +10756,60 @@ function render() {
   drawOverlayLayer(ctx);
   ctx.restore();
   drawWeatherOverlay(ctx);
+  drawArenaTint(ctx);
+}
+
+/* A4: arena tint follows the current arena; switching cross-fades the wash in
+   0.4 s (reduced motion jumps straight to the static wash). Drawn at the end
+   of render(), so DOM HUD, boon UI and CRT glass stay above it and untinted. */
+const TINT_STATE = { arena: -1, prev: 0, start: 0, color: '#ff8a45' };
+const TINT_ACCENTS_FALLBACK = ['#ff8a45', '#8fd8ff', '#5fe0c8', '#ff6a3a', '#f2c94c'];
+function tintMixHex(a, b, k) {
+  const hp = (h) => {
+    let s = String(h || '').replace('#', '');
+    if (s.length === 3) s = s[0] + s[0] + s[1] + s[1] + s[2] + s[2];
+    return [parseInt(s.slice(0, 2), 16) || 0, parseInt(s.slice(2, 4), 16) || 0, parseInt(s.slice(4, 6), 16) || 0];
+  };
+  const ca = hp(a), cb = hp(b), t = Math.max(0, Math.min(1, k));
+  const h2 = (n) => Math.round(n).toString(16).padStart(2, '0');
+  return '#' + h2(ca[0] + (cb[0] - ca[0]) * t) + h2(ca[1] + (cb[1] - ca[1]) * t) + h2(ca[2] + (cb[2] - ca[2]) * t);
+}
+function tintAccentsList() {
+  const art = IB.Art || {};
+  return art.ARENA_TINT_ACCENTS || TINT_ACCENTS_FALLBACK;
+}
+function tintFadeMs() {
+  const art = IB.Art || {};
+  return art.TINT_FADE_MS || 400;
+}
+function tintBeginArena(arena, now, accents) {
+  if (TINT_STATE.arena === arena) return;
+  if (TINT_STATE.arena < 0) {
+    TINT_STATE.arena = arena; TINT_STATE.prev = arena; TINT_STATE.color = accents[arena] || accents[0]; TINT_STATE.start = now;
+    return;
+  }
+  // start the fade from whatever colour is on screen right now
+  TINT_STATE.blendFrom = TINT_STATE.color || accents[TINT_STATE.arena] || accents[0];
+  TINT_STATE.prev = -1;
+  TINT_STATE.arena = arena; TINT_STATE.start = now;
+}
+function tintProgress(now) {
+  if (reducedMotion()) return 1;
+  return Math.max(0, Math.min(1, (now - TINT_STATE.start) / tintFadeMs()));
+}
+function arenaTintColorNow(arena, now) {
+  const accents = tintAccentsList();
+  const to = accents[arena] || accents[0];
+  tintBeginArena(arena, now, accents);
+  if (TINT_STATE.prev !== -1) { TINT_STATE.color = to; return TINT_STATE.color; }
+  const k = tintProgress(now);
+  TINT_STATE.color = k >= 1 ? to : tintMixHex(TINT_STATE.blendFrom || to, to, k);
+  return TINT_STATE.color;
+}
+function drawArenaTint(c) {
+  if (!IB.Art || !IB.Art.drawArenaTint) return;
+  const now = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+  IB.Art.drawArenaTint(c, arenaTintColorNow(game.arena || 0, now));
 }
 
 /* ============================================================
@@ -10767,6 +11008,7 @@ function handleUpgradeChoiceKey(e) {
   const idx = UPGRADE_CHOICE_KEYS[e.code];
   if (idx != null) {
     e.preventDefault();
+    if (upgradeInputLocked()) return;
     selectUpgradeRowByIndex(idx);
     pickUpgrade(idx);
     return;
@@ -10774,7 +11016,10 @@ function handleUpgradeChoiceKey(e) {
   const step = upgradeArrowStep(e.code);
   if (step) { e.preventDefault(); moveUpgradeSelection(step); return; }
   if (isUpgradeTakeKey(e.code)) {
-    if (upgradeSelIndex >= 0) { e.preventDefault(); takeSelectedUpgradeRow(); }
+    if (upgradeSelIndex < 0) return;
+    e.preventDefault();
+    if (upgradeInputLocked()) return;
+    takeSelectedUpgradeRow();
   }
 }
 
@@ -10956,12 +11201,15 @@ function noteVisibleWake() {
     if (game.state === 'upgrade' && net.mode === 'host') game.upgradeAt += now - net.hiddenAt;
     net.hiddenAt = 0;
   }
+  // B2: hidden time does not count toward the picker lock.
+  if (game.state === 'upgrade') holdUpgradeLock(now);
 }
 function onWindowFocus() { noteVisibleWake(); }
 function onVisibilityChange() {
   if (detailDocHidden()) {
     const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
     if (!net.hiddenAt) net.hiddenAt = now;
+    if (game.state === 'upgrade') holdUpgradeLock(now);
     resetInput();
     flushGuestNeutralInput();
     pauseOnFocusLoss();
@@ -11214,6 +11462,7 @@ function onEndMenuButtonClick() { if (game.state === 'ended') goToMenu('', ''); 
 function onUpgradeOptionsClick(e) {
   const btn = e.target && e.target.closest ? e.target.closest('.upgrade-card') : null;
   if (!btn || btn.disabled) return;
+  if (upgradeInputLocked()) return;
   markUpgradeRowSelected(btn);
   pickUpgrade(parseInt(btn.getAttribute('data-i'), 10) || 0);
 }
@@ -11461,6 +11710,7 @@ function frame(now) {
 
   netTick();
   syncBossTransformFlag();
+  if (game.state === 'upgrade') tickUpgradeLock(now);
 
   // F4 dev panel: keep rendering live previews, but freeze attacks and movement.
   if (devPanelOpen()) {

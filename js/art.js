@@ -659,7 +659,7 @@
   }
 
   function drawBackdrop(c, t, arena) {
-    if (arena > 0 && IB.ArenaArt && IB.ArenaArt.drawBackdrop) { IB.ArenaArt.drawBackdrop(c, arena, t); return; }
+    if (IB.ArenaArt && IB.ArenaArt.drawBackdrop && IB.ArenaArt.drawBackdrop(c, arena || 0, t)) return;
     c.drawImage(bgCanvas, 0, 0);
     // torch light spills onto the ground
     c.save();
@@ -832,6 +832,60 @@
     const custom = tuneAuto(kind === 'ring' ? 'markers.dangerColor' : 'markers.telegraphColor', '');
     if (!custom) return base;
     return { color: custom, hot: mixHex(custom, '#ffffff', .58), fill: base.fill, tick: base.tick };
+  }
+
+  /* ---- Softer ground markers (HANDOFF A5) ----
+     Marker fills and lines use 0.62 alpha, every marker line width uses 0.55
+     (minimum 1.4 px), and the rim pass above fighters uses base alpha 0.42.
+     The hit shape, size, position and timing math above/below is unchanged. */
+  const MARKER_ALPHA_SCALE = 0.62, MARKER_WIDTH_SCALE = 0.55, MARKER_MIN_WIDTH = 1.4;
+  const MARKER_RIM_ALPHA = 0.42, GUARD_BACKING_ALPHA = 0.35, GUARD_BACKING_WIDTH_SCALE = 0.5;
+  function softMarkerColor(v, alphaK) {
+    if (typeof v !== 'string') return v;
+    const s = v.trim();
+    let m = s.match(/^rgba\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)\s*\)$/i);
+    if (m) {
+      const a = Math.max(0, Math.min(1, parseFloat(m[4]) * alphaK));
+      return 'rgba(' + m[1] + ',' + m[2] + ',' + m[3] + ',' + a + ')';
+    }
+    m = s.match(/^rgb\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)\s*\)$/i);
+    if (m) return 'rgba(' + m[1] + ',' + m[2] + ',' + m[3] + ',' + alphaK + ')';
+    m = s.match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/i);
+    if (m) {
+      let h = m[1];
+      if (h.length === 3) h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2];
+      return 'rgba(' + parseInt(h.slice(0, 2), 16) + ',' + parseInt(h.slice(2, 4), 16) + ',' + parseInt(h.slice(4, 6), 16) + ',' + alphaK + ')';
+    }
+    return v;
+  }
+  function softMarkerGradient(grad, alphaK) {
+    if (!grad || typeof grad.addColorStop !== 'function') return grad;
+    return {
+      addColorStop(offset, color) { grad.addColorStop(offset, softMarkerColor(color, alphaK)); },
+      __grad: grad
+    };
+  }
+  function softMarkerGradFn(ctx, fn, ak) {
+    return function () { return softMarkerGradient(fn.apply(ctx, arguments), ak); };
+  }
+  function softMarkerGet(t, p, v, ak) {
+    if (typeof v !== 'function') return v;
+    if (p === 'createRadialGradient') return softMarkerGradFn(t, v, ak);
+    if (p === 'createLinearGradient') return softMarkerGradFn(t, v, ak);
+    return v.bind(t);
+  }
+  function softMarkerSet(t, p, v, ak, wk, mw) {
+    if (p === 'fillStyle') { t[p] = softMarkerColor(v, ak); return true; }
+    if (p === 'strokeStyle') { t[p] = softMarkerColor(v, ak); return true; }
+    if (p === 'lineWidth') { t[p] = Math.max(mw, (Number(v) || 0) * wk); return true; }
+    t[p] = v;
+    return true;
+  }
+  function softMarkerCtx(ctx, alphaK = MARKER_ALPHA_SCALE, widthK = MARKER_WIDTH_SCALE, minW = MARKER_MIN_WIDTH) {
+    return new Proxy(ctx, {
+      get(t, p) { return softMarkerGet(t, p, t[p], alphaK); },
+      set(t, p, v) { return softMarkerSet(t, p, v, alphaK, widthK, minW); }
+    });
   }
 
   function runeGlyph(c, x, y, s, k) {
@@ -1424,9 +1478,10 @@
     // pixel-art rune ring under the vector tell when the FX sheet is loaded
     if (IB.BossFx && IB.BossFx.drawTelegraphUnder) IB.BossFx.drawTelegraphUnder(c, tg);
     c.save();
-    if (tg.shape === 'circle') drawTelegraphCircle(c, tg, st, p, col, hot);
-    else if (tg.shape === 'line') drawTelegraphLine(c, tg, st, p, col, hot);
-    else if (tg.shape === 'cone') drawTelegraphCone(c, tg, st, p, col, hot);
+    const mc = softMarkerCtx(c, MARKER_ALPHA_SCALE, MARKER_WIDTH_SCALE, MARKER_MIN_WIDTH);
+    if (tg.shape === 'circle') drawTelegraphCircle(mc, tg, st, p, col, hot);
+    else if (tg.shape === 'line') drawTelegraphLine(mc, tg, st, p, col, hot);
+    else if (tg.shape === 'cone') drawTelegraphCone(mc, tg, st, p, col, hot);
     c.restore();
     // pixel-art preview of the incoming hit (falls back to the plain tell)
     if (IB.BossFx && IB.BossFx.drawTelegraphOver) IB.BossFx.drawTelegraphOver(c, tg);
@@ -1438,21 +1493,22 @@
     const st = markerStyle(tg.style);
     const p = clamp(tg.t / tg.delay, 0, 1);
     c.save();
-    c.globalAlpha = .62;
+    c.globalAlpha = MARKER_RIM_ALPHA;
+    const mc = softMarkerCtx(c, MARKER_ALPHA_SCALE, MARKER_WIDTH_SCALE, MARKER_MIN_WIDTH);
     if (tg.shape === 'circle') {
-      c.translate(tg.x, tg.y); c.scale(1, GYS);
-      c.strokeStyle = rgba(st.color, .9); c.lineWidth = 3.6; c.beginPath(); c.arc(0, 0, tg.r, 0, TAU); c.stroke();
-      c.strokeStyle = rgba(st.hot, .5 + .35 * p); c.lineWidth = 1.8; c.beginPath(); c.arc(0, 0, tg.r + 5, 0, TAU); c.stroke();
+      mc.translate(tg.x, tg.y); mc.scale(1, GYS);
+      mc.strokeStyle = rgba(st.color, .9); mc.lineWidth = 3.6; mc.beginPath(); mc.arc(0, 0, tg.r, 0, TAU); mc.stroke();
+      mc.strokeStyle = rgba(st.hot, .5 + .35 * p); mc.lineWidth = 1.8; mc.beginPath(); mc.arc(0, 0, tg.r + 5, 0, TAU); mc.stroke();
     } else if (tg.shape === 'line') {
       const w = (tg.width || 80) * .5, L = tg.length;
-      c.translate(tg.x, tg.y); c.scale(1, GYS); c.rotate(Math.atan2(tg.dir.y, tg.dir.x));
-      c.strokeStyle = rgba(st.color, .9); c.lineWidth = 3.4; c.lineCap = 'round';
-      c.beginPath(); c.moveTo(0, -w); c.lineTo(L, -w); c.moveTo(0, w); c.lineTo(L, w); c.stroke();
+      mc.translate(tg.x, tg.y); mc.scale(1, GYS); mc.rotate(Math.atan2(tg.dir.y, tg.dir.x));
+      mc.strokeStyle = rgba(st.color, .9); mc.lineWidth = 3.4; mc.lineCap = 'round';
+      mc.beginPath(); mc.moveTo(0, -w); mc.lineTo(L, -w); mc.moveTo(0, w); mc.lineTo(L, w); mc.stroke();
     } else if (tg.shape === 'cone') {
-      c.translate(tg.x, tg.y); c.scale(1, GYS); c.rotate(tg.dir);
-      c.strokeStyle = rgba(st.color, .9); c.lineWidth = 3.4; c.lineCap = 'round';
-      c.beginPath(); c.moveTo(0, 0); c.lineTo(Math.cos(-tg.half) * tg.length, Math.sin(-tg.half) * tg.length); c.moveTo(0, 0); c.lineTo(Math.cos(tg.half) * tg.length, Math.sin(tg.half) * tg.length); c.stroke();
-      c.beginPath(); c.arc(0, 0, tg.length, -tg.half, tg.half); c.stroke();
+      mc.translate(tg.x, tg.y); mc.scale(1, GYS); mc.rotate(tg.dir);
+      mc.strokeStyle = rgba(st.color, .9); mc.lineWidth = 3.4; mc.lineCap = 'round';
+      mc.beginPath(); mc.moveTo(0, 0); mc.lineTo(Math.cos(-tg.half) * tg.length, Math.sin(-tg.half) * tg.length); mc.moveTo(0, 0); mc.lineTo(Math.cos(tg.half) * tg.length, Math.sin(tg.half) * tg.length); mc.stroke();
+      mc.beginPath(); mc.arc(0, 0, tg.length, -tg.half, tg.half); mc.stroke();
     }
     c.restore();
   }
@@ -3137,32 +3193,34 @@
     c.scale(1, GYS);
     c.lineCap = 'round';
     // Dark backing ring keeps the weapon-colour ring readable on bright floors.
-    c.strokeStyle = `rgba(3,5,7,${.6 + .15 * hit})`; c.lineWidth = 12 + 3 * hit;
+    // A5: backing alpha cut to 0.35 (+ a small hit lift) and width halved.
+    c.strokeStyle = `rgba(3,5,7,${GUARD_BACKING_ALPHA + .05 * hit})`; c.lineWidth = (12 + 3 * hit) * GUARD_BACKING_WIDTH_SCALE;
     c.beginPath(); c.arc(0, 0, R, 0, TAU); c.stroke();
+    const mc = softMarkerCtx(c, MARKER_ALPHA_SCALE, MARKER_WIDTH_SCALE, MARKER_MIN_WIDTH);
     // Soft additive glow band in the weapon glow colour.
-    c.save();
-    c.globalCompositeOperation = 'lighter';
-    c.strokeStyle = rgba(pal.glow, .24 + .14 * hit); c.lineWidth = 17 + 5 * hit;
-    c.beginPath(); c.arc(0, 0, R, 0, TAU); c.stroke();
-    c.restore();
-    // Full weapon-colour ring at the feet, clearer and thicker as the guard raises.
-    c.strokeStyle = rgba(pal.col, .95); c.lineWidth = 6 + 2 * raise + 2 * hit;
-    c.beginPath(); c.arc(0, 0, R, 0, TAU); c.stroke();
+    mc.save();
+    mc.globalCompositeOperation = 'lighter';
+    mc.strokeStyle = rgba(pal.glow, .24 + .14 * hit); mc.lineWidth = 17 + 5 * hit;
+    mc.beginPath(); mc.arc(0, 0, R, 0, TAU); mc.stroke();
+    mc.restore();
+    // Full weapon-colour ring at the feet, clearer as the guard raises.
+    mc.strokeStyle = rgba(pal.col, .95); mc.lineWidth = 6 + 2 * raise + 2 * hit;
+    mc.beginPath(); mc.arc(0, 0, R, 0, TAU); mc.stroke();
     // Bright edge just outside the ring, plus a stronger guarded-front arc.
-    c.strokeStyle = rgba(pal.edge, .82 + .18 * hit); c.lineWidth = 2.2 + 1.2 * raise + 1.2 * hit;
-    c.beginPath(); c.arc(0, 0, R + 5.2, 0, TAU); c.stroke();
-    c.strokeStyle = rgba(pal.hot, .92); c.lineWidth = 3.4 + 2 * raise + 2.5 * hit;
-    c.beginPath(); c.arc(0, 0, R, aim - half, aim + half, false); c.stroke();
+    mc.strokeStyle = rgba(pal.edge, .82 + .18 * hit); mc.lineWidth = 2.2 + 1.2 * raise + 1.2 * hit;
+    mc.beginPath(); mc.arc(0, 0, R + 5.2, 0, TAU); mc.stroke();
+    mc.strokeStyle = rgba(pal.hot, .92); mc.lineWidth = 3.4 + 2 * raise + 2.5 * hit;
+    mc.beginPath(); mc.arc(0, 0, R, aim - half, aim + half, false); mc.stroke();
     // Front marker notches at both ends of the guarded arc.
     for (const s of [-1, 1]) {
       const a = aim + s * half;
-      c.strokeStyle = rgba(pal.hot, .95); c.lineWidth = 3;
-      line(c, Math.cos(a) * (R - 7), Math.sin(a) * (R - 7), Math.cos(a) * (R + 11), Math.sin(a) * (R + 11));
+      mc.strokeStyle = rgba(pal.hot, .95); mc.lineWidth = 3;
+      line(mc, Math.cos(a) * (R - 7), Math.sin(a) * (R - 7), Math.cos(a) * (R + 11), Math.sin(a) * (R + 11));
     }
-    drawBlockCue(c, R, aim);
+    drawBlockCue(mc, R, aim);
     if (hit > .05 && !calm) {
-      c.strokeStyle = `rgba(255,246,220,${hit * .9})`; c.lineWidth = 2.5 + 3.5 * hit;
-      c.beginPath(); c.arc(0, 0, R + 5, 0, TAU); c.stroke();
+      mc.strokeStyle = `rgba(255,246,220,${hit * .9})`; mc.lineWidth = 2.5 + 3.5 * hit;
+      mc.beginPath(); mc.arc(0, 0, R + 5, 0, TAU); mc.stroke();
     }
     c.restore();
   }
@@ -5425,24 +5483,226 @@
     (PARTICLE_DRAW[p.shape] || PARTICLE_DRAW.dot)(c, p, k);
   }
 
-  /* Pooled blood drops (BLOOD_POOL in js/game.js). Drawn on the ground plane
-     before the attack markers and the fighters, so blood stays underneath. */
-  function drawBlood(c, pool) {
-    if (!pool) return;
-    c.save();
-    for (let i = 0; i < pool.length; i++) {
-      const d = pool[i];
-      if (!d.on) continue;
-      const k = d.life / d.maxLife;
-      const a = Math.min(1, k * 1.8);
-      const sp = Math.hypot(d.vx, d.vy);
-      const long = 1 + Math.min(1.1, sp / 420);
-      c.globalAlpha = a;
-      c.fillStyle = d.col;
-      c.beginPath();
-      c.ellipse(d.x, d.y, d.size * long, d.size * .72, Math.atan2(d.vy, d.vx), 0, TAU);
-      c.fill();
+  /* ---- Pixel blood: every flying drop and ground splat sits on the same
+     3 px grid as the arena art (HANDOFF A2). Drawing goes through one-third
+     scale buffers (427 x 240) scaled back up 3x with smoothing off. ---- */
+  const BLOOD_CELL = 3, BLOOD_GW = 427, BLOOD_GH = 240, BLOOD_GY = 0.40;
+  const BLOOD_SPLAT_PAL = {
+    foe: { edge: '#4e0908', dark: '#8a110d', fill: '#c21c12', mid: '#ef3320', hi: '#ff5a3a', hot: '#ff8a65' },
+    player: { edge: '#4e0908', dark: '#8a110d', fill: '#c21c12', mid: '#ef3320', hi: '#ff5a3a', hot: '#ff8a65' },
+    boss: { edge: '#3d0505', dark: '#6e0a09', fill: '#9c1613', mid: '#b4211a', hi: '#d63828', hot: '#f0604a' }
+  };
+  let bloodAirCv = null, bloodGroundCv = null;
+  let bloodGroundSig = '', bloodGroundArena = -1;
+  function bloodBuf(cv, w, h) {
+    if (!cv) { cv = document.createElement('canvas'); cv.width = w; cv.height = h; }
+    return cv;
+  }
+  function bloodMulberry(seed) {
+    let a = seed >>> 0;
+    return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+  }
+  function bloodFloorInside(dx, dy, rx, ry, la) {
+    const ca = Math.cos(la), sa = Math.sin(la);
+    const u = dx * ca + dy * sa;
+    const v = (-dx * sa + dy * ca) / BLOOD_GY;
+    return (u * u) / (rx * rx) + (v * v) / (ry * ry) <= 1;
+  }
+  /* Stamp one pixel-art ground splat into the low-res floor buffer. The
+     geometry is the approved blood_px.js splat: a wobbled main pool, lobes
+     along the spray direction, satellite droplets and hard 1-cell pixels. */
+  function bloodSplatLobes(rnd, ang, R, spreadX) {
+    const lobes = [], n = 3 + Math.floor(rnd() * 3);
+    for (let i = 0; i < n; i++) lobes.push({ a: ang + (rnd() - .5) * 1.3, d: R * (0.35 + rnd() * 0.65) * spreadX * 0.8, r: R * (0.32 + rnd() * 0.34) });
+    return lobes;
+  }
+  function bloodSplatDrops(rnd, ang, R, spreadX) {
+    const drops = [], n = 5 + Math.floor(rnd() * 7);
+    for (let i = 0; i < n; i++) {
+      const a = ang + (rnd() - .5) * 1.5, d = R * (1.0 + rnd() * spreadX * 0.9);
+      drops.push({ x: Math.cos(a) * d, y: Math.sin(a) * d, r: 0.7 + rnd() * Math.max(1, R * 0.12) });
     }
+    return drops;
+  }
+  function bloodHitLobes(dx, dy, lobes) {
+    for (const L of lobes) if (bloodFloorInside(dx, dy, L.r, L.r * 0.82, L.a)) return true;
+    return false;
+  }
+  function bloodHitDrops(dx, dy, drops, ang) {
+    for (const D of drops) if (bloodFloorInside(dx, dy, D.r, D.r, ang)) return true;
+    return false;
+  }
+  function bloodSplatHighlight(dMain, gx, gy) {
+    if ((gx * 2 + gy) % 7 === 0) return true;
+    return dMain < 0.26 && ((gx + gy * 2) % 3 === 0);
+  }
+  function bloodSplatCoreColor(dMain, gx, gy, pal) {
+    if (bloodSplatHighlight(dMain, gx, gy)) return pal.hi;
+    return dMain < 0.34 ? pal.mid : pal.fill;
+  }
+  function bloodSplatColor(dMain, gx, gy, pal, inLobe, isDrop) {
+    if (isDrop) return pal.fill;
+    if (inLobe) return (gx + gy) % 3 === 0 ? pal.mid : pal.fill;
+    if (dMain > 0.86) return pal.dark;
+    if (dMain < 0.5) return bloodSplatCoreColor(dMain, gx, gy, pal);
+    return pal.fill;
+  }
+  function bloodSplatSpecks(lc, rnd, cx, cy, R, ang, spreadX, pal) {
+    for (let i = 0; i < 5; i++) {
+      const a = ang + (rnd() - .5) * 1.2, d = R * (1.25 + rnd() * spreadX * 0.9);
+      const px = Math.round(cx + Math.cos(a) * d), py = Math.round(cy + Math.sin(a) * d / BLOOD_GY * 0.55);
+      if (px > 0 && px < BLOOD_GW && py > 0 && py < BLOOD_GH) {
+        lc.fillStyle = pal.mid; lc.fillRect(px, py, 1, 1);
+        if (rnd() < .5) { lc.fillStyle = pal.hi; lc.fillRect(px, py, 1, 1); }
+      }
+    }
+  }
+  function bloodSplatPixel(lc, gx, gy, cx, cy, ca, sa, ang, seed, R, pal, lobes, drops) {
+    const dx = gx + 0.5 - cx, dy = gy + 0.5 - cy;
+    const cu = dx * ca + dy * sa, cv = (-dx * sa + dy * ca) / BLOOD_GY;
+    let dMain = Math.sqrt((cu * cu) / (R * R * 0.82) + (cv * cv) / (R * R * 0.82));
+    const th = Math.atan2(cv, cu);
+    dMain /= (0.84 + 0.16 * Math.sin(th * 3 + seed) + 0.08 * Math.sin(th * 5 + seed * 2.3));
+    const mainHit = dMain <= 1;
+    const inLobe = !mainHit && bloodHitLobes(dx, dy, lobes);
+    const isDrop = !mainHit && !inLobe && bloodHitDrops(dx, dy, drops, ang);
+    if (!mainHit && !inLobe && !isDrop) return;
+    lc.fillStyle = bloodSplatColor(dMain, gx, gy, pal, inLobe, isDrop);
+    lc.fillRect(gx, gy, 1, 1);
+  }
+  function stampBloodSplat(lc, x, y, r, ang, seed, pal, alpha) {
+    const rnd = bloodMulberry((seed | 0) * 7919 + 11);
+    const cx = x / BLOOD_CELL, cy = y / BLOOD_CELL, R = r / BLOOD_CELL;
+    const ca = Math.cos(ang), sa = Math.sin(ang), spreadX = 1.9, maxR = R * spreadX + 8;
+    const lobes = bloodSplatLobes(rnd, ang, R, spreadX);
+    const drops = bloodSplatDrops(rnd, ang, R, spreadX);
+    const a = alpha == null ? 1 : alpha;
+    if (lc.globalAlpha !== a) lc.globalAlpha = a;
+    for (let gy = Math.max(0, Math.floor(cy - maxR * 2)); gy <= Math.min(BLOOD_GH - 1, Math.ceil(cy + maxR * 2)); gy++) {
+      for (let gx = Math.max(0, Math.floor(cx - maxR)); gx <= Math.min(BLOOD_GW - 1, Math.ceil(cx + maxR)); gx++) {
+        bloodSplatPixel(lc, gx, gy, cx, cy, ca, sa, ang, seed, R, pal, lobes, drops);
+      }
+    }
+    bloodSplatSpecks(lc, rnd, cx, cy, R, ang, spreadX, pal);
+    lc.globalAlpha = 1;
+  }
+  function clearGroundBlood() {
+    if (bloodGroundCv) { const lc = bloodGroundCv.getContext('2d'); lc.clearRect(0, 0, BLOOD_GW, BLOOD_GH); }
+    bloodGroundSig = ''; bloodGroundArena = -1;
+  }
+  /* Ground blood: stamped once into one third-scale floor canvas, rebuilt
+     only when a mark lands or changes fade band, then blitted once per frame. */
+  function groundBloodAlpha(s) {
+    if (s.band <= 0) return 1;
+    return Math.max(0.16, s.band / 5);
+  }
+  function groundBloodRedraw(lc, pool) {
+    lc.clearRect(0, 0, BLOOD_GW, BLOOD_GH);
+    for (let i = 0; i < pool.length; i++) {
+      const s = pool[i];
+      if (!s.on) continue;
+      stampBloodSplat(lc, s.x, s.y, s.r, s.ang, s.seed, BLOOD_SPLAT_PAL[s.kind] || BLOOD_SPLAT_PAL.foe, groundBloodAlpha(s));
+    }
+  }
+  function drawGroundBlood(c, pool, state, arena) {
+    if (!pool) return;
+    if (!state) return;
+    const a = arena == null ? -1 : arena | 0;
+    if (a !== bloodGroundArena) { bloodGroundArena = a; bloodGroundSig = ''; }
+    const sig = state.serial + '|' + state.alive + '|' + state.bandSum + '|' + a;
+    bloodGroundCv = bloodBuf(bloodGroundCv, BLOOD_GW, BLOOD_GH);
+    const lc = bloodGroundCv.getContext('2d');
+    lc.imageSmoothingEnabled = false;
+    if (!state.alive) {
+      if (bloodGroundSig !== '') { lc.clearRect(0, 0, BLOOD_GW, BLOOD_GH); bloodGroundSig = ''; }
+      return;
+    }
+    if (sig !== bloodGroundSig) { groundBloodRedraw(lc, pool); bloodGroundSig = sig; }
+    c.save();
+    c.imageSmoothingEnabled = false;
+    c.drawImage(bloodGroundCv, 0, 0, BLOOD_GW, BLOOD_GH, 0, 0, BLOOD_GW * BLOOD_CELL, BLOOD_GH * BLOOD_CELL);
+    c.restore();
+  }
+  /* Mid-air drops: 3x3 px blocks (1 low-res cell), larger 6x6 px blocks
+     (2 cells) for heavy, critical and boss hits. Drawn above the fighters. */
+  function bloodPoolAny(pool) {
+    for (let i = 0; i < pool.length; i++) if (pool[i].on) return true;
+    return false;
+  }
+  function bloodAirCellIsBig(d) {
+    if (d.big) return true;
+    if (d.kind === 'boss') return true;
+    return d.size >= 5.2;
+  }
+  function drawBloodAirDrop(lc, d) {
+    const cell = bloodAirCellIsBig(d) ? 2 : 1;
+    const px = Math.round(d.x / BLOOD_CELL - cell / 2), py = Math.round(d.y / BLOOD_CELL - cell / 2);
+    lc.fillStyle = d.col || '#c21c12';
+    lc.fillRect(px, py, cell, cell);
+    if (cell === 2) { lc.fillStyle = 'rgba(255,140,100,.55)'; lc.fillRect(px, py, 1, 1); }
+  }
+  function drawBloodAir(c, pool) {
+    if (!pool) return;
+    if (!bloodPoolAny(pool)) return;
+    bloodAirCv = bloodBuf(bloodAirCv, BLOOD_GW, BLOOD_GH);
+    const lc = bloodAirCv.getContext('2d');
+    lc.clearRect(0, 0, BLOOD_GW, BLOOD_GH);
+    for (let i = 0; i < pool.length; i++) {
+      if (!pool[i].on) continue;
+      drawBloodAirDrop(lc, pool[i]);
+    }
+    c.save();
+    c.imageSmoothingEnabled = false;
+    c.drawImage(bloodAirCv, 0, 0, BLOOD_GW, BLOOD_GH, 0, 0, BLOOD_GW * BLOOD_CELL, BLOOD_GH * BLOOD_CELL);
+    c.restore();
+  }
+  /* Backwards-compatible entry point: with no layer it draws both layers. */
+  function drawBlood(c, pool, layer, groundPool, groundState, arena) {
+    if (layer === 'air') { drawBloodAir(c, pool); return; }
+    if (groundPool && groundState) drawGroundBlood(c, groundPool, groundState, arena);
+    if (layer !== 'ground') drawBloodAir(c, pool);
+  }
+
+  /* ---- Arena tint (HANDOFF A4) ----
+     One screen-size overlay drawn after the game frame and before DOM UI/CRT.
+     Pass 1: accent 18% soft-light. Pass 2: accent 6% overlay. Edge wash:
+     radial vignette (640,430) 240..780 in accent darkened 55% at 34%
+     alpha, multiply. Cross-fades in 0.4 s; static under reduced motion. */
+  const ARENA_TINT_ACCENTS = ['#ff8a45', '#8fd8ff', '#5fe0c8', '#ff6a3a', '#f2c94c'];
+  const TINT_ALPHA_SOFT = 0.18, TINT_ALPHA_OVERLAY = 0.06, TINT_FADE_MS = 400;
+  const TINT_EDGE_CX = 640, TINT_EDGE_CY = 430, TINT_EDGE_INNER = 240, TINT_EDGE_OUTER = 780;
+  const TINT_EDGE_STOP = 0.72, TINT_EDGE_ALPHA = 0.34, TINT_EDGE_DARKEN = 0.55;
+  function tintHexRgb(h) {
+    const m = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(String(h || '').trim());
+    if (!m) return [255, 138, 69];
+    let s = m[1];
+    if (s.length === 3) s = s[0] + s[0] + s[1] + s[1] + s[2] + s[2];
+    return [parseInt(s.slice(0, 2), 16), parseInt(s.slice(2, 4), 16), parseInt(s.slice(4, 6), 16)];
+  }
+  function arenaTintColorAt(arena, prevArena, k) {
+    const to = ARENA_TINT_ACCENTS[arena] || ARENA_TINT_ACCENTS[0];
+    const from = prevArena == null ? to : (ARENA_TINT_ACCENTS[prevArena] || ARENA_TINT_ACCENTS[0]);
+    return mixHex(from, to, clamp(k == null ? 1 : k, 0, 1));
+  }
+  function drawArenaTint(c, accent) {
+    const col = accent || ARENA_TINT_ACCENTS[0];
+    const [r, g, b] = tintHexRgb(col);
+    c.save();
+    c.globalAlpha = 1;
+    c.globalCompositeOperation = 'soft-light';
+    c.fillStyle = `rgba(${r},${g},${b},${TINT_ALPHA_SOFT})`;
+    c.fillRect(0, 0, W, H);
+    c.globalCompositeOperation = 'overlay';
+    c.fillStyle = `rgba(${r},${g},${b},${TINT_ALPHA_OVERLAY})`;
+    c.fillRect(0, 0, W, H);
+    const dr = Math.round(r * (1 - TINT_EDGE_DARKEN)), dg = Math.round(g * (1 - TINT_EDGE_DARKEN)), db = Math.round(b * (1 - TINT_EDGE_DARKEN));
+    const vg = c.createRadialGradient(TINT_EDGE_CX, TINT_EDGE_CY, TINT_EDGE_INNER, TINT_EDGE_CX, TINT_EDGE_CY, TINT_EDGE_OUTER);
+    vg.addColorStop(0, `rgba(${r},${g},${b},0)`);
+    vg.addColorStop(TINT_EDGE_STOP, `rgba(${r},${g},${b},0)`);
+    vg.addColorStop(1, `rgba(${dr},${dg},${db},${TINT_EDGE_ALPHA})`);
+    c.globalCompositeOperation = 'multiply';
+    c.fillStyle = vg; c.fillRect(0, 0, W, H);
+    c.globalCompositeOperation = 'source-over';
     c.restore();
   }
 
@@ -5550,7 +5810,7 @@
     build() { buildBackground(); buildGrunge(); if (IB.ArenaArt && IB.ArenaArt.buildAll) IB.ArenaArt.buildAll(); buildGrungeOverlays(); },
     drawBackdrop, drawWeather, drawGroundFx, drawTelegraph, drawRing, drawGhost,
     drawMarkerRim, drawMarkerRingRim, drawBossSpawnFx,
-    drawPlayer, drawBoss, drawBreath, drawProjectile, drawParticle, drawParticles, drawBlood, drawFloatingTexts, drawBanner, clampDrawPointToArena,
+    drawPlayer, drawBoss, drawBreath, drawProjectile, drawParticle, drawParticles, drawBlood, drawBloodAir, drawGroundBlood, clearGroundBlood, stampBloodSplat, BLOOD_SPLAT_PAL, BLOOD_CELL, BLOOD_GY, softMarkerCtx, softMarkerColor, softMarkerGet, softMarkerSet, softMarkerGradFn, MARKER_ALPHA_SCALE, MARKER_WIDTH_SCALE, MARKER_MIN_WIDTH, MARKER_RIM_ALPHA, GUARD_BACKING_ALPHA, GUARD_BACKING_WIDTH_SCALE, ARENA_TINT_ACCENTS, TINT_ALPHA_SOFT, TINT_ALPHA_OVERLAY, TINT_FADE_MS, TINT_EDGE_CX, TINT_EDGE_CY, TINT_EDGE_INNER, TINT_EDGE_OUTER, TINT_EDGE_STOP, TINT_EDGE_ALPHA, TINT_EDGE_DARKEN, arenaTintColorAt, drawArenaTint, drawFloatingTexts, drawBanner, clampDrawPointToArena,
     drawPlayerAttack
   };
 })();

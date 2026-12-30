@@ -611,11 +611,49 @@
      fighting style, and the last card is a common boon 1 time in 4. Every
      boon in every pool still works with every weapon. */
   const BOON_POOLS = {
-    halvar: { own: [['sweep', 5], ['parry', 4], ['whetstone', 2], ['reach', 2], ['ruin', 2]], common: ['vigor', 'hide', 'boots', 'wind', 'thirst', 'bane', 'fury'] },
-    astrid: { own: [['pierce', 5], ['reach', 4], ['ruin', 2], ['fury', 2], ['wind', 2]], common: ['vigor', 'hide', 'boots', 'thirst', 'whetstone', 'bane'] },
-    sigrun: { own: [['stagger', 5], ['whetstone', 4], ['bane', 3], ['ruin', 2], ['reach', 2]], common: ['vigor', 'hide', 'boots', 'wind', 'thirst', 'fury'] },
-    bjorn: { own: [['counter', 5], ['fury', 4], ['boots', 3], ['wind', 2], ['thirst', 2]], common: ['vigor', 'hide', 'whetstone', 'ruin', 'bane', 'reach'] }
+    halvar: { own: [['sweep', 5], ['parry', 4], ['whetstone', 2], ['ruin', 2]], common: ['vigor', 'boots', 'wind', 'thirst', 'bane', 'fury', 'knockback'] },
+    astrid: { own: [['pierce', 5], ['reach', 4], ['ruin', 2], ['fury', 2], ['wind', 2]], common: ['vigor', 'hide', 'boots', 'thirst', 'bane', 'knockback'] },
+    sigrun: { own: [['stagger', 5], ['whetstone', 4], ['ruin', 2], ['reach', 2]], common: ['vigor', 'hide', 'boots', 'wind', 'thirst', 'fury', 'knockback'] },
+    bjorn: { own: [['counter', 5], ['fury', 4], ['boots', 3], ['wind', 2], ['thirst', 2]], common: ['vigor', 'hide', 'ruin', 'bane', 'reach', 'knockback'] }
   };
+
+  /* B4: one boon per stat per character. Boon stat sets list every stat a
+     boon changes. A character's own + common pool has no stat in two boons,
+     and boss upgrades stay inside their base boon's own stat set. */
+  const BOON_STATS = {
+    whetstone: ['damage'], pierce: ['damage'], counter: ['damage'],
+    sweep: ['reach', 'area'], reach: ['reach', 'area'],
+    parry: ['armour'], hide: ['armour'],
+    fury: ['attackSpeed'], boots: ['moveSpeed'], vigor: ['maxHealth'],
+    wind: ['dashRecharge'], thirst: ['healing'], ruin: ['criticalChance'],
+    bane: ['bossDamage'], stagger: ['stagger', 'bossDamage'], knockback: ['knockback']
+  };
+  const BOON_UPGRADE_STATS = {
+    whetstone: ['damage'], pierce: ['damage'], counter: ['damage'],
+    sweep: ['reach', 'area'], reach: ['reach', 'area'],
+    parry: ['armour'], hide: ['armour'],
+    fury: ['attackSpeed'], boots: ['moveSpeed'], vigor: ['maxHealth'],
+    wind: ['dashRecharge'], thirst: ['healing'], ruin: ['criticalChance'],
+    bane: ['bossDamage'], stagger: ['stagger', 'bossDamage'], knockback: ['knockback']
+  };
+  /* Removed duplicates for each class. Old saves map the removed id to the
+     kept boon for that class and keep every stack. */
+  const BOON_MERGES = {
+    halvar: { reach: 'sweep', hide: 'parry' },
+    astrid: { whetstone: 'pierce' },
+    sigrun: { bane: 'stagger' },
+    bjorn: { whetstone: 'counter' }
+  };
+  function boonStats(id) {
+    return Object.prototype.hasOwnProperty.call(BOON_STATS, id) ? BOON_STATS[id].slice() : [];
+  }
+  function remapBoonId(classId, id) {
+    const map = BOON_MERGES[classId];
+    return map && typeof id === 'string' && Object.prototype.hasOwnProperty.call(map, id) ? map[id] : id;
+  }
+  function remapBoonList(classId, list) {
+    return Array.isArray(list) ? list.map(id => remapBoonId(classId, id)) : [];
+  }
 
   /* A boon the player has not been offered yet is this many times as likely
      as one already seen. The base pool weights and the common-card rule stay
@@ -626,12 +664,12 @@
   const BOON_SYNERGIES = [
     { id: 'grindstoneFury', name: 'GRINDSTONE FURY', req: [['whetstone', 2], ['fury', 2]], power: .30 },
     { id: 'redFrenzy', name: 'RED FRENZY', req: [['thirst', 2], ['fury', 2]], power: .25 },
-    { id: 'shieldWall', name: 'SHIELD WALL', req: [['hide', 2], ['parry', 2]], power: .25 },
+    { id: 'shieldWall', name: 'SHIELD WALL', req: [['parry', 4]], power: .25 },
     { id: 'kingsbane', name: 'KINGSBANE', req: [['ruin', 2], ['bane', 2]], power: .30 },
-    { id: 'whirlwind', name: 'WHIRLWIND', req: [['reach', 3], ['sweep', 3]], power: .25 },
-    { id: 'giantFeller', name: 'GIANT FELLER', req: [['stagger', 2], ['bane', 2]], power: .25 },
+    { id: 'whirlwind', name: 'WHIRLWIND', req: [['sweep', 6]], power: .25 },
+    { id: 'giantFeller', name: 'GIANT FELLER', req: [['stagger', 4]], power: .25 },
     { id: 'windrider', name: 'WINDRIDER', req: [['boots', 2], ['wind', 2]], power: .25 },
-    { id: 'riposteMaster', name: 'RIPOSTE MASTER', req: [['counter', 2], ['parry', 2]], power: .25 },
+    { id: 'riposteMaster', name: 'RIPOSTE MASTER', req: [['counter', 4]], power: .25 },
     { id: 'skewer', name: 'SKEWER', req: [['pierce', 3], ['reach', 3]], power: .25 },
     { id: 'jarlsBulwark', name: "JARL'S BULWARK", req: [['vigor', 3], ['hide', 3]], power: .35 },
     { id: 'doomgrinder', name: 'DOOMGRINDER', req: [['whetstone', 2], ['fury', 2], ['ruin', 2]], power: .30 },
@@ -1477,15 +1515,32 @@
       nameMax: o.nameMax
     };
   }
-  function parseSaveUpgrades(raw, validUpgrades) {
+  function parseSaveMergeMap(o, classId) {
+    const map = BOON_MERGES[classId] || {};
+    const out = Object.create(null);
+    for (const from of Object.keys(map)) {
+      const to = map[from];
+      if (o.validUpgrades.has(to)) out[from] = to;
+    }
+    return out;
+  }
+  function mappedBoonId(id, mergeMap) {
+    return typeof id === 'string' && mergeMap && mergeMap[id] ? mergeMap[id] : id;
+  }
+  function parseSaveUpgrades(raw, validUpgrades, mergeMap) {
     const out = [];
     if (!Array.isArray(raw)) return out;
     const scanLimit = Math.min(raw.length, SAVE_UPGRADES_MAX * 4 + 64);
     for (let i = 0; i < scanLimit && out.length < SAVE_UPGRADES_MAX; i++) {
-      const id = raw[i];
+      const id = mappedBoonId(raw[i], mergeMap);
       if (validUpgrades.has(id)) out.push(id);
     }
     return out;
+  }
+  function parseSaveBoonUpgrades(raw, validIds, cap, mergeMap) {
+    if (!Array.isArray(raw)) return null;
+    const scan = raw.slice(0, Math.min(raw.length, cap * 4 + 64)).map(id => mappedBoonId(id, mergeMap));
+    return cleanBoonList(scan, validIds, cap);
   }
   function parseSaveName(o, s) {
     const oldName = typeof s.name === 'string' ? cleanPlayerName(s.name, o.nameMax) : '';
@@ -1515,7 +1570,9 @@
   }
   function buildParsedSave(o, s) {
     const nameInfo = parseSaveName(o, s);
-    const upgrades = parseSaveUpgrades(s.upgrades, o.validUpgrades);
+    const classId = parseSaveChoice(s.class, o.classIds, 'bjorn');
+    const mergeMap = parseSaveMergeMap(o, classId);
+    const upgrades = parseSaveUpgrades(s.upgrades, o.validUpgrades, mergeMap);
     const boonsSeen = cleanBoonList(s.boonsSeen, o.validIds, SAVE_UPGRADES_MAX);
     const boonsPicked = cleanBoonList(s.boonsPicked, o.validIds, SAVE_UPGRADES_MAX);
     const cycle = parseSaveCycle(s.cycle);
@@ -1528,7 +1585,7 @@
       name: nameInfo.nameRejected ? '' : nameInfo.oldName,
       nameRejected: nameInfo.nameRejected,
       discordId: nameInfo.nameRejected ? '' : cleanDiscordId(s.discordId),
-      class: parseSaveChoice(s.class, o.classIds, 'bjorn'),
+      class: classId,
       difficulty: parseSaveChoice(s.difficulty, o.diffIds, 'normal'),
       blood: s.blood !== false,
       crt: s.crt !== false,
@@ -1542,7 +1599,8 @@
       boonsPicked
     };
     if (typeof s.controlsShown === 'boolean') out.controlsShown = s.controlsShown;
-    if (Array.isArray(s.boonUpgrades)) out.boonUpgrades = cleanBoonList(s.boonUpgrades, o.validIds, 64);
+    const boonUpgrades = parseSaveBoonUpgrades(s.boonUpgrades, o.validIds, 64, mergeMap);
+    if (boonUpgrades) out.boonUpgrades = boonUpgrades;
     return out;
   }
   /**
@@ -1719,7 +1777,7 @@
   }
 
   return {
-    GYS, NAME_MAX, CHARGE_HOLD_DELAY, CHARGE_READY_WINDOW, CHARGE_WARN_TIME, BOON_SCALE, BOON_POOLS, BOON_UNSEEN_MULT, SAVE_VERSION, SAVE_UPGRADES_MAX, VOLUME_DEFAULT, MUSIC_VOLUME_DEFAULT, SFX_VOLUME_DEFAULT, GLASS_K, GLASS_K4, GLASS_INSET, GLASS_RADIUS, GLASS_BEZEL, STAGE_WAVES, STAGE_LIVE_CAP, stageWaveIndex, PLAYER_MID_Y, playerMidPoint,
+    GYS, NAME_MAX, CHARGE_HOLD_DELAY, CHARGE_READY_WINDOW, CHARGE_WARN_TIME, BOON_SCALE, BOON_POOLS, BOON_STATS, BOON_UPGRADE_STATS, BOON_MERGES, boonStats, remapBoonId, remapBoonList, BOON_UNSEEN_MULT, SAVE_VERSION, SAVE_UPGRADES_MAX, VOLUME_DEFAULT, MUSIC_VOLUME_DEFAULT, SFX_VOLUME_DEFAULT, GLASS_K, GLASS_K4, GLASS_INSET, GLASS_RADIUS, GLASS_BEZEL, STAGE_WAVES, STAGE_LIVE_CAP, stageWaveIndex, PLAYER_MID_Y, playerMidPoint,
     clamp, lerp, angDiff, formatScore, formatTime, escapeHtml, cleanPlayerName, cleanDiscordId, safeColor, normalizeRoomCode,
     resolvePlayerName, cleanParty, partyFromRun, freshSaga, canChangeClass, canChangeDifficulty, volumePanelKey,
     partyKey, leaderboardRunNote, inputSignature, needsFullSnapshot,
