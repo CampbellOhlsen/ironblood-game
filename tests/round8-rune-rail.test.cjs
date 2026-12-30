@@ -67,7 +67,8 @@ function optionsCtx() {
   const ctx = boons();
   const names = [
     'upgradeCardClass', 'upgradeCardOpenHtml', 'synergyNamesForBoon', 'synergiesFinishingFor',
-    'upgradeCardSynergyClass', 'upgradeFormOptionHtml',
+    'upgradeCardSynergyClass', 'upgradeFormOptionHtml', 'trialNumeral',
+    'passiveNameHtml', 'passiveNowLineHtml', 'passiveOptionHtml', 'passiveUpgradeOptionHtml',
     'upgradeOptionHtml', 'boonUpgradeEffectText'
   ];
   vm.runInContext(names.map(n => functionSource(n)).join('\n'), ctx);
@@ -122,12 +123,14 @@ test('every row uses its boon colour from UPGRADES[].color for the bar, border, 
     whetstone: '#ffb066', fury: '#ff8a4a', boots: '#b7e36b', reach: '#7fd6ff', vigor: '#ffd166',
     wind: '#d9c8ff', thirst: '#ff7777', ruin: '#ffe27a', hide: '#a9b6bf', bane: '#ff9d5c',
     sweep: '#ffe08a', parry: '#9fd8ff', pierce: '#7ff0d0', stagger: '#ffb56a', counter: '#b7e36b',
-    knockback: '#f0a35e'
+    knockback: '#f0a35e',
+    skaldsEdge: '#a9c4dc', whirlingSteel: '#a9c4dc', gungnirsShade: '#d9b566', spearGrove: '#d9b566',
+    dancingAxe: '#d16a38', emberAxeRing: '#d16a38', fenrirsFang: '#c9655a', stompShockwave: '#c9655a'
   };
   const api = boons().api;
   const sword = api.WEAPONS.sword;
   const ctx = optionsCtx();
-  assert.equal(api.UPGRADES.length, 16);
+  assert.equal(api.UPGRADES.length, 24);
   for (const u of api.UPGRADES) {
     assert.equal(u.color, expected[u.id], u.id + ' keeps its colour');
     const out = ctx.upgradeOptionHtml(u.id, 0, { upgrades: [], upgradePick: null }, sword, false);

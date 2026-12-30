@@ -346,6 +346,27 @@
     c.restore();
     return true;
   }
+  /* Passive boon projectiles: the real 16x16 fx strip drawn at 32x32 px with
+     nearest-neighbour sampling, lifted to weapon height. No glow, trail or
+     shadow is drawn, and no colour is added except the cached crimson palette
+     sheet used by Fenrir's Fang. */
+  const PASSIVE_DRAW_LIFT = 52;
+  function drawPassiveProjectile(c, p) {
+    const id = p.fx;
+    const sh = SHEETS[id];
+    if (!sh || !loaded[id]) return false;
+    const sheet = sheetFor(id, p.tint || null);
+    if (!sheet) return false;
+    const f = frameOf(id, p.age || 0);
+    const ang = Math.atan2(Math.sin(p.ang || 0) * GYS, Math.cos(p.ang || 0));
+    c.save();
+    c.imageSmoothingEnabled = false;
+    c.translate(p.x, p.y - PASSIVE_DRAW_LIFT);
+    c.rotate(ang);
+    c.drawImage(sheet, f * sh.fw, 0, sh.fw, sh.fh, -16, -16, 32, 32);
+    c.restore();
+    return true;
+  }
   function projectileAngle(p) {
     const vx = p.vx || 0, vy = p.vy || 0;
     // Screen travel angle (vy already includes the floor squash) so the art
@@ -609,6 +630,7 @@
     draw,
     drawProjectileShadow,
     drawProjectile,
+    drawPassiveProjectile,
     drawRing,
     drawTelegraphUnder,
     drawTelegraphOver,

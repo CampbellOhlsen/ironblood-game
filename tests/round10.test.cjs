@@ -274,6 +274,7 @@ test('round 10: two lethal boss hits in the same frame kill and finish once', ()
     telegraphs: [{}],
     rings: [{}],
     emberBurst() {}, smokePuff() {}, shardBurst() {}, spawnDust() {},
+    clearPassivesOnBossDeath() {},
     endGame(v) { env.__end = v; env.game.state = 'ended'; },
     beginUpgradePhase() { env.__upg = (env.__upg || 0) + 1; env.game.state = 'upgrade'; }
   };

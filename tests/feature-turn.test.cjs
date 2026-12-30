@@ -255,7 +255,7 @@ test('boss replay is its own solo option, lists only beaten bosses and changes n
   const recordCalls = [];
   const save = { upgrades: ['old'], boonUpgrades: [], highestBoss: 2, class: 'bjorn' };
   let writes = 0;
-  const ctx2 = load(['pushSavedUpgrade', 'localPickerFor', 'saveSoloKeptPick', 'saveSoloWavePick', 'recordEndRun', 'recordEndRunForInfo', 'endScreenCanPost'], {
+  const ctx2 = load(['pushSavedUpgrade', 'localPickerFor', 'saveSoloBossUpgrade', 'saveSoloKeptPick', 'saveSoloWavePick', 'recordEndRun', 'recordEndRunForInfo', 'endScreenCanPost'], {
     Core,
     game: { practice: 0, roundIndex: 2, cycle: 1, difficulty: 'normal' },
     net: { mode: 'solo' }, save, BOSS_COUNT: 10, UPGRADE_BY_ID: { whetstone: {}, fury: {} },
@@ -506,7 +506,7 @@ test('wave clear opens a boon choice and resumes into the next wave or the boss 
 
   // Boss reward upgrade pick saves to boonUpgrades and advances the saga.
   let writes2 = 0;
-  const ctx4 = load(['pushSavedUpgrade', 'localPickerFor', 'saveSoloKeptPick'], {
+  const ctx4 = load(['pushSavedUpgrade', 'localPickerFor', 'saveSoloBossUpgrade', 'saveSoloKeptPick'], {
     Core, net: { mode: 'solo' }, game: { practice: null, roundIndex: 2 }, BOSS_COUNT: 10,
     save: { upgrades: ['whetstone', 'fury'], boonUpgrades: [], highestBoss: 2 },
     UPGRADE_BY_ID: { whetstone: {}, fury: {}, vigor: {} }, remapUpgradeChoiceFor: (p, id) => id, writeSave() { writes2++; }
@@ -525,11 +525,11 @@ test('wave clear opens a boon choice and resumes into the next wave or the boss 
 
 /* ---------------- boons and boss upgrades ---------------- */
 
-test('all 16 boons have powerful upgraded forms that change their effects', () => {
+test('all 24 boons have powerful upgraded forms that change their effects', () => {
   const api = boons().api;
-  assert.equal(api.UPGRADES.length, 16);
-  assert.equal(api.UPGRADE_IDS.length, 16);
-  assert.equal(api.UPGRADE_CHOICE_IDS.length, 32);
+  assert.equal(api.UPGRADES.length, 24);
+  assert.equal(api.UPGRADE_IDS.length, 24);
+  assert.equal(api.UPGRADE_CHOICE_IDS.length, 48);
   const checks = {
     whetstone: (u, b) => Math.abs((u.dmg - b.dmg) - 0.5) < 1e-9,
     fury: (u, b) => Math.abs((u.atkSpd - b.atkSpd) - 0.45) < 1e-9 && Math.abs(u.speed - b.speed) < 1e-9,
@@ -546,16 +546,25 @@ test('all 16 boons have powerful upgraded forms that change their effects', () =
     pierce: (u, b) => Math.abs((u.pierce - b.pierce) - 0.4) < 1e-9 && Math.abs(u.atkSpd - b.atkSpd) < 1e-9,
     stagger: (u, b) => Math.abs((u.stagger - b.stagger) - 0.3) < 1e-9 && Math.abs((u.staggerBoss - b.staggerBoss) - 0.15) < 1e-9 && Math.abs((u.bane - b.bane) - 0.5) < 1e-9,
     counter: (u, b) => Math.abs((u.counter - b.counter) - 0.4) < 1e-9 && u.counterTUp === true,
-    knockback: (u, b) => Math.abs((u.knockback - b.knockback) - 0.6) < 1e-9 && u.knockStagger === true
+    knockback: (u, b) => Math.abs((u.knockback - b.knockback) - 0.6) < 1e-9 && u.knockStagger === true,
+    skaldsEdge: (u, b) => u.passiveProjectile.damage > b.passiveProjectile.damage && u.passiveProjectile.knockback > b.passiveProjectile.knockback,
+    whirlingSteel: (u, b) => u.passiveZone.damage > b.passiveZone.damage && u.passiveZone.radius > b.passiveZone.radius,
+    gungnirsShade: (u, b) => u.passiveProjectile.pierces === 1 && u.passiveProjectile.damage > b.passiveProjectile.damage && u.passiveProjectile.knockback > b.passiveProjectile.knockback,
+    spearGrove: (u, b) => u.passiveZone.radius > b.passiveZone.radius && u.passiveZone.knockback > b.passiveZone.knockback,
+    dancingAxe: (u, b) => u.passiveProjectile.damage > b.passiveProjectile.damage && u.passiveProjectile.interval < b.passiveProjectile.interval,
+    emberAxeRing: (u, b) => u.passiveZone.radius > b.passiveZone.radius && u.passiveZone.knockback > b.passiveZone.knockback,
+    fenrirsFang: (u, b) => u.passiveProjectile.interval < b.passiveProjectile.interval && u.passiveProjectile.damage > b.passiveProjectile.damage,
+    stompShockwave: (u, b) => u.passiveZone.damage > b.passiveZone.damage && u.passiveZone.radius > b.passiveZone.radius
   };
   for (const id of api.UPGRADE_IDS) {
     const up = api.BOON_UPGRADES[id];
     assert.ok(up, id + ' has an upgraded form');
-    assert.ok(up.power > 0.2, id + ' upgrade adds real boon power');
+    if (Core.passiveBoonIs(id)) assert.ok(Number.isFinite(up.power), id + ' passive boss upgrade has a power field');
+    else assert.ok(up.power > 0.2, id + ' upgrade adds real boon power');
     const desc = typeof up.desc === 'function' ? up.desc(api.WEAPONS.sword) : up.desc;
     assert.ok(typeof desc === 'string' && desc.length > 10, id + ' upgrade has new effect text');
     const base = api.statsFor([id], null, []);
-    const upgraded = api.statsFor([id], null, [id]);
+    const upgraded = Core.passiveBoonIs(id) ? api.statsFor([id, id], null, []) : api.statsFor([id], null, [id]);
     assert.ok(checks[id], 'stat check exists for ' + id);
     assert.equal(checks[id](upgraded, base), true, id + ' upgrade changes its effect');
     assert.equal(api.isBoonUpgradeChoice('up:' + id), true);
@@ -567,6 +576,13 @@ test('all 16 boons have powerful upgraded forms that change their effects', () =
     const base = api.statsFor([id], null, []);
     const p = { upgrades: [id], boonUpgrades: [], classId: null, stats: base, maxHp: 100 + base.hp, hp: 100 + base.hp, dead: false };
     api.applyUpgrade(p, 'up:' + id);
+    if (Core.passiveBoonIs(id)) {
+      // A passive boss upgrade adds one stack, so the boon id repeats and boonUpgrades stays empty.
+      assert.deepEqual(p.upgrades, [id, id]);
+      assert.deepEqual(p.boonUpgrades, []);
+      assert.notEqual(JSON.stringify(p.stats), JSON.stringify(base));
+      continue;
+    }
     assert.deepEqual(p.upgrades, [id]);
     assert.deepEqual(p.boonUpgrades, [id]);
     api.applyUpgrade(p, 'up:' + id);
@@ -581,7 +597,7 @@ test('all 16 boons have powerful upgraded forms that change their effects', () =
 
 test('boss rewards offer only upgrades for boons the player already holds', () => {
   const offered = [];
-  const ctx = load(['bossUpgradeChoicesFor', 'applyBossUpgradeOffers'], {
+  const ctx = load(['bossUpgradeChoicesFor', 'bossUpgradeOfferable', 'applyBossUpgradeOffers'], {
     Core, Math, UPGRADE_BY_ID: { whetstone: {}, fury: {}, vigor: {}, reach: {}, ruin: {} },
     markBoonOffered: (p, ups) => offered.push(ups.join(','))
   });

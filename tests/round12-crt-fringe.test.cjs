@@ -165,8 +165,8 @@ test('CRT overlay is one fixed top layer with faint scanlines, vignette, edge sh
   assert.equal(/\.png|\.jpg|canvas/i.test(crt[1] + roll[1]), false, 'CRT scanlines/vignette/roll are CSS, not a fixed image or canvas');
 });
 
-test('colour fringe uses a radial 0.15% channel split, stays static and has no hit burst', () => {
-  assert.match(game, /const FRINGE_MAX_SPLIT = 0\.0015;/);
+test('colour fringe uses a radial 0.075% channel split, stays static and has no hit burst', () => {
+  assert.match(game, /const FRINGE_MAX_SPLIT = 0\.00075;/);
   const filter = /<filter id="ibFringeFilter"[\s\S]*?<\/filter>/.exec(html);
   assert.ok(filter, 'ibFringeFilter SVG filter exists');
   const f = filter[0];
@@ -178,8 +178,8 @@ test('colour fringe uses a radial 0.15% channel split, stays static and has no h
   assert.match(f, /values="0 0 0 0 0  0 0 0 0 0  0 0 1 0 0  0 0 0 1 0"/, 'blue channel matrix');
   const disps = Array.from(f.matchAll(/<feDisplacementMap id="(ibFringe(?:Red|Blue))" in="[^"]+" in2="fringeMap" scale="([^"]+)" xChannelSelector="R" yChannelSelector="G" edgeMode="duplicate"/g));
   assert.equal(disps.length, 2, 'two radial displacement maps (red out, blue in)');
-  assert.equal(disps[0][2], '1.92');
-  assert.equal(disps[1][2], '-1.92');
+  assert.equal(disps[0][2], '0.96');
+  assert.equal(disps[1][2], '-0.96');
   assert.match(f, /<feComposite in="fringeRedShift" in2="fringeGreen" operator="arithmetic" k1="0" k2="1" k3="1" k4="0"/);
   assert.match(f, /<feComposite in="fringeRG" in2="fringeBlueShift" operator="arithmetic"/);
   assert.equal(/feGaussianBlur|filter="blur|blur\(/i.test(f), false, 'no blur in the fringe filter');
@@ -203,7 +203,7 @@ test('colour fringe uses a radial 0.15% channel split, stays static and has no h
     document: { createElement(tag) { assert.equal(tag, 'canvas'); return fakeCanvas; } }
   };
   vm.createContext(ctx);
-  vm.runInContext('const FRINGE_MAX_SPLIT = 0.0015;\n' + functionSource('fringeMapDataUrl'), ctx);
+  vm.runInContext('const FRINGE_MAX_SPLIT = 0.00075;\n' + functionSource('fringeMapDataUrl'), ctx);
   const url = ctx.fringeMapDataUrl(5, 5);
   assert.equal(url, 'data:image/png;base64,FAKE');
   assert.equal(canvasStore.type, 'image/png');
@@ -214,7 +214,7 @@ test('colour fringe uses a radial 0.15% channel split, stays static and has no h
   assert.ok(px(2, 0)[1] < 128 && px(2, 4)[1] > 128, 'top/bottom pixels point outward on Y');
   assert.ok(px(0, 0)[0] < px(4, 0)[0] && px(0, 4)[0] < px(4, 4)[0], 'corner vectors are radial both ways');
 
-  // updateFringeFilter scales the split with the viewport: 0.15% of the larger side.
+  // updateFringeFilter scales the split with the viewport: 0.075% of the larger side.
   const makeEl = () => ({ attrs: {}, setAttribute(k, v) { this.attrs[k] = String(v); }, getAttribute(k) { return this.attrs[k]; }, setAttributeNS(ns, k, v) { this.attrs[k] = String(v); } });
   const els = { ibFringeMap: makeEl(), ibFringeRed: makeEl(), ibFringeBlue: makeEl(), ibFringeFilter: makeEl() };
   const body = { classList: fakeClassList() };
@@ -223,21 +223,21 @@ test('colour fringe uses a radial 0.15% channel split, stays static and has no h
     document: { body, createElement() { return fakeCanvas; }, getElementById(id) { return els[id] || null; } }
   };
   vm.createContext(c2);
-  vm.runInContext('const FRINGE_MAX_SPLIT = 0.0015;\n' + functionSource('fringeMapDataUrl') + '\n' + functionSource('updateFringeFilter'), c2);
+  vm.runInContext('const FRINGE_MAX_SPLIT = 0.00075;\n' + functionSource('fringeReducedMotion') + '\n' + functionSource('fringeSplitScale') + '\n' + functionSource('fringeMapDataUrl') + '\n' + functionSource('updateFringeFilter'), c2);
   assert.equal(c2.updateFringeFilter(), true);
-  assert.equal(els.ibFringeRed.attrs.scale, '1.92');
-  assert.equal(els.ibFringeBlue.attrs.scale, '-1.92');
-  assert.equal(els.ibFringeFilter.attrs['data-split'], '1.92');
+  assert.equal(els.ibFringeRed.attrs.scale, '0.96');
+  assert.equal(els.ibFringeBlue.attrs.scale, '-0.96');
+  assert.equal(els.ibFringeFilter.attrs['data-split'], '0.96');
   assert.equal(els.ibFringeMap.attrs.href, 'data:image/png;base64,FAKE');
   assert.equal(body.classList.contains('fringe-ready'), true);
   c2.window.innerWidth = 2560; c2.window.innerHeight = 1440;
   assert.equal(c2.updateFringeFilter(), true);
-  assert.equal(els.ibFringeRed.attrs.scale, '3.84', '2560 wide = 0.15% split');
-  assert.equal(els.ibFringeBlue.attrs.scale, '-3.84');
+  assert.equal(els.ibFringeRed.attrs.scale, '1.92', '2560 wide = 0.075% split');
+  assert.equal(els.ibFringeBlue.attrs.scale, '-1.92');
   c2.window.innerWidth = 844; c2.window.innerHeight = 390;
   assert.equal(c2.updateFringeFilter(), true);
-  assert.equal(els.ibFringeRed.attrs.scale, '1.27', '844 wide = 0.15% split');
-  assert.equal(els.ibFringeBlue.attrs.scale, '-1.27');
+  assert.equal(els.ibFringeRed.attrs.scale, '0.63', '844 wide = 0.075% split');
+  assert.equal(els.ibFringeBlue.attrs.scale, '-0.63');
 });
 
 test('reduced motion stops the roll band and grain, keeps scanlines and vignette, and keeps the fringe static', () => {

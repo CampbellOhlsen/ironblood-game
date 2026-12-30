@@ -418,8 +418,8 @@ test('one whole-frame post pass carries warp and bloom with the renderer numbers
   // Warp: explicit pixel region, displacement map, no baked image asset.
   assert.match(wb, /filterUnits="userSpaceOnUse" x="0" y="0" width="1280" height="720" color-interpolation-filters="sRGB"/);
   assert.match(wb, /<feImage id="ibGlassMapWB" x="0" y="0" width="1280" height="720" preserveAspectRatio="none" result="map"\/>/);
-  assert.match(wb, /<feDisplacementMap id="ibGlassDispWB" in="SourceGraphic" in2="map" scale="192" xChannelSelector="R" yChannelSelector="G" edgeMode="duplicate" result="warped"\/>/);
-  assert.match(warp, /<feDisplacementMap id="ibGlassDispW" in="SourceGraphic" in2="map" scale="192"[^>]*\/>/);
+  assert.match(wb, /<feDisplacementMap id="ibGlassDispWB" in="SourceGraphic" in2="map" scale="64" xChannelSelector="R" yChannelSelector="G" edgeMode="duplicate" result="warped"\/>/);
+  assert.match(warp, /<feDisplacementMap id="ibGlassDispW" in="SourceGraphic" in2="map" scale="64"[^>]*\/>/);
   assert.equal(/feGaussianBlur|feColorMatrix/.test(warp), false, 'warp-only filter adds no bloom');
   // Bloom after the warp: threshold above 52% -> 9px blur -> screen back at 60%.
   assert.match(wb, /<feColorMatrix in="warped" type="matrix" values="2\.08333 0 0 0 -1\.08333  0 2\.08333 0 0 -1\.08333  0 0 2\.08333 0 -1\.08333  0 0 0 1 0" result="hi"\/>/);
@@ -467,27 +467,27 @@ test('post-pass map builder and resize update follow viewport size with a 2x res
     window: { innerWidth: 1280, innerHeight: 720 }
   };
   vm.createContext(ctx);
-  const names = ['glassByte', 'glassPostMapDataUrl', 'setGlassFilter', 'updateGlassPost'];
-  vm.runInContext('const GLASS_MAP_W = 160, GLASS_MAP_H = 90, GLASS_DISPLACE_REF = 192;\n' + names.map(n => functionSource(n)).join('\n'), ctx);
+  const names = ['glassByte', 'glassMapScale', 'glassPostMapDataUrl', 'setGlassFilter', 'updateGlassPost'];
+  vm.runInContext('const GLASS_MAP_W = 640, GLASS_MAP_H = 360, GLASS_MAP_RANGE = 64;\n' + names.map(n => functionSource(n)).join('\n'), ctx);
   assert.equal(ctx.updateGlassPost(), true);
   assert.equal(els.ibGlassWarpBloom.attrs.width, '1280');
   assert.equal(els.ibGlassWarpBloom.attrs.height, '720');
   assert.equal(els.ibGlassMapWB.attrs.width, '1280');
   assert.equal(els.ibGlassMapWB.attrs.height, '720');
   assert.equal(els.ibGlassMapWB.attrs.href, 'data:image/png;base64,GLASS');
-  assert.equal(els.ibGlassDispWB.attrs.scale, '192.000');
-  assert.equal(els.ibGlassDispW.attrs.scale, '192.000');
+  assert.equal(els.ibGlassDispWB.attrs.scale, '64.000');
+  assert.equal(els.ibGlassDispW.attrs.scale, '64.000');
   assert.equal(els.ibGlassBlurWB.attrs.stdDeviation, '9.000');
   assert.equal(els.ibGlassBlurB.attrs.stdDeviation, '9.000');
   assert.equal(els.glassFrame.attrs['data-post'], '1280x720');
   assert.equal(body.classList.contains('glass-ready'), true);
   // At 1280x720 the map centre is neutral (128) and the edge encodes an outward pull (> 128).
-  assert.equal(pixels[((45 * 160 + 80) * 4)], 128, 'centre R channel neutral');
-  assert.equal(pixels[((45 * 160 + 80) * 4) + 3], 255, 'map is opaque');
-  const rightEdgeR = pixels[((45 * 160 + 158) * 4)];
+  assert.equal(pixels[((180 * 640 + 320) * 4)], 128, 'centre R channel neutral');
+  assert.equal(pixels[((180 * 640 + 320) * 4) + 3], 255, 'map is opaque');
+  const rightEdgeR = pixels[((180 * 640 + 638) * 4)];
   assert.ok(rightEdgeR > 128, 'right edge pulls outward (R > 128)');
-  const leftEdgeR = pixels[((45 * 160 + 2) * 4)];
-  const rightMirrorR = pixels[((45 * 160 + 157) * 4)];
+  const leftEdgeR = pixels[((180 * 640 + 2) * 4)];
+  const rightMirrorR = pixels[((180 * 640 + 637) * 4)];
   assert.ok(leftEdgeR < 128, 'left edge pulls outward too (R < 128)');
   assert.equal(128 - leftEdgeR, rightMirrorR - 128, 'mirrored columns encode mirrored offsets');
 
@@ -495,7 +495,7 @@ test('post-pass map builder and resize update follow viewport size with a 2x res
   ctx.window.innerWidth = 2560; ctx.window.innerHeight = 1440;
   ctx.updateGlassPost();
   assert.equal(els.ibGlassWarpBloom.attrs.width, '2560');
-  assert.equal(els.ibGlassDispWB.attrs.scale, '384.000');
+  assert.equal(els.ibGlassDispWB.attrs.scale, '128.000');
   assert.equal(els.ibGlassBlurWB.attrs.stdDeviation, '18.000');
 
   // 844x390 phone: frame fits the viewport; blur scales with width, warp with height.
@@ -504,16 +504,16 @@ test('post-pass map builder and resize update follow viewport size with a 2x res
   assert.equal(els.ibGlassWarpBloom.attrs.width, '844');
   assert.equal(els.ibGlassWarpBloom.attrs.height, '390');
   assert.equal(els.ibGlassMapWB.attrs.width, '844');
-  assert.equal(els.ibGlassDispWB.attrs.scale, (192 * 390 / 720).toFixed(3));
+  assert.equal(els.ibGlassDispWB.attrs.scale, (64 * 844 / 1280).toFixed(3));
   assert.equal(els.ibGlassBlurWB.attrs.stdDeviation, (9 * 844 / 1280).toFixed(3));
   assert.equal(els.glassFrame.attrs['data-post'], '844x390');
 
   // Resolution cap: beyond 2x the pass stops growing (holds 60 fps on huge displays).
   ctx.window.innerWidth = 5120; ctx.window.innerHeight = 2880;
   ctx.updateGlassPost();
-  assert.equal(els.ibGlassDispWB.attrs.scale, '384.000', 'warp displacement cap at 2x');
+  assert.equal(els.ibGlassDispWB.attrs.scale, '128.000', 'warp displacement cap at 2x');
   assert.equal(els.ibGlassBlurWB.attrs.stdDeviation, '18.000', 'blur cap at 2x');
-  assert.match(game, /Math\.min\(2, scaleY\)/);
+  assert.match(game, /Math\.min\(2, Math\.max\(scaleX, scaleY\)\)/);
   assert.match(game, /Math\.min\(2, w \/ 1280\)/);
   assert.match(game, /window\.addEventListener\('resize', updateGlassPost\)/);
 });

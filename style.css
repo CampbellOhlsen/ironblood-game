@@ -6607,6 +6607,22 @@ body.touch #pause .press-hint { display: none; }
   text-transform: uppercase;
 }
 
+#upgrade .upgrade-passive-tag,
+#upgrade .upgrade-stack-num { color: #d9c49b; font-style: normal; }
+#upgrade .upgrade-card.passive-card .upgrade-kind { color: #b09e84; }
+#upgrade .upgrade-card.passive-upgrade .upgrade-name { font-size: 23px; letter-spacing: .01em; }
+#upgrade .upgrade-card.passive-upgrade .upgrade-plus { font-size: .58em; padding-top: 2px; }
+@media (max-width: 980px), (max-height: 470px) {
+  /* Passive plate detail stays readable on phone: wider plate, no clipping. */
+  #upgrade .upgrade-card.passive-card .upgrade-values { flex: 0 0 250px; width: 250px; max-width: 250px; }
+  #upgrade .upgrade-card.passive-card .upgrade-plate-detail { letter-spacing: 0; overflow: visible; text-overflow: clip; }
+  #upgrade .upgrade-card.passive-card .upgrade-name { letter-spacing: .01em; }
+  #upgrade .upgrade-card.passive-upgrade .upgrade-name { font-size: 14px; }
+  #upgrade .upgrade-card.passive-upgrade .upgrade-plus { font-size: .62em; padding-top: 1px; }
+  #upgrade .upgrade-card.passive-upgrade .upgrade-plate-detail { font-size: 10px; letter-spacing: 0; }
+  #upgrade .upgrade-card.passive-upgrade .upgrade-cta { flex: 0 0 78px; width: 78px; font-size: 13px; }
+}
+
 /* phone 844x390 touch: same three rows, no sideways or vertical scroll */
 @media (max-width: 980px), (max-height: 470px) {
   #upgrade { padding: 4px 0 2px; }

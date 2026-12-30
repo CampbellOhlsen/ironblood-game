@@ -267,8 +267,12 @@ test('round 2 integration: the real game flow plays from the menu through three 
   assert.equal(log.nextStage.stageActive, true);
   assert.ok(log.nextStage.enemies > 0);
   assert.equal(log.nextStage.highestBoss, 1);
-  assert.deepEqual(log.nextStage.upgrades, log.waves[2].after.saved, 'held boons carry into the next stage');
-  assert.equal(log.nextStage.boonUpgrades.length, 1, 'the boss reward is saved as a permanent boon upgrade');
+  const rewardId = log.bossReward.choices[0];
+  const rewardBoon = rewardId.slice(3);
+  const expectedUpgrades = log.waves[2].after.saved.slice();
+  if (Core.PASSIVE_BOONS[rewardBoon]) expectedUpgrades.push(rewardBoon);
+  assert.deepEqual(log.nextStage.upgrades, expectedUpgrades, 'held boons carry into the next stage; a passive boss reward adds one stack');
+  assert.equal(log.nextStage.boonUpgrades.length, Core.PASSIVE_BOONS[rewardBoon] ? 0 : 1, 'normal boss reward is saved as a permanent boon upgrade; a passive stacks in upgrades');
 });
 
 test('round 2: malformed guest snapshots clamp slots and sanitize every entity without throwing', () => {

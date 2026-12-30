@@ -5663,6 +5663,141 @@
     if (layer !== 'ground') drawBloodAir(c, pool);
   }
 
+  /* ---- Passive boon damage zones ----
+     A floor-plane pixel ring in the class colour around the player, squashed
+     0.40, with themed marks: blade notches (Halvar), rune spear tips (Astrid),
+     drifting embers and axe afterimages (Sigrun), broken crack ticks and dust
+     (Bjorn). Pulses subtly on each tick; static under reduced motion. */
+  function passiveZoneBlock(c, x, y, px, col) {
+    const gx = Math.round(x / px) * px - px * .5, gy = Math.round(y / px) * px - px * .5;
+    c.fillStyle = col;
+    c.fillRect(gx, gy, px, px);
+  }
+  function passiveZoneRing(c, cx, cy, rad, gy, px, col, alpha, skip) {
+    const circ = TAU * rad * Math.max(.4, (1 + gy) * .5) * 1.08;
+    const steps = Math.max(36, Math.ceil(circ / (px * .92)));
+    c.globalAlpha = alpha;
+    for (let i = 0; i < steps; i++) {
+      const a = i / steps * TAU;
+      if (skip && skip(a)) continue;
+      passiveZoneBlock(c, cx + Math.cos(a) * rad, cy + Math.sin(a) * rad * gy, px, col);
+    }
+    c.globalAlpha = 1;
+  }
+  function passiveZoneEmbers(c, cx, cy, r, gy, t, calm, hot) {
+    for (let i = 0; i < 12; i++) {
+      const a = i * 2.399 + .7, rr = r * (.32 + ((i * 29) % 55) / 100);
+      const drift = calm ? 0 : ((t * (14 + (i % 4) * 5) + i * 17) % 44);
+      const x = cx + Math.cos(a) * rr, y = cy + Math.sin(a) * rr * gy - 8 - drift * .5;
+      const px = i % 3 === 0 ? 4 : 3;
+      passiveZoneBlock(c, x, y, px, i % 4 === 0 ? hot : 'rgba(255,176,104,.78)');
+    }
+  }
+  function passiveZoneBladeMarks(c, cx, cy, r, gy, color, hot) {
+    // blade marks: short bright steel strokes just outside the ring
+    for (let k = 0; k < 8; k++) {
+      const a = k / 8 * TAU + .42, ca = Math.cos(a), sa = Math.sin(a), px = -sa, py = ca;
+      for (let j = -1; j <= 1; j++) {
+        const rr = r + 9;
+        passiveZoneBlock(c, cx + ca * rr + px * j * 7, cy + (sa * rr + py * j * 7) * gy, 4, j === 0 ? hot : color);
+      }
+    }
+  }
+  function passiveZoneSpearMarks(c, cx, cy, r, gy, color, hot) {
+    // rune spear tips pointing up around the ring
+    for (let k = 0; k < 6; k++) {
+      const a = k / 6 * TAU + Math.PI / 6;
+      const bx = cx + Math.cos(a) * (r + 5), by = cy + Math.sin(a) * (r + 5) * gy;
+      passiveZoneBlock(c, bx, by - 11, 4, hot);
+      passiveZoneBlock(c, bx - 4, by - 7, 4, hot);
+      passiveZoneBlock(c, bx + 4, by - 7, 4, hot);
+      passiveZoneBlock(c, bx, by - 3, 4, color);
+    }
+    for (let k = 0; k < 4; k++) {
+      const a = k / 4 * TAU + Math.PI / 4, rr = r * .52;
+      const x = cx + Math.cos(a) * rr, y = cy + Math.sin(a) * rr * gy;
+      passiveZoneBlock(c, x, y - 4, 3, 'rgba(255,224,150,.62)');
+      passiveZoneBlock(c, x - 4, y, 3, 'rgba(255,224,150,.5)');
+      passiveZoneBlock(c, x + 4, y, 3, 'rgba(255,224,150,.5)');
+      passiveZoneBlock(c, x, y + 4, 3, 'rgba(255,224,150,.62)');
+    }
+  }
+  function passiveZoneAxeMarks(c, cx, cy, r, gy, color, hot, t, calm) {
+    // axe afterimages circling the ring plus floating embers
+    for (let k = 0; k < 4; k++) {
+      const base = k / 4 * TAU + (calm ? 0 : t * .22);
+      for (let j = -2; j <= 2; j++) {
+        const a = base + j * .06;
+        passiveZoneBlock(c, cx + Math.cos(a) * (r + 8 - Math.abs(j) * 1.5), cy + Math.sin(a) * (r + 8 - Math.abs(j) * 1.5) * gy, 4, j === 0 ? hot : color);
+        const a2 = base + Math.PI / 4 + j * .05;
+        passiveZoneBlock(c, cx + Math.cos(a2) * (r - 9), cy + Math.sin(a2) * (r - 9) * gy, 3, 'rgba(255,150,80,.55)');
+      }
+    }
+    passiveZoneEmbers(c, cx, cy, r, gy, t, calm, hot);
+  }
+  function passiveZoneCrackMarks(c, cx, cy, r, gy, color, hot, t, calm) {
+    // broken ring with short zigzag cracks and dust motes
+    for (let k = 0; k < 8; k++) {
+      const a = k / 8 * TAU + .2, ca = Math.cos(a), sa = Math.sin(a), px = -sa, py = ca;
+      for (let j = 0; j < 4; j++) {
+        const rr = r - 12 + j * 8, side = j % 2 ? 4 : -4;
+        passiveZoneBlock(c, cx + ca * rr + px * side, cy + (sa * rr + py * side) * gy, 4, j === 3 ? hot : color);
+      }
+    }
+    for (let k = 0; k < 9; k++) {
+      const a = k * 2.17 + .4, rr = r * (.34 + ((k * 31) % 48) / 100);
+      const drift = calm ? 0 : (t * 9 + k * 11) % 24;
+      passiveZoneBlock(c, cx + Math.cos(a) * rr, cy + Math.sin(a) * rr * gy - 6 - drift * .4, 3, 'rgba(214,176,150,.55)');
+    }
+  }
+  const PASSIVE_ZONE_MARK_DRAW = {
+    whirlingSteel: passiveZoneBladeMarks,
+    spearGrove: passiveZoneSpearMarks,
+    emberAxeRing: passiveZoneAxeMarks,
+    stompShockwave: passiveZoneCrackMarks
+  };
+  function passiveZoneMarks(c, z, cx, cy, r, gy, color, hot, t, calm) {
+    const fn = PASSIVE_ZONE_MARK_DRAW[z.id];
+    if (fn) fn(c, cx, cy, r, gy, color, hot, t, calm);
+  }
+  function passiveZoneSkip(id) {
+    if (id !== 'stompShockwave') return null;
+    return (a) => Math.sin(a * 3 + .6) > .86 || Math.sin(a * 5 + 2.1) > .90;
+  }
+  function passiveZoneLook(z) {
+    const def = IB.Core && IB.Core.PASSIVE_BOONS ? IB.Core.PASSIVE_BOONS[z.id] : null;
+    const color = z.color || (def && def.color) || '#d9c49b';
+    const calm = reducedMotion();
+    const pulse = calm ? 0 : clamp(z.pulse || 0, 0, 1);
+    return { color: color, hot: mixHex(color, '#ffffff', .35), pulse: pulse, calm: calm, skip: passiveZoneSkip(z.id), r: z.r * (1 + .022 * pulse) };
+  }
+  function drawPassiveZone(c, z, t) {
+    if (!z || !(z.r > 0)) return;
+    const look = passiveZoneLook(z);
+    const gy = .40, r = look.r, cx = z.x, cy = z.y, skip = look.skip;
+    c.save();
+    c.globalCompositeOperation = 'source-over';
+    // Respect the arena floor bounds: the ring and marks never draw over the rim.
+    c.beginPath();
+    c.ellipse(ARENA.cx, ARENA.cy, ARENA.rx, ARENA.ry, 0, 0, TAU);
+    c.clip();
+    // faint shadowed floor inside the ring, as in the approved zone look
+    c.fillStyle = 'rgba(4,5,7,.16)';
+    c.beginPath();
+    c.ellipse(cx, cy, r, r * gy, 0, 0, TAU);
+    c.fill();
+    // dark pixel backing so the ring stays readable on every floor
+    passiveZoneRing(c, cx, cy, r + 2, gy, 6, 'rgba(4,5,7,.55)', 1, skip);
+    // main class-colour pixel ring, brighter on each tick
+    passiveZoneRing(c, cx, cy, r, gy, 4, look.hot, .82 + .16 * look.pulse, skip);
+    // thin inner accent ring
+    passiveZoneRing(c, cx, cy, Math.max(8, r - 10), gy, 2, look.color, .42, skip);
+    // tick pulse: a faint extra ring just outside the main one
+    if (look.pulse > .02) passiveZoneRing(c, cx, cy, r + 5 + 3 * look.pulse, gy, 4, look.hot, .26 * look.pulse, skip);
+    passiveZoneMarks(c, z, cx, cy, r, gy, look.color, look.hot, t || 0, look.calm);
+    c.restore();
+  }
+
   /* ---- Arena tint (HANDOFF A4) ----
      One screen-size overlay drawn after the game frame and before DOM UI/CRT.
      Pass 1: accent 18% soft-light. Pass 2: accent 6% overlay. Edge wash:
@@ -5809,7 +5944,7 @@
     TORCHES,
     build() { buildBackground(); buildGrunge(); if (IB.ArenaArt && IB.ArenaArt.buildAll) IB.ArenaArt.buildAll(); buildGrungeOverlays(); },
     drawBackdrop, drawWeather, drawGroundFx, drawTelegraph, drawRing, drawGhost,
-    drawMarkerRim, drawMarkerRingRim, drawBossSpawnFx,
+    drawMarkerRim, drawMarkerRingRim, drawBossSpawnFx, drawPassiveZone,
     drawPlayer, drawBoss, drawBreath, drawProjectile, drawParticle, drawParticles, drawBlood, drawBloodAir, drawGroundBlood, clearGroundBlood, stampBloodSplat, BLOOD_SPLAT_PAL, BLOOD_CELL, BLOOD_GY, softMarkerCtx, softMarkerColor, softMarkerGet, softMarkerSet, softMarkerGradFn, MARKER_ALPHA_SCALE, MARKER_WIDTH_SCALE, MARKER_MIN_WIDTH, MARKER_RIM_ALPHA, GUARD_BACKING_ALPHA, GUARD_BACKING_WIDTH_SCALE, ARENA_TINT_ACCENTS, TINT_ALPHA_SOFT, TINT_ALPHA_OVERLAY, TINT_FADE_MS, TINT_EDGE_CX, TINT_EDGE_CY, TINT_EDGE_INNER, TINT_EDGE_OUTER, TINT_EDGE_STOP, TINT_EDGE_ALPHA, TINT_EDGE_DARKEN, arenaTintColorAt, drawArenaTint, drawFloatingTexts, drawBanner, clampDrawPointToArena,
     drawPlayerAttack
   };

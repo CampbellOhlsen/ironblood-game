@@ -28,7 +28,11 @@
     bossDeath: { file: 'sfx/bossDeath.mp3', gain: 0.9, gap: 0.25, rate: 0.82 },
     menuClick: { file: 'sfx/menuClick.mp3', gain: 0.42, gap: 0.035 },
     win: { file: 'sfx/win.mp3', gain: 0.9, gap: 0.5 },
-    death: { file: 'sfx/death.mp3', gain: 0.82, gap: 0.5 }
+    death: { file: 'sfx/death.mp3', gain: 0.82, gap: 0.5 },
+    // Passive boons reuse quiet licensed effects: a soft fire, a zone tick and a small hit.
+    passiveFire: { file: 'sfx/swing.mp3', gain: 0.16, gap: 0.05, rateVar: 0.12 },
+    passiveTick: { file: 'sfx/menuClick.mp3', gain: 0.10, gap: 0.06, rateVar: 0.08 },
+    passiveHit: { file: 'sfx/enemyHit.mp3', gain: 0.15, gap: 0.04, rateVar: 0.10 }
   };
 
   const ALL_PATHS = [];

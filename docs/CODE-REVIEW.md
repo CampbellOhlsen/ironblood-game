@@ -4520,3 +4520,18 @@ SAGA` replay tag); fresh screenshots at 1280x720 and 844x390 are stored under
 ### Still open
 
 Real Discord sign-in/sign-out round-trip with the owner's account, two-device multiplayer, real-device touch feel, Safari/Firefox glass/bloom/fringe rendering, Android fullscreen/orientation lock and iPhone Safari remain external checks. Dead CSS cleanup waits for the owner's pending mockup work so the stylesheet is not touched twice.
+
+
+## Round 19 (2026-12-30): passive boons, glass map and halved fringe
+
+**Scope:** eight class-only passive boons (four homing projectiles, four damage zones), passive picker rows on the live `#upgrade` card, boss passive upgrades, the 640x360 full-range CRT glass displacement map (same `GLASS_K = 0.008` strength) and halved chromatic aberration (`FRINGE_MAX_SPLIT = 0.00075`, SVG scales ±0.96 at 1280, ±0.48 reduced motion).
+
+**Audit round 1 findings fixed:**
+- Passive boss kill inside `updatePassiveProjectiles` / zone tick no longer clears the fixed pools mid-iteration: `clearPassivesOnBossDeath` defers to `clearPassiveEffectsNow` at the end of `updatePassiveCombat` while `passiveTickActive`; `updatePassiveCombat` also stops and clears passive zones while the boss is dying. Browser probes confirmed Skald's Edge, Gungnir's Shade and Whirling Steel boss kills leave `passiveProjectiles = 0`, `passiveZones = 0`, `passiveProjPool = 1` with no duplicate or active object in the pool.
+- Passive boss cards now carry `passive-card passive-upgrade`, the gold `PASSIVE` tag and stack numeral (`II`, `III`, ...) beside `UPGRADED`, and their plate detail no longer repeats a `NEXT STACK` prefix. At 844x390 the detail fits its box exactly (236/236 px) and rows match normal boss rows (70 px); desktop rows are 112 px.
+- Zone art `drawPassiveZone` clips its ring, marks and interior shadow to the `ARENA` floor ellipse, so it never draws over the rim; projectiles already die when leaving `inArenaFloor`.
+- Guest snapshot zone radius clamp raised from 420 to 4096 so high-stack host/guest zones match.
+
+**Audit round 2:** re-ran the suite, complexity guard and a fresh Playwright probe of the passive boss cards and boss-kill lifecycle (Skald's Edge, Gungnir's Shade, Whirling Steel) at 844x390 and 1280x720. Result: **NOTHING LEFT TO IMPROVE**; the only remaining notes are pre-existing structural size/duplication in `js/game.js`/`js/art.js`.
+
+**Checks:** `npm test` 481/481 pass; `node tests/complexity.test.cjs` passes; browser probes at 1280x720 and 844x390 confirmed passive picker/boss rows, in-flight projectiles and zone rings for all four classes, real click pick saving `skaldsEdge`, Gungnir's one extra pierce, zone tick damage and knockback, zone following the player, snapshot fields, reduced-motion fringe `0.48`, and zero console/page errors. Screenshots are in `screenshots/round19/`.

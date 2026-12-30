@@ -373,6 +373,22 @@ const UPGRADES = [
     desc: (w, n) => `+${25 * n}% knockback on melee hits`,
     apply: (st) => { st.knockback += .25; } }
 ];
+/* Eight passive boons, two per class: one homing projectile and one damage
+   zone. Their stack numbers live in Core.PASSIVE_BOONS; statsFor() reads
+   them from the boon list, so every copy and boss upgrade adds one stack. */
+for (const pid of Core.PASSIVE_BOON_IDS) {
+  const pd = Core.PASSIVE_BOONS[pid];
+  UPGRADES.push({
+    id: pid, name: pd.name, color: pd.color, power: .12, passive: true, passiveType: pd.type, passiveClass: pd.classId,
+    desc: (w, n) => {
+      const st = Core.passiveBoonStats(pid, Math.max(1, n || 1));
+      return pd.type === 'zone'
+        ? `${passiveFmtDamage(st.damage)} dmg · every ${passiveFmtSecs(st.interval)} s · radius ${Math.round(st.radius)}`
+        : `${passiveFmtDamage(st.damage)} dmg · every ${passiveFmtSecs(st.interval)} s · range ${st.range}`;
+    },
+    apply: () => {}
+  });
+}
 const UPGRADE_BY_ID = Object.create(null);
 for (const u of UPGRADES) UPGRADE_BY_ID[u.id] = u;
 const UPGRADE_IDS = UPGRADES.map(u => u.id);
@@ -397,6 +413,11 @@ const BOON_UPGRADES = {
   counter: { power: .30, desc: () => '+40% damage for 4 s after you are struck' },
   knockback: { power: .30, desc: () => '+60% knockback · briefly staggers small foes' }
 };
+/* Passive boss upgrades add one stack and follow the same stack formulas.
+   They stay in BOON_UPGRADES so the gold boss-reward picker can offer them. */
+for (const pid of Core.PASSIVE_BOON_IDS) {
+  BOON_UPGRADES[pid] = { power: 0, desc: (w, n) => `+1 stack · ${Core.PASSIVE_BOONS[pid].name}` };
+}
 const UPGRADE_CHOICE_IDS = UPGRADE_IDS.concat(UPGRADE_IDS.map(id => 'up:' + id));
 function isBoonUpgradeChoice(id) {
   return typeof id === 'string' && id.indexOf('up:') === 0 && !!UPGRADE_BY_ID[id.slice(3)];
@@ -467,7 +488,15 @@ const BOON_FLAVOUR = {
   pierce: 'Drive it through.',
   stagger: 'Knock them off balance.',
   counter: 'Answer every hit.',
-  knockback: 'The wall remembers your name.'
+  knockback: 'The wall remembers your name.',
+  skaldsEdge: 'The dead still sing of steel.',
+  whirlingSteel: 'A ring of honed memory.',
+  gungnirsShade: 'A spear that never sleeps.',
+  spearGrove: 'The ground answers her call.',
+  dancingAxe: 'It returns. It always returns.',
+  emberAxeRing: 'Embers remember the forge.',
+  fenrirsFang: 'The wolf hunts without you.',
+  stompShockwave: 'The earth flinches first.'
 };
 const BOON_PLATE_LABELS = {
   whetstone: 'WEAPON DAMAGE', fury: 'ATTACK SPEED', boots: 'MOVE SPEED', reach: 'REACH',
@@ -502,6 +531,41 @@ const BOON_UPGRADE_PLATES = {
   knockback: { big: '+60%', label: 'KNOCKBACK', detail: 'BRIEFLY STAGGERS SMALL FOES' }
 };
 function boonFlavourFor(id) { return BOON_FLAVOUR[id] || ''; }
+/* ---- passive boon card numbers (stack formulas from Core.PASSIVE_BOONS) ---- */
+function passiveFmtDamage(v) {
+  const r = Math.round(v);
+  return Math.abs(v - r) < 0.05 ? String(r) : v.toFixed(1);
+}
+function passiveFmtSecs(v) { return String(parseFloat(v.toFixed(2))); }
+function passiveFmtKb(v) { return passiveFmtDamage(v); }
+function passiveFmtRadius(v) { return String(Math.round(v)); }
+function passiveNowText(ps) {
+  if (!ps) return '';
+  const dmg = passiveFmtDamage(ps.damage), secs = passiveFmtSecs(ps.interval);
+  return ps.type === 'zone'
+    ? `${dmg} DMG · ${secs} S · RADIUS ${passiveFmtRadius(ps.radius)}`
+    : `${dmg} DMG · ${secs} S · KNOCKBACK ${passiveFmtKb(ps.knockback)}`;
+}
+function passiveCardData(id, stacks) {
+  const ps = Core.passiveBoonStats(id, stacks);
+  if (!ps) return null;
+  const next = Core.passiveBoonStats(id, stacks + 1);
+  const isZone = ps.type === 'zone';
+  const nextDmg = passiveFmtDamage(next.damage), nextSecs = passiveFmtSecs(next.interval);
+  const kb = passiveFmtKb(ps.knockback);
+  let detail;
+  if (isZone) {
+    detail = `RADIUS ${passiveFmtRadius(ps.radius)} · KNOCKBACK ${kb} · NEXT ${nextDmg} DMG · ${nextSecs} S`;
+  } else if (ps.pierces > 0) {
+    detail = `PIERCES ${ps.pierces} · KNOCKBACK ${kb} · NEXT ${nextDmg} DMG · ${nextSecs} S`;
+  } else {
+    detail = `KNOCKBACK ${kb} · NEXT ${nextDmg} DMG · ${nextSecs} S · KD ${passiveFmtKb(next.knockback)}`;
+  }
+  return { stats: ps, label: `DMG · EVERY ${passiveFmtSecs(ps.interval)} S`, big: passiveFmtDamage(ps.damage), detail: detail };
+}
+function passiveKindText(ps) {
+  return ps.type === 'zone' ? 'PASSIVE BOON · DAMAGE ZONE' : 'PASSIVE BOON · HOMING PROJECTILE';
+}
 function boonBigFromText(text) {
   const tokens = String(text || '').split(' ');
   for (const tok of tokens) {
@@ -543,7 +607,8 @@ function upgradeCtaHtml(mine, i) {
 
 function emptyStats() {
   return { dmg: 1, atkSpd: 1, speed: 1, range: 1, arc: 1, hp: 0, dashCd: 1, dashN: 0, lifesteal: 0, crit: 0, critN: 0, critMult: 2, armor: 0, armorN: 0, bane: 0, pierce: 0, parry: 0, stagger: 0, staggerBoss: 0, counter: 0, knockback: 0, knockStagger: false, knockbackBase: 120,
-    boonUp: {}, syn: {}, dashCdMul: 1, blockStamMul: 1, dashStamGain: 0, partyHeal: 0, hideBlock: false, hideBlockCdMax: 10, counterTUp: false };
+    boonUp: {}, syn: {}, dashCdMul: 1, blockStamMul: 1, dashStamGain: 0, partyHeal: 0, hideBlock: false, hideBlockCdMax: 10, counterTUp: false,
+    passiveStacks: {}, passiveProjectile: null, passiveZone: null };
 }
 const BOON_UPGRADE_EFFECTS = {
   whetstone: st => { st.dmg += .5; },
@@ -614,11 +679,25 @@ function applyClassDefenseMods(st, m) {
   if (m.critAdd) st.crit = Math.min(1, st.crit + m.critAdd);
   if (m.dashCd) st.dashCd = Math.max(.12, st.dashCd * m.dashCd);
 }
+function applyPassiveBoons(st, list, upgraded) {
+  const src = Array.isArray(list) ? list : [];
+  for (let i = 0; i < Core.PASSIVE_BOON_IDS.length; i++) {
+    const id = Core.PASSIVE_BOON_IDS[i];
+    const n = Core.passiveBoonStacks(src, upgraded, id);
+    if (n <= 0) continue;
+    const ps = Core.passiveBoonStats(id, n);
+    ps.id = id;
+    st.passiveStacks[id] = ps;
+    if (ps.type === 'zone') st.passiveZone = ps;
+    else st.passiveProjectile = ps;
+  }
+}
 function statsFor(list, classId) {
   const upgraded = arguments.length > 2 && Array.isArray(arguments[2]) ? arguments[2] : [];
   const st = emptyStats();
   applyBoonStats(st, list);
   applyBoonUpgradeStats(st, upgraded);
+  applyPassiveBoons(st, list, upgraded);
   applyBoonSynergies(st, list);
   finalizeBoonStats(st);
   // Class strengths sit on top of the boons.
@@ -727,11 +806,19 @@ function chargedAttackStats(p, tier, k) {
 function remapBoonIdFor(p, id) {
   return typeof Core.remapBoonId === 'function' ? Core.remapBoonId(p && p.classId, id) : id;
 }
+function applyPassiveBossStack(p, baseId) {
+  // A boss upgrade for a passive adds one stack to the boon list.
+  if (!Array.isArray(p.upgrades)) p.upgrades = [];
+  p.upgrades.push(baseId);
+}
 function applyBoonUpgrade(p, baseId) {
   baseId = remapBoonIdFor(p, baseId);
   if (!p || !UPGRADE_BY_ID[baseId]) return;
-  if (!Array.isArray(p.boonUpgrades)) p.boonUpgrades = [];
-  if (p.boonUpgrades.indexOf(baseId) === -1) p.boonUpgrades.push(baseId);
+  if (Core.passiveBoonIs(baseId)) applyPassiveBossStack(p, baseId);
+  else {
+    if (!Array.isArray(p.boonUpgrades)) p.boonUpgrades = [];
+    if (p.boonUpgrades.indexOf(baseId) === -1) p.boonUpgrades.push(baseId);
+  }
   p.stats = statsFor(p.upgrades, p.classId, p.boonUpgrades);
   const newMax = 100 + p.stats.hp;
   const gain = Math.max(0, newMax - (p.maxHp || 0));
@@ -1154,6 +1241,7 @@ function resetPlayerRunState(p) {
   if (!p) return;
   p.upgrades = [];
   p.boonUpgrades = [];
+  resetPlayerPassiveTimers(p);
   p.stats = statsFor([], p.classId);
   p.maxHp = 100 + p.stats.hp;
   p.hp = p.maxHp;
@@ -1512,6 +1600,15 @@ let enemies = [];
 let pickups = [];
 let particles = [];
 let projectiles = [];
+/* Passive boons: fixed pools for homing projectiles and one damage zone per
+   player. Zones are rebuilt from the players on the host and mirrored from
+   the snapshot on guests. */
+let passiveProjectiles = [];
+let passiveZones = [];
+const passiveProjPool = [];
+let passiveTickActive = false, passiveClearPending = false;
+const PASSIVE_PROJ_MAX = 32, PASSIVE_ZONE_MAX = 8, PASSIVE_HIT_R = 16, PASSIVE_DRAW_LIFT = 52, PASSIVE_ZONE_GY = 0.40;
+const PASSIVE_PROJ_SPEED = { skaldsEdge: 560, gungnirsShade: 610, dancingAxe: 500, fenrirsFang: 590 };
 let telegraphs = [];
 let rings = [];
 let texts = [];
@@ -1705,6 +1802,7 @@ function createPlayer(netId, slot, isLocal, classId) {
     netId, slot, classId: cls.id, name: ownName, title: cls.role, color: pal.accent, palette: pal.art, weapon: wp,
     isLocal: !!isLocal, netIsRemote: !isLocal,
     upgrades: [], boonUpgrades: [], stats: statsFor([], cls.id), upgradePick: null, upgradeChoices: null, counterT: 0,
+    passiveProjT: 0, passiveZoneT: 0, passiveZonePulse: 0, passiveZoneView: null,
     meleeHits: 0, doomT: 0, hideBlockCd: 0, bulwarkUsed: false, dashHitIds: {},
     boonsSeen: [], boonsPicked: [],
     x: SPAWN_POINTS[slot][0], y: SPAWN_POINTS[slot][1], knockX: 0, knockY: 0,
@@ -2055,6 +2153,7 @@ function stageWaveDelay() {
 function clearStageForWave() {
   game.stageClearT = stageWaveDelay();
   projectiles = []; telegraphs = []; rings = [];
+  if (typeof clearPassiveProjectiles === 'function') clearPassiveProjectiles();
   if (net.mode === 'host') hostSendSnapshot();
 }
 function stageSpawnGapNow() { return Core.stageWaveSpawnGap(game.cycle || 1, players.length || 1, game.stageWave || 0); }
@@ -3662,6 +3761,338 @@ function updateProjectiles(dt) {
 }
 
 /* ------------------------------------------------------------
+   PASSIVE BOONS — HOMING PROJECTILES + DAMAGE ZONES
+   ------------------------------------------------------------ */
+function takePassiveProj() {
+  const o = passiveProjPool.pop() || { hitIds: {} };
+  if (!o.hitIds) o.hitIds = {};
+  for (const k in o.hitIds) delete o.hitIds[k];
+  return o;
+}
+function releasePassiveProj(pr) {
+  if (pr && passiveProjPool.length < PASSIVE_PROJ_MAX) passiveProjPool.push(pr);
+}
+function clearPassiveProjectiles() {
+  for (let i = 0; i < passiveProjectiles.length; i++) releasePassiveProj(passiveProjectiles[i]);
+  passiveProjectiles.length = 0;
+}
+function clearPassiveEffects() {
+  clearPassiveProjectiles();
+  passiveZones.length = 0;
+  passiveClearPending = false;
+  for (const p of players) resetPlayerPassiveTimers(p);
+}
+function resetPlayerPassiveTimers(p) {
+  if (!p) return;
+  p.passiveProjT = 0; p.passiveZoneT = 0; p.passiveZonePulse = 0;
+  if (p.passiveZoneView) { p.passiveZoneView = null; }
+}
+function passiveFloorDist(ax, ay, bx, by) { return Math.hypot(ax - bx, (ay - by) / GYS); }
+function passiveEnemySpawnImmune(e) {
+  return !!(e && e.spawnT < ENEMY_SPAWN_T * Math.max(.05, tuneNum('spawn.timing', 1)));
+}
+function passiveHitFx(x, y, color, count, heavy) {
+  sparkBurst(x, y, color || '#f2e6cc', count || 4, heavy ? 300 : 210);
+  if (heavy) shardBurst(x, y, color || '#f2e6cc', 3, 200);
+}
+function passiveKnockback(p, target, kb, isBoss) {
+  if (!p || !target || target.hp <= 0) return 0;
+  const st = p.stats || emptyStats();
+  let dist = Math.max(0, Number(kb) || 0) * (1 + (st.knockback || 0));
+  if (isBoss) dist = Math.min(KNOCKBACK_BOSS_CAP, dist * KNOCKBACK_BOSS_RESIST);
+  pushTargetFromPoint(p, target, dist);
+  if (!isBoss) applyKnockbackStagger(target, st);
+  return dist;
+}
+function passiveFloatingColor(p) {
+  const pz = p && p.stats && (p.stats.passiveZone || p.stats.passiveProjectile);
+  return (pz && pz.color) || (p && p.color) || '#f2e6cc';
+}
+function passiveEnemyVisual(p, e, d, col, heavy) {
+  addFloating(e.x + rand(-8, 8), e.y - (heavy ? 118 : 104), `-${d}`, col, heavy ? 24 : 20, 800, .55);
+  passiveHitFx(e.x, e.y - 46, col, heavy ? 6 : 4, !!heavy);
+  if (p && p.isLocal) Sound.sfx('passiveHit', { gain: heavy ? .50 : .34, rate: heavy ? .92 : 1.08 });
+}
+function passiveDamageEnemy(p, e, dmg, kb, heavy) {
+  if (!e || e.hp <= 0) return 0;
+  const d = Math.max(1, Math.round(dmg));
+  scoreMeleeHit(d, 4);
+  const dealt = Math.min(d, e.hp);
+  e.hp = Math.max(0, e.hp - d);
+  recordPlayerDamage(p, dealt);
+  e.flashT = Math.max(e.flashT || 0, .09);
+  passiveEnemyVisual(p, e, d, passiveFloatingColor(p), heavy);
+  if (e.hp <= 0) { killEnemy(e); return dealt; }
+  if (kb > 0) passiveKnockback(p, e, kb, false);
+  return dealt;
+}
+function passiveBossVisual(p, b, finalDmg, col, heavy) {
+  const ty = Math.max(196, b.y - (b.top || 166));
+  addFloating(b.x + rand(-16, 16), ty + rand(-6, 6), `-${finalDmg}`, col, heavy ? 28 : 23, 800, .6);
+  passiveHitFx(b.x, b.y - 84, col, heavy ? 7 : 4, !!heavy);
+  if (p && p.isLocal) Sound.sfx('passiveHit', { gain: heavy ? .52 : .36, rate: heavy ? .9 : 1.05 });
+}
+function passiveBossAfterHit(p, b, kb) {
+  if (b.hp <= 0) { killBoss(); return; }
+  if (kb > 0) passiveKnockback(p, b, kb, true);
+  checkPhase(b);
+}
+function passiveDamageBoss(p, b, dmg, kb, heavy) {
+  if (!b || b.hp <= 0 || b.state === 'intro' || bossTfImmune(b)) return 0;
+  const finalDmg = bossTransformDamage(b, Math.max(1, Math.round(dmg)));
+  if (finalDmg <= 0) { checkPhase(b); return 0; }
+  scoreMeleeHit(finalDmg, 8);
+  const dealt = Math.min(finalDmg, b.hp);
+  b.hp = Math.max(0, b.hp - finalDmg);
+  recordPlayerDamage(p, dealt);
+  b.flashT = Math.max(b.flashT || 0, .09);
+  passiveBossVisual(p, b, finalDmg, passiveFloatingColor(p), heavy);
+  passiveBossAfterHit(p, b, kb);
+  return dealt;
+}
+function passiveBossAvailable(b, hitIds) {
+  if (!b || b.hp <= 0 || b.state === 'intro' || b.state === 'dying' || bossTfImmune(b)) return false;
+  return !(hitIds && hitIds.boss);
+}
+function passiveNearestEnemy(p, x, y, maxRange) {
+  let best = null, bestD = Infinity;
+  for (let i = 0; i < enemies.length; i++) {
+    const e = enemies[i];
+    if (!e || e.hp <= 0 || passiveEnemySpawnImmune(e)) continue;
+    if (passiveFloorDist(p.x, p.y, e.x, e.y) > maxRange) continue;
+    const d = passiveFloorDist(x, y, e.x, e.y);
+    if (d < bestD) { bestD = d; best = e; }
+  }
+  return best;
+}
+function passiveNearestTarget(p, x, y, maxRange) {
+  // Nearest living enemy on the floor plane, inside the boon's range of the owner.
+  const e = passiveNearestEnemy(p, x, y, maxRange);
+  const bestD = e ? passiveFloorDist(x, y, e.x, e.y) : Infinity;
+  if (!passiveBossAvailable(boss, null)) return e;
+  const pad = maxRange + (boss.radius || 40) * .5;
+  if (passiveFloorDist(p.x, p.y, boss.x, boss.y) > pad) return e;
+  if (passiveFloorDist(x, y, boss.x, boss.y) < bestD) return boss;
+  return e;
+}
+function passiveTargetId(t) { return t === boss ? 'boss' : String(t.id); }
+function passiveSpawnPoint(p, ang) {
+  // Floor-plane spawn in front of the player; the renderer lifts the 32 px
+  // sprite to weapon height so it reads as leaving the hand.
+  return { x: p.x + Math.cos(ang) * 26, y: p.y + Math.sin(ang) * 26 * GYS };
+}
+function passiveFireSound(p, ps) {
+  if (!p.isLocal) return;
+  const rate = ps.id === 'dancingAxe' ? .84 : 1.06;
+  Sound.sfx('passiveFire', { gain: .38, rate: rate });
+}
+function spawnPassiveProjectile(p, ps, target) {
+  if (passiveProjectiles.length >= PASSIVE_PROJ_MAX) return null;
+  const ang = Math.atan2((target.y - p.y) / GYS, target.x - p.x);
+  const at = passiveSpawnPoint(p, ang);
+  const pr = takePassiveProj();
+  pr.owner = p; pr.ownerId = p.netId; pr.id = ps.id; pr.fx = ps.fx; pr.color = ps.color; pr.tint = ps.tint || null;
+  pr.x = at.x; pr.y = at.y; pr.ang = ang; pr.target = target;
+  pr.speed = PASSIVE_PROJ_SPEED[ps.id] || 550; pr.turnRate = 8.5;
+  pr.range = ps.range; pr.damage = ps.damage; pr.knockback = ps.knockback;
+  pr.pierceLeft = ps.pierces || 0; pr.age = 0; pr.life = 4; pr.seed = rand(0, 6);
+  pr.hitIds = pr.hitIds || {};
+  for (const k in pr.hitIds) delete pr.hitIds[k];
+  passiveProjectiles.push(pr);
+  passiveFireSound(p, ps);
+  return pr;
+}
+function passiveProjectileFor(p) {
+  if (!p || p.dead) return null;
+  return p.stats ? p.stats.passiveProjectile : null;
+}
+function updatePassiveSpawnForPlayer(p, dt) {
+  const ps = passiveProjectileFor(p);
+  if (!ps) { p.passiveProjT = 0; return; }
+  p.passiveProjT = (p.passiveProjT || 0) - dt;
+  if (p.passiveProjT > 0) return;
+  const tgt = passiveNearestTarget(p, p.x, p.y, ps.range);
+  if (!tgt) { p.passiveProjT = 0; return; }
+  if (!spawnPassiveProjectile(p, ps, tgt)) { p.passiveProjT = 0.08; return; }
+  p.passiveProjT = Math.max(.05, ps.interval);
+}
+function updatePassiveProjectileSpawns(dt) {
+  for (const p of players) updatePassiveSpawnForPlayer(p, dt);
+}
+function passiveRetargetEnemy(pr, owner) {
+  let best = null, bestD = Infinity;
+  for (let i = 0; i < enemies.length; i++) {
+    const e = enemies[i];
+    if (!e || e.hp <= 0 || passiveEnemySpawnImmune(e) || pr.hitIds[String(e.id)]) continue;
+    if (passiveFloorDist(owner.x, owner.y, e.x, e.y) > pr.range) continue;
+    const d = passiveFloorDist(pr.x, pr.y, e.x, e.y);
+    if (d < bestD) { bestD = d; best = e; }
+  }
+  return best;
+}
+function passiveRetargetBoss(pr, owner) {
+  if (!passiveBossAvailable(boss, pr.hitIds)) return null;
+  const pad = pr.range + (boss.radius || 40) * .5;
+  if (passiveFloorDist(owner.x, owner.y, boss.x, boss.y) > pad) return null;
+  return boss;
+}
+function passiveProjectileRetarget(pr, owner) {
+  const e = passiveRetargetEnemy(pr, owner);
+  if (!e) return passiveRetargetBoss(pr, owner);
+  const b = passiveRetargetBoss(pr, owner);
+  if (!b) return e;
+  return passiveFloorDist(pr.x, pr.y, b.x, b.y) < passiveFloorDist(pr.x, pr.y, e.x, e.y) ? b : e;
+}
+function passiveProjectileHitTest(pr, target) {
+  if (!target || target.hp <= 0) return false;
+  const tr = target === boss ? Math.max(26, (target.radius || 40) * .5) : (target.r || 20);
+  return passiveFloorDist(pr.x, pr.y, target.x, target.y) <= PASSIVE_HIT_R + tr;
+}
+function passiveProjectileOwnerValid(owner) {
+  return !!(owner && !owner.dead && owner.stats && owner.stats.passiveProjectile);
+}
+function passiveProjectileTargetValid(pr, target) {
+  if (!target) return false;
+  if (target !== boss) return target.hp > 0 && target.state !== 'dying' && enemies.indexOf(target) !== -1;
+  return target.hp > 0 && target.state !== 'dying' && !bossTfImmune(target);
+}
+function passiveProjectileSteer(pr, dt) {
+  const target = pr.target;
+  if (!target) return;
+  const want = Math.atan2((target.y - pr.y) / GYS, target.x - pr.x);
+  const diff = Core.angDiff(want, pr.ang);
+  const maxTurn = pr.turnRate * dt;
+  pr.ang += Math.max(-maxTurn, Math.min(maxTurn, diff));
+}
+function passiveProjectileMove(pr, dt) {
+  pr.x += Math.cos(pr.ang) * pr.speed * dt;
+  pr.y += Math.sin(pr.ang) * pr.speed * GYS * dt;
+}
+function passiveProjectileGone(pr, owner) {
+  if (pr.age > pr.life) return true;
+  if (passiveFloorDist(owner.x, owner.y, pr.x, pr.y) > pr.range + 30) return true;
+  return !Core.inArenaFloor(pr.x, pr.y, 4, ARENA);
+}
+function passiveFindEnemyHit(pr) {
+  for (let j = 0; j < enemies.length; j++) {
+    const e = enemies[j];
+    if (!e || pr.hitIds[String(e.id)]) continue;
+    if (e.hp <= 0 || passiveEnemySpawnImmune(e)) continue;
+    if (passiveProjectileHitTest(pr, e)) return e;
+  }
+  return null;
+}
+function passiveFindProjectileHit(pr) {
+  const e = passiveFindEnemyHit(pr);
+  if (e) return e;
+  if (!passiveBossAvailable(boss, pr.hitIds)) return null;
+  if (!passiveProjectileHitTest(pr, boss)) return null;
+  return boss;
+}
+function passiveProjectileApplyHit(pr, owner, hit) {
+  pr.hitIds[passiveTargetId(hit)] = 1;
+  if (hit === boss) passiveDamageBoss(owner, hit, pr.damage, pr.knockback, true);
+  else passiveDamageEnemy(owner, hit, pr.damage, pr.knockback, true);
+  if (pr.pierceLeft <= 0) return true;
+  pr.pierceLeft--;
+  pr.target = passiveProjectileRetarget(pr, owner);
+  return false;
+}
+function updatePassiveProjectiles(dt) {
+  let w = 0;
+  for (let i = 0; i < passiveProjectiles.length; i++) {
+    const pr = passiveProjectiles[i];
+    const owner = pr.owner;
+    if (!passiveProjectileOwnerValid(owner)) { releasePassiveProj(pr); continue; }
+    pr.age += dt;
+    if (!passiveProjectileTargetValid(pr, pr.target)) pr.target = passiveProjectileRetarget(pr, owner);
+    passiveProjectileSteer(pr, dt);
+    passiveProjectileMove(pr, dt);
+    let dead = passiveProjectileGone(pr, owner);
+    if (!dead) {
+      const hit = passiveFindProjectileHit(pr);
+      if (hit) dead = passiveProjectileApplyHit(pr, owner, hit);
+    }
+    if (dead) { releasePassiveProj(pr); continue; }
+    passiveProjectiles[w++] = pr;
+  }
+  passiveProjectiles.length = w;
+}
+function passiveZoneContains(p, pz, tx, ty, extra) {
+  return Math.hypot(tx - p.x, (ty - p.y) / PASSIVE_ZONE_GY) <= pz.radius + (extra || 0);
+}
+function passiveZoneEnemyPass(p, pz) {
+  for (let i = enemies.length - 1; i >= 0; i--) {
+    const e = enemies[i];
+    if (!e || e.hp <= 0 || passiveEnemySpawnImmune(e)) continue;
+    if (!passiveZoneContains(p, pz, e.x, e.y, e.r || 20)) continue;
+    passiveDamageEnemy(p, e, pz.damage, pz.knockback, false);
+  }
+}
+function passiveZoneBossPass(p, pz) {
+  const b = boss;
+  if (!passiveBossAvailable(b, null)) return;
+  const pad = Math.max(24, (b.radius || 40) * .5);
+  if (!passiveZoneContains(p, pz, b.x, b.y, pad)) return;
+  passiveDamageBoss(p, b, pz.damage, pz.knockback, false);
+}
+function tickPassiveZone(p, pz) {
+  if (p.isLocal) Sound.sfx('passiveTick', { gain: .30 });
+  passiveZoneEnemyPass(p, pz);
+  passiveZoneBossPass(p, pz);
+  if (p.isLocal && pz.color) addParticle({ x: p.x + rand(-12, 12), y: p.y + rand(-4, 4), vx: 0, vy: -24, life: .28, size: 3, color: pz.color, shape: 'spark', grav: 0, drag: 2 });
+}
+function passiveZoneFor(p) {
+  if (!p || p.dead) return null;
+  return p.stats ? p.stats.passiveZone : null;
+}
+function syncPassiveZoneView(p, pz) {
+  let v = p.passiveZoneView;
+  if (!v) { v = {}; p.passiveZoneView = v; }
+  v.owner = p.netId; v.id = pz.id; v.x = p.x; v.y = p.y; v.r = pz.radius; v.pulse = p.passiveZonePulse || 0; v.color = pz.color;
+  return v;
+}
+function updatePassiveZoneForPlayer(p, dt) {
+  p.passiveZonePulse = Math.max(0, (p.passiveZonePulse || 0) - dt * 4.2);
+  const pz = passiveZoneFor(p);
+  if (!pz) {
+    p.passiveZoneT = 0;
+    if (p.passiveZoneView) p.passiveZoneView.dead = true;
+    return null;
+  }
+  p.passiveZoneT = (p.passiveZoneT || 0) - dt;
+  let guard = 0;
+  while (p.passiveZoneT <= 0 && guard++ < 3 && game.state === 'playing') {
+    p.passiveZoneT += Math.max(.12, pz.interval);
+    p.passiveZonePulse = 1;
+    tickPassiveZone(p, pz);
+  }
+  if (game.state !== 'playing') return null;
+  return syncPassiveZoneView(p, pz);
+}
+function updatePassiveZones(dt) {
+  let w = 0;
+  for (const p of players) {
+    const v = updatePassiveZoneForPlayer(p, dt);
+    if (v && w < PASSIVE_ZONE_MAX) passiveZones[w++] = v;
+  }
+  passiveZones.length = w;
+}
+function updatePassiveCombat(dt) {
+  if (net.mode === 'guest') return;
+  if (game.state !== 'playing' || (boss && boss.state === 'dying')) { passiveZones.length = 0; return; }
+  passiveTickActive = true;
+  updatePassiveZones(dt);
+  if (!passiveClearPending && game.state === 'playing') {
+    updatePassiveProjectileSpawns(dt);
+    updatePassiveProjectiles(dt);
+  }
+  passiveTickActive = false;
+  if (passiveClearPending) clearPassiveEffectsNow();
+  if (game.state !== 'playing') passiveZones.length = 0;
+}
+
+/* ------------------------------------------------------------
    DAMAGE + SCORE
    ------------------------------------------------------------ */
 function playerCanBeHit(p) {
@@ -3886,12 +4317,27 @@ function killBoss() {
     emberBurst(pr.x, pr.y - fl.lift, pr.color || '#ff8a3a', 3, 160);
   }
   projectiles = []; telegraphs = []; rings = [];
+  clearPassivesOnBossDeath();
   // No ring of fire on death: smoke, falling debris and the death frames only.
   smokePuff(b.x, b.y - 50, '#3a2c24', 9, 58);
   shardBurst(b.x, b.y - 60, '#8c7a66', 12, 340);
   spawnDust(b.x, b.y, 8);
 }
 
+function clearPassiveEffectsNow() {
+  passiveClearPending = false;
+  if (typeof passiveZones !== 'undefined') passiveZones.length = 0;
+  if (typeof clearPassiveProjectiles === 'function') clearPassiveProjectiles();
+  if (typeof resetPlayerPassiveTimers !== 'function') return;
+  for (const p of players) resetPlayerPassiveTimers(p);
+}
+function clearPassivesOnBossDeath() {
+  // A passive projectile or zone tick can kill the boss while its update loop
+  // is still running: defer the clear to the end of that combat tick so pool
+  // objects are released once and no stale view is written back.
+  if (passiveTickActive) { passiveClearPending = true; return; }
+  clearPassiveEffectsNow();
+}
 function finishBossDeath(b) {
   if (b !== boss || b.state !== 'dying' || game.state !== 'playing') return;
   if (game.practice != null || game.roundIndex >= BOSSES.length - 1) {
@@ -3904,6 +4350,10 @@ function finishBossDeath(b) {
 /* ------------------------------------------------------------
    UPGRADE PHASE — pick one boon after each boss
    ------------------------------------------------------------ */
+function bossUpgradeOfferable(id, doneMapped) {
+  if (Core.passiveBoonIs(id)) return true;
+  return doneMapped.indexOf(id) === -1;
+}
 function bossUpgradeChoicesFor(p) {
   if (!p || !Array.isArray(p.upgrades)) return [];
   const done = Array.isArray(p.boonUpgrades) ? p.boonUpgrades : [];
@@ -3911,7 +4361,7 @@ function bossUpgradeChoicesFor(p) {
   const doneMapped = done.map(id => Core.remapBoonId(p.classId, id));
   for (const rawId of p.upgrades) {
     const id = Core.remapBoonId(p.classId, rawId);
-    if (UPGRADE_BY_ID[id] && held.indexOf('up:' + id) === -1 && doneMapped.indexOf(id) === -1) held.push('up:' + id);
+    if (UPGRADE_BY_ID[id] && held.indexOf('up:' + id) === -1 && bossUpgradeOfferable(id, doneMapped)) held.push('up:' + id);
   }
   for (let i = held.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
@@ -4126,9 +4576,77 @@ function upgradeCardSynergyClass(list, id) {
   if (synergiesFinishingFor(list, id).length) cls += ' finishes-synergy';
   return cls;
 }
+function passiveUpgradeOptionHtml(id, i, lp, weapon, lpPicked) {
+  const baseId = id.slice(3), u = UPGRADE_BY_ID[baseId];
+  if (!u || !u.passive) return '';
+  const mine = !!(lp && lp.upgradePick === id);
+  const myList = (lp && lp.upgrades) || [];
+  const owned = Math.max(1, myList.filter(x => x === baseId).length);
+  const nm = boonName(u, weapon);
+  const cur = Core.passiveBoonStats(baseId, owned);
+  const card = passiveCardData(baseId, owned + 1);
+  return upgradeCardOpenHtml(i, lpPicked, mine, u.color, ' boon-upgrade passive-card passive-upgrade', `UPGRADE OF ${nm} · BOSS REWARD · ADDS ONE STACK`) +
+    `<span class="upgrade-key">${i + 1}</span>` +
+    `<span class="upgrade-bar"></span>` +
+    `<span class="upgrade-rune">${boonIconHtml(u, weapon)}</span>` +
+    `<span class="upgrade-info">` +
+      `<span class="upgrade-name">${passiveNameHtml(nm, owned + 1)} <i class="upgrade-plus">UPGRADED</i></span>` +
+      `<span class="upgrade-kind upgrade-own">BOSS UPGRADE · PASSIVE BOON · ADD ONE STACK</span>` +
+      `<span class="upgrade-desc upgrade-flavour">${escapeHtml(boonFlavourFor(baseId))}</span>` +
+    `</span>` +
+    `<span class="upgrade-values">` +
+      `<span class="upgrade-now">CURRENT · ${escapeHtml(passiveNowText(cur))}</span>` +
+      `<span class="upgrade-plate">` +
+        `<span class="upgrade-plate-head"><b class="upgrade-plate-big">${escapeHtml(card.big)}</b><span class="upgrade-plate-label">${escapeHtml(card.label)}</span></span>` +
+        `<span class="upgrade-plate-detail upgrade-desc">${escapeHtml(card.detail)}</span>` +
+      `</span>` +
+    `</span>` +
+    `<span class="upgrade-cta">UPGRADE</span>` +
+  `</button>`;
+}
+function passiveNameHtml(nm, offered) {
+  const stack = offered >= 2 ? ` <i class="upgrade-plus upgrade-stack-num" aria-label="stack ${offered}">${trialNumeral(offered)}</i>` : '';
+  return `${escapeHtml(nm)}${stack} <i class="upgrade-plus upgrade-passive-tag">PASSIVE</i>`;
+}
+function passiveNowLineHtml(id, owned) {
+  if (!owned) return '';
+  const now = passiveNowText(Core.passiveBoonStats(id, owned));
+  return `<span class="upgrade-now">NOW: ${escapeHtml(now)}</span>`;
+}
+function passiveOptionHtml(id, i, lp, weapon, lpPicked) {
+  const u = UPGRADE_BY_ID[id];
+  if (!u || !u.passive) return '';
+  const myList = (lp && lp.upgrades) || [];
+  const owned = myList.filter(x => x === id).length;
+  const offered = owned + 1;
+  const mine = !!(lp && lp.upgradePick === id);
+  const nm = boonName(u, weapon);
+  const card = passiveCardData(id, offered);
+  if (!card) return '';
+  const nowHtml = passiveNowLineHtml(id, owned);
+  return upgradeCardOpenHtml(i, lpPicked, mine, u.color, ' passive-card' + upgradeCardSynergyClass(myList, id), '') +
+    `<span class="upgrade-key">${i + 1}</span>` +
+    `<span class="upgrade-bar"></span>` +
+    `<span class="upgrade-rune">${boonIconHtml(u, weapon)}</span>` +
+    `<span class="upgrade-info">` +
+      `<span class="upgrade-name">${passiveNameHtml(nm, offered)}</span>` +
+      `<span class="upgrade-kind upgrade-own passive-kind">${escapeHtml(passiveKindText(card.stats))}</span>` +
+      `<span class="upgrade-desc upgrade-flavour">${escapeHtml(boonFlavourFor(id))}</span>` +
+    `</span>` +
+    `<span class="upgrade-values">` +
+      nowHtml +
+      `<span class="upgrade-plate">` +
+        `<span class="upgrade-plate-head"><b class="upgrade-plate-big">${escapeHtml(card.big)}</b><span class="upgrade-plate-label">${escapeHtml(card.label)}</span></span>` +
+        `<span class="upgrade-plate-detail upgrade-desc">${escapeHtml(card.detail)}</span>` +
+      `</span>` +
+    `</span>` +
+    upgradeCtaHtml(mine, i) +
+  `</button>`;
+}
 function upgradeFormOptionHtml(id, i, lp, weapon, lpPicked) {
   const baseId = id.slice(3), u = UPGRADE_BY_ID[baseId], ud = boonUpgradeDef(baseId);
   if (!u || !ud) return '';
+  if (u.passive) return passiveUpgradeOptionHtml(id, i, lp, weapon, lpPicked);
   const mine = !!(lp && lp.upgradePick === id);
   const myList = (lp && lp.upgrades) || [];
   const nm = boonName(u, weapon);
@@ -4160,6 +4678,7 @@ function upgradeOptionHtml(id, i, lp, weapon, lpPicked) {
   if (isBoonUpgradeChoice(id)) return upgradeFormOptionHtml(id, i, lp, weapon, lpPicked);
   const u = UPGRADE_BY_ID[id];
   if (!u) return '';
+  if (u.passive) return passiveOptionHtml(id, i, lp, weapon, lpPicked);
   const myList = (lp && lp.upgrades) || [];
   const owned = myList.filter(x => x === id).length;
   const mine = !!(lp && lp.upgradePick === id);
@@ -4380,18 +4899,26 @@ function pushSavedUpgrade(id) {
 function localPickerFor() {
   return typeof players !== 'undefined' && players.length ? players[0] : null;
 }
+function saveSoloBossUpgrade(base) {
+  if (!UPGRADE_BY_ID[base]) return;
+  if (Core.passiveBoonIs(base)) {
+    if (!pushSavedUpgrade(base)) return;
+    save.highestBoss = Math.min(BOSS_COUNT, Math.max(save.highestBoss, game.roundIndex + 1));
+    writeSave();
+    return;
+  }
+  if (!Array.isArray(save.boonUpgrades)) save.boonUpgrades = [];
+  if (save.boonUpgrades.indexOf(base) === -1) save.boonUpgrades.push(base);
+  save.highestBoss = Math.min(BOSS_COUNT, Math.max(save.highestBoss, game.roundIndex + 1));
+  writeSave();
+}
 function saveSoloKeptPick(keptPick) {
   // Only a solo run stacks the pick into the saga save. Co-op boons live for
   // one run only and never rise into the host's saved saga.
   if (!keptPick || game.practice != null || net.mode !== 'solo') return;
   keptPick = remapUpgradeChoiceFor(localPickerFor(), keptPick);
   if (keptPick.indexOf('up:') === 0) {
-    const base = keptPick.slice(3);
-    if (!UPGRADE_BY_ID[base]) return;
-    if (!Array.isArray(save.boonUpgrades)) save.boonUpgrades = [];
-    if (save.boonUpgrades.indexOf(base) === -1) save.boonUpgrades.push(base);
-    save.highestBoss = Math.min(BOSS_COUNT, Math.max(save.highestBoss, game.roundIndex + 1));
-    writeSave();
+    saveSoloBossUpgrade(keptPick.slice(3));
     return;
   }
   if (!UPGRADE_BY_ID[keptPick]) return;
@@ -4461,7 +4988,7 @@ function resetPlayerAtSpawn(p) {
 }
 
 function startRound(index, fromDeath) {
-  telegraphs = []; projectiles = []; rings = []; afterimages = []; bursts = [];
+  telegraphs = []; projectiles = []; rings = []; afterimages = []; bursts = []; if (typeof clearPassiveEffects === 'function') clearPassiveEffects();
   if (IB.EnemyArt && IB.EnemyArt.clearDeaths) IB.EnemyArt.clearDeaths();
   enemies = []; pickups = []; boss = null;
   game.fightDamage = emptyBoard();
@@ -4526,7 +5053,7 @@ function beginBossFight(index) {
   if (!game.stageActive) return;
   game.stageActive = false; game.stageClearT = 0;
   game.stageRespawnsLeft = 0; game.stageScheduledLeft = 0; game.stageSpawnT = 0; game.stageSpawnSeq = 0;
-  enemies = []; pickups = []; telegraphs = []; projectiles = []; rings = [];
+  enemies = []; pickups = []; telegraphs = []; projectiles = []; rings = []; if (typeof clearPassiveEffects === 'function') clearPassiveEffects();
   boss = makeBoss(index, players.length, game.cycle, players, game.difficulty);
   clampObjToArena(boss, bossArenaMargin(boss));
   Sound.sfx('bossSpawn');
@@ -4584,7 +5111,7 @@ function resetStartRunState(prac) {
   game.stageActive = false; game.stageClearT = 0; game.stageTotal = 0; game.stageKilled = 0; game.stageWave = 0;
   game.stageRespawnsLeft = 0; game.stageScheduledLeft = 0; game.stageSpawnT = 0; game.stageSpawnSeq = 0;
   game.banner = null; game.bannerQueue = [];
-  particles = []; projectiles = []; telegraphs = []; rings = []; texts = []; afterimages = []; netFx = []; bursts = []; enemies = []; pickups = []; clearBlood();
+  particles = []; projectiles = []; telegraphs = []; rings = []; texts = []; afterimages = []; netFx = []; bursts = []; enemies = []; pickups = []; if (typeof clearPassiveEffects === 'function') clearPassiveEffects(); clearBlood();
   game.damage = emptyBoard(); game.fightDamage = emptyBoard(); game.fightBoard = null;
 }
 function prepareCoopStartPlayer(p) {
@@ -6766,6 +7293,8 @@ function updateHazardsFrame(dt) {
   updateRings(dt);
 }
 function updateFieldFrame(dt) {
+  updatePassiveCombat(dt);
+  if (game.state !== 'playing') return;
   updateProjectiles(dt);
   updateStage(dt);
   if (game.state !== 'playing') return;
@@ -8435,7 +8964,7 @@ function clearCloseTimers() {
 }
 
 function clearRaidVisuals() {
-  players = []; boss = null; enemies = []; pickups = []; particles = []; projectiles = []; telegraphs = []; rings = []; texts = []; afterimages = []; netFx = []; bursts = []; clearBlood();
+  players = []; boss = null; enemies = []; pickups = []; particles = []; projectiles = []; telegraphs = []; rings = []; texts = []; afterimages = []; netFx = []; bursts = []; if (typeof clearPassiveEffects === 'function') clearPassiveEffects(); clearBlood();
   game.banner = null; game.bannerQueue = []; game.endInfo = null; game.lobbyRoster = [];
   game.damage = emptyBoard(); game.fightDamage = emptyBoard(); game.fightBoard = null;
   game.hitstop = 0; game.shake = 0; game.redFlash = 0; game.blockFlash = 0; game.allDownT = 0;
@@ -9097,6 +9626,19 @@ function snapProjectile(p) {
   };
 }
 
+/** @param {object} pr passive homing projectile @returns {object} */
+function snapPassiveProjectile(pr) {
+  return {
+    x: r1(pr.x), y: r1(pr.y), an: r2(pr.ang), fx: pr.fx, c: pr.color || null, tn: pr.tint || null,
+    a: r2(pr.age || 0), sd: r2(pr.seed || 0), r: pr.r || PASSIVE_HIT_R, id: pr.id || ''
+  };
+}
+
+/** @param {object} z passive damage zone @returns {object} */
+function snapPassiveZone(z) {
+  return { o: z.owner, id: z.id, x: r1(z.x), y: r1(z.y), r: r1(z.r), pu: r2(z.pulse || 0) };
+}
+
 /** @param {object} k health pickup @returns {object} */
 function snapPickup(k) {
   return { i: k.id, x: r1(k.x), y: r1(k.y), t: r2(k.t), life: r2(k.life), sd: r2(k.seed || 0) };
@@ -9123,6 +9665,10 @@ function snapBanner(b) {
   if (!b) return null;
   return { ty: b.type, k: b.kicker, ti: b.title, sb: b.sub || '', a: r2(b.age), d: b.dur };
 }
+function addSnapshotPassives(s) {
+  if (passiveProjectiles.length) s.pp = passiveProjectiles.map(snapPassiveProjectile);
+  if (passiveZones.length) s.pz = passiveZones.map(snapPassiveZone);
+}
 function addSnapshotEntities(s) {
   if (enemies.length) s.fo = enemies.map(snapEnemy);
   if (pickups.length) s.pk = pickups.map(snapPickup);
@@ -9131,6 +9677,7 @@ function addSnapshotEntities(s) {
   if (telegraphs.length) s.tg = telegraphs.map(snapTelegraph);
   if (rings.length) s.rg = rings.map(snapRing);
   if (projectiles.length) s.pj = projectiles.map(snapProjectile);
+  addSnapshotPassives(s);
   if (bursts.length) s.bs = bursts.map(snapBurst);
   if (texts.length) s.tx = texts.map(snapText);
 }
@@ -9539,18 +10086,21 @@ const snapRingBufs = [[], []];
 const snapProjectileBufs = [[], []];
 const snapBurstBufs = [[], []];
 const snapTextBufs = [[], []];
+const snapPassiveProjBufs = [[], []];
+const snapPassiveZoneBufs = [[], []];
 const snapPickupFree = [], snapTelegraphFree = [], snapRingFree = [];
-const snapProjectileFree = [], snapBurstFree = [], snapTextFree = [];
+const snapProjectileFree = [], snapBurstFree = [], snapTextFree = [], snapPassiveProjFree = [], snapPassiveZoneFree = [];
 const snapTrailPointFree = [];
 let snapPlayerBufIdx = 0, snapEnemyBufIdx = 0;
 let snapPickupBufIdx = 0, snapTelegraphBufIdx = 0, snapRingBufIdx = 0;
-let snapProjectileBufIdx = 0, snapBurstBufIdx = 0, snapTextBufIdx = 0;
+let snapProjectileBufIdx = 0, snapBurstBufIdx = 0, snapTextBufIdx = 0, snapPassiveProjBufIdx = 0, snapPassiveZoneBufIdx = 0;
 
 /* Hard caps on wire snapshot lists and effects: a hostile host cannot make a
    guest allocate or draw an unbounded crowd. Caps sit far above real fights. */
 const SNAP_PLAYERS_MAX = 4, SNAP_ENEMIES_MAX = 64, SNAP_PICKUPS_MAX = 24,
   SNAP_TELEGRAPHS_MAX = 64, SNAP_RINGS_MAX = 48, SNAP_PROJECTILES_MAX = 160,
-  SNAP_BURSTS_MAX = 96, SNAP_TEXTS_MAX = 96, SNAP_FX_MAX = 32, SNAP_TRAIL_MAX = 12;
+  SNAP_BURSTS_MAX = 96, SNAP_TEXTS_MAX = 96, SNAP_FX_MAX = 32, SNAP_TRAIL_MAX = 12,
+  SNAP_PASSIVE_PROJECTILES_MAX = 32, SNAP_PASSIVE_ZONES_MAX = 8;
 /** Treat a missing or non-array snapshot list as empty and cap its length. */
 function snapshotProjectileInArena(p) {
   if (typeof ARENA !== 'object' || !ARENA) return true;
@@ -10018,6 +10568,46 @@ function applySnapshotProjectiles(pj) {
   projectiles = next;
 }
 
+function applySnapshotPassiveProjectiles(pp) {
+  const prev = snapPassiveProjBufs[snapPassiveProjBufIdx];
+  const next = snapPassiveProjBufs[snapPassiveProjBufIdx ^= 1];
+  next.length = 0;
+  let n = 0;
+  for (const p of snapList(pp, SNAP_PASSIVE_PROJECTILES_MAX)) {
+    if (!p || typeof p !== 'object') continue;
+    if (!snapshotProjectileInArena(p)) continue;
+    const k = takeSnapItem(prev, n, snapPassiveProjFree);
+    n++;
+    k.passive = true; k.x = finiteOr(p.x, 0); k.y = finiteOr(p.y, 0); k.ang = finiteOr(p.an, 0);
+    k.fx = typeof p.fx === 'string' ? p.fx : 'spell_icelance'; k.color = p.c ? snapColor(p.c, '#a9c4dc') : null;
+    k.tint = p.tn ? snapColor(p.tn, '#c9655a') : null; k.age = Math.max(0, finiteOr(p.a, 0)); k.seed = finiteOr(p.sd, 0);
+    k.r = Math.max(4, Math.min(64, finiteOr(p.r, PASSIVE_HIT_R))); k.id = typeof p.id === 'string' ? p.id : '';
+    next.push(k);
+  }
+  releaseSnapTail(prev, n, snapPassiveProjFree);
+  passiveProjectiles = next;
+}
+
+function applySnapshotPassiveZones(pz) {
+  const prev = snapPassiveZoneBufs[snapPassiveZoneBufIdx];
+  const next = snapPassiveZoneBufs[snapPassiveZoneBufIdx ^= 1];
+  next.length = 0;
+  let n = 0;
+  for (const z of snapList(pz, SNAP_PASSIVE_ZONES_MAX)) {
+    if (!z || typeof z !== 'object') continue;
+    const id = typeof z.id === 'string' && Core.passiveBoonIs(z.id) ? z.id : '';
+    if (!id) continue;
+    const k = takeSnapItem(prev, n, snapPassiveZoneFree);
+    n++;
+    k.owner = finiteOr(z.o, 0); k.id = id; k.x = finiteOr(z.x, 0); k.y = finiteOr(z.y, 0);
+    k.r = Math.max(10, Math.min(4096, finiteOr(z.r, 80))); k.pulse = Math.max(0, Math.min(1, finiteOr(z.pu, 0)));
+    k.color = Core.PASSIVE_BOONS[id].color;
+    next.push(k);
+  }
+  releaseSnapTail(prev, n, snapPassiveZoneFree);
+  passiveZones = next;
+}
+
 function applySnapshotBursts(bs) {
   const prev = snapBurstBufs[snapBurstBufIdx];
   const next = snapBurstBufs[snapBurstBufIdx ^= 1];
@@ -10181,6 +10771,8 @@ function applySnapshot(s) {
   applySnapshotTelegraphs(s.tg);
   applySnapshotRings(s.rg);
   applySnapshotProjectiles(s.pj);
+  applySnapshotPassiveProjectiles(s.pp);
+  applySnapshotPassiveZones(s.pz);
   applySnapshotBursts(s.bs);
   applySnapshotTexts(s.tx);
   game.banner = s.bn ? { type: s.bn.ty, kicker: s.bn.k, title: s.bn.ti, sub: s.bn.sb || '', age: s.bn.a, dur: s.bn.d } : null;
@@ -10699,6 +11291,8 @@ function drawFloorBackdrop(c, floorB) {
   }
 }
 function drawGroundLayer(c) {
+  // Passive damage zones sit on the floor, under blood, markers and fighters.
+  for (let i = 0; i < passiveZones.length; i++) Art.drawPassiveZone(c, passiveZones[i], game.time);
   Art.drawGroundBlood(c, GROUND_BLOOD, GROUND_BLOOD_STATE, game.arena);
   for (let i = 0; i < telegraphs.length; i++) Art.drawTelegraph(c, telegraphs[i]);
   for (let i = 0; i < rings.length; i++) Art.drawRing(c, rings[i], game.time);
@@ -10723,6 +11317,10 @@ function drawFighterLayer(c, EA) {
   if (IB.BossFx && IB.BossFx.drawBursts) IB.BossFx.drawBursts(c, bursts);
 }
 function drawOverlayLayer(c) {
+  // Passive homing projectiles fly above the fighters, below floating text.
+  if (IB.BossFx && IB.BossFx.drawPassiveProjectile) {
+    for (let i = 0; i < passiveProjectiles.length; i++) IB.BossFx.drawPassiveProjectile(c, passiveProjectiles[i]);
+  }
   Art.drawBloodAir(c, BLOOD_POOL);
   Art.drawParticles(c, particles);
   Art.drawFloatingTexts(c, texts);
@@ -11828,7 +12426,7 @@ function initBloodToggle() {
 }
 
 /* ---- round 12: CRT overlay and colour fringe (both on by default) ---- */
-const FRINGE_MAX_SPLIT = 0.0015;
+const FRINGE_MAX_SPLIT = 0.00075;
 /** Build the radial RGB displacement map for the fringe filter: R/G hold the
  *  outward vector from the screen centre, zero at the centre and maximum at
  *  the corners. Small (128 px wide) and rebuilt only on resize. */
@@ -11857,6 +12455,13 @@ function fringeMapDataUrl(cw, ch) {
   ctx.putImageData(img, 0, 0);
   return cv.toDataURL ? cv.toDataURL('image/png') : '';
 }
+function fringeReducedMotion() {
+  return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+}
+function fringeSplitScale(w, h) {
+  const mul = fringeReducedMotion() ? 0.5 : 1;
+  return Math.max(0.25, Math.max(w, h) * FRINGE_MAX_SPLIT * mul).toFixed(2);
+}
 function updateFringeFilter() {
   const mapEl = document.getElementById('ibFringeMap');
   const redEl = document.getElementById('ibFringeRed');
@@ -11869,7 +12474,7 @@ function updateFringeFilter() {
   const ch = Math.max(8, Math.round(cw * h / w));
   const url = fringeMapDataUrl(cw, ch);
   if (!url) return false;
-  const scale = Math.max(0.5, Math.max(w, h) * FRINGE_MAX_SPLIT).toFixed(2);
+  const scale = fringeSplitScale(w, h);
   mapEl.setAttribute('href', url);
   if (mapEl.setAttributeNS) mapEl.setAttributeNS('http://www.w3.org/1999/xlink', 'xlink:href', url);
   redEl.setAttribute('scale', scale);
@@ -11882,10 +12487,18 @@ function updateFringeFilter() {
    backdrop-filter on #glassFrame samples the stage UI and effects below it
    once. The warp map encodes the inverse barrel sampling offset; bloom is a
    threshold -> 9 px blur -> 60% screen composite after the warp. The map is
-   tiny (160x90) and the blur/warp pixel scale is capped at 2x (2560x1440) so
-   the pass stays cheap on high-DPI screens and holds 60 fps. */
-const GLASS_MAP_W = 160, GLASS_MAP_H = 90, GLASS_DISPLACE_REF = 192;
+   smooth (640x360, half a map pixel per logical pixel at 1280x720) and uses
+   the full 8-bit range for the real ±32 px logical barrel offset (64 px map
+   range) instead of the old 192 px scale that spent only ~17% of the levels:
+   displacement steps drop from 0.75 px to 0.25 px, so straight UI and arena
+   edges stay clean instead of stair-stepping. The blur/warp pixel scale is
+   capped at 2x (2560x1440) so the pass stays cheap on high-DPI screens and
+   holds 60 fps. Core.glassWarpPoint keeps the exact warp strength. */
+const GLASS_MAP_W = 640, GLASS_MAP_H = 360, GLASS_MAP_RANGE = 64;
 function glassByte(v) { return Math.max(0, Math.min(255, Math.round(v))); }
+function glassMapScale(scaleX, scaleY) {
+  return Math.max(0.25, Math.min(2, Math.max(scaleX, scaleY)));
+}
 function glassPostMapDataUrl(cw, ch, vw, vh) {
   if (typeof document === 'undefined' || !document.createElement) return '';
   const cv = document.createElement('canvas');
@@ -11896,8 +12509,7 @@ function glassPostMapDataUrl(cw, ch, vw, vh) {
   const img = ctx.createImageData(cw, ch);
   const data = img.data;
   const scaleX = vw / 1280, scaleY = vh / 720;
-  const resScale = Math.max(0.25, Math.min(2, scaleY));
-  const disp = GLASS_DISPLACE_REF * resScale;
+  const disp = GLASS_MAP_RANGE * glassMapScale(scaleX, scaleY);
   for (let y = 0; y < ch; y++) {
     const outY = (y + 0.5) / ch * vh;
     for (let x = 0; x < cw; x++) {
@@ -11936,9 +12548,8 @@ function setGlassFilter(filterId, mapId, dispId, blurId, w, h, disp, blur, url) 
 function updateGlassPost() {
   const w = Math.max(1, window.innerWidth || 1280);
   const h = Math.max(1, window.innerHeight || 720);
-  const resScale = Math.max(0.25, Math.min(2, h / 720));
+  const disp = (GLASS_MAP_RANGE * glassMapScale(w / 1280, h / 720)).toFixed(3);
   const blurScale = Math.max(0.25, Math.min(2, w / 1280));
-  const disp = (GLASS_DISPLACE_REF * resScale).toFixed(3);
   const blur = (9 * blurScale).toFixed(3);
   const url = glassPostMapDataUrl(GLASS_MAP_W, GLASS_MAP_H, w, h);
   if (!url) return false;
@@ -12059,6 +12670,11 @@ function initCrtToggle() { bindFxToggle('crtToggle', 'crt', reflectCrtOverlay); 
 function initFringeToggle() { bindFxToggle('fringeToggle', 'fringe', reflectFringeOverlay); }
 function initGlassToggle() { bindFxToggle('glassToggle', 'glass', reflectGlassWarp); }
 function initBloomToggle() { bindFxToggle('bloomToggle', 'bloom', reflectBloom); }
+function bindFringeReducedMotionListener() {
+  if (!window.matchMedia) return;
+  const rmq = window.matchMedia('(prefers-reduced-motion: reduce)');
+  if (rmq && rmq.addEventListener) rmq.addEventListener('change', updateFringeFilter);
+}
 function initFxToggles() {
   initCrtToggle();
   initFringeToggle();
@@ -12069,6 +12685,7 @@ function initFxToggles() {
   if (typeof window !== 'undefined' && window.addEventListener) {
     window.addEventListener('resize', updateFringeFilter);
     window.addEventListener('resize', updateGlassPost);
+    try { bindFringeReducedMotionListener(); } catch (err) { /* ignore */ }
   }
   if (typeof ResizeObserver === 'function' && document.documentElement) {
     try { new ResizeObserver(updateGlassPost).observe(document.documentElement); } catch (err) { /* ignore */ }

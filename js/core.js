@@ -611,10 +611,10 @@
      fighting style, and the last card is a common boon 1 time in 4. Every
      boon in every pool still works with every weapon. */
   const BOON_POOLS = {
-    halvar: { own: [['sweep', 5], ['parry', 4], ['whetstone', 2], ['ruin', 2]], common: ['vigor', 'boots', 'wind', 'thirst', 'bane', 'fury', 'knockback'] },
-    astrid: { own: [['pierce', 5], ['reach', 4], ['ruin', 2], ['fury', 2], ['wind', 2]], common: ['vigor', 'hide', 'boots', 'thirst', 'bane', 'knockback'] },
-    sigrun: { own: [['stagger', 5], ['whetstone', 4], ['ruin', 2], ['reach', 2]], common: ['vigor', 'hide', 'boots', 'wind', 'thirst', 'fury', 'knockback'] },
-    bjorn: { own: [['counter', 5], ['fury', 4], ['boots', 3], ['wind', 2], ['thirst', 2]], common: ['vigor', 'hide', 'ruin', 'bane', 'reach', 'knockback'] }
+    halvar: { own: [['sweep', 5], ['parry', 4], ['whetstone', 2], ['ruin', 2], ['skaldsEdge', 3], ['whirlingSteel', 3]], common: ['vigor', 'boots', 'wind', 'thirst', 'bane', 'fury', 'knockback'] },
+    astrid: { own: [['pierce', 5], ['reach', 4], ['ruin', 2], ['fury', 2], ['wind', 2], ['gungnirsShade', 3], ['spearGrove', 3]], common: ['vigor', 'hide', 'boots', 'thirst', 'bane', 'knockback'] },
+    sigrun: { own: [['stagger', 5], ['whetstone', 4], ['ruin', 2], ['reach', 2], ['dancingAxe', 3], ['emberAxeRing', 3]], common: ['vigor', 'hide', 'boots', 'wind', 'thirst', 'fury', 'knockback'] },
+    bjorn: { own: [['counter', 5], ['fury', 4], ['boots', 3], ['wind', 2], ['thirst', 2], ['fenrirsFang', 3], ['stompShockwave', 3]], common: ['vigor', 'hide', 'ruin', 'bane', 'reach', 'knockback'] }
   };
 
   /* B4: one boon per stat per character. Boon stat sets list every stat a
@@ -626,7 +626,9 @@
     parry: ['armour'], hide: ['armour'],
     fury: ['attackSpeed'], boots: ['moveSpeed'], vigor: ['maxHealth'],
     wind: ['dashRecharge'], thirst: ['healing'], ruin: ['criticalChance'],
-    bane: ['bossDamage'], stagger: ['stagger', 'bossDamage'], knockback: ['knockback']
+    bane: ['bossDamage'], stagger: ['stagger', 'bossDamage'], knockback: ['knockback'],
+    skaldsEdge: ['passiveProjectile'], gungnirsShade: ['passiveProjectile'], dancingAxe: ['passiveProjectile'], fenrirsFang: ['passiveProjectile'],
+    whirlingSteel: ['passiveZone'], spearGrove: ['passiveZone'], emberAxeRing: ['passiveZone'], stompShockwave: ['passiveZone']
   };
   const BOON_UPGRADE_STATS = {
     whetstone: ['damage'], pierce: ['damage'], counter: ['damage'],
@@ -634,8 +636,56 @@
     parry: ['armour'], hide: ['armour'],
     fury: ['attackSpeed'], boots: ['moveSpeed'], vigor: ['maxHealth'],
     wind: ['dashRecharge'], thirst: ['healing'], ruin: ['criticalChance'],
-    bane: ['bossDamage'], stagger: ['stagger', 'bossDamage'], knockback: ['knockback']
+    bane: ['bossDamage'], stagger: ['stagger', 'bossDamage'], knockback: ['knockback'],
+    skaldsEdge: ['passiveProjectile'], gungnirsShade: ['passiveProjectile'], dancingAxe: ['passiveProjectile'], fenrirsFang: ['passiveProjectile'],
+    whirlingSteel: ['passiveZone'], spearGrove: ['passiveZone'], emberAxeRing: ['passiveZone'], stompShockwave: ['passiveZone']
   };
+  /* Eight passive boons, two per class: one homing projectile and one damage
+     zone. Stats stay far apart by class. Stack formulas (s = new stack):
+     damage base*(1+.40*(s-1)); interval base*max(.40,1-.12*(s-1));
+     radius base*(1+.07*(s-1)); knockback base*(1+.10*(s-1)). */
+  const PASSIVE_BOONS = {
+    skaldsEdge: { id: 'skaldsEdge', name: "SKALD'S EDGE", classId: 'halvar', type: 'projectile', fx: 'spell_icelance', color: '#a9c4dc',
+      flavour: 'The dead still sing of steel.', base: { damage: 14, interval: 1.5, range: 420, knockback: 10 } },
+    whirlingSteel: { id: 'whirlingSteel', name: 'WHIRLING STEEL', classId: 'halvar', type: 'zone', fx: 'geyser', color: '#a9c4dc',
+      flavour: 'A ring of honed memory.', base: { damage: 5, interval: 0.7, radius: 210, knockback: 3 } },
+    gungnirsShade: { id: 'gungnirsShade', name: "GUNGNIR'S SHADE", classId: 'astrid', type: 'projectile', fx: 'spell_lightbolt', color: '#d9b566',
+      flavour: 'A spear that never sleeps.', base: { damage: 6, interval: 0.7, range: 460, knockback: 5, pierces: 1 } },
+    spearGrove: { id: 'spearGrove', name: 'SPEAR GROVE', classId: 'astrid', type: 'zone', fx: 'earth_spike', color: '#d9b566',
+      flavour: 'The ground answers her call.', base: { damage: 26, interval: 1.6, radius: 80, knockback: 42 } },
+    dancingAxe: { id: 'dancingAxe', name: 'DANCING AXE', classId: 'sigrun', type: 'projectile', fx: 'spell_fireball', color: '#d16a38',
+      flavour: 'It returns. It always returns.', base: { damage: 46, interval: 3.4, range: 420, knockback: 40 } },
+    emberAxeRing: { id: 'emberAxeRing', name: 'EMBER AXE RING', classId: 'sigrun', type: 'zone', fx: 'tornado', color: '#d16a38',
+      flavour: 'Embers remember the forge.', base: { damage: 15, interval: 0.9, radius: 105, knockback: 24 } },
+    fenrirsFang: { id: 'fenrirsFang', name: "FENRIR'S FANG", classId: 'bjorn', type: 'projectile', fx: 'spell_arcanebolt', color: '#c9655a', tint: '#c9655a',
+      flavour: 'The wolf hunts without you.', base: { damage: 4, interval: 0.38, range: 380, knockback: 3 } },
+    stompShockwave: { id: 'stompShockwave', name: 'STOMP SHOCKWAVE', classId: 'bjorn', type: 'zone', fx: 'rocks', color: '#c9655a',
+      flavour: 'The earth flinches first.', base: { damage: 7, interval: 0.55, radius: 145, knockback: 14 } }
+  };
+  const PASSIVE_BOON_IDS = Object.keys(PASSIVE_BOONS);
+  function passiveBoonIs(id) { return typeof id === 'string' && Object.prototype.hasOwnProperty.call(PASSIVE_BOONS, id); }
+  function passiveBoonBase(id) { return passiveBoonIs(id) ? PASSIVE_BOONS[id] : null; }
+  function passiveBoonStats(id, stacks) {
+    const def = passiveBoonBase(id);
+    if (!def) return null;
+    const s = Math.max(1, Number(stacks) || 1), b = def.base;
+    const out = {
+      stacks: s, type: def.type, fx: def.fx, color: def.color, classId: def.classId, tint: def.tint || null,
+      damage: b.damage * (1 + 0.40 * (s - 1)),
+      interval: b.interval * Math.max(0.40, 1 - 0.12 * (s - 1)),
+      knockback: b.knockback * (1 + 0.10 * (s - 1))
+    };
+    if (b.range) out.range = b.range;
+    if (b.radius) out.radius = b.radius * (1 + 0.07 * (s - 1));
+    out.pierces = b.pierces || 0;
+    return out;
+  }
+  function passiveBoonStacks(list, upgraded, id) {
+    let n = 0;
+    if (Array.isArray(list)) for (const x of list) if (x === id) n++;
+    if (Array.isArray(upgraded)) for (const x of upgraded) if (x === id) n++;
+    return n;
+  }
   /* Removed duplicates for each class. Old saves map the removed id to the
      kept boon for that class and keep every stack. */
   const BOON_MERGES = {
@@ -1777,7 +1827,7 @@
   }
 
   return {
-    GYS, NAME_MAX, CHARGE_HOLD_DELAY, CHARGE_READY_WINDOW, CHARGE_WARN_TIME, BOON_SCALE, BOON_POOLS, BOON_STATS, BOON_UPGRADE_STATS, BOON_MERGES, boonStats, remapBoonId, remapBoonList, BOON_UNSEEN_MULT, SAVE_VERSION, SAVE_UPGRADES_MAX, VOLUME_DEFAULT, MUSIC_VOLUME_DEFAULT, SFX_VOLUME_DEFAULT, GLASS_K, GLASS_K4, GLASS_INSET, GLASS_RADIUS, GLASS_BEZEL, STAGE_WAVES, STAGE_LIVE_CAP, stageWaveIndex, PLAYER_MID_Y, playerMidPoint,
+    GYS, NAME_MAX, CHARGE_HOLD_DELAY, CHARGE_READY_WINDOW, CHARGE_WARN_TIME, BOON_SCALE, BOON_POOLS, BOON_STATS, BOON_UPGRADE_STATS, BOON_MERGES, PASSIVE_BOONS, PASSIVE_BOON_IDS, passiveBoonIs, passiveBoonBase, passiveBoonStats, passiveBoonStacks, boonStats, remapBoonId, remapBoonList, BOON_UNSEEN_MULT, SAVE_VERSION, SAVE_UPGRADES_MAX, VOLUME_DEFAULT, MUSIC_VOLUME_DEFAULT, SFX_VOLUME_DEFAULT, GLASS_K, GLASS_K4, GLASS_INSET, GLASS_RADIUS, GLASS_BEZEL, STAGE_WAVES, STAGE_LIVE_CAP, stageWaveIndex, PLAYER_MID_Y, playerMidPoint,
     clamp, lerp, angDiff, formatScore, formatTime, escapeHtml, cleanPlayerName, cleanDiscordId, safeColor, normalizeRoomCode,
     resolvePlayerName, cleanParty, partyFromRun, freshSaga, canChangeClass, canChangeDifficulty, volumePanelKey,
     partyKey, leaderboardRunNote, inputSignature, needsFullSnapshot,

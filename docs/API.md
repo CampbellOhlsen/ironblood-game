@@ -887,3 +887,14 @@ allowed to bubble so F4 closes the panel from a focused control. While open,
 `frame()` in `game.js` pauses the simulation (only `netTick`, reset
 accumulator, one `render()`), and game key/pointer handlers return early
 through `devPanelOpen()`.
+
+
+## 14. Round 19 passive boons, glass map and fringe constants
+
+- `IB.Core.PASSIVE_BOONS`, `PASSIVE_BOON_IDS`, `passiveBoonIs(id)`, `passiveBoonBase(id)`, `passiveBoonStats(id, stack)`, `passiveBoonStacks(list)`: the eight class-only passive boons (`skaldsEdge`, `whirlingSteel`, `gungnirsShade`, `spearGrove`, `dancingAxe`, `emberAxeRing`, `fenrirsFang`, `stompShockwave`), their class, type, fx strip, colour, flavour, base stats and stack formulas. `BOON_POOLS[class].own` has weight 3 for each own passive and no passive appears in another class or in `common`.
+- `js/game.js`: `statsFor(...)` returns `passiveProjectile`, `passiveZone` and `passiveStacks`; `passiveOptionHtml`, `passiveNameHtml`, `passiveNowLineHtml`, `passiveUpgradeOptionHtml`, `trialNumeral` build passive picker/boss cards. `passiveProjectiles` / `passiveZones` are fixed pools, snapshotted as `s.pp` (`x,y,an,fx,c,tn,a,sd,r,id`) and `s.pz` (`o,id,x,y,r,pu`); guest views apply them via `applySnapshotPassiveProjectiles` / `applySnapshotPassiveZones`. `PASSIVE_PROJ_MAX = 32`, `PASSIVE_ZONE_MAX = 8`, `PASSIVE_HIT_R = 16`, `PASSIVE_DRAW_LIFT = 52`, `PASSIVE_ZONE_GY = 0.40`.
+- `js/art.js`: `drawPassiveZone(c, z, t)` draws the floor ring, dark interior tint, 0.40 ellipse and theme marks (`passiveZoneBladeMarks`, `passiveZoneSpearMarks`, `passiveZoneAxeMarks`, `passiveZoneCrackMarks`); reduced motion forces `pulse = 0` and static marks.
+- `js/fxart.js`: `drawPassiveProjectile(c, p)` draws the real 32x32 strip nearest-neighbour with optional cached `tint` palette map; no glow, trail or extra shape.
+- `js/audio.js`: three SFX entries `passiveFire` (`swing.mp3`, quiet), `passiveTick` (`menuClick.mp3`), `passiveHit` (`enemyHit.mp3`), routed through `Sound.sfx` and the normal volume settings.
+- CRT glass: `GLASS_K = GLASS_K4 = 0.008`, `GLASS_RADIUS = 40`, `GLASS_BEZEL = 4`, `GLASS_MAP_W = 640`, `GLASS_MAP_H = 360`, `GLASS_MAP_RANGE = 64`, `glassMapScale(scaleX, scaleY) = max(0.25, min(2, max(scaleX, scaleY)))`. `updateGlassPost()` writes the displacement map data URL and sets the SVG `scale` to `(64 * glassMapScale).toFixed(3)` (`64.000` at 1280x720, `42.188` at 844x390, `128.000` at 2560x1440).
+- Chromatic aberration: `FRINGE_MAX_SPLIT = 0.00075` (0.075% of viewport width), SVG scales `±0.96` at 1280 wide, `±0.63` at 844, reduced motion halves the split (`±0.48` at 1280) with the 0.25 minimum clamp; `fringeReducedMotion`, `fringeSplitScale`, `fringeMapDataUrl`, `updateFringeFilter` and `bindFringeReducedMotionListener` keep it edge-only, zero at centre and always-on while the existing FRINGE toggle stays unchanged.

@@ -239,9 +239,11 @@ test('unseen boons get a higher chance while base weights, stacking and uniquene
     if (partial.indexOf(id) !== -1) anyRepeat++;
   }
   assert.ok(ruin > whet * 1.5, `unseen ruin ${ruin} should beat seen whetstone ${whet}`);
-  assert.ok(ruin > total * 0.19 && ruin < total * 0.34, 'ruin near 4/15');
-  assert.ok(whet > total * 0.07 && whet < total * 0.19, 'whetstone near 2/15');
-  assert.ok(anyRepeat > total * 0.5, 'seen boons still appear sometimes');
+  // Halvar's pool now also holds two weight-3 passives (unseen, doubled), so the
+  // unseen total is 4 + 12 + 14 = 30: unseen ruin is 4/30 and seen whetstone 2/30.
+  assert.ok(ruin > total * 0.115 && ruin < total * 0.20, 'ruin near 4/30');
+  assert.ok(whet > total * 0.04 && whet < total * 0.10, 'whetstone near 2/30');
+  assert.ok(anyRepeat > total * 0.30, 'seen boons still appear sometimes');
   // A fully experienced player still gets repeats (old weights), and every id stays reachable.
   const seenAll = C.BOON_POOLS.halvar.own.map(e => e[0]).concat(C.BOON_POOLS.halvar.common);
   const counts = {};
@@ -1100,7 +1102,7 @@ test('prototype keys are ignored by boon rolls and boon scaling', () => {
     const rolled = C.rollUpgradesFor(key, 3, r);
     assert.equal(rolled.length, 3, 'three cards for ' + key);
     assert.equal(new Set(rolled).size, 3);
-    for (const id of rolled) assert.ok(['sweep', 'parry', 'whetstone', 'ruin', 'vigor', 'boots', 'wind', 'thirst', 'bane', 'fury', 'knockback'].includes(id));
+    for (const id of rolled) assert.ok(['sweep', 'parry', 'whetstone', 'ruin', 'skaldsEdge', 'whirlingSteel', 'vigor', 'boots', 'wind', 'thirst', 'bane', 'fury', 'knockback'].includes(id));
     assert.equal(C.boonPowerOf([key], UPGRADE_BY_ID), 0);
     assert.equal(C.boonScaleFor([{ upgrades: [key] }], UPGRADE_BY_ID).power, 0);
   }

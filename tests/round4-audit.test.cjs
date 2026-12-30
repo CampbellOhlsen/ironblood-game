@@ -118,7 +118,7 @@ test('carried boon list stops at the 500 cap used by save loading', () => {
     writeSaves: 0, writeSave() { box.writeSaves++; }
   };
   vm.createContext(box);
-  vm.runInContext(functionSource('pushSavedUpgrade') + '\n' + functionSource('localPickerFor') + '\n' + functionSource('remapUpgradeChoiceFor') + '\n' + functionSource('saveSoloKeptPick') + '\n' + functionSource('saveSoloWavePick'), box);
+  vm.runInContext(functionSource('pushSavedUpgrade') + '\n' + functionSource('localPickerFor') + '\n' + functionSource('remapUpgradeChoiceFor') + '\n' + functionSource('saveSoloBossUpgrade') + '\n' + functionSource('saveSoloKeptPick') + '\n' + functionSource('saveSoloWavePick'), box);
   box.saveSoloWavePick('vigor');
   assert.equal(box.save.upgrades.length, 500, 'wave pick at the cap does not grow the save');
   assert.equal(box.writeSaves, 0, 'no save write when nothing changed');

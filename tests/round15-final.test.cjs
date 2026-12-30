@@ -3,7 +3,7 @@
 // Round 15 final visual turn regressions:
 // Roster B names/art ids/sheets, tint grade range, HUD Layout A, menu order,
 // paused class lock, leaderboard bounds, controls intro, Saga Complete and
-// the 0.15% fringe maximum.
+// the 0.075% fringe maximum.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -383,18 +383,18 @@ test('leaderboard is bigger, scrolls inside bounds, has a sign-in prompt and cle
   assert.ok(html.indexOf('id="bloodToggle"') > html.indexOf('id="settingsOverlay"'), 'blood lives inside the settings panel');
 });
 
-test('fringe maximum is 0.15% at the screen edge, zero at centre, same falloff and no blur or bursts', () => {
-  assert.match(game, /const FRINGE_MAX_SPLIT = 0\.0015;/);
-  const max = 0.0015;
-  assert.ok(max <= 0.0015 + 1e-12, 'fringe max is 0.15%');
+test('fringe maximum is 0.075% at the screen edge, zero at centre, same falloff and no blur or bursts', () => {
+  assert.match(game, /const FRINGE_MAX_SPLIT = 0\.00075;/);
+  const max = 0.00075;
+  assert.ok(max <= 0.00075 + 1e-12, 'fringe max is 0.075%');
   assert.ok(max < 0.0035, 'fringe is cut to about half of the old 0.35%');
   const filter = /<filter id="ibFringeFilter"[\s\S]*?<\/filter>/.exec(html);
   assert.ok(filter, 'fringe filter exists');
   const scales = Array.from(filter[0].matchAll(/id="ibFringe(?:Red|Blue)"[^>]*scale="([^"]+)"/g)).map(m => m[1]);
-  assert.deepEqual(scales, ['1.92', '-1.92'], '1280-wide filter scale = 0.15% of 1280');
+  assert.deepEqual(scales, ['0.96', '-0.96'], '1280-wide filter scale = 0.075% of 1280');
   assert.equal(/feGaussianBlur|blur\(/i.test(filter[0]), false, 'no blur in fringe');
   assert.equal(/@keyframes[^{]*fringe|fringe[A-Za-z-]*burst/i.test(css + game), false, 'no fringe burst animation');
-  // Generator falloff stays radial: zero in the centre, outward at the edges; viewport scale is 0.15% of the larger side.
+  // Generator falloff stays radial: zero in the centre, outward at the edges; viewport scale is 0.075% of the larger side.
   const canvasStore = {};
   const fakeCanvas = {
     width: 0, height: 0,
@@ -407,7 +407,7 @@ test('fringe maximum is 0.15% at the screen edge, zero at centre, same falloff a
   const body = { classList: fakeClassList() };
   const ctx = { Math, console, window: { innerWidth: 1280, innerHeight: 720 }, document: { body, createElement() { return fakeCanvas; }, getElementById(id) { return els[id] || null; } } };
   vm.createContext(ctx);
-  vm.runInContext('const FRINGE_MAX_SPLIT = 0.0015;\n' + functionSource('fringeMapDataUrl') + '\n' + functionSource('updateFringeFilter'), ctx);
+  vm.runInContext('const FRINGE_MAX_SPLIT = 0.00075;\n' + functionSource('fringeReducedMotion') + '\n' + functionSource('fringeSplitScale') + '\n' + functionSource('fringeMapDataUrl') + '\n' + functionSource('updateFringeFilter'), ctx);
   assert.equal(ctx.updateFringeFilter(), true);
   assert.equal(els.ibFringeMap.attrs.href, 'data:image/png;base64,FRINGE');
   const d = canvasStore.pasted.data, w = canvasStore.pasted.width, h = canvasStore.pasted.height;
@@ -416,7 +416,7 @@ test('fringe maximum is 0.15% at the screen edge, zero at centre, same falloff a
   const corner = 0, rightMid = (Math.floor(h / 2) * w + w - 1) * 4;
   assert.ok(d[corner] < 128 && d[corner + 1] < 128, 'top-left corner pushes outward');
   assert.ok(d[rightMid] > 128, 'right edge pushes outward');
-  for (const [vw, vh, want] of [[844, 390, '1.27'], [1280, 720, '1.92'], [2560, 1440, '3.84'], [3840, 2160, '5.76']]) {
+  for (const [vw, vh, want] of [[844, 390, '0.63'], [1280, 720, '0.96'], [2560, 1440, '1.92'], [3840, 2160, '2.88']]) {
     ctx.window.innerWidth = vw; ctx.window.innerHeight = vh;
     assert.equal(ctx.updateFringeFilter(), true);
     const expected = Math.max(0.5, Math.max(vw, vh) * max).toFixed(2);
