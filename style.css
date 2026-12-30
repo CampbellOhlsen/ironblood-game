@@ -7819,14 +7819,14 @@ body.glass-on .glass-frame::after {
     height: 19px;
   }
   .hud-score-plate .best-row {
-    font-size: 12px;
+    font-size: 11px;
     letter-spacing: .5px;
   }
   .hud-score-plate .best-row .best-label {
-    width: 36px;
+    width: 35px;
   }
   .hud-score-plate .best-row .best-val {
-    font-size: 14px;
+    font-size: 13px;
   }
   .hud-score-plate .hud-chips {
     gap: 4px;
@@ -7846,17 +7846,17 @@ body.glass-on .glass-frame::after {
     margin-top: 5px;
     font-size: 12px;
   }
-  .hud-score-plate .combo b { font-size: 16px; }
+  .hud-score-plate .combo b { font-size: 12px; }
   .hud-score-plate .combo .combo-hits {
     margin-left: 4px;
-    font-size: 12px;
+    font-size: 11px;
     letter-spacing: .5px;
   }
   .hud-score-plate .combo .combo-mult {
     height: 16px;
     margin-left: 4px;
     padding: 0 4px;
-    font-size: 11px;
+    font-size: 12px;
     border-width: 2px;
     box-shadow: 1.5px 1.5px 0 #000;
   }

@@ -6,9 +6,11 @@ sprites, head-first sky rain, dash attack rule, button icons, Skarn spawn
 sprites, scrollable Saga Complete/ledger cards with Quit, guest snapshot list
 pooling, six legacy function rewrites, the presence Worker tests, and Part E:
 charge glow rework, Sigrún double-bit axe, block ring and F4 developer panel).
-Part R at the end of this file records the latest state (audit round 11:
-production publish, live Discord sign-in button and signed-score leaderboard);
-Part Q records the round-11 Discord/save build and Part P records audit round 10;
+Part AL at the end of this file records the latest state (audit round 1:
+compact HUD phone type and mode-chip fit, plus doc updates), after Part AK
+(round 15 final visual turn). Part R records audit round 11 (production
+publish, live Discord sign-in button and signed-score leaderboard), Part Q
+records the round-11 Discord/save build and Part P records audit round 10;
 earlier Part A/B/C tables and inventory counts are kept as their original
 baselines. Later splits added `js/core.js`, `js/settings.js` and
 `js/devpanel.js` after the baseline snapshot.
@@ -4429,3 +4431,23 @@ Owner-approved Roster B enemy sprites, compact HUD Layout A, seven menu fixes an
 ### Still open
 
 Real Discord sign-in, real peer-to-peer multiplayer, real Android fullscreen/orientation lock and real iPhone Safari remain external checks. Headless Chromium verifies the compact HUD geometry, fringe rendering path and touch layout at 844x390, but real-device touch feel, notch safe-area insets and the Safari backdrop-filter rendering of the fringe remain unverified.
+
+## Part AL — Audit round 1 (2026-12-30)
+
+Correctness, code quality, tests and docs pass after round 15. Two HUD defects were confirmed and fixed, with no gameplay, art, palette, settings or visual-effect changes.
+
+### What changed
+
+- Correctness / HUD (`style.css`, `js/game.js`): the 844x390 score plate type now follows the approved compact spec: BEST row 11 px with a 35 px label and 13 px value, combo count 12 px, HITS 11 px and `x3` chip 12 px. The old practice and PvP chip strings (`HARD · PRACTICE`, `PVP · 1V1V1V1` plus `PVP 1V1V1V1`) overflowed the 238 px desktop meta row to x=1289 and the 185 px phone row to x=790, past the plate edge. `updateDiffText` now shows `pvpModeInfo().label` in PvP and `diff.label` otherwise, and `updateCycleText` shows `PVP`, `PRACTICE` or `CYCLE n`; the two chips keep every live mode and difficulty value inside the plate. The unused `prac` parameter of `updateDiffText` was removed.
+- Tests (`tests/round15-final.test.cjs`, `tests/ui.test.cjs`): the phone HUD test now asserts the exact 11/35/13 px BEST values, 12 px combo count, 11 px HITS and 12 px chip, plus the compact chip formulas. The stale exact-string regexes in `ui.test.cjs` were updated. Test count stays 457.
+- Docs (`README.md`, `CHANGELOG.md`, `docs/CODE-REVIEW.md`): README now describes the current main menu (END CURRENT RUN under SOLO SAGA, settings button, current HUD phone numbers and compact chips) and its test summary mentions the audit; the CODE-REVIEW intro points to Part AK/AL; this part records the round.
+
+### Checks
+
+- `npm test`: 457 pass, 0 fail. Complexity guard (`tests/complexity.test.cjs` and `tests/game-splits.test.cjs`): 8 pass, 0 fail. Full-suite coverage: 97.51 % lines, 91.72 % branches, 91.94 % functions.
+- Local Playwright probe with layout measurements at 1280x720 and 844x390 touch: solo, practice and PvP chip combinations stay inside the meta row with no overlap; fresh HUD and practice screenshots saved under `screenshots/audit1/`.
+- Live verification after deploy: file hash check 0 mismatches, live Playwright probe passes at both viewport sizes, Discord post confirmed.
+
+### Still open
+
+Real Discord sign-in, real peer-to-peer multiplayer rooms across two devices, real Android fullscreen/orientation lock and real iPhone Safari remain external checks. Headless Chromium verifies the compact HUD type and chip fit, but real-device touch feel and the Safari/Firefox rendering of the SVG backdrop-filter glass/bloom/fringe chain remain unverified.

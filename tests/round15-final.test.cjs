@@ -228,7 +228,8 @@ test('HUD Layout A markup keeps every live id and uses the compact crest, bars, 
   assert.match(game, /bestNumEl\.textContent = formatScore\(game\.best\);/);
   assert.match(game, /comboCountEl\.textContent = game\.combo;/);
   assert.match(game, /comboMultEl\.textContent = 'x' \+ mult;/);
-  assert.match(game, /hudCycleEl\.textContent = net\.pvp \? 'PVP ' \+ pvpModeInfo\(\)\.label :/);
+  assert.match(game, /hudDiffEl\.textContent = net\.pvp \? pvpModeInfo\(\)\.label : diff\.label;/);
+  assert.match(game, /hudCycleEl\.textContent = net\.pvp \? 'PVP' : \(game\.practice != null \? 'PRACTICE' : `CYCLE \$\{game\.cycle\}`\);/);
 });
 
 test('HUD Layout A CSS matches the desktop and 844x390 phone spec and clears the icon row', () => {
@@ -275,9 +276,14 @@ test('HUD Layout A CSS matches the desktop and 844x390 phone spec and clears the
   assert.match(phone, /\.pause-bar \{[^}]*width: 5px;[^}]*height: 18px;/s);
   assert.match(phone, /\.score-rule \{[^}]*height: 2px;[^}]*margin: 5px 0;/s);
   assert.match(phone, /\.score-meta \{[^}]*height: 19px;/s);
+  assert.match(phone, /\.best-row \{[^}]*font-size: 11px;[^}]*letter-spacing: \.5px;/s);
+  assert.match(phone, /\.best-row \.best-label \{[^}]*width: 35px;/s);
+  assert.match(phone, /\.best-row \.best-val \{[^}]*font-size: 13px;/s);
   assert.match(phone, /\.hud-cycle,\s*\.hud-score-plate \.hud-diff \{[^}]*height: 17px;[^}]*font-size: 12px;/s);
   assert.match(phone, /\.combo \{[^}]*height: 16px;[^}]*font-size: 12px;/s);
-  assert.match(phone, /\.combo \.combo-mult \{[^}]*height: 16px;[^}]*font-size: 11px;/s);
+  assert.match(phone, /\.combo b \{ font-size: 12px; \}/);
+  assert.match(phone, /\.combo \.combo-hits \{[^}]*font-size: 11px;/s);
+  assert.match(phone, /\.combo \.combo-mult \{[^}]*height: 16px;[^}]*font-size: 12px;/s);
   assert.match(phone, /\.hud\.show ~ \.fullscreen-toggle \{[^}]*top: 135px;[^}]*right: 9px;[^}]*width: 40px;[^}]*height: 40px;/s);
   assert.match(phone, /\.hud\.show ~ \.settings-toggle \{[^}]*top: 135px;[^}]*right: 57px;[^}]*width: 40px;[^}]*height: 40px;/s);
   // Phone plate outer bottom = 12 + 115 = 127; icons start at 135 (8px gap).

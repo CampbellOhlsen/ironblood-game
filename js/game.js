@@ -7812,9 +7812,9 @@ function diffKeyFor(diff, pvp, prac, stage) {
   const p = prac ? 'p' : '', s = stage ? 's' : 'b', v = pvp ? 'pvp' : 'pve';
   return diff.id + '|' + p + '|' + s + '|' + v;
 }
-function updateDiffText(diff, prac) {
+function updateDiffText(diff) {
   if (!hudDiffEl) return;
-  hudDiffEl.textContent = net.pvp ? 'PVP · ' + pvpModeInfo().label : (diff.label + (prac ? ' · PRACTICE' : ''));
+  hudDiffEl.textContent = net.pvp ? pvpModeInfo().label : diff.label;
   hudDiffEl.dataset.diff = net.pvp ? 'normal' : diff.id;
 }
 function syncHudDifficulty(diff) {
@@ -7823,7 +7823,7 @@ function syncHudDifficulty(diff) {
   const diffKey = diffKeyFor(diff, pvp, prac, stage);
   if (hudCache.diff !== diffKey) {
     hudCache.diff = diffKey;
-    updateDiffText(diff, prac);
+    updateDiffText(diff);
   }
   hudCache.diffId = diff.id; hudCache.diffPvp = pvp; hudCache.diffPrac = prac; hudCache.diffStage = stage;
 }
@@ -7834,7 +7834,7 @@ function cycleKeyFor(c, p, v) {
   return c + ':' + (p ? game.practice : '') + ':' + (v ? 'pvp' : '');
 }
 function updateCycleText(p) {
-  hudCycleEl.textContent = net.pvp ? 'PVP ' + pvpModeInfo().label : (game.practice != null ? 'PRACTICE' : `CYCLE ${game.cycle}`);
+  hudCycleEl.textContent = net.pvp ? 'PVP' : (game.practice != null ? 'PRACTICE' : `CYCLE ${game.cycle}`);
 }
 function syncHudCycle() {
   const p = game.practice != null ? 1 : 0, v = net.pvp ? 1 : 0;

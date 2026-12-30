@@ -838,8 +838,8 @@ test('PvP HUD shows both names and health bars, with rematch and safe menu exit 
   assert.match(game, /hpText\.textContent = `\$\{Math\.max\(0, Math\.ceil\(lp\.hp\)\)\} \/ \$\{lp\.maxHp\}`;/);
   assert.match(game, /function renderPartyList\(\) \{[\s\S]*?<span class="party-name">\$\{escapeHtml\(p\.name\)\}\$\{p\.isLocal \? ' \(YOU\)' : ''\}<\/span>[\s\S]*?<span class="party-bar"><i style="width:\$\{pct\}%;/);
   assert.match(game, /const labelOpts = players\.length > 1 \? labelOptsOn : labelOptsOff;/);
-  assert.match(game, /hudDiffEl\.textContent = net\.pvp \? 'PVP · ' \+ pvpModeInfo\(\)\.label :/);
-  assert.match(game, /hudCycleEl\.textContent = net\.pvp \? 'PVP ' \+ pvpModeInfo\(\)\.label :/);
+  assert.match(game, /hudDiffEl\.textContent = net\.pvp \? pvpModeInfo\(\)\.label : diff\.label;/);
+  assert.match(game, /hudCycleEl\.textContent = net\.pvp \? 'PVP' : \(game\.practice != null \? 'PRACTICE' : `CYCLE \$\{game\.cycle\}`\);/);
   // Result screen text, buttons and styles.
   assert.match(game, /function duelEndTitleText\(info, abandoned, win\) \{\n\s*if \(abandoned\) return info\.title \|\| 'DUEL ENDED';\n\s*return win \? 'VICTORY' : 'DEFEAT';\n\}/);
   assert.match(game, /duelEndTitle\.textContent = duelEndTitleText\(info, abandoned, win\);/);
