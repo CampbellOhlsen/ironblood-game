@@ -3671,69 +3671,6 @@ body.touch .touch-ui:not(.hidden) { display: block; }
   color: #b09e84;
   white-space: nowrap;
 }
-#menu .menu-save {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: calc(var(--s) * .18);
-  margin: calc(var(--s) * .5) 0 0;
-  padding: 0;
-  width: 100%;
-  font-family: "VT323", "Courier New", monospace;
-}
-#menu .menu-cycle-row {
-  justify-content: center;
-  gap: calc(var(--s) * .55) calc(var(--s) * .9);
-  flex-wrap: wrap;
-}
-#menu .menu-cycle,
-#menu .menu-best {
-  margin: 0;
-  padding: 0;
-  border: 0;
-  background: none;
-  box-shadow: none;
-  font-family: "VT323", "Courier New", monospace;
-  font-weight: 700;
-  font-size: clamp(12px, calc(var(--s) * 1.08), 28px);
-  line-height: 1;
-  letter-spacing: .16em;
-  color: #d9c49b;
-  text-shadow: none;
-  filter: none;
-}
-#menu .menu-best { color: #b09e84; }
-#menu .menu-progress {
-  margin: 0;
-  font-family: "VT323", "Courier New", monospace;
-  font-weight: 700;
-  font-size: clamp(11px, calc(var(--s) * .98), 26px);
-  line-height: 1.1;
-  letter-spacing: .1em;
-  color: #b09e84;
-  text-shadow: none;
-  max-width: calc(var(--s) * 42);
-}
-#menu .menu-boons {
-  margin: 0;
-  font-family: "VT323", "Courier New", monospace;
-  font-weight: 700;
-  font-size: clamp(11px, calc(var(--s) * .92), 24px);
-  line-height: 1.1;
-  letter-spacing: .12em;
-  color: #8c8377;
-  text-shadow: none;
-}
-#menu .menu-end-note {
-  flex-basis: 100%;
-  font-family: "VT323", "Courier New", monospace;
-  font-weight: 700;
-  font-size: clamp(10px, calc(var(--s) * .85), 22px);
-  letter-spacing: .06em;
-  color: #b09e84;
-  text-shadow: none;
-}
-
 /* ---------- right hand panel (screen 1) ---------- */
 #menu .menu-right {
   position: relative;
@@ -3997,39 +3934,6 @@ body.touch .touch-ui:not(.hidden) { display: block; }
 #menu .discord-status.show, #menu .name-error.show { display: block; }
 #menu .discord-status.ok { color: #8c8377; }
 #menu .discord-status.err, #menu .name-error { color: #d9c49b; }
-#menu .menu-join-row {
-  justify-content: flex-start;
-  gap: calc(var(--s) * .45);
-  margin: 0;
-  padding: 0;
-  font-family: "VT323", "Courier New", monospace;
-  font-weight: 700;
-  font-size: clamp(10px, calc(var(--s) * .9), 24px);
-  letter-spacing: .12em;
-  color: #b09e84;
-  text-shadow: none;
-}
-#menu .menu-join-row .join-label { white-space: nowrap; }
-#menu #joinCode {
-  flex: 1 1 auto;
-  width: 1%;
-  min-width: 0;
-  height: 40px;
-  min-height: 40px;
-  padding: 0 .4em;
-  background: #060404;
-  border: 2px solid #46372d;
-  border-radius: 0;
-  box-shadow: none;
-  clip-path: none;
-  font-family: "VT323", "Courier New", monospace;
-  font-weight: 700;
-  font-size: clamp(14px, calc(var(--s) * 1.25), 30px);
-  letter-spacing: .15em;
-  color: #efe2c6;
-}
-#menu #joinCode::placeholder { color: #b09e84; }
-#menu #joinCode:focus { border-color:#c4402f; box-shadow:none; outline:none; }
 #menu .menu-status {
   min-height: 0;
   margin: 0;
@@ -4788,12 +4692,6 @@ body.touch .touch-ui:not(.hidden) { display: block; }
   #menu .tagline { font-size: 12px; letter-spacing: 2px; }
   #menu .menu-rule { width: 140px; height: 3px; margin: 2px 0 1px; }
   #menu .menu-facts { font-size: 12px; letter-spacing: .5px; }
-  #menu .menu-save { gap: 1px; margin-top: 2px; }
-  #menu .menu-cycle, #menu .menu-best { font-size: 12px; letter-spacing: .5px; }
-  #menu .menu-progress { font-size: 12px; letter-spacing: .2px; max-width: 320px; }
-  #menu .menu-boons { font-size: 12px; letter-spacing: .2px; }
-  #menu .menu-end-run { min-height: 40px; padding: 4px 8px 2px; font-size: 12px; }
-  #menu .menu-end-note { display: none; }
   #menu .menu-panel {
     width: 350px;
     height: 374px;
@@ -4824,10 +4722,6 @@ body.touch .touch-ui:not(.hidden) { display: block; }
   #menu .discord-locked .discord-logo { height: 12px; }
   #menu .discord-locked .discord-signout { min-height: 40px; padding: 4px 8px; font-size: 12px; }
   #menu .discord-status, #menu .name-error, #menu .menu-status { font-size: 12px; letter-spacing: 0; }
-  #menu .menu-join-row { gap: 4px; font-size: 12px; letter-spacing: 0; }
-  #menu #joinCode { min-height: 40px; height: 40px; font-size: 14px; padding: 0 4px; }
-  #menu .menu-join-row .btn-mini { min-height: 40px; padding: 4px 6px; font-size: 12px; gap: 2px; }
-  #menu .menu-join-row .btn-ico { width: .9em; height: .9em; }
   #menu:not(.hidden):not(.menu-mode-on) ~ .audio-toggle {
     left: calc(100% - 338px);
     bottom: 11px;
@@ -7702,61 +7596,6 @@ body.glass-on .glass-frame::after {
 }
 
 /* ============================================================
-   ROUND 15 · MENU ORDER / END CURRENT RUN UNDER SOLO SAGA
-   ============================================================ */
-#menu .mode-pick-cards .mode-solo-slot {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  row-gap: calc(var(--s) * .45);
-  width: 100%;
-  min-width: 0;
-}
-#menu .mode-solo-slot .menu-mode-solo { width: 100%; }
-#menu .mode-solo-slot .menu-end-run {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: calc(var(--s) * .4);
-  width: 100%;
-  min-height: max(40px, calc(var(--s) * 3.1));
-  padding: calc(var(--s) * .42) calc(var(--s) * .8) calc(var(--s) * .34);
-  background: #1c1212;
-  color: #efe2c6;
-  border: 2px solid #b5382c;
-  border-radius: 0;
-  box-shadow: 3px 3px 0 #000;
-  font-family: "VT323", "Courier New", monospace;
-  font-weight: 700;
-  font-size: clamp(14px, calc(var(--s) * 1.3), 32px);
-  line-height: 1;
-  letter-spacing: .08em;
-}
-#menu .mode-solo-slot .menu-end-run:hover,
-#menu .mode-solo-slot .menu-end-run:focus-visible {
-  background: #8f1418;
-  border-color: #c4402f;
-  color: #fff3da;
-  outline: 2px solid #c4402f;
-  outline-offset: 2px;
-}
-#menu .mode-solo-slot .menu-end-note {
-  display: block;
-  width: 100%;
-  text-align: center;
-  line-height: 1.15;
-  white-space: normal;
-}
-@media (max-width: 980px), (max-height: 470px) {
-  #menu .mode-pick-cards .mode-solo-slot { row-gap: 6px; }
-  #menu .mode-solo-slot .menu-end-run {
-    min-height: 40px;
-    padding: 4px 8px;
-    font-size: 14px;
-    letter-spacing: .5px;
-  }
-}
-
-/* ============================================================
    ROUND 15 · LEADERBOARD BOUNDS / FLOATING CONTROL CLEARANCE
    The leaderboard card keeps its own scroll area and sign-in prompt.
    The fullscreen control sits in the screen corner so it never covers
@@ -8219,5 +8058,636 @@ body.glass-on .glass-frame::after {
   #saga .saga-bond-next { font-size: 8px; }
   #saga .saga-res-foot { font-size: 8px; }
   #saga .saga-close { font-size: 10px; padding: 1px 6px; letter-spacing: .12em; }
+}
+
+/* ============================================================
+   ROUND 24 · OPTION A MAIN MENU HOME
+   ============================================================ */
+#menu:not(.hidden):not(.menu-mode-on) ~ .hud-settings-toggle,
+#menu:not(.hidden):not(.menu-mode-on) ~ .hud-fullscreen-toggle { display: none !important; }
+#menu:not(.menu-mode-on) .menu-shell {
+  grid-template-columns: minmax(0, 1fr) calc(var(--s) * 39.0625);
+  gap: calc(var(--s) * 2.4);
+  padding: calc(var(--s) * 2.2) calc(var(--s) * 3.2);
+  align-items: center;
+}
+#menu:not(.menu-mode-on) .menu-brand { gap: calc(var(--s) * .5); }
+#menu:not(.menu-mode-on) .menu-emblem {
+  width: calc(var(--s) * 23);
+  height: calc(var(--s) * 23);
+}
+#menu:not(.menu-mode-on) .logo {
+  font-size: clamp(44px, calc(var(--s) * 7.0), 190px);
+  letter-spacing: .06em;
+  text-shadow: 4px 4px 0 #000;
+}
+#menu:not(.menu-mode-on) .tagline {
+  font-size: clamp(13px, calc(var(--s) * 1.62), 40px);
+  letter-spacing: .32em;
+}
+#menu:not(.menu-mode-on) .menu-rule {
+  width: calc(var(--s) * 15);
+  height: 4px;
+  margin: calc(var(--s) * .35) 0 calc(var(--s) * .2);
+}
+#menu:not(.menu-mode-on) .menu-facts {
+  font-size: clamp(12px, calc(var(--s) * 1.18), 30px);
+  letter-spacing: .22em;
+}
+#menu:not(.menu-mode-on) .menu-right {
+  justify-content: center;
+  align-items: center;
+  gap: 0;
+  height: 100%;
+}
+#menu:not(.menu-mode-on) .press-hint { display: none; }
+#menu:not(.menu-mode-on) .menu-panel {
+  width: calc(var(--s) * 39.0625);
+  max-width: 100%;
+  height: auto;
+  max-height: none;
+  padding: calc(var(--s) * 2.34375);
+  background: #130c0c;
+  border: 3px solid #46372d;
+  border-radius: 0;
+  box-shadow: 8px 8px 0 #000;
+  overflow: visible;
+}
+#menu:not(.menu-mode-on) .menu-home,
+#menu.discord-locked-state:not(.menu-mode-on) .menu-home {
+  height: auto;
+  min-height: 0;
+  padding: 0;
+  margin: 0;
+  gap: calc(var(--s) * 1.1);
+  overflow: visible;
+  scrollbar-width: auto;
+}
+#menu:not(.menu-mode-on) .menu-panel-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: calc(var(--s) * .8);
+  text-align: left;
+}
+#menu:not(.menu-mode-on) .menu-panel-titles { min-width: 0; }
+#menu:not(.menu-mode-on) .menu-panel-kicker {
+  font-size: clamp(12px, calc(var(--s) * 1.05), 28px);
+  line-height: 1;
+  letter-spacing: .24em;
+}
+#menu:not(.menu-mode-on) .menu-panel-title {
+  margin: .08em 0 0;
+  font-size: clamp(24px, calc(var(--s) * 2.3), 60px);
+  line-height: .95;
+  letter-spacing: .05em;
+  text-shadow: 2px 2px 0 #000;
+}
+#menu:not(.menu-mode-on) .menu-head-actions {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--s) * .78125);
+  flex: none;
+  padding-top: 2px;
+}
+#menu:not(.menu-mode-on) .menu-head-actions .settings-toggle,
+#menu:not(.menu-mode-on) .menu-head-actions .fullscreen-toggle {
+  position: static;
+  inset: auto;
+  z-index: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: calc(var(--s) * 3.125);
+  height: calc(var(--s) * 3.125);
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  gap: 0;
+  background: #0a0606;
+  color: #d9c49b;
+  border: 2px solid #46372d;
+  border-radius: 0;
+  box-shadow: 2px 2px 0 #000;
+  font-size: 0;
+  line-height: 0;
+  letter-spacing: 0;
+  text-shadow: none;
+  transform: none;
+}
+#menu:not(.menu-mode-on) .menu-head-actions .settings-toggle .settings-label { display: none; }
+#menu:not(.menu-mode-on) .menu-head-actions .settings-toggle svg {
+  display: block;
+  width: calc(var(--s) * 1.4);
+  height: calc(var(--s) * 1.4);
+  flex: none;
+}
+#menu:not(.menu-mode-on) .menu-head-actions .fullscreen-toggle svg {
+  display: block;
+  width: calc(var(--s) * 1.15);
+  height: calc(var(--s) * 1.15);
+  font-size: 0;
+}
+#menu:not(.menu-mode-on) .menu-head-actions .fullscreen-toggle .fs-exit { display: none; }
+#menu:not(.menu-mode-on) .menu-head-actions .fullscreen-toggle.on .fs-enter { display: none; }
+#menu:not(.menu-mode-on) .menu-head-actions .fullscreen-toggle.on .fs-exit { display: block; }
+#menu:not(.menu-mode-on) .menu-head-actions .settings-toggle:hover,
+#menu:not(.menu-mode-on) .menu-head-actions .settings-toggle:focus-visible,
+#menu:not(.menu-mode-on) .menu-head-actions .fullscreen-toggle:hover,
+#menu:not(.menu-mode-on) .menu-head-actions .fullscreen-toggle:focus-visible,
+#menu:not(.menu-mode-on) .menu-head-actions .fullscreen-toggle.on {
+  background: #1c1212;
+  color: #efe2c6;
+  border-color: #c4402f;
+  outline: none;
+  transform: none;
+}
+#menu:not(.menu-mode-on) .mode-pick { width: 100%; align-items: stretch; }
+#menu:not(.menu-mode-on) .mode-pick-cards {
+  flex-direction: row;
+  align-items: stretch;
+  align-self: stretch;
+  width: 100%;
+  gap: calc(var(--s) * 1.09375);
+}
+#menu:not(.menu-mode-on) .menu-mode-card,
+#menu:not(.menu-mode-on) .menu-mode-card.menu-mode-multi {
+  flex: 1 1 0;
+  width: auto;
+  min-width: 0;
+  height: calc(var(--s) * 7.65625);
+  min-height: 98px;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  gap: calc(var(--s) * .5);
+  padding: calc(var(--s) * .35) calc(var(--s) * .55);
+  box-shadow: 3px 3px 0 #000;
+  text-align: center;
+}
+#menu:not(.menu-mode-on) .menu-mode-card.on { box-shadow: 2px 2px 0 #000; }
+#menu:not(.menu-mode-on) .menu-mode-card .mode-ico {
+  display: block;
+  width: calc(var(--s) * 1.65);
+  height: calc(var(--s) * 1.65);
+  flex: none;
+  color: #fff3da;
+}
+#menu:not(.menu-mode-on) .menu-mode-card.menu-mode-multi .mode-ico { color: #efe2c6; }
+#menu:not(.menu-mode-on) .menu-mode-card .mode-copy {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: calc(var(--s) * .2);
+  min-width: 0;
+  text-align: center;
+}
+#menu:not(.menu-mode-on) .menu-mode-card .mode-name {
+  font-size: clamp(20px, calc(var(--s) * 2.05), 40px);
+  line-height: .9;
+  letter-spacing: .05em;
+  text-shadow: 2px 2px 0 #000;
+  white-space: nowrap;
+}
+#menu:not(.menu-mode-on) .menu-mode-card .mode-note {
+  font-size: clamp(10px, calc(var(--s) * 1.0), 24px);
+  line-height: 1;
+  letter-spacing: .14em;
+  color: #d9c49b;
+  text-align: center;
+  white-space: nowrap;
+}
+#menu:not(.menu-mode-on) .menu-save {
+  display: block;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  font-family: "VT323", "Courier New", monospace;
+}
+#menu:not(.menu-mode-on) .menu-no-run {
+  font-family: "VT323", "Courier New", monospace;
+  font-weight: 700;
+  font-size: clamp(12px, calc(var(--s) * 1.0), 22px);
+  line-height: 1.1;
+  letter-spacing: .16em;
+  color: #8c8377;
+  text-shadow: none;
+  text-align: left;
+  white-space: nowrap;
+}
+#menu:not(.menu-mode-on) .menu-no-run .menu-cycle,
+#menu:not(.menu-mode-on) .menu-no-run .menu-best {
+  font-size: inherit;
+  letter-spacing: inherit;
+  color: inherit;
+}
+#menu:not(.menu-mode-on) .saga-current-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  width: 100%;
+  height: calc(var(--s) * 8.125);
+  min-height: 104px;
+  padding: calc(var(--s) * .7) calc(var(--s) * .78) calc(var(--s) * .68) calc(var(--s) * 1.1);
+  background: #0a0606;
+  border: 2px solid #46372d;
+  border-radius: 0;
+  box-shadow: none;
+  overflow: hidden;
+  text-align: left;
+  font-family: "VT323", "Courier New", monospace;
+  color: #efe2c6;
+}
+#menu:not(.menu-mode-on) .saga-current-card::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 4px;
+  background: #d9c49b;
+}
+#menu:not(.menu-mode-on) .saga-current-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: calc(var(--s) * .5);
+  min-width: 0;
+}
+#menu:not(.menu-mode-on) .saga-current-kicker {
+  font-family: "VT323", "Courier New", monospace;
+  font-weight: 700;
+  font-size: clamp(12px, calc(var(--s) * 1.02), 24px);
+  line-height: 1;
+  letter-spacing: .18em;
+  color: #d9c49b;
+  white-space: nowrap;
+}
+#menu:not(.menu-mode-on) .saga-current-meta {
+  font-family: "VT323", "Courier New", monospace;
+  font-weight: 700;
+  font-size: clamp(11px, calc(var(--s) * .92), 22px);
+  line-height: 1;
+  letter-spacing: .1em;
+  color: #b09e84;
+  white-space: nowrap;
+}
+#menu:not(.menu-mode-on) .saga-current-meta .menu-cycle,
+#menu:not(.menu-mode-on) .saga-current-meta .menu-best {
+  color: inherit;
+  font-size: inherit;
+  letter-spacing: inherit;
+}
+#menu:not(.menu-mode-on) .saga-current-next {
+  font-family: "VT323", "Courier New", monospace;
+  font-weight: 700;
+  font-size: clamp(13px, calc(var(--s) * 1.3), 30px);
+  line-height: 1;
+  letter-spacing: .03em;
+  color: #efe2c6;
+  text-shadow: 2px 2px 0 #000;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#menu:not(.menu-mode-on) .saga-current-next .menu-progress,
+#menu:not(.menu-mode-on) .saga-current-next .saga-next-short { font-size: inherit; letter-spacing: inherit; line-height: inherit; }
+#menu:not(.menu-mode-on) .saga-next-short,
+#menu:not(.menu-mode-on) .saga-build-short { display: none; }
+#menu:not(.menu-mode-on) .saga-current-bottom { gap: calc(var(--s) * .45); }
+#menu:not(.menu-mode-on) .saga-current-build {
+  min-width: 0;
+  font-family: "VT323", "Courier New", monospace;
+  font-weight: 700;
+  font-size: clamp(11px, calc(var(--s) * .92), 22px);
+  line-height: 1;
+  letter-spacing: .08em;
+  color: #b09e84;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#menu:not(.menu-mode-on) .saga-current-build .menu-boons,
+#menu:not(.menu-mode-on) .saga-current-build .saga-build-short {
+  color: inherit;
+  font-size: inherit;
+  letter-spacing: inherit;
+  line-height: inherit;
+}
+#menu:not(.menu-mode-on) .saga-current-card .menu-end-run {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: calc(var(--s) * .32);
+  width: calc(var(--s) * 8.28125);
+  min-width: 106px;
+  height: calc(var(--s) * 2.65625);
+  min-height: 34px;
+  margin: 0;
+  padding: 0 calc(var(--s) * .35);
+  background: #130c0c;
+  border: 2px solid #b5382c;
+  border-radius: 0;
+  box-shadow: none;
+  color: #d9c49b;
+  font-family: "VT323", "Courier New", monospace;
+  font-weight: 700;
+  font-size: clamp(11px, calc(var(--s) * .94), 24px);
+  line-height: 1;
+  letter-spacing: .08em;
+  text-transform: none;
+}
+#menu:not(.menu-mode-on) .saga-current-card .menu-end-run .btn-ico {
+  width: 1.05em;
+  height: 1.05em;
+  flex: none;
+}
+#menu:not(.menu-mode-on) .saga-current-card .menu-end-run:hover,
+#menu:not(.menu-mode-on) .saga-current-card .menu-end-run:focus-visible {
+  background: #1c1212;
+  border-color: #c4402f;
+  color: #fff3da;
+  outline: 2px solid #c4402f;
+  outline-offset: 2px;
+  transform: none;
+}
+#menu:not(.menu-mode-on) .menu-util-row { gap: calc(var(--s) * .72); }
+#menu:not(.menu-mode-on) .menu-util-row .btn {
+  height: calc(var(--s) * 3.28125);
+  min-height: 42px;
+  padding: 0 calc(var(--s) * .7);
+  gap: calc(var(--s) * .38);
+  background: #0a0606;
+  border: 2px solid #46372d;
+  color: #d9c49b;
+  box-shadow: 2px 2px 0 #000;
+  font-size: clamp(11px, calc(var(--s) * .98), 24px);
+  letter-spacing: .1em;
+  transform: none;
+}
+#menu:not(.menu-mode-on) .menu-util-row .btn .btn-ico {
+  width: 1.25em;
+  height: 1.25em;
+  flex: none;
+}
+#menu:not(.menu-mode-on) .menu-divider {
+  width: 100%;
+  height: 2px;
+  flex: none;
+  background: #46372d;
+}
+#menu:not(.menu-mode-on) .menu-name-block { gap: calc(var(--s) * .3); }
+#menu:not(.menu-mode-on) .name-label {
+  font-size: clamp(11px, calc(var(--s) * .95), 24px);
+  line-height: 1;
+  letter-spacing: .2em;
+  color: #b09e84;
+}
+#menu:not(.menu-mode-on) .menu-name-row {
+  display: flex;
+  align-items: stretch;
+  gap: calc(var(--s) * .469);
+  width: 100%;
+  min-height: 42px;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+}
+#menu:not(.menu-mode-on) .menu-name-row .name-input {
+  flex: 0 0 calc(var(--s) * 17.03125);
+  width: calc(var(--s) * 17.03125);
+  min-width: 0;
+  height: auto;
+  min-height: 42px;
+  margin: 0;
+  padding: 0 calc(var(--s) * .75);
+  background: #060404;
+  border: 2px solid #46372d;
+  border-radius: 0;
+  box-shadow: none;
+  color: #efe2c6;
+  font-size: clamp(17px, calc(var(--s) * 1.62), 42px);
+  line-height: 1;
+  letter-spacing: .06em;
+}
+#menu:not(.menu-mode-on) .menu-name-row .name-input:focus {
+  outline: none;
+  border-color: #c4402f;
+  box-shadow: none;
+}
+#menu:not(.menu-mode-on) .menu-name-row .discord-btn {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 42px;
+  margin: 0;
+  padding: .35em .72em .28em;
+  font-size: clamp(10px, calc(var(--s) * .92), 24px);
+  line-height: 1;
+}
+#menu:not(.menu-mode-on) .menu-status:empty { display: none; }
+#menu:not(.menu-mode-on) .menu-status {
+  font-size: clamp(11px, calc(var(--s) * .95), 24px);
+  line-height: 1.15;
+  letter-spacing: .04em;
+}
+@media (max-width: 980px), (max-height: 470px) {
+  #menu:not(.menu-mode-on) .menu-shell {
+    grid-template-columns: minmax(0, 1fr) calc(var(--s) * 59.7);
+    gap: calc(var(--s) * .7);
+    padding: calc(var(--s) * 1.1) calc(var(--s) * 4.9) calc(var(--s) * 1.1) calc(var(--s) * 1.2);
+    align-items: center;
+  }
+  #menu:not(.menu-mode-on) .menu-brand {
+    align-self: flex-start;
+    margin-top: calc(var(--s) * 5);
+    gap: calc(var(--s) * .35);
+  }
+  #menu:not(.menu-mode-on) .menu-emblem {
+    width: calc(var(--s) * 19);
+    height: calc(var(--s) * 19);
+  }
+  #menu:not(.menu-mode-on) .logo {
+    font-size: clamp(32px, calc(var(--s) * 6.1), 48px);
+    letter-spacing: .05em;
+    text-shadow: 2px 2px 0 #000;
+  }
+  #menu:not(.menu-mode-on) .tagline {
+    font-size: 12px;
+    letter-spacing: .2em;
+  }
+  #menu:not(.menu-mode-on) .menu-rule {
+    width: calc(var(--s) * 22);
+    height: 3px;
+    margin: calc(var(--s) * .35) 0 calc(var(--s) * .15);
+  }
+  #menu:not(.menu-mode-on) .menu-facts {
+    font-size: 12px;
+    letter-spacing: .04em;
+  }
+  #menu:not(.menu-mode-on) .menu-panel {
+    width: calc(var(--s) * 59.7);
+    max-width: 100%;
+    height: auto;
+    max-height: none;
+    padding: calc(var(--s) * 2.6);
+    box-shadow: 8px 8px 0 #000;
+    overflow: visible;
+  }
+  #menu:not(.menu-mode-on) .menu-home,
+  #menu.discord-locked-state:not(.menu-mode-on) .menu-home {
+    height: auto;
+    gap: 6px;
+    overflow: visible;
+  }
+  #menu:not(.menu-mode-on) .menu-panel-head { gap: 6px; }
+  #menu:not(.menu-mode-on) .menu-panel-kicker {
+    font-size: 12px;
+    letter-spacing: .16em;
+  }
+  #menu:not(.menu-mode-on) .menu-panel-title {
+    margin-top: 2px;
+    font-size: 20px;
+    letter-spacing: .04em;
+    text-shadow: 2px 2px 0 #000;
+  }
+  #menu:not(.menu-mode-on) .menu-head-actions {
+    gap: 10px;
+    padding-top: 0;
+  }
+  #menu:not(.menu-mode-on) .menu-head-actions .settings-toggle,
+  #menu:not(.menu-mode-on) .menu-head-actions .fullscreen-toggle {
+    width: 40px;
+    height: 40px;
+    min-width: 40px;
+    min-height: 40px;
+  }
+  #menu:not(.menu-mode-on) .menu-head-actions .settings-toggle svg { width: 16px; height: 16px; }
+  #menu:not(.menu-mode-on) .menu-head-actions .fullscreen-toggle svg { width: 15px; height: 15px; }
+  #menu:not(.menu-mode-on) .mode-pick-cards { gap: 14px; }
+  #menu:not(.menu-mode-on) .menu-mode-card,
+  #menu:not(.menu-mode-on) .menu-mode-card.menu-mode-multi {
+    height: calc(var(--s) * 9.52);
+    min-height: 66px;
+    gap: 4px;
+    padding: 3px 4px;
+    box-shadow: 2px 2px 0 #000;
+  }
+  #menu:not(.menu-mode-on) .menu-mode-card .mode-ico { width: 15px; height: 15px; }
+  #menu:not(.menu-mode-on) .menu-mode-card .mode-copy { gap: 2px; }
+  #menu:not(.menu-mode-on) .menu-mode-card .mode-name {
+    font-size: 18px;
+    letter-spacing: .04em;
+    text-shadow: 2px 2px 0 #000;
+  }
+  #menu:not(.menu-mode-on) .menu-mode-card .mode-note {
+    font-size: 10px;
+    letter-spacing: .1em;
+  }
+  #menu .menu-no-run,
+  #menu .saga-current-kicker { font-size: 12px; }
+  #menu:not(.menu-mode-on) .menu-no-run {
+    font-size: 12px;
+    letter-spacing: .08em;
+    line-height: 1.1;
+  }
+  #menu:not(.menu-mode-on) .menu-mode-card .mode-note { font-size: 12px; letter-spacing: .06em; }
+  #menu:not(.menu-mode-on) .saga-current-card {
+    height: calc(var(--s) * 10.67);
+    min-height: 74px;
+    padding: 1px 6px 1px calc(var(--s) * 1.5);
+    overflow: hidden;
+  }
+  #menu:not(.menu-mode-on) .saga-current-card::before { width: 4px; }
+  #menu:not(.menu-mode-on) .saga-current-kicker {
+    font-size: 12px;
+    letter-spacing: .08em;
+  }
+  #menu:not(.menu-mode-on) .saga-current-meta {
+    font-size: 12px;
+    letter-spacing: .02em;
+  }
+  #menu:not(.menu-mode-on) .saga-current-next {
+    font-size: 13px;
+    letter-spacing: .01em;
+    text-shadow: none;
+  }
+  #menu:not(.menu-mode-on) .saga-next-full,
+  #menu:not(.menu-mode-on) .saga-build-full { display: none; }
+  #menu:not(.menu-mode-on) .saga-next-short { display: inline; }
+  #menu:not(.menu-mode-on) .saga-build-short { display: inline; }
+  #menu:not(.menu-mode-on) .saga-current-bottom { gap: 5px; }
+  #menu:not(.menu-mode-on) .saga-current-build {
+    font-size: 12px;
+    letter-spacing: .01em;
+  }
+  #menu:not(.menu-mode-on) .saga-current-card .menu-end-run {
+    width: 90px;
+    min-width: 90px;
+    height: 40px;
+    min-height: 40px;
+    padding: 0 4px;
+    gap: 3px;
+    font-size: 12px;
+    letter-spacing: .06em;
+    box-shadow: none;
+  }
+  #menu:not(.menu-mode-on) .saga-current-card .menu-end-run .btn-ico { width: 10px; height: 10px; }
+  #menu:not(.menu-mode-on) .menu-util-row { gap: 10px; }
+  #menu:not(.menu-mode-on) .menu-util-row .btn {
+    height: 40px;
+    min-height: 40px;
+    padding: 0 6px;
+    gap: 4px;
+    font-size: 12px;
+    letter-spacing: .04em;
+  }
+  #menu:not(.menu-mode-on) .menu-util-row .btn .btn-ico { width: 13px; height: 13px; }
+  #menu:not(.menu-mode-on) .menu-divider { height: 2px; }
+  #menu:not(.menu-mode-on) .menu-name-block { gap: 2px; }
+  #menu:not(.menu-mode-on) .name-label {
+    font-size: 12px;
+    letter-spacing: .14em;
+  }
+  #menu:not(.menu-mode-on) .menu-name-row {
+    gap: 6px;
+    min-height: 40px;
+  }
+  #menu:not(.menu-mode-on) .menu-name-row .name-input {
+    flex: 0 0 146px;
+    width: 146px;
+    min-height: 40px;
+    padding: 0 6px;
+    font-size: 16px;
+    letter-spacing: .04em;
+  }
+  #menu:not(.menu-mode-on) .menu-name-row .discord-btn {
+    min-height: 40px;
+    padding: .3em .5em .24em;
+    font-size: 12px;
+    letter-spacing: .01em;
+    gap: 3px;
+  }
+  #menu:not(.menu-mode-on) .menu-name-row .discord-btn .discord-logo { height: 1em; }
+  #menu:not(.menu-mode-on) .discord-locked {
+    font-size: 12px;
+    letter-spacing: .02em;
+  }
+  #menu:not(.menu-mode-on) .menu-status {
+    font-size: 12px;
+    letter-spacing: 0;
+  }
+  #menu:not(.menu-mode-on) .discord-status,
+  #menu:not(.menu-mode-on) .name-error {
+    font-size: 12px;
+    letter-spacing: 0;
+  }
+  #menu:not(.menu-mode-on) .save-warning {
+    font-size: 12px;
+    padding: 5px 6px;
+  }
 }
 

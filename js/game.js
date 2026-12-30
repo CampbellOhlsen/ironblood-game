@@ -1039,6 +1039,7 @@ const sagaBtn = document.getElementById('sagaBtn');
 const sagaCloseBtn = document.getElementById('sagaCloseBtn');
 const settingsOverlay = document.getElementById('settingsOverlay');
 const settingsBtn = document.getElementById('settingsBtn');
+const hudSettingsBtn = document.getElementById('hudSettingsBtn');
 const settingsCloseBtn = document.getElementById('settingsCloseBtn');
 const lobbyEl = document.getElementById('lobby');
 const lobbyCard = document.getElementById('lobbyCard');
@@ -1058,8 +1059,6 @@ const modeJoinBtn = document.getElementById('modeJoinBtn');
 const modeStatusEl = document.getElementById('modeStatus');
 const mode1v1Btn = document.getElementById('mode1v1Btn');
 const multiBackBtn = document.getElementById('multiBackBtn');
-const joinCodeEl = document.getElementById('joinCode');
-const joinBtn = document.getElementById('joinBtn');
 const menuStatusEl = document.getElementById('menuStatus');
 const saveWarningEl = document.getElementById('saveWarning');
 const saveWarningTitleEl = document.getElementById('saveWarningTitle');
@@ -1076,6 +1075,7 @@ const statKills = document.getElementById('statKills');
 const statCombo = document.getElementById('statCombo');
 const statTime = document.getElementById('statTime');
 const menuBestEl = document.getElementById('menuBest');
+const menuBestIdleEl = document.getElementById('menuBestIdle');
 const pauseBtn = document.getElementById('pauseBtn');
 const againBtn = document.getElementById('againBtn');
 const endMenuBtn = document.getElementById('endMenuBtn');
@@ -1101,8 +1101,13 @@ const upgradeHint = document.getElementById('upgradeHint');
 const boonsEl = document.getElementById('boons');
 const hudCycleEl = document.getElementById('hudCycle');
 const menuCycleEl = document.getElementById('menuCycle');
+const menuCycleIdleEl = document.getElementById('menuCycleIdle');
 const menuProgressEl = document.getElementById('menuProgress');
+const menuProgressShortEl = document.getElementById('menuProgressShort');
 const menuBoonsEl = document.getElementById('menuBoons');
+const menuBoonsShortEl = document.getElementById('menuBoonsShort');
+const currentSagaCardEl = document.getElementById('currentSagaCard');
+const menuNoRunEl = document.getElementById('menuNoRun');
 const practiceRowEl = document.getElementById('practiceRow');
 const practiceChipsEl = document.getElementById('practiceChips');
 const modePickEl = document.getElementById('modePick');
@@ -1160,7 +1165,6 @@ const classCardsEl = document.getElementById('classCards');
 const classPickEl = document.getElementById('classPick');
 const classPickLabel = document.getElementById('classPickLabel');
 const endRunBtn = document.getElementById('endRunBtn');
-const menuEndNoteEl = document.getElementById('menuEndNote');
 const endRunConfirmEl = document.getElementById('endRunConfirm');
 const endRunYesBtn = document.getElementById('endRunYesBtn');
 const endRunNoBtn = document.getElementById('endRunNoBtn');
@@ -8715,8 +8719,9 @@ function syncDifficultyLock() {
 /** Show the main-menu END CURRENT RUN button only while a saved run exists. */
 function syncRunControls() {
   const showEnd = game.state === 'menu' && hasRunInProgress();
+  if (typeof currentSagaCardEl !== 'undefined' && currentSagaCardEl) currentSagaCardEl.classList.toggle('hidden', !showEnd);
+  if (typeof menuNoRunEl !== 'undefined' && menuNoRunEl) menuNoRunEl.classList.toggle('hidden', showEnd);
   if (endRunBtn) endRunBtn.classList.toggle('hidden', !showEnd);
-  if (menuEndNoteEl) menuEndNoteEl.classList.toggle('hidden', !showEnd);
   syncClassLock();
   if (typeof syncDifficultyLock === 'function') syncDifficultyLock();
 }
@@ -8762,6 +8767,7 @@ function setSavedClass(id) {
   writeSave();
   syncSecondaryClassPickers();
   syncNameInputs();
+  if (typeof updateMenuSagaText === 'function') updateMenuSagaText();
 }
 function syncDifficultyPicker() {
   if (typeof syncDifficultyLock === 'function') syncDifficultyLock();
@@ -8812,7 +8818,7 @@ function pickLobbyClass(id) {
 }
 
 function restoreMenuButtons() {
-  startBtn.disabled = false; multiplayerBtn.disabled = false; joinBtn.disabled = false; joinCodeEl.disabled = false;
+  startBtn.disabled = false; multiplayerBtn.disabled = false;
   if (modeJoinBtn) modeJoinBtn.disabled = false;
   if (modeJoinCodeEl) modeJoinCodeEl.disabled = false;
 }
@@ -8893,6 +8899,7 @@ function openHowToFight() {
 function onMenuBackClick() {
   if (game.state !== 'menu' || !menuMode) return;
   menuMode = '';
+  if (typeof updateMenuSagaText === 'function') updateMenuSagaText();
   syncMenuModeUi();
   setMenuStatus('', '');
   focusEl(soloModeBtn);
@@ -8967,21 +8974,44 @@ function showMenu() {
   showControlsIntroIfNeeded();
   renderGameNotice();
 }
+function menuSagaShortNext() {
+  if (save.highestBoss >= BOSS_COUNT) return `ALL ${BOSS_COUNT} BOSSES SLAIN`;
+  const nb = BOSSES[Math.min(BOSS_COUNT - 1, save.highestBoss)];
+  const first = String(nb.name || '').split(' ')[0];
+  return `NEXT: BOSS ${save.highestBoss + 1} OF ${BOSS_COUNT} · ${first}`;
+}
+function menuSagaArenaLabel() {
+  if (save.highestBoss >= BOSS_COUNT) return '';
+  const nb = BOSSES[Math.min(BOSS_COUNT - 1, save.highestBoss)];
+  return ARENAS[nb.arena] ? 'ARENA: ' + ARENAS[nb.arena].name : '';
+}
+function menuSagaBuildCopy(short) {
+  const n = save.upgrades.length;
+  const cls = classFor(save.class).name;
+  const diff = difficultyFor(save.difficulty).label;
+  let boons = 'NO BOONS CARRIED YET';
+  if (n) boons = `${n} BOON${n === 1 ? '' : 'S'} CARRIED`;
+  if (short) boons = n ? `${n} BOON${n === 1 ? '' : 'S'}` : 'NO BOONS';
+  return `${cls} · ${diff} · ${boons}`;
+}
+function menuSagaProgressText() {
+  if (save.highestBoss >= BOSS_COUNT) {
+    menuProgressEl.textContent = `ALL ${BOSS_COUNT} BOSSES SLAIN · CYCLE ${save.cycle + 1} AWAITS`;
+    return;
+  }
+  const nb = BOSSES[Math.min(BOSS_COUNT - 1, save.highestBoss)];
+  menuProgressEl.textContent = `NEXT: BOSS ${save.highestBoss + 1} OF ${BOSS_COUNT} · ${nb.name}`;
+}
 function updateMenuSagaText() {
-  // Title screen saga summary: cycle, next boss and stacked boons.
-  if (menuCycleEl) menuCycleEl.textContent = 'CYCLE ' + save.cycle;
-  if (menuProgressEl) {
-    if (save.highestBoss >= BOSS_COUNT) {
-      menuProgressEl.textContent = `ALL ${BOSS_COUNT} BOSSES SLAIN · CYCLE ${save.cycle + 1} AWAITS`;
-    } else {
-      const nb = BOSSES[Math.min(BOSS_COUNT - 1, save.highestBoss)];
-      menuProgressEl.textContent = `NEXT: BOSS ${save.highestBoss + 1} OF ${BOSS_COUNT} · ${nb.name} · ${ARENAS[nb.arena].name}`;
-    }
-  }
-  if (menuBoonsEl) {
-    const n = save.upgrades.length;
-    menuBoonsEl.textContent = n ? `${n} STACKED BOON${n === 1 ? '' : 'S'} ACTIVE` : 'NO BOONS CARRIED YET';
-  }
+  // Main-menu saga summary: cycle, highest saga, next boss/arena, build and boons.
+  const cycleText = 'CYCLE ' + save.cycle;
+  if (menuCycleEl) menuCycleEl.textContent = cycleText;
+  if (menuCycleIdleEl) menuCycleIdleEl.textContent = cycleText;
+  if (menuProgressEl) menuSagaProgressText();
+  if (menuProgressShortEl) menuProgressShortEl.textContent = menuSagaShortNext();
+  if (menuBoonsEl) menuBoonsEl.textContent = menuSagaBuildCopy(false);
+  if (menuBoonsShortEl) menuBoonsShortEl.textContent = menuSagaBuildCopy(true);
+  if (menuProgressEl) menuProgressEl.title = menuSagaArenaLabel();
 }
 function updatePracticeChips() {
   if (!practiceRowEl) return;
@@ -8993,7 +9023,9 @@ function updatePracticeChips() {
   }
 }
 function refreshBestLabels() {
-  menuBestEl.textContent = 'HIGHEST SAGA: ' + formatScore(game.best);
+  const bestText = 'HIGHEST SAGA: ' + formatScore(game.best);
+  if (menuBestEl) menuBestEl.textContent = bestText;
+  if (menuBestIdleEl) menuBestIdleEl.textContent = bestText;
   bestNumEl.textContent = formatScore(game.best);
   updateMenuSagaText();
   if (startBtn) {
@@ -10801,7 +10833,7 @@ function resetGuestRoomNet(code, pickedCls) {
   hideAllOverlays();
   menuEl.classList.remove('hidden');
   game.state = 'connecting';
-  startBtn.disabled = true; multiplayerBtn.disabled = true; joinBtn.disabled = true; joinCodeEl.disabled = true;
+  startBtn.disabled = true; multiplayerBtn.disabled = true;
   if (modeJoinBtn) modeJoinBtn.disabled = true;
   if (modeJoinCodeEl) modeJoinCodeEl.disabled = true;
   setMenuStatus(`Reaching room ${code}...`, '');
@@ -10835,7 +10867,7 @@ function openGuestPeer(code) {
 function joinRoom(rawCode, classId) {
   if (joinRoomBlocked()) return;
   const code = normalizeRoomCode(rawCode);
-  if (code.length < 4) { setMenuStatus('Enter the room code from your friend.', 'err'); try { joinCodeEl.focus(); } catch (e) { /* ignore */ } return; }
+  if (code.length < 4) { setMenuStatus('Enter the room code from your friend.', 'err'); try { modeJoinCodeEl.focus(); } catch (e) { /* ignore */ } return; }
   const pickedCls = CLASS_BY_ID[classId];
   if (!pickedCls) { openJoinPick(code); return; }
   resetGuestRoomNet(code, pickedCls);
@@ -12713,7 +12745,6 @@ function handleTextFieldEscape(e) {
 }
 function handleTextFieldKey(e, tag) {
   if (handleTextFieldEscape(e)) return;
-  if (clickRoomJoinOnEnter(e, joinCodeEl, joinBtn)) return;
   if (clickRoomJoinOnEnter(e, modeJoinCodeEl, modeJoinBtn)) return;
   if (e.code === 'Enter' && (e.target === menuNameEl || e.target === lobbyNameEl)) { e.preventDefault(); e.target.blur(); }
 }
@@ -13043,7 +13074,6 @@ function onDiffButtonsClick(e) {
 function syncJoinCodeInput(el) {
   if (el) el.value = el.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
 }
-function onJoinCodeInput() { syncJoinCodeInput(joinCodeEl); }
 function onModeJoinCodeInput() {
   syncJoinCodeInput(modeJoinCodeEl);
   if (game.state === 'modes') setModeStatus('', '');
@@ -13080,7 +13110,6 @@ function bindMenuSetupControls() {
 function bindPrimaryMenuButtons() {
   startBtn.addEventListener('click', onStartButtonClick);
   multiplayerBtn.addEventListener('click', openMultiplayer);
-  joinBtn.addEventListener('click', () => openJoinPick(joinCodeEl.value));
   bindMenuOverlayButtons();
   bindMenuSetupControls();
 }
@@ -13240,7 +13269,6 @@ function bindLobbyScreenButtons() {
   bindRadioGroupArrows(joinClassCardsEl, selectJoinCard);
   if (joinPickConfirm) joinPickConfirm.addEventListener('click', confirmJoinPick);
   if (joinPickCancel) joinPickCancel.addEventListener('click', cancelJoinPick);
-  joinCodeEl.addEventListener('input', onJoinCodeInput);
   lobbyStartBtn.addEventListener('click', onLobbyStartClick);
   lobbyLeaveBtn.addEventListener('click', onLobbyLeaveClick);
   copyLinkBtn.addEventListener('click', copyInvite);
@@ -13514,14 +13542,28 @@ function unlockLandscapeInFullscreen() {
     if (screen.orientation && typeof screen.orientation.unlock === 'function') screen.orientation.unlock();
   } catch (err) { /* ignore */ }
 }
+function fullscreenButtonEls() {
+  if (typeof document.querySelectorAll === 'function') {
+    const all = Array.from(document.querySelectorAll('.fullscreen-toggle'));
+    if (all.length) return all;
+  }
+  const one = document.getElementById('fullscreenBtn');
+  return one ? [one] : [];
+}
 function syncFullscreenUi() {
-  const btn = document.getElementById('fullscreenBtn');
-  if (!btn) return;
+  let btns = typeof fullscreenButtonEls === 'function' ? fullscreenButtonEls() : [];
+  if (!btns.length) {
+    const one = document.getElementById('fullscreenBtn');
+    btns = one ? [one] : [];
+  }
+  if (!btns.length) return;
   const on = !!fullscreenTarget();
-  btn.classList.toggle('on', on);
+  for (const btn of btns) {
+    btn.classList.toggle('on', on);
+    btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    btn.title = on ? 'Exit fullscreen' : 'Fullscreen';
+  }
   document.body.classList.toggle('is-fullscreen', on);
-  btn.setAttribute('aria-pressed', on ? 'true' : 'false');
-  btn.title = on ? 'Exit fullscreen' : 'Fullscreen';
 }
 function onFullscreenChange() {
   syncFullscreenUi();
@@ -13542,13 +13584,19 @@ async function toggleFullscreenMode() {
   onFullscreenChange();
 }
 function initFullscreenButton() {
-  const btn = document.getElementById('fullscreenBtn');
-  if (!btn) return;
+  let btns = typeof fullscreenButtonEls === 'function' ? fullscreenButtonEls() : [];
+  if (!btns.length) {
+    const one = document.getElementById('fullscreenBtn');
+    btns = one ? [one] : [];
+  }
+  if (!btns.length) return;
   const available = fullscreenAvailable();
-  btn.classList.toggle('hidden', !available);
+  for (const btn of btns) {
+    btn.classList.toggle('hidden', !available);
+    if (available) btn.addEventListener('click', (e) => { e.preventDefault(); toggleFullscreenMode(); });
+  }
   document.body.classList.toggle('no-fullscreen', !available);
   if (!available) return;
-  btn.addEventListener('click', (e) => { e.preventDefault(); toggleFullscreenMode(); });
   document.addEventListener('fullscreenchange', onFullscreenChange);
   document.addEventListener('webkitfullscreenchange', onFullscreenChange);
   syncFullscreenUi();
@@ -13726,11 +13774,21 @@ function reflectFxToggleBtn(id, on, label, titleName) {
 function settingsPanelOpen() {
   return !!settingsOverlay && !settingsOverlay.classList.contains('hidden');
 }
+function updateSettingsAria(expanded) {
+  const on = expanded ? 'true' : 'false';
+  if (settingsBtn) settingsBtn.setAttribute('aria-expanded', on);
+  if (typeof hudSettingsBtn !== 'undefined' && hudSettingsBtn) hudSettingsBtn.setAttribute('aria-expanded', on);
+}
+function rememberSettingsTrigger() {
+  if (typeof document === 'undefined' || !document.activeElement) return;
+  const el = document.activeElement;
+  if (el.classList && el.classList.contains('settings-toggle')) settingsOverlay._settingsTrigger = el;
+}
 function hideSettingsPanel() {
   if (!settingsOverlay) return;
   settingsOverlay.classList.add('hidden');
   document.body.classList.remove('settings-open');
-  if (settingsBtn) settingsBtn.setAttribute('aria-expanded', 'false');
+  if (typeof updateSettingsAria === 'function') updateSettingsAria(false);
 }
 function openSettingsPanel() {
   if (!settingsOverlay || settingsPanelOpen()) return;
@@ -13738,9 +13796,10 @@ function openSettingsPanel() {
     if (isGuest()) openGuestLocalPause(pauseEl.querySelector('.pause-card'));
     else pauseHostGame();
   }
+  if (typeof rememberSettingsTrigger === 'function') rememberSettingsTrigger();
   settingsOverlay.classList.remove('hidden');
   document.body.classList.add('settings-open');
-  if (settingsBtn) settingsBtn.setAttribute('aria-expanded', 'true');
+  if (typeof updateSettingsAria === 'function') updateSettingsAria(true);
   reflectBloodToggle();
   reflectCrtOverlay();
   reflectFringeOverlay();
@@ -13755,8 +13814,10 @@ function syncSettingsSoundPanel() {
 }
 function closeSettingsPanel() {
   if (!settingsPanelOpen()) return;
+  const trigger = settingsOverlay && settingsOverlay._settingsTrigger;
   hideSettingsPanel();
-  if (settingsBtn) { try { settingsBtn.focus(); } catch (err) { /* ignore */ } }
+  const target = trigger && typeof trigger.focus === 'function' ? trigger : settingsBtn;
+  if (target) { try { target.focus(); } catch (err) { /* ignore */ } }
 }
 function handleSettingsKey(e) {
   if (!settingsPanelOpen()) return false;
@@ -13772,6 +13833,7 @@ function onSettingsScrimClick(e) {
 }
 function bindSettingsPanel() {
   if (settingsBtn) settingsBtn.addEventListener('click', openSettingsPanel);
+  if (typeof hudSettingsBtn !== 'undefined' && hudSettingsBtn) hudSettingsBtn.addEventListener('click', openSettingsPanel);
   if (settingsCloseBtn) settingsCloseBtn.addEventListener('click', closeSettingsPanel);
   if (settingsOverlay) settingsOverlay.addEventListener('click', onSettingsScrimClick);
 }
@@ -13923,7 +13985,7 @@ function boot() {
 
   const autoRoom = roomCodeFromUrl();
   if (autoRoom) {
-    joinCodeEl.value = autoRoom;
+    if (modeJoinCodeEl) modeJoinCodeEl.value = autoRoom;
     openJoinPick(autoRoom);
   }
 }

@@ -1177,7 +1177,7 @@ test('dash keeps an attack that is already running and never starts a new attack
 
 test('every title and pause button has a clear inline icon and dynamic labels keep it', () => {
   const html = read('index.html'), game = read('js/game.js'), css = read('style.css');
-  const titleAndPause = ['startBtn', 'multiplayerBtn', 'leaderboardBtn', 'joinBtn', 'resumeBtn', 'quitBtn', 'quitYesBtn', 'quitNoBtn'];
+  const titleAndPause = ['startBtn', 'multiplayerBtn', 'leaderboardBtn', 'resumeBtn', 'quitBtn', 'quitYesBtn', 'quitNoBtn'];
   for (const id of titleAndPause) {
     const b = buttonHtml(html, id);
     assert.match(b, /<svg class="btn-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false">[\s\S]*?<\/svg>/, '#' + id + ' has an icon');
@@ -1268,9 +1268,11 @@ test('a saved solo run locks the Viking picker until death, Saga Complete or an 
 
 test('the main menu offers END CURRENT RUN with a plain confirm and keeps leaderboard and records', () => {
   const html = read('index.html'), css = read('style.css'), game = read('js/game.js');
-  // Button and plain helper text sit directly under SOLO SAGA, hidden until a run exists.
-  assert.match(html, /<button class="btn-mini menu-end-run hidden" id="endRunBtn" type="button" aria-haspopup="dialog" aria-controls="endRunConfirm" title="Clear the saved run so you can pick a new Viking and start fresh\.">[\s\S]*?<span class="btn-label">END CURRENT RUN<\/span><\/button>/);
-  assert.match(html, /<span class="menu-end-note hidden" id="menuEndNote">CLEARS SAVED PROGRESS SO YOU CAN PICK A NEW VIKING<\/span>/);
+  // END RUN lives in the hidable CURRENT SAGA card, shown only while a run exists.
+  assert.match(html, /<div class="saga-current-card hidden" id="currentSagaCard">/);
+  assert.match(html, /<button class="btn-mini menu-end-run hidden" id="endRunBtn" type="button" aria-haspopup="dialog" aria-controls="endRunConfirm" title="Clear the saved run so you can pick a new Viking and start fresh\.">[\s\S]*?<span class="btn-label">END RUN<\/span><\/button>/);
+  assert.match(html, /<div class="menu-no-run" id="menuNoRun">/);
+  assert.equal(html.includes('menuEndNote'), false, 'old note under the end button is gone');
   // Confirm dialog says exactly what is cleared, what stays and what happens to the score.
   assert.match(html, /<div class="run-end-overlay hidden" id="endRunConfirm">\s*<div class="run-end-card" role="alertdialog" aria-modal="true" aria-labelledby="endRunTitle" aria-describedby="endRunText">/);
   assert.match(html, /<div class="quit-title" id="endRunTitle">END CURRENT RUN\?<\/div>/);
@@ -1282,7 +1284,8 @@ test('the main menu offers END CURRENT RUN with a plain confirm and keeps leader
   // The option appears only in the menu while a run is in progress; start says CONTINUE.
   assert.match(game, /const showEnd = game\.state === 'menu' && hasRunInProgress\(\);/);
   assert.match(game, /if \(endRunBtn\) endRunBtn\.classList\.toggle\('hidden', !showEnd\);/);
-  assert.match(game, /if \(menuEndNoteEl\) menuEndNoteEl\.classList\.toggle\('hidden', !showEnd\);/);
+  assert.match(game, /currentSagaCardEl\.classList\.toggle\('hidden', !showEnd\);/);
+  assert.match(game, /menuNoRunEl\.classList\.toggle\('hidden', showEnd\);/);
   assert.match(game, /hasRunInProgress\(\) \|\| save\.highestBoss > 0\) \? 'CONTINUE THE SAGA' : 'PLAY SOLO'/);
   // Confirm clears only the saved saga; it never records a run or changes the best score or board.
   const confirm = game.match(/function confirmEndRun\(\)\s*\{([\s\S]*?)\n\}/);
@@ -1310,7 +1313,7 @@ test('the main menu offers END CURRENT RUN with a plain confirm and keeps leader
   assert.match(endKey[1], /if \(isEnterKey\(e\) && tag !== 'button'\) \{ e\.preventDefault\(\); return true; \}/);
   assert.match(game, /const KEY_GUARDS = \[[^\]]*handleEndRunConfirmKey[^\]]*\];/);
   // The button keeps its inline icon and label span.
-  assert.match(buttonHtml(html, 'endRunBtn'), /<svg class="btn-ico"[\s\S]*?<span class="btn-label">END CURRENT RUN<\/span>/);
+  assert.match(buttonHtml(html, 'endRunBtn'), /<svg class="btn-ico"[\s\S]*?<span class="btn-label">END RUN<\/span>/);
 });
 
 test('every co-op snapshot carries the full charge tint state', () => {

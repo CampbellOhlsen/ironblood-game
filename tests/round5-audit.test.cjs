@@ -80,26 +80,27 @@ test('stage waves and the boss fight both bring the touch controls back after a 
   assert.match(functionSource('beginBossFight'), /setTouchVisible\(true\);/);
 });
 
-test('menu home stops above the SOUND and BLOOD toggle band and scrolls inside its own box', () => {
-  const home = /#menu \.menu-home \{[^}]*\}/.exec(css);
+test('menu home fits its panel above the SOUND and BLOOD toggle band', () => {
+  const home = /#menu:not\(\.menu-mode-on\) \.menu-home,\n#menu\.discord-locked-state:not\(\.menu-mode-on\) \.menu-home \{([^}]*)\}/.exec(css);
   assert.ok(home, 'menu home rule exists');
-  assert.match(home[0], /height: calc\(100% - var\(--s\) \* 4\.2\);/);
-  assert.match(home[0], /overflow-y: auto;/);
-  assert.match(home[0], /overflow-x: hidden;/);
-  assert.match(home[0], /padding: 0 6px 0 2px;/);
-  assert.match(home[0], /margin: 0 -6px 0 -2px;/);
-  assert.match(home[0], /scrollbar-width: thin;/);
-  assert.doesNotMatch(home[0], /padding-bottom:/, 'the old bottom padding no longer lets content run into the toggles');
-  const phone = /@media \(max-width: 980px\), \(max-height: 470px\) \{[\s\S]*?#menu \.menu-home \{[^}]*\}/.exec(css);
+  assert.match(home[1], /height: auto;/);
+  assert.match(home[1], /overflow: visible;/);
+  assert.match(home[1], /padding: 0;/);
+  const phone = /@media \(max-width: 980px\), \(max-height: 470px\) \{[\s\S]*?#menu:not\(\.menu-mode-on\) \.menu-home,[\s\S]*?\{([^}]*)\}/.exec(css);
   assert.ok(phone, 'phone menu home rule exists');
-  assert.match(phone[0], /#menu \.menu-home \{ height: calc\(100% - 46px\); gap: 4px; \}/);
+  assert.match(phone[1], /height: auto;/);
+  assert.match(phone[1], /overflow: visible;/);
   assert.doesNotMatch(css, /#menu \.menu-home \{ padding-bottom: 42px;/, 'old phone bottom padding is gone');
   // The toggle band itself keeps the pixel menu positions below the menu panel.
   assert.match(css, /#menu:not\(\.hidden\):not\(\.menu-mode-on\) ~ \.audio-toggle \{[^}]*bottom: calc\(var\(--s\) \* 5\.3\);/);
   assert.match(css, /#menu:not\(\.hidden\):not\(\.menu-mode-on\) ~ \.blood-toggle \{\s*left: calc\(100% - var\(--s\) \* 28\.9\);\s*right: auto;\s*\}/);
   assert.match(css, /#menu:not\(\.hidden\):not\(\.menu-mode-on\) ~ \.blood-toggle \{ left: calc\(100% - 220px\); \}/);
-  // The room key field and both toggles stay where the game markup puts them.
-  assert.match(html, /<input id="joinCode"[^>]*aria-label="Room code">/);
+  // Room-code joining lives on the multiplayer screen now; main menu keeps no join field.
+  const menuHtml = html.slice(html.indexOf('id="menu"'), html.indexOf('id="multiplayer"'));
+  const multiHtml = html.slice(html.indexOf('id="multiplayer"'), html.indexOf('id="joinPick"'));
+  assert.equal(menuHtml.includes('id="joinCode"'), false, 'main menu has no room code field');
+  assert.match(multiHtml, /<input id="modeJoinCode"[^>]*aria-label="Room code">/);
+  assert.match(multiHtml, /id="modeJoinBtn"/);
   assert.match(html, /id="audioToggle"/);
   assert.match(html, /id="bloodToggle"/);
 });

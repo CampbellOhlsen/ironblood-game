@@ -103,11 +103,14 @@ test('short phone landscape keeps menu, HUD and overlay text readable', () => {
     for (const sel of selectors) assert.ok(fsOf(sel, prop) >= min, sel + ' >= ' + min + 'px (' + fsOf(sel, prop) + ')');
   };
   atLeast([
-    '#menu .menu-facts', '#menu .tagline', '#menu .tagline', '#menu .menu-cycle', '#menu .menu-best',
-    '#menu .menu-progress', '#menu .menu-boons', '#menu .menu-end-run', '#menu .menu-panel-kicker',
-    '#menu .menu-mode-card .mode-note', '#menu .name-label',
-    '#menu .menu-join-row', '#menu .discord-status', '#menu .discord-locked', '#menu .tagline',
-    '#menu .menu-util-row .btn', '#menu .menu-status', '#menu .menu-name-row .discord-btn'
+    '#menu:not(.menu-mode-on) .menu-facts', '#menu:not(.menu-mode-on) .tagline',
+    '#menu:not(.menu-mode-on) .menu-no-run', '#menu:not(.menu-mode-on) .saga-current-kicker',
+    '#menu:not(.menu-mode-on) .saga-current-meta', '#menu:not(.menu-mode-on) .saga-current-next',
+    '#menu:not(.menu-mode-on) .saga-current-build', '#menu:not(.menu-mode-on) .saga-current-card .menu-end-run',
+    '#menu:not(.menu-mode-on) .menu-panel-kicker', '#menu:not(.menu-mode-on) .menu-mode-card .mode-note',
+    '#menu:not(.menu-mode-on) .name-label', '#menu:not(.menu-mode-on) .discord-locked',
+    '#menu:not(.menu-mode-on) .menu-util-row .btn', '#menu:not(.menu-mode-on) .menu-status',
+    '#menu:not(.menu-mode-on) .menu-name-row .discord-btn'
   ], 12);
   atLeast([
     '#multiplayer .mode-count', '#multiplayer .mode-desc', '#multiplayer .multi-group-head h3',

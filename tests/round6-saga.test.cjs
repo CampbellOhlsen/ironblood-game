@@ -246,10 +246,11 @@ test('web app manifest opens fullscreen, locks landscape and uses the crest logo
   // Fullscreen button lives outside screens so it keeps working after pause and the run end.
   assert.match(html, /<button class="fullscreen-toggle hidden" id="fullscreenBtn" type="button" aria-label="Toggle fullscreen" title="Fullscreen" aria-pressed="false">/);
   const btnPos = html.indexOf('id="fullscreenBtn"');
-  const audioPos = html.indexOf('id="audioToggle"');
-  const panelStart = html.indexOf('<div class="settings-overlay');
-  assert.ok(btnPos > html.indexOf('id="pause"') && btnPos > html.indexOf('id="settingsBtn"'), 'fullscreen button sits outside screens and after the settings button');
-  assert.ok(html.indexOf('id="settingsOverlay"') > html.indexOf('id="fullscreenBtn"'), 'settings panel is a full-viewport layer below the glass pass');
+  assert.ok(btnPos > html.indexOf('id="settingsBtn"'), 'main-menu fullscreen button sits after settings in the menu header');
+  assert.ok(btnPos < html.indexOf('id="pause"'), 'main-menu fullscreen button is inside the menu home header');
+  const hudFsPos = html.indexOf('id="hudFullscreenBtn"');
+  assert.ok(hudFsPos > html.indexOf('id="saga"') && hudFsPos < html.indexOf('id="settingsOverlay"'), 'HUD fullscreen copy sits outside screens for pause and play');
+  assert.ok(html.indexOf('id="settingsOverlay"') > btnPos, 'settings panel is a full-viewport layer below the glass pass');
   const fsCss = sliceBetween(css, '/* ---------- small fullscreen button', '/* ---------- Saga Plates HUD');
   assert.match(fsCss, /#menu:not\(\.hidden\):not\(\.menu-mode-on\) ~ \.fullscreen-toggle \{/);
   assert.match(fsCss, /#menu:not\(\.hidden\)\.menu-mode-on ~ \.fullscreen-toggle \{ display: none; \}/);
@@ -264,7 +265,7 @@ test('web app manifest opens fullscreen, locks landscape and uses the crest logo
 });
 
 test('phone pause screen shows touch controls instead of keyboard and mouse keys', () => {
-  const pause = sliceBetween(html, '<!-- Pause screen -->', '<button class="settings-toggle" id="settingsBtn"');
+  const pause = sliceBetween(html, '<!-- Pause screen -->', '<button class="settings-toggle hud-settings-toggle" id="hudSettingsBtn"');
   assert.match(pause, /<div class="pause-keys desktop-keys">/);
   assert.match(pause, /<div class="pause-keys touch-keys" aria-label="Touch controls">/);
   const desktopKeys = sliceBetween(pause, '<div class="pause-keys desktop-keys">', '<div class="pause-keys touch-keys"');

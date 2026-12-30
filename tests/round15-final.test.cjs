@@ -234,7 +234,7 @@ test('HUD Layout A markup keeps every live id and uses the compact crest, bars, 
 
 test('HUD Layout A CSS matches the desktop and 844x390 phone spec and clears the icon row', () => {
   const start = css.indexOf('ROUND 15 · COMPACT HUD LAYOUT A');
-  const end = css.indexOf('ROUND 15 · MENU ORDER');
+  const end = css.indexOf('ROUND 15 · LEADERBOARD BOUNDS');
   assert.ok(start > 0 && end > start, 'Round 15 HUD CSS section exists');
   const hud = css.slice(start, end);
   const phoneAt = hud.indexOf('@media (max-width: 980px), (max-height: 470px)');
@@ -300,15 +300,15 @@ test('menu rules: mode then class then difficulty, END CURRENT RUN directly unde
   const diffPos = menu.indexOf('id="diffPick"');
   assert.ok(modePos > 0 && setupPos > modePos && classPos > setupPos && diffPos > classPos, 'mode, class, difficulty order');
   assert.match(menu, /class="menu-setup hidden" id="menuSetup"/, 'class and difficulty stay hidden until mode is picked');
-  // END CURRENT RUN sits in the solo slot between SOLO SAGA and MULTIPLAYER.
+  // SOLO SAGA and MULTIPLAYER sit side by side; END RUN is in the CURRENT SAGA card below them.
   const soloPos = menu.indexOf('id="soloModeBtn"');
   const endRunPos = menu.indexOf('id="endRunBtn"');
   const multiPos = menu.indexOf('id="multiModeBtn"');
-  assert.ok(soloPos > 0 && endRunPos > soloPos && multiPos > endRunPos, 'END CURRENT RUN directly under SOLO SAGA');
-  const between = menu.slice(soloPos, endRunPos);
-  assert.ok(!/id="(?!soloModeBtn)[a-zA-Z]+/.test(between), 'no other control between SOLO SAGA and END CURRENT RUN');
-  assert.match(menu, /id="soloModeBtn"[\s\S]*?<button class="btn-mini menu-end-run hidden" id="endRunBtn"[\s\S]*?id="multiModeBtn"/);
-  assert.match(menu, /<div class="mode-solo-slot">/);
+  assert.ok(soloPos > 0 && multiPos > soloPos && endRunPos > multiPos, 'END RUN lives below the mode cards');
+  const between = menu.slice(soloPos, multiPos);
+  assert.ok(!/id="(?!soloModeBtn)[a-zA-Z]+/.test(between), 'no other control between SOLO SAGA and MULTIPLAYER');
+  assert.match(menu, /id="currentSagaCard"[\s\S]*?<button class="btn-mini menu-end-run hidden" id="endRunBtn"[\s\S]*?<span class="btn-label">END RUN<\/span>/);
+  assert.equal(menu.includes('mode-solo-slot'), false, 'old solo slot wrapper removed');
   // Replay entry is a separate box outside the saga setup panel.
   const replayPos = html.indexOf('id="replayBox"');
   const panelEnd = html.indexOf('<div class="replay-box hidden" id="replayBox"');

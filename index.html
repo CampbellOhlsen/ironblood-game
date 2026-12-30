@@ -91,45 +91,62 @@
           <div class="tagline">A GRIM VIKING BOSS RUSH</div>
           <div class="menu-rule" aria-hidden="true"></div>
           <div class="menu-facts">10 LORDS · 5 ARENAS · 4 VIKINGS</div>
-          <div class="menu-save" aria-live="polite">
-            <div class="menu-cycle-row">
-              <span class="menu-cycle" id="menuCycle">CYCLE 1</span>
-              <span class="menu-best" id="menuBest">HIGHEST SAGA: 0</span>
-            </div>
-            <div class="menu-progress" id="menuProgress">NEXT: BOSS 1 OF 10</div>
-            <div class="menu-boons" id="menuBoons">NO BOONS CARRIED YET</div>
-          </div>
         </div>
 
         <div class="menu-right">
           <div class="menu-panel">
             <div class="menu-home" id="menuHome">
               <div class="menu-panel-head">
-                <div class="menu-panel-kicker">MAIN MENU</div>
-                <h2 class="menu-panel-title">CHOOSE YOUR PATH</h2>
+                <div class="menu-panel-titles">
+                  <div class="menu-panel-kicker">MAIN MENU</div>
+                  <h2 class="menu-panel-title">CHOOSE YOUR PATH</h2>
+                </div>
+                <div class="menu-head-actions" aria-label="Menu controls">
+                  <button class="settings-toggle" id="settingsBtn" type="button" aria-label="Settings" title="Settings" aria-haspopup="dialog" aria-controls="settingsOverlay" aria-expanded="false">
+                    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 7h8M16 7h4M4 12h2M10 12h10M4 17h10M18 17h2" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"/><rect x="12" y="4.5" width="4" height="5" fill="currentColor"/><rect x="6" y="9.5" width="4" height="5" fill="currentColor"/><rect x="14" y="14.5" width="4" height="5" fill="currentColor"/></svg>
+                    <span class="settings-label">SETTINGS</span>
+                  </button>
+                  <button class="fullscreen-toggle hidden" id="fullscreenBtn" type="button" aria-label="Toggle fullscreen" title="Fullscreen" aria-pressed="false">
+                    <svg class="fs-enter" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"/></svg>
+                    <svg class="fs-exit" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"/></svg>
+                  </button>
+                </div>
               </div>
 
               <div class="mode-pick" id="modePick" aria-label="Choose game mode">
                 <div class="mode-pick-cards" id="modeCards" role="radiogroup" aria-label="Game mode">
-                  <div class="mode-solo-slot">
-                    <button class="mode-card menu-mode-card menu-mode-solo" id="soloModeBtn" type="button" role="radio" aria-checked="false" data-menu-mode="solo">
-                      <span class="mode-name">SOLO SAGA</span>
-                      <span class="mode-note">THE FULL RUN</span>
-                    </button>
-                    <button class="btn-mini menu-end-run hidden" id="endRunBtn" type="button" aria-haspopup="dialog" aria-controls="endRunConfirm" title="Clear the saved run so you can pick a new Viking and start fresh."><svg class="btn-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"/></svg><span class="btn-label">END CURRENT RUN</span></button>
-                    <span class="menu-end-note hidden" id="menuEndNote">CLEARS SAVED PROGRESS SO YOU CAN PICK A NEW VIKING</span>
-                  </div>
+                  <button class="mode-card menu-mode-card menu-mode-solo" id="soloModeBtn" type="button" role="radio" aria-checked="false" data-menu-mode="solo">
+                    <svg class="mode-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 4l12 12M14 14l5 5M20 4L8 16M10 14l-5 5M15 4h5v5M4 15v5h5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="square"/></svg>
+                    <span class="mode-copy"><span class="mode-name">SOLO SAGA</span><span class="mode-note">THE FULL RUN</span></span>
+                  </button>
                   <button class="mode-card menu-mode-card menu-mode-multi" id="multiModeBtn" type="button" role="radio" aria-checked="false" data-menu-mode="multiplayer">
-                    <span class="mode-name">MULTIPLAYER</span>
-                    <span class="mode-note">PVP · CO-OP</span>
+                    <svg class="mode-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 4l12 12M14 14l5 5M20 4L8 16M10 14l-5 5M15 4h5v5M4 15v5h5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="square"/></svg>
+                    <span class="mode-copy"><span class="mode-name">MULTIPLAYER</span><span class="mode-note">PVP · CO-OP</span></span>
                   </button>
                 </div>
+              </div>
+
+              <div class="menu-save" id="menuSave" aria-live="polite">
+                <div class="saga-current-card hidden" id="currentSagaCard">
+                  <div class="saga-current-row saga-current-top">
+                    <span class="saga-current-kicker">CURRENT SAGA</span>
+                    <span class="saga-current-meta"><span class="menu-cycle" id="menuCycle">CYCLE 1</span> · <span class="menu-best" id="menuBest">HIGHEST SAGA: 0</span></span>
+                  </div>
+                  <div class="saga-current-next"><span class="menu-progress saga-next-full" id="menuProgress">NEXT: BOSS 1 OF 10 · SKARN THE BONECRUSHER</span><span class="saga-next-short" id="menuProgressShort">NEXT: BOSS 1 OF 10 · SKARN</span></div>
+                  <div class="saga-current-row saga-current-bottom">
+                    <span class="saga-current-build"><span class="menu-boons saga-build-full" id="menuBoons">HALVAR · NORMAL · NO BOONS CARRIED YET</span><span class="saga-build-short" id="menuBoonsShort">HALVAR · NORMAL · NO BOONS</span></span>
+                    <button class="btn-mini menu-end-run hidden" id="endRunBtn" type="button" aria-haspopup="dialog" aria-controls="endRunConfirm" title="Clear the saved run so you can pick a new Viking and start fresh."><svg class="btn-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"/></svg><span class="btn-label">END RUN</span></button>
+                  </div>
+                </div>
+                <div class="menu-no-run" id="menuNoRun"><span class="menu-cycle" id="menuCycleIdle">CYCLE 1</span> · <span class="menu-best" id="menuBestIdle">HIGHEST SAGA: 0</span></div>
               </div>
 
               <div class="menu-util-row">
                 <button class="btn btn-outline btn-util" id="leaderboardBtn" type="button"><svg class="btn-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M8 4h8v5a4 4 0 0 1-8 0V4zM8 6H5v1.6A2.4 2.4 0 0 0 7.4 10M16 6h3v1.6A2.4 2.4 0 0 1 16.6 10M12 13v4M8 20h8M9.5 17h5"/></svg><span class="btn-label">LEADERBOARD</span></button>
                 <button class="btn btn-outline btn-util" id="howToFightBtn" type="button"><svg class="btn-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 4h14v16H5zM9 8h6M9 12h6M9 16h4"/></svg><span class="btn-label">HOW TO FIGHT</span></button>
               </div>
+
+              <div class="menu-divider" aria-hidden="true"></div>
 
               <div class="menu-name-block">
                 <label class="name-label" for="menuName">YOUR VIKING NAME</label>
@@ -142,11 +159,6 @@
                 <div class="name-error" id="menuNameError" role="alert" aria-live="assertive"></div>
               </div>
 
-              <div class="join-row menu-join-row">
-                <span class="join-label">HAVE A ROOM CODE?</span>
-                <input id="joinCode" type="text" maxlength="6" placeholder="ABC123" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Room code">
-                <button class="btn-mini" id="joinBtn" type="button"><svg class="btn-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M13 4H5v16h8M10 12h10M16 8l4 4-4 4"/></svg><span class="btn-label">JOIN ROOM</span></button>
-              </div>
               <div class="menu-status" id="menuStatus" role="status"></div>
               <div class="save-warning hidden" id="saveWarning" role="alert">
                 <b id="saveWarningTitle">SAVED PROGRESS WAS DAMAGED</b>
@@ -516,12 +528,12 @@
       </div>
     </section>
 
-    <button class="settings-toggle" id="settingsBtn" type="button" aria-label="Settings" title="Settings" aria-haspopup="dialog" aria-controls="settingsOverlay" aria-expanded="false">
+    <button class="settings-toggle hud-settings-toggle" id="hudSettingsBtn" type="button" aria-label="Settings" title="Settings" aria-haspopup="dialog" aria-controls="settingsOverlay" aria-expanded="false">
       <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 7h8M16 7h4M4 12h2M10 12h10M4 17h10M18 17h2" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"/><rect x="12" y="4.5" width="4" height="5" fill="currentColor"/><rect x="6" y="9.5" width="4" height="5" fill="currentColor"/><rect x="14" y="14.5" width="4" height="5" fill="currentColor"/></svg>
       <span class="settings-label">SETTINGS</span>
     </button>
 
-    <button class="fullscreen-toggle hidden" id="fullscreenBtn" type="button" aria-label="Toggle fullscreen" title="Fullscreen" aria-pressed="false">
+    <button class="fullscreen-toggle hidden hud-fullscreen-toggle" id="hudFullscreenBtn" type="button" aria-label="Toggle fullscreen" title="Fullscreen" aria-pressed="false">
       <svg class="fs-enter" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"/></svg>
       <svg class="fs-exit" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"/></svg>
     </button>
