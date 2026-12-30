@@ -113,14 +113,14 @@ test('the Worker cap mirrors the live game balance tables', async () => {
   const T = (await import(pathToFileURL(file).href)).__test;
   try {
     assert.equal(Core.STAGE_WAVES, 3);
-    assert.equal(T.runScoreCap(1, 1, 0, 'normal'), 28163547);
-    assert.equal(T.runScoreCap(1, 1, 5, 'normal'), 94056836);
-    assert.equal(T.runScoreCap(1, 1, 9, 'normal'), 104021001);
-    assert.equal(T.runScoreCap(1, 1, 10, 'normal'), 104835693);
-    assert.equal(T.runScoreCap(1, 1, 9, 'easy'), 82491973);
-    assert.equal(T.runScoreCap(1, 1, 9, 'hard'), 131364085);
-    assert.equal(T.runScoreCap(1, 4, 10, 'normal'), 261504388);
-    assert.equal(T.runScoreCap(2, 1, 10, 'normal'), 568558588);
+    assert.equal(T.runScoreCap(1, 1, 0, 'normal'), 32402214);
+    assert.equal(T.runScoreCap(1, 1, 5, 'normal'), 106599764);
+    assert.equal(T.runScoreCap(1, 1, 9, 'normal'), 117104784);
+    assert.equal(T.runScoreCap(1, 1, 10, 'normal'), 117919475);
+    assert.equal(T.runScoreCap(1, 1, 9, 'easy'), 92691407);
+    assert.equal(T.runScoreCap(1, 1, 9, 'hard'), 148096502);
+    assert.equal(T.runScoreCap(1, 4, 10, 'normal'), 282010246);
+    assert.equal(T.runScoreCap(2, 1, 10, 'normal'), 604591553);
     assert.equal(T.runScoreCap(14, 1, 10, 'normal'), 1000000000);
     // The real soak runs stay below the cap for their fields.
     const soak = [[1, 9, 2768720], [2, 8, 5399786], [5, 6, 13764776], [14, 10, 171771892], [17, 7, 139009870]];

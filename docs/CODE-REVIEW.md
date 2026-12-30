@@ -4535,3 +4535,42 @@ Real Discord sign-in/sign-out round-trip with the owner's account, two-device mu
 **Audit round 2:** re-ran the suite, complexity guard and a fresh Playwright probe of the passive boss cards and boss-kill lifecycle (Skald's Edge, Gungnir's Shade, Whirling Steel) at 844x390 and 1280x720. Result: **NOTHING LEFT TO IMPROVE**; the only remaining notes are pre-existing structural size/duplication in `js/game.js`/`js/art.js`.
 
 **Checks:** `npm test` 481/481 pass; `node tests/complexity.test.cjs` passes; browser probes at 1280x720 and 844x390 confirmed passive picker/boss rows, in-flight projectiles and zone rings for all four classes, real click pick saving `skaldsEdge`, Gungnir's one extra pierce, zone tick damage and knockback, zone following the player, snapshot fields, reduced-motion fringe `0.48`, and zero console/page errors. Screenshots are in `screenshots/round19/`.
+
+## Round 20 — pixel mockups, combat fixes, blood performance and playtest (2026-12-30)
+
+Round 20 applied the three approved mockups (muted blood, VT323 everywhere, pixel boss titles) and six fixes on top of round 19 without removing passive boons, CRT/CA, arena art, tints, soft markers, the gold boss frame, enemy themes, picker lock, knockback, one-boon-per-stat, blood grid or settings.
+
+### Changed
+
+- **Muted blood:** `Art.BLOOD_SPLAT_PAL` and `BLOOD_COL` carry the exact foe/player and boss palettes from `BLOOD-MUTED.md`; grid (3 px), shape, sizes, fade life, pools (80 ground / 160 air) and BLOOD toggle are unchanged. Ground sprites are sized for the outer satellite specks (`2.96R` wide, `4.07R` tall in cells) so boss splats are not clipped.
+- **VT323 everywhere:** `assets/fonts/` contains only `VT323-Regular.ttf`; CSS variables and native controls use the same stack, all canvas text uses `PIXEL_FONT`, and the unused decorative fonts/links were removed. Font credit and docs updated.
+- **Pixel boss title card:** only `banner.type === 'intro'` banners whose kicker starts `BOSS ` use the cached 1280x180 pixel card; band, kicker/diamonds, title, divider and subtitle follow `BOSS-TITLES.md`, with the level band and no tilt. Timings, fade, slide and draw layer are unchanged; other banners keep the cloth tilt. At 844x390 the score plate and corner buttons step aside while the card is up.
+- **Thinner Doomspire cracks:** fissure outline/glow/main/hot/branch widths are 8 / 26 / 3.4 / 1.4 / 1.5, with the same shapes and counts.
+- **Knockback cancels regular enemy attacks:** enemy melee ground telegraphs are stored on `e.attackTg`; `cancelEnemyAttackOnKnockback` kills the pending telegraph, clears it, resets a windup/recover enemy to idle with `.22 s` stagger (`.28 s` with `knockStagger`) and resets its cooldown to the short `0.55 s` cancel value. Bosses are skipped. The host-side `hitEnemyWithMelee` path runs knockback before charged stagger, and passive knockback uses the same helper. PvP has no regular stage foes; the shared host-side helper is covered for host context.
+- **Boss wave progression:** `Core.stageWaveTotal = min(32, 12 + 4*wave + cycleBonus + partyBonus) + bossIndex`; the boss increment is outside the 32 base cap so every boss strictly adds one foe for every party size and cycle. `stageLiveCap = min(15, 6 + bossIndex)`, opening = `min(liveCap, 3 + wave + extra + floor(boss/2))`; `stageWaveSpec(..., bossIndex)` returns `boss` and `liveCap`. Party scaling and boss 1 totals are unchanged. The presence Worker mirrors the same formula.
+- **Player markers at the feet:** `drawPlayerAttack` translates to `(p.x, p.y)` before the floor squash; enemy and boss markers keep their anchors. Hit detection still uses the sprite middle, so reach is unchanged.
+- **Blood frame time:** each ground mark stamps once into a per-slot cached sprite (`s._bloodSprite`) with ink-cropped blits, reused slot canvas, precomputed trig and `GROUND_BLOOD_STATE.rev` invalidation. Headless heavy-fight benchmark (160 active marks, post effects off, software rendering): before 2.85 fps / 333.0 ms mean / 466.7 ms max with 22 of 23 frames over 50 ms; after 54.76 fps / 18.18 ms mean / 33.4 ms max, 0 frames over 50 ms; blood-off baseline 52.9 fps. The test browser's fixed viewport and software GL prevent measuring hardware GPU frame time here.
+- **Docs:** README, CREDITS, CHANGELOG, API, Architecture and presence README updated; the old test count (481) is now 492 and the API knockback/band descriptions match the code.
+
+### Audit round 1 findings fixed
+
+- Boss wave progression no longer plateaus at four players or later cycles (`min(32, base) + boss`); strict +1 per boss is tested for cycles 1–12, parties 1–4 and all three waves. Worker and score-cap tests updated (`runScoreCap(1,1,10,normal) = 117919475`, `runScoreCap(1,4,10,normal) = 282010246`).
+- Cancelled attacks now set `cd = 0.55` instead of preserving a real 1.4–1.8 s attack cycle; the test starts from a real 1.8 s cooldown.
+- Blood sprite bounds now include outer satellite specks.
+- Docs: corrected `applyKnockbackStagger(target, st, isBoss)`, the boss band geometry (y158–334 ragged band, y322 red line), the wave formula, test count and frame-time wording; PvP coverage is described accurately (no stage enemies in duels).
+
+### Playtest and balance (real Freebuff browser + required-size probes)
+
+- **Environment:** the Freebuff browser panel's viewport is fixed at `544x659` (portrait, 16:9 letterboxed stage) with no resize control. Desktop `1280x720` and phone `844x390` were checked with Playwright probes/screenshots against the live and local site; the real browser was used for solo play, room creation/joining and match starts. Inactive Freebuff tabs are suspended by the panel, so a multi-tab fight cannot keep running once the panel switches tabs; sustained multiplayer needs a second real device/browser window.
+- **Solo runs in the real browser:** fresh reload first; Halvar Easy idle death, then bot-assisted run reached 11/12 stage kills before dying on the last foe (score 7,242). Astrid Normal bot run cleared all 20 stage foes, took three wave boons (`spearGrove`, `ruin`, `gungnirsShade`) and reached boss 1 Skarn at 845/869 health with 82,612 score before falling. A 12-combination sample (all four classes × EASY/NORMAL/HARD, 26 s each) ran through the same real-browser input loop: every combination entered wave 2 alive with an applied boon except Sigrun HARD, which died at stage 11/12; Bjorn and Sigrun played through their class boons (`thirst`, `fury`, `emberAxeRing`) without errors. No unwinnable or trivial fight, dead boon, broken boon or runaway scaling appeared in these samples; HARD is clearly lethal to a non-dodging bot and EASY is forgiving. The bot does not dodge or block like a human, so this is a smoke-and-balance sample, not a human skill verdict.
+- **Modes:** in the real Freebuff browser, PvE RAID (2 tabs) filled 2/4, started with 2 players and 4 opening enemies at a live cap of 6; PvP 1V1 (2 tabs) filled 2/2 and started with FIGHT; PvP 2V2 (4 tabs) filled 4/4, started and assigned Team A (ids 0,1) and Team B (ids 2,3); PvP 1V1V1V1 (4 tabs) filled 4/4, started with 4 players and no teams. The Playwright environment in the workspace could not complete PeerJS guest handshakes (sandbox WebRTC), so full-length multi-tab fights and 3–4 player PvE raids were not played to completion here; they remain covered by the existing host-authority, snapshot, mode and rematch tests and need two real devices for a live confirmation. Real Discord sign-in was not exercised (same external OAuth limitation as prior rounds).
+
+### Checks
+
+- `npm test`: 492/492 pass; `node tests/complexity.test.cjs`: pass.
+- Real-browser localStorage restored to the original save and single run after testing; the live tab was reloaded to a clean main menu.
+- Screenshots at 1280x720 and 844x390 are committed in `screenshots/round20/` (56 images: 8 menus, 10 boss titles, muted blood after, cracks before/after and close-ups, four class markers).
+
+### Audit round 2
+
+Re-ran the focused suites (`tests/round20.test.cjs`, `tests/round5-audit.test.cjs`, `tests/presence.test.cjs`, `tests/complexity.test.cjs`) 44/44 and confirmed the three code fixes plus corrected docs. Result: **NOTHING LEFT TO IMPROVE** for round-20 code. Remaining items are release mechanics (commit, Pages + Worker deploy, live-hash check, Discord post) and external human/two-device validation. `npm test` 492/492 pass and complexity guard pass after the fixes.

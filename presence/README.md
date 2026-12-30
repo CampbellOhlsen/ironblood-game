@@ -151,9 +151,9 @@ https://ironblood-presence-qga9kt.freebuff.site/auth/discord/callback
 | Worker secret | `LEADERBOARD_ADMIN_TOKEN` | long random admin secret for cleanup |
 | Game config | `CLIENT_ID` in `js/discord.js` | `1587314860222324758` |
 
-**Production status (2026-12-30, audit round 2):** `presence/worker.js` (57,913
+**Production status (2026-12-30, round 20):** `presence/worker.js` (58,222
 bytes, SHA-256
-`a21e161c611f552e373434d64532def6e842a26a3d7be26d310173875b469bd2`),
+`68507bae663dd35d405ee05b492bbb899b3cf399f7b1009f0a823c8d2f1d35b6`),
 `presence/schema.sql` (1,482 bytes, SHA-256
 `11719bb89f5c32219630a4b728a7019c440fd486eea8340ccc2e124a2cb4e06f`) and
 `presence/manifest.json` (153 bytes, SHA-256
@@ -172,6 +172,10 @@ posts with 401 `discord_sign_in_required`.
 The audit round 2 Worker mirrors `Core.stageWaveSpec` exactly (opening,
 fixed totals, replacement quota, timed reinforcements, ranged count, spawn
 gap and wave multipliers) for score caps and co-op party damage ranges.
+Round 20 extends the mirror with the boss index: `waveBoss` clamps 0..9,
+`waveLiveCap` is `min(15, 6 + boss)`, the opening adds `floor(boss/2)` under
+the live cap, and the total adds `boss` outside the 32 base cap (so every boss strictly raises each wave total); preview and
+production were redeployed and published on 2026-12-30.
 `scoreCapValue` is the crit-free base cap (checked against the 1e9 clamp for
 `cycle_too_high`); `runScoreCap` applies the critical/double-hit ceiling
 `critCapMul(picks) = 1.5 × (3 + 0.5 × max(0, picks − 5))` before the 1%

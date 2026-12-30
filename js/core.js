@@ -445,9 +445,10 @@
   }
 
   /**
-   * Fixed total enemies for one non-boss wave. It ramps with the wave index
-   * inside a stage, with the party size, and with the cycle (run progress),
-   * then stops at a finite cap so every wave still ends.
+   * Fixed total enemies for one non-boss wave. The wave/party/cycle base is
+   * capped at 32 so every wave still ends, and every defeated boss adds one
+   * more foe on top of that base. The boss increment stays outside the base
+   * cap so bosses 1 to 10 always progress for every party size and cycle.
    * @param {number} cycle cycle number (1-based)
    * @param {number} partySize number of players
    * @param {number} [wave=0] 0 = normal, 1 = hard, 2 = final wave
@@ -459,7 +460,8 @@
     const nP = stageInputCount(partySize);
     const idx = stageWaveIndex(wave);
     const partyBonus = (nP >= 2 ? 2 : 0) + (nP >= 4 ? 2 : 0);
-    return Math.min(32, 12 + idx * 4 + stageWaveCycleBonus(cyc) + stageBossIndex(bossIndex) + partyBonus);
+    const base = Math.min(32, 12 + idx * 4 + stageWaveCycleBonus(cyc) + partyBonus);
+    return base + stageBossIndex(bossIndex);
   }
 
   function stageRangedCount(count, cyc, nP) {

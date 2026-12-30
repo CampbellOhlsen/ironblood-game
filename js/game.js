@@ -3351,7 +3351,9 @@ function cancelEnemyAttackOnKnockback(target, st) {
   target.attackTg = null;
   target.state = 'idle'; target.stateT = 0; target.moving = false;
   target.staggerT = Math.max(target.staggerT || 0, KNOCKBACK_CANCEL_RECOVER);
-  target.cd = Math.max(target.cd || 0, KNOCKBACK_CANCEL_CD);
+  // A cancelled attack gets the short cancel cooldown, never the rest of its
+  // original windup + recover + gap cycle.
+  target.cd = KNOCKBACK_CANCEL_CD;
   if (st && st.knockStagger) target.staggerT = Math.max(target.staggerT, .28);
   return true;
 }

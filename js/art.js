@@ -5666,7 +5666,11 @@
     let entry = s._bloodSprite;
     if (entry && entry.key === key) return entry;
     const R = s.r / BLOOD_CELL, maxR = R * 1.9 + 8;
-    const halfW = Math.ceil(maxR) + 2, halfH = Math.ceil(maxR * 2) + 2;
+    // The pixel loop covers the main body (maxR); the satellite specks reach
+    // 2.96R sideways and 4.07R vertically with the 0.40 floor squash, so size
+    // the sprite to keep every outer speck for large and boss hits.
+    const halfW = Math.ceil(Math.max(maxR, R * 2.96 + 2)) + 2;
+    const halfH = Math.ceil(Math.max(maxR, R * 4.07 + 2)) + 2;
     const w = halfW * 2, h = halfH * 2;
     // The pool slot keeps its sprite canvas across reuses, so a heavy fight
     // does not allocate a new OffscreenCanvas for every landing mark.

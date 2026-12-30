@@ -369,13 +369,20 @@ function wavePartyBonus(nP) { return (nP >= 2 ? 2 : 0) + (nP >= 4 ? 2 : 0); }
 function waveRespawnExtra(idx, nP, cyc) {
   return (idx >= 1 ? 1 : 0) + (idx >= 2 ? 1 : 0) + (nP >= 2 ? 1 : 0) + (nP >= 4 ? 1 : 0) + (cyc >= 3 ? 1 : 0) + (cyc >= 6 ? 1 : 0);
 }
-function waveSpec(cycle, partySize, wave) {
-  const cyc = waveInput(cycle), nP = waveInput(partySize), idx = waveIndex(wave);
-  const count = Math.min(6, 3 + idx + waveOpenExtra(nP, cyc));
+function waveBoss(value) {
+  return Math.max(0, Math.min(9, Math.floor(Number(value) || 0)));
+}
+function waveLiveCap(bossIndex) {
+  return Math.min(15, 6 + waveBoss(bossIndex));
+}
+function waveSpec(cycle, partySize, wave, bossIndex) {
+  const cyc = waveInput(cycle), nP = waveInput(partySize), idx = waveIndex(wave), b = waveBoss(bossIndex);
+  const liveCap = waveLiveCap(b);
+  const count = Math.min(liveCap, 3 + idx + waveOpenExtra(nP, cyc) + Math.floor(b / 2));
   const ranged = Math.min(count - 1, (nP >= 3 || cyc >= 4) ? 2 : 1);
-  const total = Math.min(32, 12 + idx * 4 + Math.min(10, (cyc - 1) * 2) + wavePartyBonus(nP));
+  const total = Math.min(32, 12 + idx * 4 + Math.min(10, (cyc - 1) * 2) + wavePartyBonus(nP)) + b;
   const respawns = Math.min(12, 7 + waveRespawnExtra(idx, nP, cyc));
-  return { count, ranged, melee: count - ranged, respawns, total, scheduled: Math.max(0, total - count - respawns), hpMul: WAVE_HP_MUL[idx] };
+  return { count, ranged, melee: count - ranged, respawns, total, scheduled: Math.max(0, total - count - respawns), hpMul: WAVE_HP_MUL[idx], liveCap, boss: b };
 }
 
 /** Opening, scheduled and replacement health of one cleared wave. */
@@ -394,7 +401,7 @@ function waveHpParts(spec, meleeHp, rangedHp) {
 /** Full and minimum health of one cleared wave (respawn mix can vary). */
 function waveEnemyHp(cycle, partySize, diffId, bossIndex, wave) {
   const cyc = waveInput(cycle), nP = waveInput(partySize);
-  const spec = waveSpec(cyc, nP, wave);
+  const spec = waveSpec(cyc, nP, wave, bossIndex);
   const scale = ENEMY_SET_HP[bossIndex] * (1 + 0.075 * bossIndex) * (1 + 0.22 * (cyc - 1)) * (1 + 0.18 * (nP - 1)) * diffHpMul(diffId) * spec.hpMul;
   const meleeHp = Math.max(1, Math.round(70 * scale));
   const rangedHp = Math.max(1, Math.round(50 * scale));

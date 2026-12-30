@@ -1301,15 +1301,15 @@ test('leaderboard worker caps scores from the game balance and rejects or hides 
   // The cap follows cycle, bosses, difficulty and party size.
   const baseC1B1 = T.scoreCapValue(1, 1, 1, 'normal');
   const capC1B1 = T.runScoreCap(1, 1, 1, 'normal');
-  assert.ok(baseC1B1 > 1700000 && baseC1B1 < 1850000, 'cycle 1, one boss, normal base cap is about 1.77 million: ' + baseC1B1);
+  assert.ok(baseC1B1 > 1950000 && baseC1B1 < 2100000, 'cycle 1, one boss, normal base cap is about 2.03 million: ' + baseC1B1);
   assert.ok(capC1B1 >= baseC1B1 * 4, 'crit and double-hit allowance raises the score cap: ' + capC1B1);
   assert.ok(T.runScoreCap(1, 1, 10, 'normal') > T.runScoreCap(1, 1, 1, 'normal'));
   assert.ok(T.runScoreCap(2, 1, 5, 'normal') > T.runScoreCap(1, 1, 5, 'normal'));
   assert.ok(T.runScoreCap(1, 1, 5, 'hard') > T.runScoreCap(1, 1, 5, 'easy'));
   assert.ok(T.runScoreCap(1, 4, 5, 'normal') > T.runScoreCap(1, 2, 5, 'normal'));
   assert.equal(T.runScoreCap(999, 4, 10, 'hard'), 1000000000, 'the cap never exceeds the client clamp');
-  assert.equal(T.scoreCapValue(1, 1, 10, 'normal'), 5030669);
-  assert.equal(T.runScoreCap(1, 1, 10, 'normal'), 104835693);
+  assert.equal(T.scoreCapValue(1, 1, 10, 'normal'), 5593916);
+  assert.equal(T.runScoreCap(1, 1, 10, 'normal'), 117919475);
 
   // A huge score is refused for its cycle and never stored.
   const huge = await post(base({ id: 'cap-huge-1', score: 1e12 }), '198.51.100.11');
@@ -1480,15 +1480,19 @@ test('leaderboard worker wave balance matches Core.stageWaveSpec for every wave 
   for (const cycle of [1, 2, 3, 4, 6, 10]) {
     for (const party of [1, 2, 3, 4]) {
       for (const wave of [0, 1, 2]) {
-        const core = Core.stageWaveSpec(cycle, party, wave);
-        const worker = T.waveSpec(cycle, party, wave);
-        assert.equal(worker.count, core.count, `count c${cycle} p${party} w${wave}`);
-        assert.equal(worker.ranged, core.rangedCount, `ranged c${cycle} p${party} w${wave}`);
-        assert.equal(worker.melee, core.count - core.rangedCount, `melee c${cycle} p${party} w${wave}`);
-        assert.equal(worker.respawns, core.respawnCap, `respawns c${cycle} p${party} w${wave}`);
-        assert.equal(worker.total, core.total, `total c${cycle} p${party} w${wave}`);
-        assert.equal(worker.scheduled, core.scheduled, `scheduled c${cycle} p${party} w${wave}`);
-        assert.equal(worker.hpMul, core.hpMul, `hpMul c${cycle} p${party} w${wave}`);
+        for (let boss = 0; boss < 10; boss++) {
+          const core = Core.stageWaveSpec(cycle, party, wave, boss);
+          const worker = T.waveSpec(cycle, party, wave, boss);
+          assert.equal(worker.count, core.count, `count c${cycle} p${party} w${wave} b${boss}`);
+          assert.equal(worker.ranged, core.rangedCount, `ranged c${cycle} p${party} w${wave} b${boss}`);
+          assert.equal(worker.melee, core.count - core.rangedCount, `melee c${cycle} p${party} w${wave} b${boss}`);
+          assert.equal(worker.respawns, core.respawnCap, `respawns c${cycle} p${party} w${wave} b${boss}`);
+          assert.equal(worker.total, core.total, `total c${cycle} p${party} w${wave} b${boss}`);
+          assert.equal(worker.scheduled, core.scheduled, `scheduled c${cycle} p${party} w${wave} b${boss}`);
+          assert.equal(worker.hpMul, core.hpMul, `hpMul c${cycle} p${party} w${wave} b${boss}`);
+          assert.equal(worker.liveCap, core.liveCap, `liveCap c${cycle} p${party} w${wave} b${boss}`);
+          assert.equal(worker.boss, core.boss, `boss c${cycle} p${party} w${wave} b${boss}`);
+        }
       }
     }
   }
@@ -1499,6 +1503,14 @@ test('leaderboard worker wave balance matches Core.stageWaveSpec for every wave 
   assert.deepEqual(wavesHp, { minFull: 4617, full: 5420 }, 'two-player stage waves include openings, timed foes and replacements');
   const range = T.coopDamageRange(1, 2, 'normal', 1);
   assert.ok(range.min <= wavesHp.minFull + T.bossBaseMaxHp(0, 1, 2, 'normal', 3), 'cleared stage health fits inside the co-op range');
+  const lateParts = [0, 1, 2].reduce((sum, w) => {
+    const hp = T.waveEnemyHp(1, 2, 'normal', 9, w);
+    return { minFull: sum.minFull + hp.minFull, full: sum.full + hp.full };
+  }, { minFull: 0, full: 0 });
+  const lateRange = T.coopDamageRange(1, 2, 'normal', 10);
+  assert.ok(lateRange.max >= lateParts.full + T.bossBaseMaxHp(9, 1, 2, 'normal', 39), 'late-boss co-op damage range includes the raised wave totals');
+  assert.equal(T.waveSpec(1, 1, 2, 9).total, 29, 'boss 10 final wave total keeps the raised count');
+  assert.equal(T.waveSpec(1, 1, 2, 9).count, 9, 'boss 10 final wave opening is capped by the boss live cap');
   const base = T.scoreCapValue(1, 1, 10, 'normal');
   const limit = T.runScoreCap(1, 1, 10, 'normal');
   assert.ok(limit > base * 3, 'crit and double-hit ceiling allows legal critical damage');

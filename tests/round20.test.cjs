@@ -359,7 +359,8 @@ test('knockback cancels a regular enemy windup and swing and drops its pending a
 
   // Windup: marked enemy gets pushed, its windup is cancelled and the telegraph is killed.
   const tgWind = { dead: false };
-  const eWind = { x: 550, y: 400, hp: 50, state: 'wind', stateT: .18, cd: .05, moving: true, staggerT: 0, attackTg: tgWind };
+  // Start from a real enemyStartMelee-style cooldown (windup + recover + gap ~ 1.8 s).
+  const eWind = { x: 550, y: 400, hp: 50, state: 'wind', stateT: .18, cd: 1.8, moving: true, staggerT: 0, attackTg: tgWind };
   ctx.hitEnemyWithMelee(p, eWind, { charge: 0 }, { knockback: 0 }, false);
   assert.equal(eWind.hp, 38);
   assert.equal(eWind.state, 'idle');
@@ -368,8 +369,9 @@ test('knockback cancels a regular enemy windup and swing and drops its pending a
   assert.equal(eWind.attackTg, null);
   assert.equal(tgWind.dead, true, 'pending ground marker is dead so it can never hit');
   assert.equal(eWind.staggerT, .22, 'short recovery');
-  assert.equal(eWind.cd, .55, 'short cooldown');
+  assert.equal(eWind.cd, .55, 'cancelled attack gets the short cooldown, not the old 1.8 s cycle');
   assert.ok(eWind.pushX > 0, 'target is still pushed away');
+  assert.ok(eWind.cd < 1.8, 'the old full attack-cycle timer is shortened');
 
   // Swing/recover: also cancelled back to idle with recovery and cooldown.
   const eRecover = { x: 550, y: 400, hp: 50, state: 'recover', stateT: .1, cd: 0, moving: false, staggerT: 0, attackTg: null };
@@ -381,13 +383,13 @@ test('knockback cancels a regular enemy windup and swing and drops its pending a
 
   // Charged hit: the charged stagger is applied after knockback and still keeps the cancel.
   const tgCharge = { dead: false };
-  const eCharge = { x: 550, y: 400, hp: 50, state: 'wind', stateT: .2, cd: .1, moving: true, staggerT: 0, attackTg: tgCharge };
+  const eCharge = { x: 550, y: 400, hp: 50, state: 'wind', stateT: .2, cd: 1.65, moving: true, staggerT: 0, attackTg: tgCharge };
   ctx.hitEnemyWithMelee(p, eCharge, { charge: 2 }, { knockback: 0 }, true);
   assert.equal(eCharge.state, 'idle');
   assert.equal(eCharge.attackTg, null);
   assert.equal(tgCharge.dead, true);
   assert.equal(eCharge.staggerT, .7, 'charged stagger is longer than the cancel recovery');
-  assert.ok(eCharge.cd >= .55);
+  assert.equal(eCharge.cd, .55, 'charged hit still uses the short cancel cooldown');
 
   // The knockback boon extends the cancel recovery to .28 without shortening anything else.
   const eBoon = { x: 550, y: 400, hp: 50, state: 'wind', stateT: .1, cd: 0, staggerT: 0, attackTg: { dead: false } };
@@ -530,10 +532,12 @@ test('every boss raises each wave total and the live cap through ten bosses whil
   // Solo wave totals progress clearly from boss 1 to boss 10.
   assert.deepEqual(Array.from({ length: 10 }, (_, b) => Core.stageWaveSpec(1, 1, 0, b).total), [12, 13, 14, 15, 16, 17, 18, 19, 20, 21]);
   assert.deepEqual(Array.from({ length: 10 }, (_, b) => Core.stageWaveSpec(1, 1, 2, b).total), [20, 21, 22, 23, 24, 25, 26, 27, 28, 29]);
+  assert.deepEqual(Array.from({ length: 10 }, (_, b) => Core.stageWaveSpec(1, 4, 2, b).total), [24, 25, 26, 27, 28, 29, 30, 31, 32, 33]);
   assert.deepEqual(Array.from({ length: 10 }, (_, b) => Core.stageLiveCap(b)), [6, 7, 8, 9, 10, 11, 12, 13, 14, 15]);
 
-  // Party scaling is unchanged at every boss: +2 total for 2-3 Vikings, +4 for 4,
-  // +1/+2 opening before the live cap, +1/+2 replacements, same finite 32 cap.
+  // Party scaling is unchanged at boss 1 (+2 total for 2-3 Vikings, +4 for 4,
+  // +1/+2 opening before the live cap, +1/+2 replacements). The base total
+  // caps at 32 and each boss adds +1 on top, so progression never plateaus.
   for (let b = 0; b < 10; b++) {
     for (let wave = 0; wave < 3; wave++) {
       for (let party = 1; party <= 4; party++) {
@@ -541,30 +545,34 @@ test('every boss raises each wave total and the live cap through ten bosses whil
         const partyBonus = (party >= 2 ? 2 : 0) + (party >= 4 ? 2 : 0);
         const extra = (party >= 2 ? 1 : 0) + (party >= 4 ? 1 : 0);
         const respExtra = (party >= 2 ? 1 : 0) + (party >= 4 ? 1 : 0);
-        assert.equal(spec.total, Math.min(32, 12 + wave * 4 + b + partyBonus), 'total formula at boss ' + (b + 1));
+        assert.equal(spec.total, Math.min(32, 12 + wave * 4 + partyBonus) + b, 'total formula at boss ' + (b + 1));
         assert.equal(spec.count, Math.min(6 + b, 3 + wave + extra + Math.floor(b / 2)), 'opening formula at boss ' + (b + 1));
         assert.equal(spec.respawnCap, Math.min(12, 7 + wave + respExtra), 'replacement quota unchanged');
+        assert.ok(spec.total <= 32 + b, 'base cap 32 plus the boss increment');
       }
       const s1 = Core.stageWaveSpec(1, 1, wave, b);
       const s2 = Core.stageWaveSpec(1, 2, wave, b);
       const s3 = Core.stageWaveSpec(1, 3, wave, b);
       const s4 = Core.stageWaveSpec(1, 4, wave, b);
       assert.equal(s3.total, s2.total, '3 Vikings match the 2-Viking bonus');
-      if (s4.total < 32) assert.equal(s4.total - s1.total, 4, '4 Vikings add 4 foes before the cap');
-      if (s2.total < 32) assert.equal(s2.total - s1.total, 2, '2 Vikings add 2 foes before the cap');
+      assert.equal(s4.total - s1.total, 4, '4 Vikings add 4 foes at boss ' + (b + 1));
+      assert.equal(s2.total - s1.total, 2, '2 Vikings add 2 foes at boss ' + (b + 1));
       assert.equal(s2.respawnCap - s1.respawnCap, 1);
       assert.equal(s4.respawnCap - s1.respawnCap, 2);
-      assert.ok(s4.total <= 32, 'existing finite total cap stays');
     }
   }
   // Boss 1 party totals are exactly the old live values.
   assert.deepEqual([1, 2, 3, 4].map(party => Core.stageWaveSpec(1, party, 2, 0).total), [20, 22, 22, 24]);
   assert.deepEqual([1, 2, 3, 4].map(party => Core.stageWaveSpec(1, party, 0, 0).total), [12, 14, 14, 16]);
-  // Later cycles keep the cycle bonus and never reduce the boss progression.
-  for (let cyc = 1; cyc <= 9; cyc++) {
-    for (let wave = 0; wave < 3; wave++) {
-      for (let b = 1; b < 10; b++) {
-        assert.ok(Core.stageWaveSpec(cyc, 1, wave, b).total >= Core.stageWaveSpec(cyc, 1, wave, b - 1).total);
+  // Every boss strictly raises each wave's total for every party size and cycle.
+  for (let cyc = 1; cyc <= 12; cyc++) {
+    for (let party = 1; party <= 4; party++) {
+      for (let wave = 0; wave < 3; wave++) {
+        for (let b = 1; b < 10; b++) {
+          const now = Core.stageWaveSpec(cyc, party, wave, b).total;
+          const prev = Core.stageWaveSpec(cyc, party, wave, b - 1).total;
+          assert.equal(now, prev + 1, 'boss ' + (b + 1) + ' adds exactly one foe (cycle ' + cyc + ', party ' + party + ', wave ' + wave + ')');
+        }
       }
     }
   }
