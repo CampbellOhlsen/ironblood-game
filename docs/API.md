@@ -523,9 +523,17 @@ cleared boss stages; 3 waves x 30 x full foe health, 50 x boss health + 5 x
 kill bonus, plus the victory survivor bonus 20 x remaining health), bounds
 health growth with `maxBoonPower` (whetstone picks, carried boons and boon
 upgrades), adds the `SCORE_CAP_MARGIN` 1% rounding margin, rounds up and never
-exceeds the client 1e9 clamp. Error codes returned with HTTP 422:
-`score_too_high` (score above the cap for the run's cycle, bosses, party size
-and difficulty), `score_mismatch` (score below `minKillScore` for its bosses),
+exceeds the client 1e9 clamp (`scoreCapValue` is the value before the clamp).
+Once the balance cap for a run reaches the 1e9 score clamp, every possible
+score would pass it, so that cycle cannot be verified: for example solo
+normal runs with 9-10 bosses cross the clamp at cycle 50, solo hard at cycle
+39, and four-player hard at cycle 164. Such runs are refused with
+`cycle_too_high`; cycles with a verifiable cap below 1e9 (up to cycle 49 for
+solo normal, 38 for solo hard) are accepted as usual. Error codes returned
+with HTTP 422: `cycle_too_high` (the balance cap for the cycle has reached
+the score clamp, so no score can be checked), `score_too_high` (score above
+the cap for the run's cycle, bosses, party size and difficulty),
+`score_mismatch` (score below `minKillScore` for its bosses),
 `time_mismatch` (run time before `MIN_RUN_AT_MS` = 2026-12-01 UTC or more than
 5 minutes in the future; `runAtTime` no longer clamps future timestamps so
 this check can see them), and `party_damage_mismatch` (co-op party damage
@@ -538,9 +546,10 @@ posts are still accepted and stored, and older rows past the limit stay
 hidden until they become the best or one of the newest nine again. GET scans
 at most `LEADERBOARD_SCAN_MAX` (5000) linked rows before applying the limit
 and returns the top 500. The plausibility and per-account helpers are exported
-on `__test` (`runScoreCap`, `maxBoonPower`, `minKillScore`, `runRejectError`,
-`coopDamageRange`, `boardVisibleEntries`, `ACCOUNT_RUNS_MAX`,
-`LEADERBOARD_SCAN_MAX`, `SCORE_CAP_MARGIN`, `MIN_RUN_AT_MS`, ...).
+on `__test` (`runScoreCap`, `scoreCapValue`, `maxBoonPower`, `minKillScore`,
+`runRejectError`, `coopDamageRange`, `boardVisibleEntries`,
+`ACCOUNT_RUNS_MAX`, `LEADERBOARD_SCAN_MAX`, `SCORE_CAP_MARGIN`,
+`MIN_RUN_AT_MS`, ...).
 
 `POST /leaderboard/cleanup` requires `Authorization: Bearer
 <env.LEADERBOARD_ADMIN_TOKEN>` and a JSON `{ "ids": [...] }` body (1–500

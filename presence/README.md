@@ -173,13 +173,15 @@ hiding unsigned rows. A real signed-in sign-out round-trip is still waiting on
 a Discord login from the owner.
 
 **Production status (2026-12-29, round 5 audit):** `presence/worker.js`
-(55,720 bytes, SHA-256
-`db63b898d0a13d464496a81d74802b91130396e2a2bf3ffd423497da8ff51f79`),
+(56,237 bytes, SHA-256
+`a6ccda2bdd0f397b3593e3d58730804e3d82b9e62dd34bd08fa038641057d7e0`),
 `presence/schema.sql` (unchanged, 1,482 bytes) and `presence/manifest.json`
 (unchanged, 153 bytes) are deployed to the **production** environment and
 published. The Worker now checks each posted run against the game balance:
 `runScoreCap` (HP-bound cap, 1% margin, clamped to 1e9) rejects
-`score_too_high`; `minKillScore` rejects `score_mismatch`; `MIN_RUN_AT_MS` /
+`score_too_high`; `scoreCapValue` >= 1e9 (the balance cap reaches the game's
+score clamp, e.g. cycle 999) rejects `cycle_too_high`; `minKillScore`
+rejects `score_mismatch`; `MIN_RUN_AT_MS` /
 5-minute future skew reject `time_mismatch`; co-op party damage outside
 `coopDamageRange` rejects `party_damage_mismatch` (all HTTP 422, after the
 403 `run_owned` ownership check and before the IP/name limits, nothing

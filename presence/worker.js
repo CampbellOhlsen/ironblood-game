@@ -427,13 +427,18 @@ function bestSoloCap(cycle, partySize, diffId, kills) {
   return best;
 }
 
-/** Highest score a run can reach from its cycle, bosses, party size and difficulty. */
-function runScoreCap(cycle, partySize, kills, diffId) {
+/** Balance cap before the 1e9 score clamp; cycles above the clamp cannot be checked. */
+function scoreCapValue(cycle, partySize, kills, diffId) {
   const n = Math.max(1, Math.min(4, Math.round(Number(partySize) || 1)));
   const k = Math.max(0, Math.min(BOSS_COUNT, Math.round(Number(kills) || 0)));
   const c = Math.max(1, Math.min(999, Math.round(Number(cycle) || 1)));
   const raw = (n > 1 || k === BOSS_COUNT) ? scenarioCap(c, n, diffId, k, 0, k === BOSS_COUNT) : bestSoloCap(c, n, diffId, k);
-  return Math.min(SCORE_CAP_MAX, Math.ceil(raw * SCORE_CAP_MARGIN));
+  return Math.ceil(raw * SCORE_CAP_MARGIN);
+}
+
+/** Highest score a run can reach from its cycle, bosses, party size and difficulty. */
+function runScoreCap(cycle, partySize, kills, diffId) {
+  return Math.min(SCORE_CAP_MAX, scoreCapValue(cycle, partySize, kills, diffId));
 }
 
 function minKillScore(kills) {
@@ -482,6 +487,10 @@ function partyDamagedWrong(run) {
 
 /** First reason a sanitised run cannot be real; '' means it fits its fields. */
 function runRejectError(run, now) {
+  const capValue = scoreCapValue(run.cycle, run.party.length, run.bosses, run.diff);
+  // Once the balance cap reaches the game's 1e9 score clamp, every score would
+  // pass it, so runs at that cycle cannot be verified and are refused.
+  if (capValue >= SCORE_CAP_MAX) return 'cycle_too_high';
   if (run.score > runScoreCap(run.cycle, run.party.length, run.bosses, run.diff)) return 'score_too_high';
   if (run.score < minKillScore(run.bosses)) return 'score_mismatch';
   if (!runTimeFits(run.at, now)) return 'time_mismatch';
@@ -1250,7 +1259,7 @@ async function handlePresence(request, env) {
 export const __test = {
   originAllowed, oauthOriginAllowed, cleanupInterval, readBodyLimited, parsePresenceBody, parseRunBody, sanitizeRun, rowToRun,
   rowHasDiscordLink, purgeUnsignedRuns, PURGE_UNSIGNED_RUNS_SQL, LIST_SIGNED_RUNS_SQL, COUNT_SIGNED_RUNS_SQL,
-  runScoreCap, minKillScore, runRejectError, runTimeFits, coopDamageRange, waveSpec, waveEnemyHp, bossBaseMaxHp,
+  runScoreCap, scoreCapValue, minKillScore, runRejectError, runTimeFits, coopDamageRange, waveSpec, waveEnemyHp, bossBaseMaxHp,
   maxBoonPower, BOON_POWER_LIMIT, accountBestIds, accountNewestIds, boardVisibleEntries, listRuns,
   ACCOUNT_RUNS_MAX, LEADERBOARD_SCAN_MAX, SCORE_CAP_MARGIN, MIN_RUN_AT_MS, KILL_BONUS,
   existingRunFor, sameRunUpdate, runOwnedByOther, consumeNameSlot,

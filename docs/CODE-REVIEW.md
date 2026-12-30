@@ -3764,7 +3764,17 @@ after the first boon, and move the BLOOD toggle out of the room key field.
   co-op 4 players at 10 bosses: 10,964,308; cycle 2 at 10 bosses: 10,446,703;
   cycle 14: 299,322,550. All 17 soak checkpoints from round 4 stay below their
   caps (for example c1 k9 2,768,720; c14 k10 171,771,892; c17 k7 139,009,870).
-- Other checks in `runRejectError(run, now)`, in order: `score_too_high`,
+- Unverifiable high cycles: once the margined balance cap reaches the game's
+  1e9 score clamp, every possible score would pass the check (a signed-in
+  player could post 1e9 with `cycle: 999`, the shape of the old fake rows).
+  `scoreCapValue` returns the cap before the clamp; when it is >= 1e9 the run
+  is refused with `cycle_too_high` on POST and hidden on GET. Crossing cycles
+  (first unverifiable cycle): solo normal 9-10 bosses 50, solo hard 9-10
+  bosses 39, co-op 4 hard 164, co-op 2 normal 9-10 bosses 363; cycle 49 solo
+  normal still verifies (cap 994,679,452). This also hid the old cycle-999
+  1e9 rows on the production board.
+- Other checks in `runRejectError(run, now)`, in order: `cycle_too_high`,
+  `score_too_high`,
   `score_mismatch` (score below `minKillScore(bosses)` = sum of `KILL_BONUS`,
   56,000 for 10 bosses), `time_mismatch` (`runAtTime` no longer clamps future
   timestamps; `at` must lie in `MIN_RUN_AT_MS` = 2026-12-01 UTC through
@@ -3783,10 +3793,12 @@ after the first boon, and move the BLOOD toggle out of the room key field.
   signed-in only, ownership and schema are unchanged.
 - Tests: `tests/presence.test.cjs` fixtures updated to valid runs, plus two
   new tests covering huge score (1e12 clamped then refused), one point over
-  the cap (refused) and the exact cap (accepted), wrong cycle, score below
-  the kill-bonus minimum, low/high co-op party damage and a valid co-op run,
-  future and pre-game timestamps, rejected runs consuming no IP slot, stored
-  invalid rows hidden on GET, and the per-account limit with 12 seeded runs
+  the cap (refused) and the exact cap (accepted), wrong cycle, unverifiable
+  cycle 999 refused (`cycle_too_high`) while cycle 49 still verifies, score
+  below the kill-bonus minimum, low/high co-op party damage and a valid
+  co-op run, future and pre-game timestamps, rejected runs consuming no IP
+  slot, stored invalid rows including a cycle-999 1e9 row hidden on GET, and
+  the per-account limit with 12 seeded runs
   (best + newest nine visible, other account untouched, a new post hiding the
   oldest non-best run). `tests/round5-audit.test.cjs` checks the cap mirrors
   the balance tables and the soak samples.

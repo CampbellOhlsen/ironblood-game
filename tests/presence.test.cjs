@@ -729,7 +729,7 @@ test('leaderboard worker stores shared runs from allowed origins and returns eve
   };
   const p2 = await call('POST', '/leaderboard', wild, 'http://localhost:3000');
   assert.equal(p2.status, 422);
-  assert.equal(p2.data.error, 'score_mismatch', 'zero score with ten bosses cannot fit');
+  assert.equal(p2.data.error, 'cycle_too_high', 'a 999 cycle cannot be verified');
   assert.equal(db.rows.size, 1, 'a rejected run is not stored');
 
   // Odd values are clamped and cleaned rather than trusted (helper level).
@@ -1348,6 +1348,18 @@ test('leaderboard worker caps scores from the game balance and rejects or hides 
   const range = T.coopDamageRange(1, 2, 'normal', 1);
   assert.ok(range.min > 4000 && range.max < 12000, 'cycle 1 two-player one-boss health range is tight');
 
+  // Cycles whose balance cap reaches the 1e9 score clamp cannot be verified.
+  assert.equal(T.runScoreCap(999, 1, 10, 'normal'), 1000000000);
+  assert.ok(T.scoreCapValue(999, 1, 10, 'normal') > 1000000000);
+  assert.equal(T.runRejectError(T.sanitizeRun(base({ cycle: 999, bosses: 10, score: 999999999 }), now), now), 'cycle_too_high');
+  assert.equal(T.runRejectError(T.sanitizeRun(base({ cycle: 999, bosses: 10, score: 1000 }), now), now), 'cycle_too_high');
+  assert.equal(T.runRejectError(T.sanitizeRun(base({ cycle: 49, bosses: 10, score: 994679452 }), now), now), '', 'cycle 49 still has a verifiable cap');
+  assert.equal(T.runRejectError(T.sanitizeRun(base({ cycle: 50, bosses: 10, score: 900000000 }), now), now), 'cycle_too_high');
+  const maxed = await post(base({ id: 'cap-cycle-max', name: 'MAXED', cycle: 999, bosses: 10, score: 999999999 }), '198.51.100.21');
+  assert.equal(maxed.status, 422);
+  assert.equal(maxed.data.error, 'cycle_too_high');
+  assert.equal(db.ips.has('198.51.100.21'), false, 'an unverifiable cycle never consumes an IP slot');
+
   // Timestamps cannot be in the future or before the game existed.
   const future = await post(base({ id: 'cap-future-1', at: now + 3600000 }), '198.51.100.19');
   assert.equal(future.status, 422);
@@ -1363,6 +1375,7 @@ test('leaderboard worker caps scores from the game balance and rejects or hides 
   db.rows.set('stored-huge', Object.assign({ id: 'stored-huge' }, storedBase, { score: 900000000 }));
   db.rows.set('stored-wrong-cycle', Object.assign({ id: 'stored-wrong-cycle' }, storedBase, { bosses: 9, score: 90000000 }));
   db.rows.set('stored-future', Object.assign({ id: 'stored-future' }, storedBase, { at: now + 3600000 }));
+  db.rows.set('stored-cycle-max', Object.assign({ id: 'stored-cycle-max' }, storedBase, { cycle: 999, bosses: 10, score: 1000000000 }));
   db.rows.set('stored-good', Object.assign({ id: 'stored-good' }, storedBase, { score: 5000, at: now - 2000 }));
   const list = await worker.fetch(new Request('https://presence.test/leaderboard'), env);
   const data = await list.json();
