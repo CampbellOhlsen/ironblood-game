@@ -1,7 +1,7 @@
 'use strict';
 
 // Pixel menu restyle: approved mockup copy, layout order, palette, local
-// VT323 font, emblem asset, overlays and phone-landscape / desktop sizing.
+// VT323 font, crest logo asset, overlays and phone-landscape / desktop sizing.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -56,7 +56,7 @@ test('menu first screen and setup screen carry the approved pixel mockup copy an
   const menuEnd = html.indexOf('</section>', menuStart);
   assert.ok(menuStart > 0 && menuEnd > menuStart);
   const menu = html.slice(menuStart, menuEnd);
-  assert.match(html, /<img class="menu-emblem" src="assets\/emblem-vikings\.png"/);
+  assert.match(html, /<img class="menu-emblem" src="assets\/logo-1024\.png" alt="Ironblood crest" width="1024" height="1024"/);
   for (const text of [
     'IRONBLOOD', 'A GRIM VIKING BOSS RUSH', '10 LORDS · 5 ARENAS · 4 VIKINGS',
     'MAIN MENU', 'CHOOSE YOUR PATH', 'SOLO SAGA', 'THE FULL RUN', 'MULTIPLAYER', 'PVP · CO-OP',
@@ -83,8 +83,8 @@ test('menu first screen and setup screen carry the approved pixel mockup copy an
   const order = ['halvar', 'astrid', 'sigrun', 'bjorn'];
   let at = -1;
   for (const id of order) { const p = game.indexOf("id: '" + id + "'", game.indexOf('const MENU_CLASS_ORDER')); assert.ok(p > at, id + ' order'); at = p; }
-  // Emblem and bundled VT323 font are real local assets.
-  assert.ok(fs.statSync(path.join(root, 'assets/emblem-vikings.png')).size > 1000);
+  // Crest logo and bundled VT323 font are real local assets.
+  assert.ok(fs.statSync(path.join(root, 'assets/logo-1024.png')).size > 1000);
   assert.ok(fs.statSync(path.join(root, 'assets/fonts/VT323-Regular.ttf')).size > 1000);
   assert.match(pixelCss, /@font-face\s*\{\s*font-family: "VT323";\s*src: url\("assets\/fonts\/VT323-Regular\.ttf"\) format\("truetype"\);/);
 });

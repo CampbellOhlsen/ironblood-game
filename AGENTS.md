@@ -26,6 +26,7 @@ This project builds small browser games that the owner plays with friends. Most 
 
 ## Art and content
 - Use original art, names and moves. Do not copy Pokemon, Nintendo or other game sprites, fonts or data.
+- The IRONBLOOD logo and crest are approved art supplied by the owner as files. Always use the existing logo asset files as they are. Never redraw, trace, regenerate or recreate the logo or emblem with code, shapes or image generation. If a size is missing, resize the approved file with nearest neighbour. If a logo file is missing, stop and ask.
 - Never use the owner's real name in game text, placeholders, examples or tests. Use neutral made-up names.
 - Boon numbers are visually highlighted. On boon pick cards and anywhere a boon's effect is shown during a run, the numbers are bigger, bolder and brighter than the body text, in a bright colour such as gold, with the unit smaller than the number.
 - Boon art comes only from free, human-made, credited sources (CC0 or CC-BY). Do not use code-drawn or AI-made boon icons. Record each icon and its licence in CREDITS.md. If no icon fits a boon, choose a different icon set instead of reusing a wrong icon.

@@ -4117,3 +4117,71 @@ co-op picks or keyboard 1/2/3/click behaviour.
 Real Discord sign-in, real peer-to-peer multiplayer rooms across two devices,
 real Android fullscreen/orientation lock and real iPhone Safari remain
 external checks that cannot be completed in the sandbox.
+
+
+## Part AE — Round 9 (2026-12-30)
+
+Job: replace the game logo and emblem with the owner-approved crest from
+`assets/ironblood-crest-option1.png` (1024x1024 PNG, 1,244,377 bytes, SHA-256
+`ab4ac580ea428b5f1f6026d0b53949b5608678b2840e83f7864649f54ed653f9`) using
+exact image operations only, and add a standing rule against redrawing or
+regenerating the logo.
+
+### Changes
+
+- Added the exact source `assets/ironblood-crest-option1.png`; byte size and
+  SHA-256 matched the owner-supplied file before any image operation ran.
+- `assets/logo-1024.png`: black background outside the outer red rim component
+  cut to transparent; the solid crest inside the rim (including dark interior
+  pixels) is opaque; the red rim glow outside the rim is kept with alpha from
+  its red brightness; cropped square and tight around the visible crest with a
+  small even transparent margin. The 512, 192, 64 and 32 px files are
+  nearest-neighbour resizes of the 1024 px crest (no smoothing or blur).
+- `favicon.ico`: 16, 32 and 48 px frames made with nearest-neighbour resizing
+  and packed as 32-bit BMP icon frames; `favicon-32x32.png` is the 32 px crest.
+- `index.html`: the old inline SVG favicon and old emblem references are gone;
+  the head links `favicon.ico` (16/32/48), `favicon-32x32.png` and
+  `<link rel="apple-touch-icon" sizes="192x192" href="assets/logo-192.png">`;
+  the menu image is `<img class="menu-emblem" src="assets/logo-1024.png" alt="Ironblood crest" width="1024" height="1024">`.
+  No menu CSS, layout, colour, type or button positions changed.
+- `manifest.webmanifest`: icons are `assets/logo-192.png` and
+  `assets/logo-512.png`, each listed for `any` and `maskable`; the old emblem
+  is removed from the manifest. `assets/emblem-vikings.png` remains stored as
+  an archived file but is no longer referenced by the game UI, manifest or
+  page icon. No separate header, splash or social-preview image exists to
+  replace.
+- `AGENTS.md`: added the exact approved-logo rule: the IRONBLOOD logo and crest
+  are approved owner-supplied files; always use the existing files as they
+  are; never redraw, trace, regenerate or recreate them with code, shapes or
+  image generation; resize missing sizes with nearest neighbour; stop and ask
+  if a logo file is missing.
+- `CREDITS.md`, `README.md` and `CHANGELOG.md` record the approved source,
+  derived files and asset rule.
+
+### Tests and checks
+
+- Full suite: 414 tests pass, 0 fail; the complexity guard passes.
+- New `tests/round9-crest.test.cjs` (7 tests): exact approved source byte size,
+  SHA-256 and 1024x1024 dimensions; logo files at 1024/512/192/64/32 px with
+  transparent corners, opaque crest body, kept soft red rim glow and small even
+  margins; exact nearest-neighbour pixel equality for the 512, 64 and 32 px
+  files; `favicon.ico` 16/32/48 px frames with transparent corners and pixel
+  checks, plus PNG favicon matching `assets/logo-32.png`; manifest, page icon,
+  apple-touch icon and menu references with the old emblem absent; no JS, CSS,
+  HTML or tool code draws or regenerates the crest; the AGENTS.md rule text.
+- Updated the superseded emblem assertions in `tests/menu-restyle.test.cjs` and
+  `tests/round6-saga.test.cjs` for the crest logo paths and manifest icons.
+- Local Playwright checks at 1280x720, 2560x1440 and 844x390 touch in fresh and
+  signed-in menu states, on both the home menu and setup screens: the crest
+  loads `assets/logo-1024.png` at 1024 natural size with pixelated/crisp-edges
+  rendering, stays inside the stage without overlapping the title or panel,
+  no page scroll overflow, signed-in state shows the locked Discord name row
+  and read-only name field, all logo/favicon/manifest assets return HTTP 200
+  with the expected bytes, and zero console errors, page errors or failed
+  requests. Screenshots: `screenshots/audit9/`.
+
+### Still open
+
+Real Discord sign-in, real peer-to-peer multiplayer rooms across two devices,
+real Android fullscreen/orientation lock and real iPhone Safari remain
+external checks that cannot be completed in the sandbox.

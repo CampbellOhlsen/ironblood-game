@@ -199,7 +199,7 @@ test('fullscreen button hides itself on iPhone Safari and when the API is missin
   assert.doesNotThrow(() => nctx.initFullscreenButton());
 });
 
-test('web app manifest opens fullscreen, locks landscape and uses the existing emblem icon', () => {
+test('web app manifest opens fullscreen, locks landscape and uses the crest logo icons', () => {
   const manifestPath = path.join(root, 'manifest.webmanifest');
   assert.ok(fs.existsSync(manifestPath), 'manifest.webmanifest exists');
   const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
@@ -219,10 +219,16 @@ test('web app manifest opens fullscreen, locks landscape and uses the existing e
     const file = path.join(root, icon.src);
     assert.ok(fs.existsSync(file), 'icon exists locally: ' + icon.src);
     assert.ok(fs.statSync(file).size > 1000, 'icon is a real image: ' + icon.src);
-    assert.equal(icon.src, 'assets/emblem-vikings.png', 'reuses the existing licensed emblem');
+    assert.ok(icon.src === 'assets/logo-512.png' || icon.src === 'assets/logo-192.png', 'uses the approved crest logo icons');
+    assert.equal(icon.src, 'assets/logo-' + icon.sizes.split('x')[0] + '.png', 'icon file matches its declared size');
   }
-  assert.ok(manifest.icons.some((i) => i.purpose === 'any'));
-  assert.ok(manifest.icons.some((i) => i.purpose === 'maskable'));
+  const iconSizes = manifest.icons.map((i) => i.sizes);
+  assert.ok(iconSizes.includes('512x512'), 'manifest includes 512px crest');
+  assert.ok(iconSizes.includes('192x192'), 'manifest includes 192px crest');
+  assert.ok(manifest.icons.some((i) => i.purpose === 'any' && i.sizes === '512x512'));
+  assert.ok(manifest.icons.some((i) => i.purpose === 'any' && i.sizes === '192x192'));
+  assert.ok(manifest.icons.some((i) => i.purpose === 'maskable' && i.sizes === '512x512'));
+  assert.ok(manifest.icons.some((i) => i.purpose === 'maskable' && i.sizes === '192x192'));
   // Head wiring for install, standalone fullscreen and safe areas.
   assert.match(html, /<link rel="manifest" href="manifest\.webmanifest">/);
   assert.match(html, /<meta name="viewport" content="width=device-width, initial-scale=1\.0, viewport-fit=cover">/);
@@ -230,7 +236,7 @@ test('web app manifest opens fullscreen, locks landscape and uses the existing e
   assert.match(html, /<meta name="mobile-web-app-capable" content="yes">/);
   assert.match(html, /<meta name="apple-mobile-web-app-capable" content="yes">/);
   assert.match(html, /<meta name="apple-mobile-web-app-title" content="IRONBLOOD">/);
-  assert.match(html, /<link rel="apple-touch-icon" href="assets\/emblem-vikings\.png">/);
+  assert.match(html, /<link rel="apple-touch-icon" sizes="192x192" href="assets\/logo-192\.png">/);
   // Safe-area insets keep the stage clear of notches and rounded corners.
   const safe = sliceBetween(css, '/* Safe areas: keep the 16:9 stage', '/* ---------- small fullscreen button');
   for (const side of ['top', 'right', 'bottom', 'left']) {

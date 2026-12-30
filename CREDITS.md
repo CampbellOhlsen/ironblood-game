@@ -7,11 +7,20 @@
   "Sign in with Discord" button, following Discord's brand guidelines.
   Discord and the Discord logo are trademarks of Discord Inc.
 
-## Menu emblem and pixel font
+## Logo, menu emblem and pixel font
 
-- `assets/emblem-vikings.png`: pixel-art Viking emblem (horned helmet,
-  crossed axes and blood-red flames on a transparent background) created for
-  the IRONBLOOD pixel menu restyle.
+- `assets/ironblood-crest-option1.png`: owner-approved IRONBLOOD crest source
+  (1024x1024 PNG, SHA-256 `ab4ac580ea428b5f1f6026d0b53949b5608678b2840e83f7864649f54ed653f9`).
+  The logo and icon set are derived from this exact file with image operations
+  only (black background cut outside the red rim glow, square tight crop,
+  nearest-neighbour resizes). Do not redraw or regenerate it.
+- `assets/logo-1024.png`, `assets/logo-512.png`, `assets/logo-192.png`,
+  `assets/logo-64.png`, `assets/logo-32.png`, `favicon.ico` (16/32/48) and
+  `favicon-32x32.png`: IRONBLOOD crest logo, menu centrepiece, page icon,
+  install icons and apple-touch icon made from the approved crest.
+- `assets/emblem-vikings.png`: earlier pixel-art Viking emblem (horned helmet,
+  crossed axes and blood-red flames on a transparent background); kept as an
+  archived asset, no longer used by the menu, page icon or manifest.
 - `assets/fonts/VT323-Regular.ttf`: VT323 by Peter Hull, distributed under the
   SIL Open Font License 1.1; bundled locally so the pixel menu font loads
   without a network request.
