@@ -455,6 +455,7 @@
             <div class="upgrade-pool" id="upgradePool"></div>
           </div>
         </header>
+        <div class="upgrade-legend" id="upgradeLegend"></div>
         <div class="upgrade-synergies" id="upgradeSynergies"></div>
         <div class="upgrade-options" id="upgradeOptions"></div>
         <div class="upgrade-picks" id="upgradePicks"></div>
@@ -483,6 +484,7 @@
         </div>
         <div class="pause-actions">
           <button class="btn btn-primary" id="resumeBtn" type="button"><svg class="btn-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7 4.5l12 7.5-12 7.5V4.5z" fill="currentColor" stroke="none"/></svg><span class="btn-label">RETURN TO BATTLE</span></button>
+          <button class="btn btn-secondary" id="sagaBtn" type="button"><svg class="btn-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 4h14v16H5zM8 8h8M8 12h8M8 16h5"/></svg><span class="btn-label">YOUR SAGA</span></button>
           <button class="btn btn-secondary" id="quitBtn" type="button"><svg class="btn-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M10 4H5v16h5M14 8l4 4-4 4M8 12h10"/></svg><span class="btn-label" id="quitBtnLabel">QUIT RUN</span></button>
         </div>
         <div class="quit-confirm hidden" id="quitConfirm" role="alertdialog" aria-label="Quit run confirmation">
@@ -494,6 +496,23 @@
           </div>
         </div>
         <div class="press-hint">PRESS P OR ENTER TO RESUME · ESC CLOSES THIS MENU</div>
+      </div>
+    </section>
+
+    <!-- Round 23: read-only YOUR SAGA board (pause -> Your Saga). -->
+    <section class="screen hidden" id="saga" aria-label="Your Saga">
+      <div class="saga-wrap">
+        <header class="saga-head">
+          <div class="saga-head-left">
+            <div class="saga-kicker">PAUSE · YOUR SAGA</div>
+            <h2 class="saga-title">YOUR SAGA</h2>
+            <div class="saga-sub" id="sagaSub"></div>
+          </div>
+          <div class="saga-head-right" id="sagaChips"></div>
+        </header>
+        <div class="saga-cols" id="sagaCols"></div>
+        <div class="saga-res" id="sagaRes"></div>
+        <div class="saga-foot"><button class="saga-close" id="sagaCloseBtn" type="button">ESC · BACK TO THE FIGHT</button></div>
       </div>
     </section>
 

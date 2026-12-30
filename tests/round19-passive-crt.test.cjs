@@ -54,7 +54,7 @@ function boonCtx() {
   const end = game.indexOf('const sameIdList');
   assert.ok(start > 0 && end > start, 'boon block found');
   vm.runInContext(game.slice(start, end), ctx);
-  const extra = ['upgradeCardClass', 'upgradeCardOpenHtml', 'synergyNamesForBoon', 'synergiesFinishingFor', 'upgradeCardSynergyClass', 'upgradeFormOptionHtml', 'trialNumeral', 'passiveNameHtml', 'passiveNowLineHtml', 'passiveOptionHtml', 'passiveUpgradeOptionHtml', 'upgradeOptionHtml', 'boonUpgradeEffectText'];
+  const extra = ['upgradeCardClass', 'upgradeCardOpenHtml', 'synergyNamesForBoon', 'synergiesFinishingFor', 'upgradeCardSynergyClass', 'upgradeFormOptionHtml', 'trialNumeral', 'passiveNameHtml', 'passiveNowLineHtml', 'passiveOptionHtml', 'passiveUpgradeOptionHtml', 'upgradeOptionHtml', 'boonUpgradeEffectText', 'bossUpgradeExtra', 'bossUpgradeKindHtml', 'upgradeExtraNowHtml'];
   vm.runInContext("const TRIAL_NUMERALS = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII'];\n" + extra.map(n => functionSource(n)).join('\n'), ctx);
   const api = vm.runInContext('({ WEAPONS, UPGRADES, UPGRADE_BY_ID, statsFor, applyUpgrade, applyBoonUpgrade, upgradeOptionHtml, passiveOptionHtml, passiveUpgradeOptionHtml })', ctx);
   return Object.assign(api, ctx);
@@ -149,13 +149,12 @@ test('passive cards carry only the gold PASSIVE tag, kind, flavour, stack numera
   const sword = api.WEAPONS.sword;
   // Fresh Skald's Edge: no numeral, no NOW line; next stack from the formula.
   const fresh = api.upgradeOptionHtml('skaldsEdge', 0, { upgrades: [], upgradePick: null }, sword, false);
-  assert.match(fresh, /class="upgrade-card passive-card"/, 'reuses the live upgrade row');
+  assert.match(fresh, /class="upgrade-card passive-card[^"]*"/, 'reuses the live upgrade row');
   assert.match(fresh, /style="--u-col:#a9c4dc"/, 'class colour on the row');
   assert.match(fresh, /SKALD&#39;S EDGE/, 'name (HTML-escaped apostrophe)');
-  assert.match(fresh, /upgrade-passive-tag">PASSIVE<\/i>/, 'only extra name tag is PASSIVE');
-  assert.equal(/upgrade-stack-num/.test(fresh), false, 'no stack numeral on stack 1');
+  assert.equal(/upgrade-passive-tag|upgrade-stack-num/.test(fresh), false, 'fresh Art row has no PASSIVE tag and no stack numeral');
   assert.equal(/upgrade-now/.test(fresh), false, 'no NOW line when not owned');
-  assert.match(fresh, /PASSIVE BOON · HOMING PROJECTILE/, 'kind line');
+  assert.match(fresh, /ART · HOMING PROJECTILE · NEW/, 'family kind line');
   assert.match(fresh, /The dead still sing of steel\./, 'flavour line');
   assert.match(fresh, /upgrade-plate-big">14<\/b>/, 'offered stack damage big number');
   assert.match(fresh, /DMG · EVERY 1\.5 S/, 'plate label');
@@ -163,12 +162,13 @@ test('passive cards carry only the gold PASSIVE tag, kind, flavour, stack numera
   assert.match(fresh, /upgrade-cta">CHOOSE 1</, 'CTA');
   // Owned Whirling Steel (offered stack 2): numeral II, NOW line, next stack.
   const owned = api.upgradeOptionHtml('whirlingSteel', 1, { upgrades: ['whirlingSteel'], upgradePick: null }, sword, false);
-  assert.match(owned, /WHIRLING STEEL <i class="upgrade-plus upgrade-stack-num"[^>]*>II<\/i> <i class="upgrade-plus upgrade-passive-tag">PASSIVE<\/i>/, 'stack numeral II after name');
+  assert.match(owned, /WHIRLING STEEL <i class="upgrade-plus upgrade-stack-num"[^>]*>II<\/i>/, 'stack numeral II after name');
+  assert.equal(/upgrade-passive-tag/.test(owned), false, 'no PASSIVE tag on Art rows');
   assert.match(owned, /upgrade-now">NOW: 5 DMG · 0\.7 S · RADIUS 210</, 'NOW line shows current stack');
   assert.match(owned, /upgrade-plate-big">7<\/b>/, 'offered stack 2 damage');
   assert.match(owned, /DMG · EVERY 0\.62 S/, 'stack 2 interval');
   assert.match(owned, /RADIUS 225 · KNOCKBACK 3\.3 · NEXT 9 DMG · 0\.53 S/, 'zone detail with next stack');
-  assert.match(owned, /PASSIVE BOON · DAMAGE ZONE/, 'zone kind line');
+  assert.match(owned, /ART · DAMAGE ZONE · STACK 2 OF 3/, 'zone kind line');
   assert.match(owned, /A ring of honed memory\./, 'zone flavour');
   assert.match(owned, /style="--u-col:#a9c4dc"/);
   assert.match(owned, /upgrade-cta">CHOOSE 2</);
@@ -194,7 +194,7 @@ test('passive cards carry only the gold PASSIVE tag, kind, flavour, stack numera
     const out = api.upgradeOptionHtml(id, 0, { upgrades: [], upgradePick: null }, sword, false);
     const [col, kind, flavour] = expected[id];
     assert.match(out, new RegExp('style="--u-col:' + col + '"'), id + ' class colour');
-    assert.match(out, new RegExp('PASSIVE BOON · ' + kind), id + ' kind line');
+    assert.match(out, new RegExp('ART · ' + kind), id + ' kind line');
     assert.ok(out.includes(flavour), id + ' flavour line');
     assert.match(out, /assets\/icons\/boons\/.*?\.png/, id + ' icon in rune well');
     assert.match(out, /upgrade-plate-big">/, id + ' value plate');
@@ -209,7 +209,7 @@ test('passive cards carry only the gold PASSIVE tag, kind, flavour, stack numera
   assert.match(fury, /BERSERKER FURY/);
   // Chosen row keeps the real CHOSEN CTA and selected style.
   const chosen = api.upgradeOptionHtml('skaldsEdge', 0, { upgrades: [], upgradePick: 'skaldsEdge' }, sword, false);
-  assert.match(chosen, /class="upgrade-card chosen passive-card"/);
+  assert.match(chosen, /class="upgrade-card chosen passive-card[^"]*"/);
   assert.match(chosen, /upgrade-cta">CHOSEN</);
 });
 
@@ -288,10 +288,14 @@ test('passive simulation keeps fixed pools, 16 px hitbox, 0.40 zone squash, knoc
   assert.match(art, /const pulse = calm \? 0 : clamp\(z\.pulse \|\| 0, 0, 1\);/);
   assert.match(art, /const gy = \.40, r = look\.r/);
   assert.match(art, /passiveZoneBladeMarks|passiveZoneSpearMarks|passiveZoneAxeMarks|passiveZoneCrackMarks/);
-  // Projectile fx: real 32x32 nearest sprite, cached palette map for Fenrir's crimson tint, no glow/trail/shape.
+  // Projectile fx: real 32x32 nearest sprite, cached palette map for Fenrir's crimson tint.
+  // Round 23: each element touching the owner's runes adds one coloured tint and a small trail.
   assert.match(fxart, /function drawPassiveProjectile\(c, p\) \{[\s\S]*?c\.imageSmoothingEnabled = false;[\s\S]*?c\.drawImage\(sheet, f \* sh\.fw, 0, sh\.fw, sh\.fh, -16, -16, 32, 32\);/);
   assert.match(fxart, /const sheet = sheetFor\(id, p\.tint \|\| null\);/);
-  assert.equal(/shadow|glow|trail|arc\(/.test(functionSource('drawPassiveProjectile', fxart)), false, 'no extra glow, trail, shadow or shape drawn');
+  assert.match(functionSource('drawPassiveProjectile', fxart), /drawPassiveElementTrail\(c, p, ang\)/);
+  assert.match(functionSource('drawPassiveProjectile', fxart), /drawPassiveElementAura\(c, p\)/);
+  assert.match(functionSource('drawPassiveElementTrail', fxart), /els\.length/);
+  assert.match(functionSource('drawPassiveElementAura', fxart), /passiveElementLook\(p, i\)/);
   // Render order: zones on the floor under blood/markers/fighters; projectiles after fighters; arena tint after all.
   const ground = functionSource('drawGroundLayer');
   assert.ok(ground.indexOf('drawPassiveZone') < ground.indexOf('drawGroundBlood'), 'zones under ground blood');
@@ -319,7 +323,7 @@ test('passive simulation keeps fixed pools, 16 px hitbox, 0.40 zone squash, knoc
   // Zone art is clipped to the arena floor so the ring never draws over the rim.
   assert.match(art, /function drawPassiveZone\(c, z, t\) \{[\s\S]*?c\.ellipse\(ARENA\.cx, ARENA\.cy, ARENA\.rx, ARENA\.ry, 0, 0, TAU\);\s*c\.clip\(\);/);
   // Boss passive rows share the passive-card phone rules and show PASSIVE + stack numeral.
-  assert.match(game, /' boon-upgrade passive-card passive-upgrade'/);
+  assert.match(game, /' boon-upgrade passive-card passive-upgrade family-art'/);
   assert.match(css, /#upgrade \.upgrade-card\.passive-upgrade \.upgrade-name/);
   assert.match(css, /#upgrade \.upgrade-card\.passive-upgrade \.upgrade-plate-detail/);
 });

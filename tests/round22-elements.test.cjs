@@ -207,7 +207,8 @@ function pickerCtx() {
   vm.runInContext(game.slice(start, end), ctx);
   const names = ['upgradeCardClass', 'upgradeCardOpenHtml', 'synergyNamesForBoon', 'synergiesFinishingFor',
     'upgradeCardSynergyClass', 'upgradeFormOptionHtml', 'trialNumeral', 'passiveNameHtml', 'passiveNowLineHtml',
-    'passiveOptionHtml', 'passiveUpgradeOptionHtml', 'upgradeOptionHtml', 'synergyBannerHtml', 'boonUpgradeEffectText'];
+    'passiveOptionHtml', 'passiveUpgradeOptionHtml', 'upgradeOptionHtml', 'synergyBannerHtml', 'boonUpgradeEffectText',
+    'bossUpgradeExtra', 'bossUpgradeKindHtml', 'upgradeExtraNowHtml'];
   const syn = game.slice(game.indexOf('const SYNERGY_EFFECTS = {'), game.indexOf('function trialNumeral'));
   vm.runInContext(syn + '\n' + names.map(n => functionSource(n)).join('\n'), ctx);
   return ctx;
@@ -220,27 +221,28 @@ test('element picker cards use element colour, sigil chip, kind line and gold co
   assert.match(cinder, /element-card/);
   assert.match(cinder, /style="--u-col:#e8612e"/);
   assert.match(cinder, /<img class="element-sigil" src="assets\/icons\/elements\/ember\.png"[^>]*><span>EMBER<\/span>/);
-  assert.match(cinder, /ELEMENTAL BOON · EMBER/);
+  assert.match(cinder, /RUNE · EMBER · NEW/);
   assert.match(cinder, /<b class="upgrade-plate-big">3<\/b><span class="upgrade-plate-label">DMG\/S · FOR 3 S<\/span>/);
   assert.match(cinder, /STACKS UP TO 3 · 9 DMG\/S MAX/);
   assert.match(cinder, /The blade remembers the pyre\./);
   assert.match(cinder, /src="assets\/icons\/boons\/cinderEdge\.png"/);
   const near = ctx.upgradeOptionHtml('cinderEdge', 0, { upgrades: ['rimeTouch'], upgradePick: null }, sword, false);
-  assert.match(near, /UNLOCKS STEAM BURST/);
-  assert.equal(/ELEMENTAL BOON/.test(near), false, 'UNLOCKS replaces the element kind line');
+  assert.match(near, /RUNE · EMBER · NEW/, 'the Rune kind line stays');
+  assert.match(near, /UNLOCKS STEAM BURST/, 'gold UNLOCKS line names the combo');
+  assert.match(near, /SURGE READY/, 'plate detail shows SURGE READY');
+  assert.match(near, /surge-ready/, 'row gets the gold surge-ready class');
   const near2 = ctx.upgradeOptionHtml('cinderEdge', 0, { upgrades: ['rimeTouch', 'stormCall'], upgradePick: null }, sword, false);
   assert.match(near2, /UNLOCKS STEAM BURST · WILDFIRE/, 'third element turns on both pairs at once');
   const active = ctx.upgradeOptionHtml('stormCall', 0, { upgrades: ['rimeTouch', 'stormCall'], upgradePick: null }, sword, false);
   assert.match(active, /ACTIVE · BLIZZARD/);
-  assert.equal(/ELEMENTAL BOON/.test(active), false, 'ACTIVE replaces the element kind line');
   const plain = ctx.upgradeOptionHtml('rimeTouch', 0, { upgrades: [], upgradePick: null }, sword, false);
-  assert.match(plain, /ELEMENTAL BOON · FROST/);
+  assert.match(plain, /RUNE · FROST · NEW/);
   assert.match(plain, /style="--u-col:#8fd8ff"/);
   assert.match(plain, /src="assets\/icons\/elements\/frost\.png"/);
   assert.match(plain, /-20%/);
   const base = ctx.upgradeOptionHtml('whetstone', 0, { upgrades: [], upgradePick: null }, sword, false);
   assert.equal(/element-card/.test(base), false);
-  assert.match(base, /UNLOCKS|NEW BOON|STACK/);
+  assert.match(base, /TEMPER · WEAPON BOON · NEW/);
   assert.match(css, /\.upgrade-card\.element-card \.upgrade-rune/);
   assert.match(css, /\.element-chip/);
   assert.match(css, /\.synergy-req-sigil/);

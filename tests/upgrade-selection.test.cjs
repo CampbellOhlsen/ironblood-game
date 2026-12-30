@@ -82,7 +82,7 @@ function selectionCtx() {
   const names = [
     'upgradeCardClass', 'upgradeCardOpenHtml', 'synergyNamesForBoon', 'synergiesFinishingFor',
     'upgradeCardSynergyClass', 'upgradeFormOptionHtml',
-    'upgradeOptionHtml', 'boonUpgradeEffectText',
+    'upgradeOptionHtml', 'boonUpgradeEffectText', 'bossUpgradeExtra', 'bossUpgradeKindHtml', 'upgradeExtraNowHtml',
     'upgradeRowList', 'upgradeRowCanSelect', 'renderUpgradeOptions', 'markUpgradeRowSelected',
     'onUpgradeOptionsHover', 'onUpgradeOptionsMouseOver', 'onUpgradeOptionsPointerMove',
     'upgradeEnabledRows', 'upgradeRowChoiceIndex', 'upgradeSelectedRowPos',

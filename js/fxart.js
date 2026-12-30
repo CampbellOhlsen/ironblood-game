@@ -347,10 +347,48 @@
     return true;
   }
   /* Passive boon projectiles: the real 16x16 fx strip drawn at 32x32 px with
-     nearest-neighbour sampling, lifted to weapon height. No glow, trail or
-     shadow is drawn, and no colour is added except the cached crimson palette
-     sheet used by Fenrir's Fang. */
+     nearest-neighbour sampling, lifted to weapon height. Three Rails: each
+     element touching the owner's runes adds one coloured tint and a small
+     pixel trail to the flying Art. */
   const PASSIVE_DRAW_LIFT = 52;
+  function passiveElementLook(p, i) {
+    const els = Array.isArray(p.els) ? p.els : [];
+    const id = els[i];
+    const defs = IB.Core && IB.Core.ELEMENTS ? IB.Core.ELEMENTS : null;
+    return id && defs && defs[id] ? defs[id] : null;
+  }
+  function drawPassiveElementTrail(c, p, ang) {
+    const els = Array.isArray(p.els) ? p.els : [];
+    for (let i = 0; i < els.length; i++) {
+      const el = passiveElementLook(p, i);
+      if (!el) continue;
+      for (let k = 0; k < 3; k++) {
+        const back = 14 + k * 9 + (i * 5);
+        const x = p.x - Math.cos(ang) * back + Math.sin((p.age || 0) * 12 + k) * 3;
+        const y = p.y - PASSIVE_DRAW_LIFT - Math.sin(ang) * back * GYS + ((i % 2) ? -4 : 4) - k * 2;
+        c.save();
+        c.globalAlpha = .62 - k * .16;
+        c.fillStyle = el.color;
+        c.fillRect(Math.round(x) - 2, Math.round(y) - 2, sizeForTrail(k), sizeForTrail(k));
+        c.restore();
+      }
+    }
+  }
+  function sizeForTrail(k) { return k === 0 ? 4 : 3; }
+  function drawPassiveElementAura(c, p) {
+    const els = Array.isArray(p.els) ? p.els : [];
+    for (let i = 0; i < els.length; i++) {
+      const el = passiveElementLook(p, i);
+      if (!el) continue;
+      c.save();
+      c.globalAlpha = .20;
+      c.fillStyle = el.color;
+      c.beginPath();
+      c.ellipse(0, 0, 15, 12, 0, 0, TAU);
+      c.fill();
+      c.restore();
+    }
+  }
   function drawPassiveProjectile(c, p) {
     const id = p.fx;
     const sh = SHEETS[id];
@@ -359,9 +397,11 @@
     if (!sheet) return false;
     const f = frameOf(id, p.age || 0);
     const ang = Math.atan2(Math.sin(p.ang || 0) * GYS, Math.cos(p.ang || 0));
+    drawPassiveElementTrail(c, p, ang);
     c.save();
     c.imageSmoothingEnabled = false;
     c.translate(p.x, p.y - PASSIVE_DRAW_LIFT);
+    drawPassiveElementAura(c, p);
     c.rotate(ang);
     c.drawImage(sheet, f * sh.fw, 0, sh.fw, sh.fh, -16, -16, 32, 32);
     c.restore();

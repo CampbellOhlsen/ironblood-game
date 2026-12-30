@@ -7932,3 +7932,292 @@ body.glass-on .glass-frame::after {
   #upgrade .upgrade-rune .boon-img[src$="/stormCall.png"],
   #upgrade .upgrade-rune .boon-img[src$="/faultLine.png"] { width: 24px; height: 24px; }
 }
+
+/* ============================================================
+   ROUND 23 · THREE RAILS
+   Family legend, family kind tags, RUNE-TOUCHED and SURGE READY.
+   ============================================================ */
+#upgrade .upgrade-legend {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: calc(var(--s) * .8);
+  margin: 0 0 calc(var(--s) * .6);
+  padding: 0 calc(var(--s) * .2);
+  font-family: "VT323", "Courier New", monospace;
+  font-weight: 700;
+  line-height: 1;
+  text-transform: uppercase;
+}
+#upgrade .upgrade-legend:empty { display: none; }
+#upgrade .upgrade-legend-chips { display: inline-flex; align-items: center; gap: calc(var(--s) * .7); }
+#upgrade .upgrade-legend-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px calc(var(--s) * .55) 0;
+  font-size: clamp(12px, calc(var(--s) * 1.05), 24px);
+  letter-spacing: .1em;
+  color: var(--fam-col, #d9c49b);
+  border: 2px solid var(--fam-col, #d9c49b);
+  background: #0a0606;
+  box-shadow: 2px 2px 0 #000;
+}
+#upgrade .upgrade-legend-rule {
+  font-size: clamp(12px, calc(var(--s) * 1.05), 24px);
+  letter-spacing: .1em;
+  color: #d9c49b;
+  white-space: nowrap;
+}
+#upgrade .upgrade-card.family-temper .upgrade-kind.upgrade-own { color: #e3a55e; }
+#upgrade .upgrade-card.family-art .upgrade-kind.upgrade-own { color: var(--u-col, #a9c4dc); }
+#upgrade .upgrade-card.family-rune .upgrade-kind.element-kind { color: var(--u-col, #d9c49b); }
+#upgrade .upgrade-rune-touched { color: #ffe6a8; }
+#upgrade .upgrade-rune-touched,
+#saga .upgrade-rune-touched {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 5px;
+  min-width: 0;
+  margin-top: calc(var(--s) * .12);
+  font-family: "VT323", "Courier New", monospace;
+  font-weight: 700;
+  font-size: clamp(10px, calc(var(--s) * .78), 18px);
+  line-height: 1;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  text-shadow: none;
+}
+#upgrade .rune-touched-label,
+#saga .rune-touched-label { color: #ffe6a8; letter-spacing: .1em; }
+#upgrade .rune-touch-chip,
+#saga .rune-touch-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 5px 0 3px;
+  color: var(--el-col, #d9c49b);
+  border: 2px solid var(--el-col, #d9c49b);
+  background: #0a0606;
+  box-shadow: 2px 2px 0 #000;
+  font-size: .92em;
+  line-height: 1;
+  letter-spacing: .08em;
+}
+#upgrade .rune-touch-chip .element-sigil,
+#saga .rune-touch-chip .element-sigil { width: 15px; height: 15px; image-rendering: pixelated; display: inline-block; }
+#upgrade .upgrade-now.upgrade-unlocks { color: #ffe6a8; }
+#upgrade .upgrade-card.surge-ready {
+  border-color: #ffe6a8;
+  box-shadow: 0 0 0 2px rgba(255, 228, 163, .22), 6px 6px 0 #000;
+}
+#upgrade .upgrade-card.surge-ready .upgrade-plate-detail { color: #ffe6a8; }
+#upgrade .upgrade-card.surge-ready .upgrade-bar { background: #ffe6a8; }
+@media (max-width: 980px), (max-height: 470px) {
+  #upgrade .upgrade-legend { margin: 0 0 2px; padding: 0 2px; gap: 4px; }
+  #upgrade .upgrade-legend-chips { gap: 4px; }
+  #upgrade .upgrade-legend-chip { padding: 1px 4px 0; font-size: 10px; border-width: 1px; box-shadow: 1px 1px 0 #000; }
+  #upgrade .upgrade-legend-rule { font-size: 10px; }
+  #upgrade .upgrade-synergies { max-height: 38px; padding-right: 2px; }
+  #upgrade .upgrade-rune-touched { gap: 3px; margin-top: 0; font-size: 9px; }
+  #upgrade .rune-touch-chip { padding: 0 3px 0 2px; border-width: 1px; gap: 2px; box-shadow: 1px 1px 0 #000; }
+  #upgrade .rune-touch-chip .element-sigil { width: 12px; height: 12px; }
+}
+
+/* ============================================================
+   YOUR SAGA BOARD (read-only pause screen)
+   ============================================================ */
+#saga:not(.hidden) ~ .settings-toggle, #saga:not(.hidden) ~ #fullscreenBtn { display: none !important; }
+/* Many active Rune Combos scroll inside a capped banner rail so the three
+   choice rows always stay on screen. */
+#upgrade .upgrade-synergies { max-height: calc(var(--s) * 8.8); overflow-y: auto; scrollbar-width: none; padding-right: calc(var(--s) * .45); }
+#upgrade .upgrade-synergies::-webkit-scrollbar { display: none; }
+#saga {
+  z-index: 9;
+  padding: 0;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  font-family: "VT323", "Courier New", monospace;
+  color: #efe2c6;
+  background: radial-gradient(ellipse at 50% 46%, #0e0808 0%, #0a0606 48%, #060404 100%);
+}
+#saga::before, #saga::after { display: none; }
+#saga .saga-wrap {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--s) * .62);
+  width: min(95%, calc(var(--s) * 104));
+  max-height: 97%;
+  margin: 0 auto;
+  text-align: left;
+}
+#saga .saga-head { display: flex; align-items: flex-start; justify-content: space-between; gap: calc(var(--s) * 2); }
+#saga .saga-head-left { min-width: 0; }
+#saga .saga-head-right { display: flex; align-items: center; gap: calc(var(--s) * .5); flex: 0 0 auto; padding-top: calc(var(--s) * .3); }
+#saga .saga-kicker { font-size: calc(var(--s) * 1.12); font-weight: 700; line-height: 1; letter-spacing: .2em; color: #e3a55e; text-transform: uppercase; }
+#saga .saga-title { margin: calc(var(--s) * .25) 0 0; font-size: calc(var(--s) * 4.05); font-weight: 700; line-height: .92; letter-spacing: .05em; color: #efe2c6; text-shadow: 3px 3px 0 #000; }
+#saga .saga-sub { margin-top: calc(var(--s) * .25); font-size: calc(var(--s) * 1.05); font-weight: 700; line-height: 1; letter-spacing: .08em; color: #b09e84; text-transform: uppercase; }
+#saga .saga-chip {
+  display: inline-flex; align-items: center; padding: 2px calc(var(--s) * .5) 0;
+  font-size: calc(var(--s) * 1.05); font-weight: 700; line-height: 1; letter-spacing: .1em;
+  color: #efe2c6; border: 2px solid #8c8377; background: #0a0606; box-shadow: 2px 2px 0 #000;
+}
+#saga .saga-cols { display: grid; grid-template-columns: 1fr 1.08fr 1fr; gap: calc(var(--s) * .9); align-items: stretch; min-height: 0; }
+#saga .saga-col {
+  display: flex; flex-direction: column; gap: calc(var(--s) * .42); min-width: 0; min-height: 0;
+  padding: calc(var(--s) * .6) calc(var(--s) * .7) calc(var(--s) * .5);
+  border: 2px solid #46372d; background: #0e0808; box-shadow: 5px 5px 0 #000;
+}
+#saga .saga-col-temper { border-color: #e3a55e; }
+#saga .saga-col-art { border-color: #a9c4dc; }
+#saga .saga-col-rune { border-color: #d9c49b; }
+#saga .saga-col-title { margin: 0; font-size: calc(var(--s) * 1.9); font-weight: 700; line-height: .95; letter-spacing: .08em; }
+#saga .saga-col-temper .saga-col-title { color: #e3a55e; }
+#saga .saga-col-art .saga-col-title { color: #a9c4dc; }
+#saga .saga-col-rune .saga-col-title { color: #d9c49b; }
+#saga .saga-col-sub { font-size: calc(var(--s) * .86); font-weight: 700; line-height: 1; letter-spacing: .08em; color: #b09e84; text-transform: uppercase; }
+#saga .saga-col-body { display: flex; flex-direction: column; gap: calc(var(--s) * .35); flex: 1 1 auto; min-height: 0; overflow-y: auto; scrollbar-width: none; }
+#saga .saga-col-body::-webkit-scrollbar { display: none; }
+#saga .saga-col-foot { margin-top: auto; font-size: calc(var(--s) * .76); font-weight: 700; line-height: 1.05; letter-spacing: .06em; color: #b09e84; text-transform: uppercase; }
+#saga .saga-row {
+  display: flex; align-items: center; gap: calc(var(--s) * .45); min-width: 0;
+  padding: calc(var(--s) * .3) calc(var(--s) * .45);
+  border: 2px solid #46372d; background: #0a0606; box-shadow: 2px 2px 0 #000;
+}
+#saga .saga-temper-row { border-color: #8c8377; }
+#saga .saga-temper-row.gold { border-color: #d9c49b; }
+#saga .saga-art-row { border-color: #8c8377; }
+#saga .saga-art-row.rune-touched { border-color: #d9c49b; }
+#saga .saga-art-open { border-style: dashed; color: #8f7f6b; }
+#saga .saga-row-ico { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; width: calc(var(--s) * 2.6); height: calc(var(--s) * 2.6); }
+#saga .saga-row-ico .boon-img { width: 100%; height: 100%; object-fit: contain; image-rendering: pixelated; }
+#saga .saga-art-open .saga-row-ico { opacity: .55; }
+#saga .saga-row-main { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1 1 auto; }
+#saga .saga-row-name { font-size: calc(var(--s) * 1.16); font-weight: 700; line-height: 1; letter-spacing: .05em; color: #efe2c6; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#saga .saga-art-open .saga-row-name { color: #b09e84; }
+#saga .saga-stack { font-style: normal; font-size: .82em; color: #d9c49b; }
+#saga .saga-gold-tag { font-style: normal; font-size: .62em; padding: 0 3px; border: 1px solid #d9c49b; color: #ffe6a8; letter-spacing: .06em; }
+#saga .saga-row-sub { font-size: calc(var(--s) * .76); font-weight: 700; line-height: 1; letter-spacing: .05em; color: #a9c4dc; text-transform: uppercase; }
+#saga .saga-row-desc { font-size: calc(var(--s) * .78); font-weight: 700; line-height: 1.05; letter-spacing: .03em; color: #b09e84; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#saga .saga-row-val { flex: 0 0 auto; font-size: calc(var(--s) * 1.25); font-weight: 700; line-height: 1; color: #d9c49b; white-space: nowrap; }
+#saga .saga-art-touch { margin-top: 1px; }
+#saga .saga-art-touch .upgrade-rune-touched { margin-top: 0; font-size: calc(var(--s) * .72); }
+#saga .saga-rune-grid { display: grid; grid-template-columns: 1fr 1fr; gap: calc(var(--s) * .32); align-content: start; }
+#saga .saga-rune-row {
+  grid-column: 1 / -1; display: flex; align-items: center; gap: calc(var(--s) * .42); min-width: 0;
+  padding: calc(var(--s) * .28) calc(var(--s) * .42);
+  border: 2px solid var(--el-col, #d9c49b); background: #0a0606; box-shadow: 2px 2px 0 #000;
+}
+#saga .saga-rune-row.gold { border-color: #d9c49b; box-shadow: 2px 2px 0 #000, inset 0 0 0 1px #d9c49b; }
+#saga .saga-rune-sigil { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; }
+#saga .saga-rune-sigil img { width: calc(var(--s) * 1.55); height: calc(var(--s) * 1.55); object-fit: contain; image-rendering: pixelated; }
+#saga .saga-rune-sigil img + img { display: none; }
+#saga .saga-rune-main { display: flex; flex-direction: column; min-width: 0; flex: 1 1 auto; }
+#saga .saga-rune-name { font-size: calc(var(--s) * 1.08); font-weight: 700; line-height: 1; color: var(--el-col, #efe2c6); letter-spacing: .05em; text-transform: uppercase; }
+#saga .saga-rune-desc { font-size: calc(var(--s) * .76); font-weight: 700; line-height: 1.05; color: #b09e84; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#saga .saga-rune-ico { flex: 0 0 auto; display: inline-flex; width: calc(var(--s) * 1.8); height: calc(var(--s) * 1.8); }
+#saga .saga-rune-ico .boon-img { width: 100%; height: 100%; object-fit: contain; image-rendering: pixelated; }
+#saga .saga-open-slot {
+  display: flex; align-items: center; justify-content: center; min-height: calc(var(--s) * 2.1);
+  padding: 2px 4px; border: 1px dashed #46372d; color: #8f7f6b;
+  font-size: calc(var(--s) * .76); font-weight: 700; letter-spacing: .06em; text-transform: uppercase; white-space: nowrap;
+}
+#saga .saga-res-card {
+  display: flex; flex-direction: column; gap: calc(var(--s) * .38);
+  padding: calc(var(--s) * .52) calc(var(--s) * .75) calc(var(--s) * .5);
+  border: 2px solid #d9c49b; background: #0e0808; box-shadow: 5px 5px 0 #000;
+}
+#saga .saga-res-head { display: flex; align-items: flex-start; justify-content: space-between; gap: calc(var(--s) * 1); }
+#saga .saga-res-left { display: flex; align-items: center; gap: calc(var(--s) * .8); min-width: 0; flex-wrap: wrap; }
+#saga .saga-res-right { display: flex; align-items: center; gap: calc(var(--s) * .8); flex: 0 0 auto; }
+#saga .saga-res-cap { font-size: calc(var(--s) * .86); font-weight: 700; line-height: 1; letter-spacing: .1em; color: #d9c49b; text-transform: uppercase; white-space: nowrap; }
+#saga .saga-combo-chips { display: flex; flex-wrap: wrap; gap: calc(var(--s) * .35); }
+#saga .saga-combo-chip {
+  display: inline-flex; align-items: center; gap: 4px; padding: 2px 6px 0 4px;
+  border: 2px solid #ffe6a8; background: #130c0c; color: #ffe6a8;
+  font-size: calc(var(--s) * .95); line-height: 1; letter-spacing: .06em; box-shadow: 2px 2px 0 #000;
+}
+#saga .saga-combo-chip img { width: 15px; height: 15px; object-fit: contain; image-rendering: pixelated; }
+#saga .saga-combo-chip b { font-weight: 700; }
+#saga .saga-surge-count { font-size: calc(var(--s) * .92); font-weight: 700; line-height: 1; letter-spacing: .06em; color: #ffe6a8; text-transform: uppercase; white-space: nowrap; }
+#saga .saga-bond { display: flex; align-items: center; justify-content: space-between; gap: calc(var(--s) * 1); padding-top: calc(var(--s) * .35); border-top: 1px solid #46372d; }
+#saga .saga-bond-main { display: flex; align-items: center; gap: calc(var(--s) * .8); min-width: 0; flex-wrap: wrap; }
+#saga .saga-bond-cap { font-size: calc(var(--s) * .78); font-weight: 700; line-height: 1; letter-spacing: .08em; color: #b09e84; text-transform: uppercase; white-space: nowrap; }
+#saga .saga-bond-row { display: flex; align-items: center; gap: calc(var(--s) * .65); flex-wrap: wrap; }
+#saga .saga-bond-name { font-size: calc(var(--s) * 1.24); font-weight: 700; line-height: 1; letter-spacing: .06em; color: #ffe6a8; text-transform: uppercase; white-space: nowrap; }
+#saga .saga-bond-req { font-size: calc(var(--s) * .92); font-weight: 700; line-height: 1; color: #efe2c6; letter-spacing: .05em; text-transform: uppercase; white-space: nowrap; }
+#saga .saga-bond-pips { display: inline-flex; align-items: center; gap: 3px; }
+#saga .saga-pip { display: inline-block; width: calc(var(--s) * .92); height: calc(var(--s) * .92); border: 2px solid #ffe6a8; background: #0a0606; }
+#saga .saga-pip.on { background: #ffe6a8; }
+#saga .saga-bond-prog { font-size: calc(var(--s) * .84); font-weight: 700; line-height: 1; color: #d9c49b; letter-spacing: .05em; text-transform: uppercase; white-space: nowrap; }
+#saga .saga-bond-side { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; text-align: right; min-width: 0; }
+#saga .saga-bond-eff { font-size: calc(var(--s) * .92); font-weight: 700; line-height: 1; letter-spacing: .04em; color: #efe2c6; text-transform: uppercase; }
+#saga .saga-bond-next { font-size: calc(var(--s) * .8); font-weight: 700; line-height: 1.05; letter-spacing: .04em; color: #b09e84; text-transform: uppercase; }
+#saga .saga-res-foot { font-size: calc(var(--s) * .78); font-weight: 700; line-height: 1; letter-spacing: .06em; color: #b09e84; text-align: right; text-transform: uppercase; }
+#saga .saga-none { font-size: calc(var(--s) * .9); font-weight: 700; letter-spacing: .05em; color: #8f7f6b; text-transform: uppercase; }
+#saga .saga-foot { display: flex; justify-content: center; }
+#saga .saga-close {
+  appearance: none; background: transparent; border: 0; cursor: pointer;
+  padding: calc(var(--s) * .15) calc(var(--s) * .8);
+  font-family: "VT323", "Courier New", monospace; font-weight: 700;
+  font-size: calc(var(--s) * 1.05); line-height: 1; letter-spacing: .16em; color: #d9c49b; text-transform: uppercase;
+}
+#saga .saga-close:hover, #saga .saga-close:focus-visible { color: #ffe6a8; outline: none; }
+
+@media (max-width: 980px), (max-height: 470px) {
+  #saga .saga-wrap { width: 97%; height: 100%; max-height: 390px; gap: 3px; padding: 3px 0 1px; }
+  #saga .saga-head { gap: 8px; }
+  #saga .saga-kicker { font-size: 9px; letter-spacing: .14em; }
+  #saga .saga-title { margin-top: 1px; font-size: 23px; text-shadow: 2px 2px 0 #000; }
+  #saga .saga-sub { margin-top: 1px; font-size: 9px; }
+  #saga .saga-head-right { gap: 4px; padding-top: 1px; }
+  #saga .saga-chip { padding: 1px 4px 0; font-size: 10px; border-width: 1px; box-shadow: 1px 1px 0 #000; }
+  #saga .saga-cols { grid-template-columns: 1fr 1.06fr 1fr; gap: 4px; flex: 1 1 auto; min-height: 0; }
+  #saga .saga-col { padding: 3px 4px; gap: 2px; box-shadow: 3px 3px 0 #000; overflow: hidden; }
+  #saga .saga-col-title { font-size: 14px; }
+  #saga .saga-col-sub { font-size: 8px; letter-spacing: .04em; }
+  #saga .saga-col-body { gap: 2px; }
+  #saga .saga-row { gap: 4px; padding: 2px 3px; box-shadow: 1px 1px 0 #000; }
+  #saga .saga-row-ico { width: 20px; height: 20px; }
+  #saga .saga-row-name { font-size: 10px; letter-spacing: .02em; }
+  #saga .saga-row-sub { font-size: 8px; }
+  #saga .saga-row-desc { font-size: 8px; letter-spacing: 0; }
+  #saga .saga-row-val { font-size: 11px; }
+  #saga .saga-art-touch .upgrade-rune-touched { font-size: 8px; gap: 2px; flex-wrap: wrap; white-space: normal; row-gap: 2px; }
+  #saga .saga-art-touch .rune-touch-chip { padding: 0 2px; border-width: 1px; box-shadow: 1px 1px 0 #000; }
+  #saga .saga-art-touch .rune-touch-chip .element-sigil { width: 10px; height: 10px; }
+  #saga .saga-col-foot { font-size: 7px; letter-spacing: .02em; }
+  #saga .saga-rune-grid { gap: 2px; }
+  #saga .saga-rune-row { gap: 4px; padding: 2px 3px; box-shadow: 1px 1px 0 #000; }
+  #saga .saga-rune-sigil img { width: 14px; height: 14px; }
+  #saga .saga-rune-name { font-size: 9px; letter-spacing: .02em; }
+  #saga .saga-rune-desc { font-size: 8px; letter-spacing: 0; }
+  #saga .saga-rune-ico { width: 16px; height: 16px; }
+  #saga .saga-open-slot { min-height: 15px; font-size: 8px; letter-spacing: .02em; }
+  #saga .saga-res-card { gap: 2px; padding: 3px 5px; box-shadow: 3px 3px 0 #000; }
+  #saga .saga-res-head { gap: 5px; }
+  #saga .saga-res-left { gap: 5px; }
+  #saga .saga-res-right { gap: 5px; }
+  #saga .saga-res-cap { font-size: 8px; letter-spacing: .05em; }
+  #saga .saga-surge-count { font-size: 9px; letter-spacing: .03em; }
+  #saga .saga-combo-chips { gap: 3px; }
+  #saga .saga-combo-chip { font-size: 9px; padding: 1px 4px 0 2px; border-width: 1px; box-shadow: 1px 1px 0 #000; gap: 2px; }
+  #saga .saga-combo-chip img { width: 11px; height: 11px; }
+  #saga .saga-bond { gap: 5px; padding-top: 2px; }
+  #saga .saga-bond-main { gap: 4px; }
+  #saga .saga-bond-row { gap: 4px; }
+  #saga .saga-bond-cap { font-size: 8px; }
+  #saga .saga-bond-name { font-size: 12px; }
+  #saga .saga-bond-req { font-size: 9px; }
+  #saga .saga-pip { width: 9px; height: 9px; border-width: 1px; }
+  #saga .saga-bond-prog { font-size: 8px; }
+  #saga .saga-bond-eff { font-size: 9px; }
+  #saga .saga-bond-next { font-size: 8px; }
+  #saga .saga-res-foot { font-size: 8px; }
+  #saga .saga-close { font-size: 10px; padding: 1px 6px; letter-spacing: .12em; }
+}
+

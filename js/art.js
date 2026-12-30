@@ -5083,8 +5083,28 @@
     passiveZoneRing(c, cx, cy, Math.max(8, r - 10), gy, 2, look.color, .42, skip);
     // tick pulse: a faint extra ring just outside the main one
     if (look.pulse > .02) passiveZoneRing(c, cx, cy, r + 5 + 3 * look.pulse, gy, 4, look.hot, .26 * look.pulse, skip);
+    drawPassiveZoneElements(c, z, cx, cy, r, gy, t);
     passiveZoneMarks(c, z, cx, cy, r, gy, look.color, look.hot, t || 0, look.calm);
     c.restore();
+  }
+  /* Three Rails: every element touching the player's runes adds a coloured
+     arc accent to the Art zone in that element's colour. */
+  function drawPassiveZoneElements(c, z, cx, cy, r, gy, t) {
+    const els = Array.isArray(z.els) ? z.els : [];
+    const defs = IB.Core && IB.Core.ELEMENTS ? IB.Core.ELEMENTS : null;
+    if (!els.length || !defs) return;
+    for (let i = 0; i < els.length; i++) {
+      const el = defs[els[i]];
+      if (!el) continue;
+      const rr = r + 8 + i * 4;
+      c.save();
+      c.globalAlpha = .62 + .16 * Math.sin((t || 0) * 6 + i * 1.7);
+      c.strokeStyle = el.color; c.lineWidth = 3;
+      c.beginPath();
+      c.ellipse(cx, cy, rr, rr * gy, 0, i * .9, i * .9 + Math.PI * 1.1);
+      c.stroke();
+      c.restore();
+    }
   }
 
   /* ---- Arena tint (HANDOFF A4) ----
@@ -5329,12 +5349,14 @@
     c.letterSpacing = '0px';
   }
   function drawBannerTitle(c, banner) {
+    const surge = banner.type === 'surge';
     c.font = '400 88px ' + PIXEL_FONT;
     c.lineJoin = 'round'; c.strokeStyle = 'rgba(0,0,0,.9)'; c.lineWidth = 10;
     c.strokeText(banner.title, 0, 4);
-    c.fillStyle = banner.color || '#f1e5cb'; c.fillText(banner.title, 0, 4);
+    c.fillStyle = banner.color || (surge ? '#ffe6a8' : '#f1e5cb'); c.fillText(banner.title, 0, 4);
     c.font = '400 26px ' + PIXEL_FONT;
-    c.fillStyle = '#e0a84a'; c.letterSpacing = '7px';
+    if (surge) c.font = '400 21px ' + PIXEL_FONT;
+    c.fillStyle = surge ? '#d9c49b' : '#e0a84a'; c.letterSpacing = surge ? '3px' : '7px';
     c.fillText(banner.sub || '', 0, 56);
     c.letterSpacing = '0px';
   }

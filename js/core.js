@@ -808,6 +808,42 @@
   ];
   for (const c of ELEMENT_COMBOS) { c.req = c.els.map(el => [el, 1]); c.elementCombo = true; }
   function elementComboById(id) { return ELEMENT_COMBOS.find(c => c.id === id) || null; }
+  /* Three Rails families (Round 23): every boon belongs to one family.
+     TEMPER = the 16 basic stat boons, ART = the 8 class passives,
+     RUNE = the 10 elemental boons. */
+  const BOON_FAMILIES = {
+    temper: { id: 'temper', name: 'TEMPER', color: '#e3a55e', tagline: 'Body & weapon stats' },
+    art: { id: 'art', name: 'ART', color: '#a9c4dc', tagline: 'Auto strikes' },
+    rune: { id: 'rune', name: 'RUNE', color: '#d9c49b', tagline: 'Elements & combos' }
+  };
+  const TEMPER_BOON_IDS = ['whetstone', 'fury', 'boots', 'vigor', 'wind', 'thirst', 'ruin', 'bane', 'stagger', 'knockback', 'pierce', 'reach', 'counter', 'hide', 'sweep', 'parry'];
+  const TEMPER_STACK_CAP = 3, ART_STACK_CAP = 3;
+  function classArtIds(classId) {
+    const id = classId && typeof classId === 'string' ? classId : 'halvar';
+    if (typeof PASSIVE_BOONS === 'undefined' || !PASSIVE_BOONS) return [];
+    return Object.keys(PASSIVE_BOONS).filter(k => PASSIVE_BOONS[k].classId === id);
+  }
+  function boonFamily(id) {
+    if (elementBoonDef(id)) return 'rune';
+    if (typeof passiveBoonIs === 'function' && passiveBoonIs(id)) return 'art';
+    if (TEMPER_BOON_IDS.indexOf(id) !== -1) return 'temper';
+    return null;
+  }
+  /* Combo Surge copy for the ten pair combos. The first activation in a run
+     fires the burst once; the active combo stays on for the rest of the run. */
+  const ELEMENT_SURGES = {
+    steamBurst: { id: 'steamBurst', text: 'BLAST ALL FOES WITHIN 180 PX FOR 30 DMG AND CHILL THEM FOR 3 S.' },
+    wildfire: { id: 'wildfire', text: 'LIGHTNING STRIKES UP TO 5 FOES ON SCREEN FOR 20 DMG AND IGNITES THEM.' },
+    moltenCore: { id: 'moltenCore', text: 'A MOLTEN RING BURSTS AROUND YOU: 160 PX, 25 DMG, 120 PX KNOCKBACK, 3 SLAG PATCHES.' },
+    scaldingMist: { id: 'scaldingMist', text: 'HEAL 30 HEALTH AND SCORCH EVERY FOE WITHIN 160 PX FOR 15 DMG.' },
+    blizzard: { id: 'blizzard', text: 'CHILL EVERY FOE ON SCREEN FOR 4 S AND CALL 3 BOLTS ON THE NEAREST FOES FOR 20 DMG EACH.' },
+    permafrost: { id: 'permafrost', text: 'FREEZE EVERY REGULAR FOE WITHIN 200 PX FOR 1.2 S AND KNOCK THEM BACK 80 PX.' },
+    blackIce: { id: 'blackIce', text: 'LEAVE A LARGE ICE SLICK (140 PX, 4 S) UNDER EVERY FOE WITHIN 200 PX AND HEAL 10 HEALTH.' },
+    earthshock: { id: 'earthshock', text: 'A 220 PX SHOCKWAVE STAGGERS ALL FOES 0.8 S, KNOCKS THEM BACK 140 PX AND DEALS 15 DMG.' },
+    tempest: { id: 'tempest', text: 'CHAIN LIGHTNING HITS UP TO 6 FOES FOR 18 DMG EACH AND HEALS 2 HEALTH PER FOE HIT.' },
+    quagmire: { id: 'quagmire', text: 'ALL FOES ON SCREEN ARE SLOWED 40% AND TAKE 15% MORE DAMAGE FOR 4 S. HEAL 8 HEALTH.' }
+  };
+  function elementSurgeById(id) { return Object.prototype.hasOwnProperty.call(ELEMENT_SURGES, id) ? ELEMENT_SURGES[id] : null; }
   function boonCountMap(list) {
     const counts = Object.create(null);
     if (!Array.isArray(list)) return counts;
@@ -1001,6 +1037,62 @@
       else ok = boonTakeLastCard(own, out, takeOwn, takeCommon, rand);
       if (!ok) break;
     }
+    return out;
+  }
+
+  /* Three Rails offer builder: row 1 Temper, row 2 Art, row 3 Rune.
+     Each rail prefers boons that are not yet at stack III or not owned;
+     runes prefer unowned runes, and once all 10 are owned any owned rune
+     can appear as a stack up. If a class has no Art to offer, the Art
+     row becomes a second Temper row. */
+  function classTemperIds(classId) {
+    const pool = boonPoolFor(classId), out = [];
+    const add = (id) => { if (TEMPER_BOON_IDS.indexOf(id) !== -1 && out.indexOf(id) === -1) out.push(id); };
+    for (const e of pool.own) add(e[0]);
+    for (const id of pool.common) add(id);
+    return out;
+  }
+  function railWeightedPick(ids, rand, seenSet) {
+    const entries = [];
+    for (const id of ids) entries.push([id, boonHistoryWeight(id, seenSet)]);
+    return weightedPick(entries, rand);
+  }
+  function railReadyPick(ids, counts, rand, seenSet, cap) {
+    const ready = ids.filter(id => (counts[id] || 0) < cap);
+    const pool = ready.length ? ready : ids;
+    return pool.length ? railWeightedPick(pool, rand, seenSet) : null;
+  }
+  function rollRailTemper(classId, counts, rand, seenSet) {
+    const tempers = classTemperIds(classId);
+    return railReadyPick(tempers, counts, rand, seenSet, TEMPER_STACK_CAP) || railWeightedPick(TEMPER_BOON_IDS, rand, seenSet);
+  }
+  function rollRailArt(classId, counts, rand, seenSet, temper) {
+    const arts = classArtIds(classId);
+    const art = railReadyPick(arts, counts, rand, seenSet, ART_STACK_CAP);
+    if (art) return art;
+    const alt = classTemperIds(classId).filter(id => id !== temper);
+    return railReadyPick(alt, counts, rand, seenSet, TEMPER_STACK_CAP);
+  }
+  function rollRailRune(counts, rand, seenSet) {
+    const unownedRunes = ELEMENT_BOON_IDS.filter(id => !(counts[id] > 0));
+    const pool = unownedRunes.length ? unownedRunes : ELEMENT_BOON_IDS;
+    return railWeightedPick(pool, rand, seenSet);
+  }
+  function threeRailArgs(n, rng) {
+    return { rand: typeof rng === 'function' ? rng : Math.random, want: n == null ? 3 : Math.max(0, Math.floor(n) || 0) };
+  }
+  function rollThreeRailsFor(classId, n, rng, seen, upgrades) {
+    const args = threeRailArgs(n, rng), rand = args.rand, want = args.want;
+    if (!want) return [];
+    const seenSet = boonSet(seen), counts = boonCountMap(upgrades), out = [];
+    const temper = rollRailTemper(classId, counts, rand, seenSet);
+    if (temper) out.push(temper);
+    if (want < 2) return out;
+    const art = rollRailArt(classId, counts, rand, seenSet, temper);
+    if (art) out.push(art);
+    if (want < 3) return out;
+    const rune = rollRailRune(counts, rand, seenSet);
+    if (rune) out.push(rune);
     return out;
   }
 
@@ -1635,7 +1727,7 @@
     const specs = [
       ['cycle', 'number'], ['highestBoss', 'number'], ['bestScore', 'number'],
       ['musicVol', 'number'], ['sfxVol', 'number'],
-      ['upgrades', 'array'], ['boonsSeen', 'array'], ['boonsPicked', 'array'],
+      ['upgrades', 'array'], ['boonsSeen', 'array'], ['boonsPicked', 'array'], ['surges', 'array'],
       ['class', 'string'], ['difficulty', 'string'], ['name', 'string'], ['discordId', 'string'],
       ['runActive', 'boolean'], ['blood', 'boolean'], ['crt', 'boolean'], ['fringe', 'boolean'], ['glass', 'boolean'], ['bloom', 'boolean'], ['controlsShown', 'boolean'], ['boonUpgrades', 'array']
     ];
@@ -1746,6 +1838,10 @@
     if (typeof s.controlsShown === 'boolean') out.controlsShown = s.controlsShown;
     const boonUpgrades = parseSaveBoonUpgrades(s.boonUpgrades, o.validIds, 64, mergeMap);
     if (boonUpgrades) out.boonUpgrades = boonUpgrades;
+    if (Array.isArray(s.surges)) {
+      const validSurges = new Set(ELEMENT_COMBOS.map(c => c.id));
+      out.surges = cleanBoonList(s.surges, null, ELEMENT_COMBOS.length).filter(id => validSurges.has(id));
+    }
     return out;
   }
   /**
@@ -1931,7 +2027,8 @@
     fxFightPlan, fxPrewarmPlan,
     boonPowerOf, boonScaleFor, boonScalePct, hasBoonScale,
     BOON_SYNERGIES, ELEMENTS, ELEMENT_ORDER, ELEMENT_BOONS, ELEMENT_BOON_IDS, ELEMENT_COMBOS, elementBoonDef, elementBoonOf, elementCounts, elementPresence, elementComboById, activeSynergies, synergyById, synergiesFinishedBy, synergyPowerOf,
-    weightedPick, rollPool, rollUpgradesFor, boonSet, cleanBoonList,
+    BOON_FAMILIES, TEMPER_BOON_IDS, TEMPER_STACK_CAP, ART_STACK_CAP, classArtIds, boonFamily, ELEMENT_SURGES, elementSurgeById,
+    weightedPick, rollPool, rollUpgradesFor, rollThreeRailsFor, classTemperIds, boonSet, cleanBoonList,
     inCircle, inLine, inCone, inRing, inFloorLine, inFloorCone, placeStageSpawns,
     aimScreenDir, screenToFloorAngle, floorToScreenAngle, floorMeleeHits, floorBlockFaces, chargeHoldStep, chargeReadyStep, chargeReadyFlashAlpha, chargeReadyFlashStart,
     projectileFlight, projectileShadowSpec,

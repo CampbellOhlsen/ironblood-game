@@ -438,6 +438,24 @@ const BOON_UPGRADES = {
 for (const pid of Core.PASSIVE_BOON_IDS) {
   BOON_UPGRADES[pid] = { power: 0, desc: (w, n) => `+1 stack · ${Core.PASSIVE_BOONS[pid].name}` };
 }
+/* Ten Rune gold upgrades: a boss reward can now target a Rune too. Each one
+   strengthens that rune's existing effect by one small step; the gold frame
+   and numbers stay separate from the Temper and Art upgrades. */
+const RUNE_UPGRADE_DESC = {
+  cinderEdge: 'Burn 4 dmg/s for 3 s · max 3 stacks',
+  ashenHeart: 'Burning foes take 20% more damage from your hits.',
+  rimeTouch: 'Your hits chill foes: 20% slower for 3 s.',
+  wintersGrip: 'Hits on chilled foes have 25% more critical chance.',
+  stormCall: 'Every 5th hit calls lightning on 2 nearby foes for 16 damage.',
+  thunderhead: 'Critical hits call a second bolt for 80% damage.',
+  stoneSkin: 'Take 6 less damage from each hit (min 1) and 40% less knockback.',
+  faultLine: 'Knockback pushes 40% farther and staggers foes for 0.45 s.',
+  tidecall: 'Every 8th hit restores 3 health.',
+  undercurrent: 'Killing a foe hit in the last 3 s restores 5 health.'
+};
+for (const rid of Core.ELEMENT_BOON_IDS) {
+  BOON_UPGRADES[rid] = { power: .22, desc: () => RUNE_UPGRADE_DESC[rid] };
+}
 const UPGRADE_CHOICE_IDS = UPGRADE_IDS.concat(UPGRADE_IDS.filter(id => !!boonUpgradeDef(id)).map(id => 'up:' + id));
 function isBoonUpgradeChoice(id) {
   return typeof id === 'string' && id.indexOf('up:') === 0 && !!boonUpgradeDef(id.slice(3));
@@ -583,8 +601,9 @@ function passiveCardData(id, stacks) {
   }
   return { stats: ps, label: `DMG · EVERY ${passiveFmtSecs(ps.interval)} S`, big: passiveFmtDamage(ps.damage), detail: detail };
 }
-function passiveKindText(ps) {
-  return ps.type === 'zone' ? 'PASSIVE BOON · DAMAGE ZONE' : 'PASSIVE BOON · HOMING PROJECTILE';
+function passiveKindText(ps, owned) {
+  const base = ps.type === 'zone' ? 'DAMAGE ZONE' : 'HOMING PROJECTILE';
+  return stackRailText('ART', base, owned || 0);
 }
 function boonBigFromText(text) {
   const tokens = String(text || '').split(' ');
@@ -614,6 +633,7 @@ function upgradeKindHtml(near, active, owned) {
   if (owned) return `<span class="upgrade-kind upgrade-own">STACK ×${owned} → ×${owned + 1}</span>`;
   return `<span class="upgrade-kind upgrade-own">NEW BOON</span>`;
 }
+function upgradeExtraNowHtml(elDef, owned, now) { return elDef ? '' : upgradeNowLine(owned, now); }
 function upgradeRowTitle(near) {
   if (!near.length) return '';
   return `FINISHES SYNERGY · ${near.map(s => s.name).join(' · ')}`;
@@ -647,7 +667,9 @@ const BOON_UPGRADE_EFFECTS = {
   stagger: st => { st.stagger += .3; st.staggerBoss += .15; st.bane += .5; },
   counter: st => { st.counter += .4; st.counterTUp = true; },
   ruin: st => { st.boonUp.ruin = true; },
-  knockback: st => { st.knockback += .6; st.knockStagger = true; }
+  knockback: st => { st.knockback += .6; st.knockStagger = true; },
+  stoneSkin: st => { st.flatArmor += 2; st.knockTakenMul *= .6 / .7; },
+  faultLine: st => { st.knockback += .10; }
 };
 function applyBoonUpgradeStats(st, upgraded) {
   if (!Array.isArray(upgraded)) return;
@@ -866,9 +888,9 @@ function applyUpgrade(p, id) {
   p.maxHp = newMax;
   if (!p.dead && gain > 0) p.hp = Math.min(p.maxHp, p.hp + gain);
 }
-/* Boon card rolls are pure rules and live in js/core.js (unit tested).
+/* Three Rails offer builder: row 1 Temper, row 2 Art, row 3 Rune.
    Each player's own offered history lifts the chance of unseen boons. */
-function rollUpgradesFor(p, n) { return Core.rollUpgradesFor(p && p.classId, n, Math.random, p && p.boonsSeen); }
+function rollUpgradesFor(p, n) { return Core.rollThreeRailsFor(p && p.classId, n, Math.random, p && p.boonsSeen, (p && p.upgrades) || []); }
 function synergyReqChipHtml(r, weapon, elementCombo) {
   if (elementCombo) {
     const el = Core.ELEMENTS[r[0]];
@@ -885,18 +907,61 @@ function elementChipHtml(def) {
   return `<span class="element-chip" style="--el-col:${el.color}">` +
     `<img class="element-sigil" src="${el.sigil}" alt="" width="16" height="16" draggable="false"><span>${escapeHtml(el.name)}</span></span>`;
 }
-function elementKindHtml(def, near, active) {
-  if (near.length) return `<span class="upgrade-kind finishes-synergy">UNLOCKS ${escapeHtml(near.map(s => s.name).join(' · '))}</span>`;
-  if (active.length) return `<span class="upgrade-kind synergy-active">ACTIVE · ${escapeHtml(active.join(' · '))}</span>`;
-  return `<span class="upgrade-kind element-kind">ELEMENTAL BOON · ${escapeHtml(Core.ELEMENTS[def.element].name)}</span>`;
+/* ---- Three Rails family labels (Round 23) ---- */
+function boonFamilyOf(id) { return Core.boonFamily ? Core.boonFamily(id) : null; }
+function familyRowColor(id, u) {
+  const fam = boonFamilyOf(id);
+  if (fam === 'temper') return Core.BOON_FAMILIES.temper.color;
+  return (u && u.color) || (Core.BOON_FAMILIES[fam] && Core.BOON_FAMILIES[fam].color) || '#d9c49b';
+}
+function familyRowClass(id) {
+  const fam = boonFamilyOf(id);
+  return fam ? ' family-' + fam : '';
+}
+function familyLegendHtml(lp) {
+  const f = Core.BOON_FAMILIES;
+  const artId = lp && lp.classId ? Core.classArtIds(lp.classId)[0] : null;
+  const artCol = artId && Core.PASSIVE_BOONS[artId] ? Core.PASSIVE_BOONS[artId].color : ((lp && lp.color) || f.art.color);
+  const col = { temper: f.temper.color, art: artCol, rune: f.rune.color };
+  const chips = ['temper', 'art', 'rune'].map(k =>
+    `<span class="upgrade-legend-chip family-legend-${k}" style="--fam-col:${col[k]}">${escapeHtml(f[k].name)}</span>`).join('');
+  const rule = game.upgradeKind === 'wave' ? 'ONE OF EACH · PICK ONE' : 'BOSS REWARD · GOLD UPGRADES';
+  return `<span class="upgrade-legend-chips">${chips}</span><span class="upgrade-legend-rule">${rule}</span>`;
+}
+function elementTouchHtml(lp) {
+  const list = (lp && lp.upgrades) || [];
+  const els = Core.elementPresence ? Core.elementPresence(list) : [];
+  if (!els.length) return '';
+  const chips = els.map(id => {
+    const def = Core.ELEMENTS[id];
+    return `<span class="rune-touch-chip" style="--el-col:${def.color}"><img class="element-sigil" src="${def.sigil}" alt="" width="16" height="16" draggable="false"><span>${escapeHtml(def.name)}</span></span>`;
+  }).join('');
+  return `<span class="upgrade-rune-touched"><b class="rune-touched-label">RUNE-TOUCHED</b>${chips}</span>`;
+}
+function stackRailText(family, label, owned) {
+  if (!owned) return `${family} · ${label} · NEW`;
+  if (owned < 3) return `${family} · ${label} · STACK ${owned + 1} OF 3`;
+  return `${family} · ${label} · STACK ×${owned} → ×${owned + 1}`;
+}
+function runeKindText(def, owned) {
+  const el = Core.ELEMENTS[def.element].name;
+  return stackRailText('RUNE', el, owned);
+}
+function runeUpgradeLineHtml(near, active) {
+  if (near.length) return `<span class="upgrade-now upgrade-unlocks finishes-synergy">UNLOCKS ${escapeHtml(near.map(s => s.name).join(' · '))}</span>`;
+  if (active.length) return `<span class="upgrade-now upgrade-active-combo synergy-active">ACTIVE · ${escapeHtml(active.join(' · '))}</span>`;
+  return '';
+}
+function elementKindHtml(def, own) {
+  return `<span class="upgrade-kind element-kind">${escapeHtml(runeKindText(def, own || 0))}</span>`;
 }
 function elementCardPartsFor(id, nm, myList, near, active, owned, weapon, total) {
   const elDef = Core.elementBoonDef(id);
-  if (!elDef) {
-    return { plate: boonBasePlateFor(id, total), extra: upgradeCardSynergyClass(myList, id), name: escapeHtml(nm), kind: upgradeKindHtml(near, active, owned) };
-  }
-  return { plate: elDef, extra: upgradeCardSynergyClass(myList, id) + ' element-card',
-    name: `${escapeHtml(nm)}${elementChipHtml(elDef)}`, kind: elementKindHtml(elDef, near, active) };
+  if (!elDef) return { plate: boonBasePlateFor(id, total), extra: upgradeCardSynergyClass(myList, id), name: escapeHtml(nm), kind: '' };
+  const plate = near.length ? Object.assign({}, elDef, { detail: elDef.detail + ' · SURGE READY' }) : elDef;
+  const extra = upgradeCardSynergyClass(myList, id) + (near.length ? ' surge-ready' : '') + ' element-card family-rune';
+  return { plate: plate, extra: extra,
+    name: `${escapeHtml(nm)}${elementChipHtml(elDef)}`, kind: elementKindHtml(elDef, owned) };
 }
 const sameIdList = (a, b) => Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((v, i) => v === b[i]);
 /** Persist one device's boon history (seen + picked) into the saga save. */
@@ -965,6 +1030,13 @@ const comboMultEl = document.getElementById('comboMult');
 const menuEl = document.getElementById('menu');
 const endEl = document.getElementById('end');
 const pauseEl = document.getElementById('pause');
+const sagaEl = document.getElementById('saga');
+const sagaSubEl = document.getElementById('sagaSub');
+const sagaChipsEl = document.getElementById('sagaChips');
+const sagaColsEl = document.getElementById('sagaCols');
+const sagaResEl = document.getElementById('sagaRes');
+const sagaBtn = document.getElementById('sagaBtn');
+const sagaCloseBtn = document.getElementById('sagaCloseBtn');
 const settingsOverlay = document.getElementById('settingsOverlay');
 const settingsBtn = document.getElementById('settingsBtn');
 const settingsCloseBtn = document.getElementById('settingsCloseBtn');
@@ -1021,6 +1093,7 @@ const upgradeEl = document.getElementById('upgrade');
 const upgradeKicker = document.getElementById('upgradeKicker');
 const upgradeSub = document.getElementById('upgradeSub');
 const upgradePool = document.getElementById('upgradePool');
+const upgradeLegendEl = document.getElementById('upgradeLegend');
 const upgradeSynergiesEl = document.getElementById('upgradeSynergies');
 const upgradeOptions = document.getElementById('upgradeOptions');
 const upgradePicks = document.getElementById('upgradePicks');
@@ -1179,7 +1252,7 @@ function defaultPlayerName(slot, classId) {
   return CLASSES[(((slot | 0) % CLASSES.length) + CLASSES.length) % CLASSES.length].name;
 }
 function defaultSave() {
-  return { cycle: 1, upgrades: [], highestBoss: 0, runActive: false, bestScore: 0, name: '', discordId: '', class: 'bjorn', difficulty: 'normal', blood: true, crt: true, fringe: true, glass: true, bloom: true, controlsShown: false, boonUpgrades: [], musicVol: 70, sfxVol: 85, boonsSeen: [], boonsPicked: [] };
+  return { cycle: 1, upgrades: [], highestBoss: 0, runActive: false, bestScore: 0, name: '', discordId: '', class: 'bjorn', difficulty: 'normal', blood: true, crt: true, fringe: true, glass: true, bloom: true, controlsShown: false, boonUpgrades: [], musicVol: 70, sfxVol: 85, boonsSeen: [], boonsPicked: [], surges: [] };
 }
 function saveParseOpts() {
   return {
@@ -1210,6 +1283,7 @@ function applyParsedSave(out, s) {
   out.boonsSeen = s.boonsSeen;
   out.boonsPicked = s.boonsPicked;
   out.boonUpgrades = Array.isArray(s.boonUpgrades) ? s.boonUpgrades : [];
+  out.surges = Array.isArray(s.surges) ? s.surges.slice() : [];
   out.controlsShown = typeof s.controlsShown === 'boolean' ? s.controlsShown : true;
   out.bestScore = Math.max(out.bestScore || 0, s.bestScore);
   return out;
@@ -1264,6 +1338,8 @@ function applyFreshSaga() {
   save.cycle = fresh.cycle;
   save.upgrades = fresh.upgrades;
   save.boonUpgrades = [];
+  save.surges = [];
+  surgeQueue = [];
   save.highestBoss = fresh.highestBoss;
   save.runActive = false;
   writeSave();
@@ -1292,6 +1368,9 @@ function resetPlayerRunState(p) {
   if (!p) return;
   p.upgrades = [];
   p.boonUpgrades = [];
+  p.firedSurges = [];
+  p.elemHits = 0;
+  if (typeof surgeQueue !== 'undefined') surgeQueue = surgeQueue.filter(q => q && q.p !== p);
   resetPlayerPassiveTimers(p);
   p.stats = statsFor([], p.classId);
   p.maxHp = 100 + p.stats.hp;
@@ -1854,7 +1933,7 @@ function createPlayer(netId, slot, isLocal, classId) {
     isLocal: !!isLocal, netIsRemote: !isLocal,
     upgrades: [], boonUpgrades: [], stats: statsFor([], cls.id), upgradePick: null, upgradeChoices: null, counterT: 0,
     passiveProjT: 0, passiveZoneT: 0, passiveZonePulse: 0, passiveZoneView: null,
-    meleeHits: 0, doomT: 0, hideBlockCd: 0, bulwarkUsed: false, dashHitIds: {},
+    meleeHits: 0, elemHits: 0, firedSurges: [], doomT: 0, hideBlockCd: 0, bulwarkUsed: false, dashHitIds: {},
     boonsSeen: [], boonsPicked: [],
     x: SPAWN_POINTS[slot][0], y: SPAWN_POINTS[slot][1], knockX: 0, knockY: 0,
     hp: 100 + (statsFor([], cls.id).hp || 0), maxHp: 100 + (statsFor([], cls.id).hp || 0), r: 20,
@@ -2400,7 +2479,10 @@ function bossBlockedByTransform(b) {
 function meleeSynergyFlags(p, st) {
   p.meleeHits = (p.meleeHits || 0) + 1;
   const n = p.meleeHits;
-  return { grind: !!(st.syn && st.syn.grindstoneFury && n % 5 === 0), second: !!(st.boonUp && st.boonUp.whetstone && n % 4 === 0), storm: !!(st.stormCall && n % 5 === 0), tide: !!(st.tidecall && n % 8 === 0) };
+  // Elemental hit counters also count Art hits; Temper Bonds use meleeHits only.
+  p.elemHits = p.elemHits == null ? n : p.elemHits + 1;
+  const e = p.elemHits;
+  return { grind: !!(st.syn && st.syn.grindstoneFury && n % 5 === 0), second: !!(st.boonUp && st.boonUp.whetstone && n % 4 === 0), storm: !!(st.stormCall && e % 5 === 0), tide: !!(st.tidecall && e % 8 === 0) };
 }
 function bossCritModifiers(rolled, b, st, p) {
   if (!rolled.crit || !st.syn) return rolled;
@@ -2424,21 +2506,36 @@ function meleeHitCallouts(target, flags, yMin, y1, y2) {
 const BURN_DPS = 3, BURN_MAX = 3, BURN_DUR = 3;
 const STORM_DMG = 12, STORM_RANGE = 320;
 let elementPatches = [];
+let surgeQueue = [];
+function cleanSurgeList(raw) {
+  if (!Array.isArray(raw)) return [];
+  const out = [];
+  for (const id of raw) {
+    if (typeof id !== 'string' || out.indexOf(id) !== -1) continue;
+    if (!Core.elementComboById(id)) continue;
+    out.push(id);
+    if (out.length >= Core.ELEMENT_COMBOS.length) break;
+  }
+  return out;
+}
 
 function hasSyn(st, id) { return !!(st && st.syn && st.syn[id]); }
 function hasEl(st, id) { return !!(st && st.elements && st.elements[id]); }
+function hasRuneUp(st, id) { return !!(st && st.boonUp && st.boonUp[id]); }
 function targetIsBoss(t) { return !!(t && t === boss); }
 function winterCritBonus(st, target) {
   if (!hasEl(st, 'wintersGrip')) return 0;
-  return (target.chillT || 0) > 0 ? .15 : 0;
+  if (!((target.chillT || 0) > 0)) return 0;
+  return hasRuneUp(st, 'wintersGrip') ? .25 : .15;
 }
 function quagmireDamageMul(target) {
+  if (target && (target.quagSurgeT || 0) > 0) return 1.15;
   return target && (target.quagT || 0) > 0 ? 1.10 : 1;
 }
 function elementHitMul(st, target) {
   let m = 1;
-  if (hasEl(st, 'ashenHeart') && (target.burnT || 0) > 0) m *= 1.15;
-  if (hasSyn(st, 'quagmire')) m *= quagmireDamageMul(target);
+  if (hasEl(st, 'ashenHeart') && (target.burnT || 0) > 0) m *= hasRuneUp(st, 'ashenHeart') ? 1.20 : 1.15;
+  if (hasSyn(st, 'quagmire') || (target.quagSurgeT || 0) > 0) m *= quagmireDamageMul(target);
   return m;
 }
 
@@ -2454,8 +2551,11 @@ function undercurrentKillHeal(e) {
   for (const k in hitters) {
     const h = hitters[k], p = h && h.p;
     if (!p || p.dead || !hasEl(p.stats, 'undercurrent')) continue;
-    if (game.time - h.t <= 3.0001) healPlayerBy(p, 3, 'UNDERCURRENT');
+    if (game.time - h.t <= 3.0001) healPlayerBy(p, undercurrentHealAmount(p.stats), 'UNDERCURRENT');
   }
+}
+function undercurrentHealAmount(stats) {
+  return hasRuneUp(stats, 'undercurrent') ? 5 : 3;
 }
 
 function igniteFx(target) {
@@ -2473,8 +2573,12 @@ function applyBurn(p, target, add, dur) {
   target.burnStacks = Math.min(BURN_MAX, (prev > 0 ? (target.burnStacks || 0) : 0) + (add || 1));
   target.burnT = Math.max(prev, dur || BURN_DUR);
   target.burnOwner = p || target.burnOwner;
+  target.burnDps = burnDpsFor(p);
   recordElementHit(p, target);
   if (prev <= 0) igniteFx(target);
+}
+function burnDpsFor(p) {
+  return hasRuneUp(p && p.stats, 'cinderEdge') ? 4 : BURN_DPS;
 }
 function applyBurnExact(p, target, stacks, dur) {
   const s = Math.min(BURN_MAX, Math.max(1, stacks || 1));
@@ -2483,6 +2587,7 @@ function applyBurnExact(p, target, stacks, dur) {
   target.burnStacks = Math.max(s, cur);
   target.burnT = Math.max(prev, dur || BURN_DUR);
   target.burnOwner = p || target.burnOwner;
+  target.burnDps = burnDpsFor(p);
   recordElementHit(p, target);
   if (prev <= 0) igniteFx(target);
 }
@@ -2519,7 +2624,7 @@ function tickEnemyBurn(e, dt) {
   const step = Math.min(dt, e.burnT);
   e.burnT -= dt;
   if (e.burnT <= 0) { e.burnT = 0; e.burnStacks = 0; }
-  const raw = stacks * BURN_DPS * step * quagmireDamageMul(e);
+  const raw = stacks * (e.burnDps || BURN_DPS) * step * quagmireDamageMul(e);
   const hp0 = e.hp;
   e.hp = Math.max(0, e.hp - raw);
   recordPlayerDamage(e.burnOwner, Math.min(raw, hp0));
@@ -2534,7 +2639,7 @@ function tickBossBurn(b, dt) {
   b.burnT -= dt;
   if (b.burnT <= 0) { b.burnT = 0; b.burnStacks = 0; }
   if (bossTfImmune(b)) return false;
-  const raw = stacks * BURN_DPS * step * quagmireDamageMul(b);
+  const raw = stacks * (b.burnDps || BURN_DPS) * step * quagmireDamageMul(b);
   const hp0 = b.hp;
   b.hp = Math.max(0, b.hp - raw);
   recordPlayerDamage(b.burnOwner, Math.min(raw, hp0));
@@ -2629,9 +2734,13 @@ function stormCallOne(p, st, en, primaryEntry, spread) {
   if (spread && en !== primaryEntry) applyBurnExact(p, t, spread.stacks, spread.dur);
   if (hasSyn(st, 'blizzard')) applyChill(p, t, 2);
   stormBoltFx(t, en.boss);
-  const dealt = dealElementDamage(p, t, en.boss, stormBoltDamage(st, t, STORM_DMG));
-  if (dealt > 0 && hasSyn(st, 'earthshock')) earthshockStrike(p, t, en.boss);
+  const base = hasRuneUp(st, 'stormCall') ? 16 : STORM_DMG;
+  const dealt = dealElementDamage(p, t, en.boss, stormBoltDamage(st, t, base));
+  stormCallEarthshock(p, st, t, en.boss, dealt);
   return dealt > 0 ? 1 : 0;
+}
+function stormCallEarthshock(p, st, t, isBoss, dealt) {
+  if (dealt > 0 && hasSyn(st, 'earthshock')) earthshockStrike(p, t, isBoss);
 }
 function stormCallStrike(p, st, primary, ox, oy) {
   const count = hasSyn(st, 'tempest') ? 3 : 2;
@@ -2649,7 +2758,7 @@ function thunderheadStrike(p, st, primary) {
   const en = entries[0];
   if (!en) return 0;
   stormBoltFx(en.t, en.boss);
-  const dmg = stormBoltDamage(st, en.t, STORM_DMG * .6);
+  const dmg = stormBoltDamage(st, en.t, STORM_DMG * (hasRuneUp(st, 'thunderhead') ? .8 : .6));
   const dealt = dealElementDamage(p, en.t, en.boss, dmg);
   addFloating(en.t.x, en.t.y - (en.boss ? 208 : 138), 'THUNDERHEAD', '#f2c94c', 19, 800, .55);
   return dealt;
@@ -2682,14 +2791,28 @@ function elementAreaTargets(x, y, r) {
   if (be && Core.inCircle(be.t.x, be.t.y, x, y, r)) out.push(be);
   return out;
 }
-function applyElementalOnHit(p, st, target, isBoss, crit, flags) {
+function elementalStatusOnHit(p, st, target) {
   if (hasEl(st, 'cinderEdge')) applyBurn(p, target, 1, BURN_DUR);
-  if (hasEl(st, 'rimeTouch')) applyChill(p, target, 2);
-  if (flags.tide) healPlayerBy(p, 2, 'TIDECALL');
+  if (hasEl(st, 'rimeTouch')) applyChill(p, target, rimeChillDur(st));
+}
+function rimeChillDur(st) { return hasRuneUp(st, 'rimeTouch') ? 3 : 2; }
+function tideHealOnHit(p, st, flags) {
+  if (!hasEl(st, 'tidecall') || !flags || !flags.tide) return;
+  healPlayerBy(p, hasRuneUp(st, 'tidecall') ? 3 : 2, 'TIDECALL');
+}
+function stormOnHit(p, st, target, flags) {
+  if (flags && flags.storm) stormCallStrike(p, st, target, target.x, target.y);
+}
+function thunderheadOnCrit(p, st, target, crit) {
+  if (crit && hasEl(st, 'thunderhead')) thunderheadStrike(p, st, target);
+}
+function applyElementalOnHit(p, st, target, isBoss, crit, flags) {
+  elementalStatusOnHit(p, st, target);
+  tideHealOnHit(p, st, flags);
   recordElementHit(p, target);
   checkSteamBurst(p, st, target);
-  if (flags.storm) stormCallStrike(p, st, target, target.x, target.y);
-  if (crit && hasEl(st, 'thunderhead')) thunderheadStrike(p, st, target);
+  stormOnHit(p, st, target, flags);
+  thunderheadOnCrit(p, st, target, crit);
 }
 
 function applyFreeze(p, target, isBoss) {
@@ -2702,18 +2825,19 @@ function applyFreeze(p, target, isBoss) {
   sparkBurst(target.x, target.y - (isBoss ? 82 : 48), '#8fd8ff', 10, 260);
   addFloating(target.x, target.y - (isBoss ? 190 : 120), 'FROZEN', '#8fd8ff', 22, 800, .65);
 }
-function faultLineStagger(target) {
+function faultLineStagger(target, dur) {
+  const t = dur || .35;
   if (target.attackTg) target.attackTg.dead = true;
   target.attackTg = null; target.state = 'idle'; target.stateT = 0; target.moving = false;
-  target.staggerT = Math.max(target.staggerT || 0, .35);
-  target.cd = Math.max(target.cd || 0, .35);
+  target.staggerT = Math.max(target.staggerT || 0, t);
+  target.cd = Math.max(target.cd || 0, t);
 }
 function applyQuagmire(target, isBoss) {
   target.quagT = Math.max(target.quagT || 0, 2);
   if (!isBoss) { target.quagSlow = true; addFloating(target.x, target.y - 112, 'QUAGMIRE', '#5fe0c8', 19, 700, .5); }
 }
 function knockbackFault(st, target, isBoss) {
-  if (hasEl(st, 'faultLine') && !isBoss) faultLineStagger(target);
+  if (hasEl(st, 'faultLine') && !isBoss) faultLineStagger(target, hasRuneUp(st, 'faultLine') ? .45 : .35);
 }
 function knockbackMolten(p, st, target) {
   if (!hasSyn(st, 'moltenCore') || !((target.burnT || 0) > 0)) return;
@@ -2732,6 +2856,232 @@ function applyKnockbackCombos(p, st, target, isBoss) {
   knockbackMolten(p, st, target);
   knockbackPermafrost(p, st, target, isBoss);
   knockbackQuagmire(st, target, isBoss);
+}
+
+/* ------------------------------------------------------------
+   COMBO SURGES (Round 23)
+   The first time a Rune Combo turns on in a run, each pair fires one
+   burst from the approved table, then stays active. The host owns the
+   fired list and syncs it; the save keeps it across reloads.
+   ------------------------------------------------------------ */
+function surgeBanner(name, text) {
+  const b = { type: 'surge', kicker: 'COMBO SURGE', title: name, sub: text, age: 0, dur: 2.4 };
+  if (!Array.isArray(game.bannerQueue)) game.bannerQueue = [];
+  if (game.banner && game.banner.type !== 'surge') game.bannerQueue.unshift(b);
+  else if (game.banner) game.bannerQueue.push(b);
+  else game.banner = b;
+}
+function surgeFxShake() {
+  game.shake = Math.max(game.shake || 0, 8);
+  game.blockFlash = Math.max(game.blockFlash || 0, .22);
+}
+function staggerSurgeFoe(en, dur) {
+  if (!en.boss) { staggerFoe(en.t, dur); return; }
+  // Bosses have no stagger state: a short action stop is their stagger.
+  en.t.freezeT = Math.max(en.t.freezeT || 0, dur);
+  addFloating(en.t.x, en.t.y - 190, 'STAGGERED', '#9fb56b', 22, 800, .65);
+}
+function surgeFreezeFoe(p, e, dur) {
+  e.freezeT = Math.max(e.freezeT || 0, dur);
+  if (e.attackTg) e.attackTg.dead = true;
+  e.attackTg = null; e.state = 'idle'; e.stateT = 0; e.moving = false;
+  sparkBurst(e.x, e.y - 48, '#8fd8ff', 10, 260);
+  addFloating(e.x, e.y - 118, 'FROZEN', '#8fd8ff', 21, 800, .6);
+}
+const SURGE_EFFECT = {
+  steamBurst(p) {
+    let n = 0;
+    for (const en of elementAreaTargets(p.x, p.y, 180)) {
+      if (!elementTargetHittable(en.t)) continue;
+      if (dealElementDamage(p, en.t, en.boss, 30) > 0) n++;
+      applyChill(p, en.t, 3);
+    }
+    addSmoke(p.x, p.y - 34, '#d8f3ff', 10, 76);
+    sparkBurst(p.x, p.y - 38, '#8fd8ff', 16, 360);
+    spawnBurst('explosion', p.x, p.y - 34, { scale: 1.18, color: '#d8f3ff' });
+    addFloating(p.x, p.y - 132, 'STEAM SURGE', '#d8f3ff', 25, 800, .8);
+    surgeFxShake();
+    surgeBanner('STEAM BURST', Core.elementSurgeById('steamBurst').text);
+    return n;
+  },
+  wildfire(p) {
+    const targets = livingStormFoes(p.x, p.y).slice(0, 5);
+    let n = 0;
+    for (const en of targets) {
+      if (!elementTargetHittable(en.t)) continue;
+      stormBoltFx(en.t, en.boss);
+      if (dealElementDamage(p, en.t, en.boss, 20) > 0) { n++; applyBurn(p, en.t, 1, BURN_DUR); }
+    }
+    emberBurst(p.x, p.y - 44, '#e8612e', 14, 300);
+    spawnBurst('explosion', p.x, p.y - 34, { scale: 1.1, color: '#f2c94c' });
+    addFloating(p.x, p.y - 132, 'WILDFIRE SURGE', '#ffd27a', 25, 800, .8);
+    surgeFxShake();
+    surgeBanner('WILDFIRE', Core.elementSurgeById('wildfire').text);
+    return n;
+  },
+  moltenCore(p) {
+    let n = 0;
+    for (const en of elementAreaTargets(p.x, p.y, 160)) {
+      if (!elementTargetHittable(en.t)) continue;
+      if (dealElementDamage(p, en.t, en.boss, 25) > 0) n++;
+      pushFoeFromPoint(p, en.t, 120);
+    }
+    for (let i = 0; i < 3; i++) {
+      const a = i * TAU / 3 + .5;
+      addElementPatch('molten', p.x + Math.cos(a) * 90, p.y + Math.sin(a) * 90 * GYS, 60, 3, p, 8);
+    }
+    emberBurst(p.x, p.y - 36, '#e8612e', 18, 360);
+    addSmoke(p.x, p.y - 30, '#6b2a1a', 8, 70);
+    spawnBurst('explosion', p.x, p.y - 34, { scale: 1.45, color: '#e8612e' });
+    addFloating(p.x, p.y - 132, 'MOLTEN CORE SURGE', '#e8612e', 25, 800, .8);
+    surgeFxShake();
+    surgeBanner('MOLTEN CORE', Core.elementSurgeById('moltenCore').text);
+    return n;
+  },
+  scaldingMist(p) {
+    let n = 0;
+    healPlayerBy(p, 30, 'SCALDING MIST');
+    for (const en of elementAreaTargets(p.x, p.y, 160)) {
+      if (!elementTargetHittable(en.t)) continue;
+      if (dealElementDamage(p, en.t, en.boss, 15) > 0) n++;
+    }
+    addSmoke(p.x, p.y - 34, '#9fe6d8', 10, 78);
+    emberBurst(p.x, p.y - 40, '#e8612e', 12, 280);
+    addFloating(p.x, p.y - 132, 'SCALDING MIST SURGE', '#9fe6d8', 25, 800, .8);
+    surgeFxShake();
+    surgeBanner('SCALDING MIST', Core.elementSurgeById('scaldingMist').text);
+    return n;
+  },
+  blizzard(p) {
+    const all = livingStormFoes(p.x, p.y);
+    for (const en of all) applyChill(p, en.t, 4);
+    let n = 0;
+    for (const en of all.slice(0, 3)) {
+      if (!elementTargetHittable(en.t)) continue;
+      stormBoltFx(en.t, en.boss);
+      if (dealElementDamage(p, en.t, en.boss, 20) > 0) n++;
+    }
+    sparkBurst(p.x, p.y - 42, '#8fd8ff', 18, 320);
+    addSmoke(p.x, p.y - 36, '#bfeaff', 10, 80);
+    spawnBurst('explosion', p.x, p.y - 34, { scale: 1.2, color: '#8fd8ff' });
+    addFloating(p.x, p.y - 132, 'BLIZZARD SURGE', '#8fd8ff', 25, 800, .8);
+    surgeFxShake();
+    surgeBanner('BLIZZARD', Core.elementSurgeById('blizzard').text);
+    return n;
+  },
+  permafrost(p) {
+    let n = 0;
+    for (const e of enemies.slice()) {
+      if (!e || e.hp <= 0 || passiveEnemySpawnImmune(e)) continue;
+      if (!Core.inCircle(e.x, e.y, p.x, p.y, 200)) continue;
+      surgeFreezeFoe(p, e, 1.2);
+      pushFoeFromPoint(p, e, 80);
+      n++;
+    }
+    shardBurst(p.x, p.y - 34, '#8fd8ff', 16, 320);
+    addSmoke(p.x, p.y - 36, '#bfeaff', 8, 74);
+    addFloating(p.x, p.y - 132, 'PERMAFROST SURGE', '#8fd8ff', 25, 800, .8);
+    surgeFxShake();
+    surgeBanner('PERMAFROST', Core.elementSurgeById('permafrost').text);
+    return n;
+  },
+  blackIce(p) {
+    const targets = elementAreaTargets(p.x, p.y, 200);
+    for (const en of targets) addElementPatch('ice', en.t.x, en.t.y, 140, 4, p, 0);
+    healPlayerBy(p, 10, 'BLACK ICE');
+    shardBurst(p.x, p.y - 32, '#8fd8ff', 14, 280);
+    sparkBurst(p.x, p.y - 40, '#5fe0c8', 10, 240);
+    addFloating(p.x, p.y - 132, 'BLACK ICE SURGE', '#8fd8ff', 25, 800, .8);
+    surgeFxShake();
+    surgeBanner('BLACK ICE', Core.elementSurgeById('blackIce').text);
+    return targets.length;
+  },
+  earthshock(p) {
+    let n = 0;
+    for (const en of elementAreaTargets(p.x, p.y, 220)) {
+      if (!elementTargetHittable(en.t)) continue;
+      if (dealElementDamage(p, en.t, en.boss, 15) > 0) n++;
+      pushFoeFromPoint(p, en.t, 140);
+      staggerSurgeFoe(en, .8);
+    }
+    shardBurst(p.x, p.y - 30, '#9fb56b', 18, 360);
+    addSmoke(p.x, p.y - 28, '#5a4a32', 10, 82);
+    spawnBurst('explosion', p.x, p.y - 32, { scale: 1.35, color: '#9fb56b' });
+    addFloating(p.x, p.y - 132, 'EARTHSHOCK SURGE', '#9fb56b', 25, 800, .8);
+    surgeFxShake();
+    surgeBanner('EARTHSHOCK', Core.elementSurgeById('earthshock').text);
+    return n;
+  },
+  tempest(p) {
+    let hit = 0;
+    for (const en of livingStormFoes(p.x, p.y).slice(0, 6)) {
+      if (!elementTargetHittable(en.t)) continue;
+      stormBoltFx(en.t, en.boss);
+      if (dealElementDamage(p, en.t, en.boss, 18) > 0) hit++;
+    }
+    if (hit > 0) healPlayerBy(p, hit * 2, 'TEMPEST');
+    sparkBurst(p.x, p.y - 42, '#f2c94c', 16, 340);
+    spawnBurst('explosion', p.x, p.y - 34, { scale: 1.15, color: '#5fe0c8' });
+    addFloating(p.x, p.y - 132, 'TEMPEST SURGE', '#5fe0c8', 25, 800, .8);
+    surgeFxShake();
+    surgeBanner('TEMPEST', Core.elementSurgeById('tempest').text);
+    return hit;
+  },
+  quagmire(p) {
+    const all = livingStormFoes(p.x, p.y);
+    for (const en of all) en.t.quagSurgeT = Math.max(en.t.quagSurgeT || 0, 4);
+    healPlayerBy(p, 8, 'QUAGMIRE');
+    addSmoke(p.x, p.y - 30, '#5fe0c8', 12, 86);
+    sparkBurst(p.x, p.y - 40, '#9fb56b', 12, 280);
+    addFloating(p.x, p.y - 132, 'QUAGMIRE SURGE', '#5fe0c8', 25, 800, .8);
+    surgeFxShake();
+    surgeBanner('QUAGMIRE', Core.elementSurgeById('quagmire').text);
+    return all.length;
+  }
+};
+function fireComboSurge(p, id) {
+  if (!p || p.dead) return 0;
+  const fn = SURGE_EFFECT[id];
+  return fn ? fn(p) : 0;
+}
+function activeComboIdsForPlayer(p) {
+  return Core.activeSynergies((p && p.upgrades) || []).filter(s => s.elementCombo).map(s => s.id);
+}
+function queueFreshSurges(p, fresh) {
+  let delay = .28;
+  for (const id of fresh) {
+    if (surgeQueue.some(q => q && q.p === p && q.id === id)) continue;
+    surgeQueue.push({ p: p, id: id, t: delay });
+    delay += .55;
+  }
+}
+function shouldSaveSurges(p) { return net.mode === 'solo' && p === players[0] && game.practice == null; }
+function recordNewComboSurges(p) {
+  if (!p) return [];
+  const fired = cleanSurgeList(p.firedSurges);
+  const fresh = activeComboIdsForPlayer(p).filter(id => fired.indexOf(id) === -1);
+  if (!fresh.length) { p.firedSurges = fired; return []; }
+  p.firedSurges = fired.concat(fresh);
+  queueFreshSurges(p, fresh);
+  if (shouldSaveSurges(p)) {
+    save.surges = cleanSurgeList(p.firedSurges);
+    writeSave();
+  }
+  return fresh;
+}
+function updatePendingSurges(dt) {
+  if (net.mode === 'guest' || !surgeQueue.length) return;
+  for (let i = surgeQueue.length - 1; i >= 0; i--) {
+    const q = surgeQueue[i];
+    if (!q || !q.p || q.p.dead) { surgeQueue.splice(i, 1); continue; }
+    q.t -= dt;
+    if (q.t > 0) continue;
+    // Hold the burst until a fight target is present, so a surge picked
+    // before a boss intro lands when the arena is live.
+    if (!livingStormFoes(q.p.x, q.p.y).length) continue;
+    fireComboSurge(q.p, q.id);
+    surgeQueue.splice(i, 1);
+  }
 }
 
 function addElementPatch(kind, x, y, r, dur, owner, dps) {
@@ -2808,21 +3158,27 @@ function drawElementPatches(c) {
 function tickEnemyStatusTimers(e, dt) {
   if (e.chillT > 0) { e.chillT = Math.max(0, e.chillT - dt); if (e.chillT <= 0) e.chillSlow = 1; }
   if (e.quagT > 0) e.quagT = Math.max(0, e.quagT - dt);
+  if (e.quagSurgeT > 0) e.quagSurgeT = Math.max(0, e.quagSurgeT - dt);
   if (e.freezeT > 0) e.freezeT = Math.max(0, e.freezeT - dt);
 }
 function tickBossStatusTimers(b, dt) {
   if (b.chillT > 0) { b.chillT = Math.max(0, b.chillT - dt); if (b.chillT <= 0) b.chillSlow = 1; }
   if (b.quagT > 0) b.quagT = Math.max(0, b.quagT - dt);
+  if (b.quagSurgeT > 0) b.quagSurgeT = Math.max(0, b.quagSurgeT - dt);
   if (b.freezeT > 0) b.freezeT = Math.max(0, b.freezeT - dt);
   b.steamCd = Math.max(0, (b.steamCd || 0) - dt);
 }
 function enemyActionSlow(e) {
   let m = 1;
   if ((e.chillT || 0) > 0) m *= e.chillSlow || .8;
-  if ((e.quagT || 0) > 0) m *= .7;
+  if ((e.quagSurgeT || 0) > 0) m *= .6;
+  else if ((e.quagT || 0) > 0) m *= .7;
   return m;
 }
-function bossActionSlow(b) { return (b.chillT || 0) > 0 ? (b.chillSlow || .9) : 1; }
+function bossActionSlow(b) {
+  const ice = (b.chillT || 0) > 0 ? (b.chillSlow || .9) : 1;
+  return (b.quagSurgeT || 0) > 0 ? ice * .6 : ice;
+}
 
 function addBlackIceOnDash(p) {
   if (hasSyn(p && p.stats, 'blackIce')) addElementPatch('ice', p.x, p.y, 70, 2, p, 0);
@@ -4333,15 +4689,35 @@ function passiveEnemyVisual(p, e, d, col, heavy) {
   passiveHitFx(e.x, e.y - 46, col, heavy ? 6 : 4, !!heavy);
   if (p && p.isLocal) Sound.sfx('passiveHit', { gain: heavy ? .50 : .34, rate: heavy ? .92 : 1.08 });
 }
+/* Art hits count as the player's hits for every elemental boon and Rune
+   Combo, but never for Temper Bonds or Temper counters. */
+function artElementalHit(p, target, isBoss) {
+  const st = p && p.stats;
+  if (!st || !st.elements || !target) return;
+  p.elemHits = (p.elemHits || 0) + 1;
+  const flags = { storm: !!(hasEl(st, 'stormCall') && p.elemHits % 5 === 0), tide: !!(hasEl(st, 'tidecall') && p.elemHits % 8 === 0) };
+  applyElementalOnHit(p, st, target, isBoss, false, flags);
+}
+function elementIdsForPlayer(p) {
+  return Core.elementPresence ? Core.elementPresence((p && p.upgrades) || []) : [];
+}
+function parseElementIds(raw) {
+  const list = Array.isArray(raw) ? raw : String(raw || '').split(',');
+  const out = [];
+  for (const id of list) if (Core.ELEMENTS[id] && out.indexOf(id) === -1) out.push(id);
+  return out;
+}
 function passiveDamageEnemy(p, e, dmg, kb, heavy) {
   if (!e || e.hp <= 0) return 0;
-  const d = Math.max(1, Math.round(dmg));
+  const scaled = p && p.stats ? dmg * elementHitMul(p.stats, e) : dmg;
+  const d = Math.max(1, Math.round(scaled));
   scoreMeleeHit(d, 4);
   const dealt = Math.min(d, e.hp);
   e.hp = Math.max(0, e.hp - d);
   recordPlayerDamage(p, dealt);
   e.flashT = Math.max(e.flashT || 0, .09);
   passiveEnemyVisual(p, e, d, passiveFloatingColor(p), heavy);
+  artElementalHit(p, e, false);
   if (e.hp <= 0) { killEnemy(e); return dealt; }
   if (kb > 0) passiveKnockback(p, e, kb, false);
   return dealt;
@@ -4359,6 +4735,7 @@ function passiveBossAfterHit(p, b, kb) {
 }
 function passiveDamageBoss(p, b, dmg, kb, heavy) {
   if (!b || b.hp <= 0 || b.state === 'intro' || bossTfImmune(b)) return 0;
+  dmg = artElementDamage(p, dmg, b);
   const finalDmg = bossTransformDamage(b, Math.max(1, Math.round(dmg)));
   if (finalDmg <= 0) { checkPhase(b); return 0; }
   scoreMeleeHit(finalDmg, 8);
@@ -4367,8 +4744,13 @@ function passiveDamageBoss(p, b, dmg, kb, heavy) {
   recordPlayerDamage(p, dealt);
   b.flashT = Math.max(b.flashT || 0, .09);
   passiveBossVisual(p, b, finalDmg, passiveFloatingColor(p), heavy);
+  artElementalHit(p, b, true);
   passiveBossAfterHit(p, b, kb);
   return dealt;
+}
+function artElementDamage(p, dmg, target) {
+  if (!p || !p.stats) return dmg;
+  return dmg * elementHitMul(p.stats, target);
 }
 function passiveBossAvailable(b, hitIds) {
   if (!b || b.hp <= 0 || b.state === 'intro' || b.state === 'dying' || bossTfImmune(b)) return false;
@@ -4412,6 +4794,7 @@ function spawnPassiveProjectile(p, ps, target) {
   const at = passiveSpawnPoint(p, ang);
   const pr = takePassiveProj();
   pr.owner = p; pr.ownerId = p.netId; pr.id = ps.id; pr.fx = ps.fx; pr.color = ps.color; pr.tint = ps.tint || null;
+  pr.els = elementIdsForPlayer(p);
   pr.x = at.x; pr.y = at.y; pr.ang = ang; pr.target = target;
   pr.speed = PASSIVE_PROJ_SPEED[ps.id] || 550; pr.turnRate = 8.5;
   pr.range = ps.range; pr.damage = ps.damage; pr.knockback = ps.knockback;
@@ -4561,6 +4944,12 @@ function tickPassiveZone(p, pz) {
   passiveZoneEnemyPass(p, pz);
   passiveZoneBossPass(p, pz);
   if (p.isLocal && pz.color) addParticle({ x: p.x + rand(-12, 12), y: p.y + rand(-4, 4), vx: 0, vy: -24, life: .28, size: 3, color: pz.color, shape: 'spark', grav: 0, drag: 2 });
+  const els = elementIdsForPlayer(p);
+  for (const id of els) {
+    if (Math.random() > .55) continue;
+    const el = Core.ELEMENTS[id];
+    addParticle({ x: p.x + rand(-pz.radius, pz.radius), y: p.y + rand(-pz.radius * .35, pz.radius * .35), vx: rand(-8, 8), vy: -rand(14, 32), life: .38, size: 3, color: el ? el.color : '#f2e6cc', shape: 'spark', grav: 0, drag: 1.5 });
+  }
 }
 function passiveZoneFor(p) {
   if (!p || p.dead) return null;
@@ -4570,6 +4959,7 @@ function syncPassiveZoneView(p, pz) {
   let v = p.passiveZoneView;
   if (!v) { v = {}; p.passiveZoneView = v; }
   v.owner = p.netId; v.id = pz.id; v.x = p.x; v.y = p.y; v.r = pz.radius; v.pulse = p.passiveZonePulse || 0; v.color = pz.color;
+  v.els = elementIdsForPlayer(p);
   return v;
 }
 function updatePassiveZoneForPlayer(p, dt) {
@@ -4874,7 +5264,6 @@ function finishBossDeath(b) {
    UPGRADE PHASE — pick one boon after each boss
    ------------------------------------------------------------ */
 function bossUpgradeOfferable(id, doneMapped) {
-  if (Core.elementBoonDef(id)) return false;
   if (Core.passiveBoonIs(id)) return true;
   return doneMapped.indexOf(id) === -1;
 }
@@ -4908,7 +5297,8 @@ function beginUpgradePhase() {
   const waveKind = game.upgradeKind === 'wave';
   if (!waveKind) game.upgradeKind = 'boss';
   game.state = 'upgrade';
-  // Every player draws their own three cards from their own class pool.
+  // Wave picks draw one Temper, one Art and one Rune; boss rewards keep
+  // three gold upgrade rows that may target a Temper, an Art or a Rune.
   for (const p of players) {
     p.upgradePick = null;
     p.upgradeChoices = rollUpgradesFor(p, 3);
@@ -5069,6 +5459,7 @@ function renderUpgradeHeader(lp, weapon, cls) {
     upgradePool.innerHTML = `<span class="up-chip up-chip-class">${escapeHtml(cls.name)}</span>` +
       `<span class="up-chip up-chip-weapon">${escapeHtml(weapon.label)}</span>` + synChip;
   }
+  if (upgradeLegendEl) upgradeLegendEl.innerHTML = familyLegendHtml(lp);
   upgradeKicker.textContent = upgradeHeaderKicker();
   upgradeSub.textContent = upgradeHeaderSub();
   renderUpgradeSynergies(lp);
@@ -5110,14 +5501,15 @@ function passiveUpgradeOptionHtml(id, i, lp, weapon, lpPicked) {
   const nm = boonName(u, weapon);
   const cur = Core.passiveBoonStats(baseId, owned);
   const card = passiveCardData(baseId, owned + 1);
-  return upgradeCardOpenHtml(i, lpPicked, mine, u.color, ' boon-upgrade passive-card passive-upgrade', `UPGRADE OF ${nm} · BOSS REWARD · ADDS ONE STACK`) +
+  return upgradeCardOpenHtml(i, lpPicked, mine, u.color, ' boon-upgrade passive-card passive-upgrade family-art', `UPGRADE OF ${nm} · BOSS REWARD · ADDS ONE STACK`) +
     `<span class="upgrade-key">${i + 1}</span>` +
     `<span class="upgrade-bar"></span>` +
     `<span class="upgrade-rune">${boonIconHtml(u, weapon)}</span>` +
     `<span class="upgrade-info">` +
       `<span class="upgrade-name">${passiveNameHtml(nm, owned + 1)} <i class="upgrade-plus">UPGRADED</i></span>` +
-      `<span class="upgrade-kind upgrade-own">BOSS UPGRADE · PASSIVE BOON · ADD ONE STACK</span>` +
+      `<span class="upgrade-kind upgrade-own">ART · BOSS UPGRADE · ADD ONE STACK</span>` +
       `<span class="upgrade-desc upgrade-flavour">${escapeHtml(boonFlavourFor(baseId))}</span>` +
+      elementTouchHtml(lp) +
     `</span>` +
     `<span class="upgrade-values">` +
       `<span class="upgrade-now">CURRENT · ${escapeHtml(passiveNowText(cur))}</span>` +
@@ -5129,9 +5521,10 @@ function passiveUpgradeOptionHtml(id, i, lp, weapon, lpPicked) {
     `<span class="upgrade-cta">UPGRADE</span>` +
   `</button>`;
 }
-function passiveNameHtml(nm, offered) {
+function passiveNameHtml(nm, offered, showTag) {
   const stack = offered >= 2 ? ` <i class="upgrade-plus upgrade-stack-num" aria-label="stack ${offered}">${trialNumeral(offered)}</i>` : '';
-  return `${escapeHtml(nm)}${stack} <i class="upgrade-plus upgrade-passive-tag">PASSIVE</i>`;
+  const tag = showTag === false ? '' : ' <i class="upgrade-plus upgrade-passive-tag">PASSIVE</i>';
+  return `${escapeHtml(nm)}${stack}${tag}`;
 }
 function passiveNowLineHtml(id, owned) {
   if (!owned) return '';
@@ -5149,14 +5542,16 @@ function passiveOptionHtml(id, i, lp, weapon, lpPicked) {
   const card = passiveCardData(id, offered);
   if (!card) return '';
   const nowHtml = passiveNowLineHtml(id, owned);
-  return upgradeCardOpenHtml(i, lpPicked, mine, u.color, ' passive-card' + upgradeCardSynergyClass(myList, id), '') +
+  const touch = elementTouchHtml(lp);
+  return upgradeCardOpenHtml(i, lpPicked, mine, u.color, ' passive-card family-art' + (touch ? ' rune-touched' : '') + upgradeCardSynergyClass(myList, id), '') +
     `<span class="upgrade-key">${i + 1}</span>` +
     `<span class="upgrade-bar"></span>` +
     `<span class="upgrade-rune">${boonIconHtml(u, weapon)}</span>` +
     `<span class="upgrade-info">` +
-      `<span class="upgrade-name">${passiveNameHtml(nm, offered)}</span>` +
-      `<span class="upgrade-kind upgrade-own passive-kind">${escapeHtml(passiveKindText(card.stats))}</span>` +
+      `<span class="upgrade-name">${passiveNameHtml(nm, offered, false)}</span>` +
+      `<span class="upgrade-kind upgrade-own passive-kind">${escapeHtml(passiveKindText(card.stats, owned))}</span>` +
       `<span class="upgrade-desc upgrade-flavour">${escapeHtml(boonFlavourFor(id))}</span>` +
+      touch +
     `</span>` +
     `<span class="upgrade-values">` +
       nowHtml +
@@ -5167,6 +5562,16 @@ function passiveOptionHtml(id, i, lp, weapon, lpPicked) {
     `</span>` +
     upgradeCtaHtml(mine, i) +
   `</button>`;
+}
+function bossUpgradeKindHtml(baseId, owned) {
+  const elDef = Core.elementBoonDef(baseId), fam = boonFamilyOf(baseId);
+  if (elDef) return `RUNE · ${Core.ELEMENTS[elDef.element].name} · BOSS UPGRADE · UPGRADED`;
+  if (fam === 'temper') return `TEMPER · BOSS UPGRADE · YOUR ×${owned} STACKS`;
+  return `BOSS UPGRADE · YOUR ×${owned} STACKS`;
+}
+function bossUpgradeExtra(baseId) {
+  const elDef = Core.elementBoonDef(baseId);
+  return (elDef ? ' boon-upgrade element-card' : ' boon-upgrade') + familyRowClass(baseId);
 }
 function upgradeFormOptionHtml(id, i, lp, weapon, lpPicked) {
   const baseId = id.slice(3), u = UPGRADE_BY_ID[baseId], ud = boonUpgradeDef(baseId);
@@ -5179,13 +5584,18 @@ function upgradeFormOptionHtml(id, i, lp, weapon, lpPicked) {
   const cur = boonDesc(u, weapon, owned);
   const next = typeof ud.desc === 'function' ? ud.desc(weapon) : ud.desc;
   const plate = boonUpgradePlateFor(baseId, next);
-  return upgradeCardOpenHtml(i, lpPicked, mine, u.color, ' boon-upgrade', `UPGRADE OF ${nm} · BOSS REWARD · PERMANENT UPGRADE`) +
+  const elDef = Core.elementBoonDef(baseId);
+  const color = familyRowColor(baseId, u);
+  const extra = bossUpgradeExtra(baseId);
+  const kind = bossUpgradeKindHtml(baseId, owned);
+  const name = elDef ? `${escapeHtml(nm)}${elementChipHtml(elDef)}` : escapeHtml(nm);
+  return upgradeCardOpenHtml(i, lpPicked, mine, color, extra, `UPGRADE OF ${nm} · BOSS REWARD · PERMANENT UPGRADE`) +
     `<span class="upgrade-key">${i + 1}</span>` +
     `<span class="upgrade-bar"></span>` +
     `<span class="upgrade-rune">${boonIconHtml(u, weapon)}</span>` +
     `<span class="upgrade-info">` +
-      `<span class="upgrade-name">${escapeHtml(nm)} <i class="upgrade-plus">UPGRADED</i></span>` +
-      `<span class="upgrade-kind upgrade-own">BOSS UPGRADE · YOUR ×${owned} STACKS</span>` +
+      `<span class="upgrade-name">${name} <i class="upgrade-plus">UPGRADED</i></span>` +
+      `<span class="upgrade-kind upgrade-own">${escapeHtml(kind)}</span>` +
       `<span class="upgrade-desc upgrade-flavour">${escapeHtml(boonFlavourFor(baseId))}</span>` +
     `</span>` +
     `<span class="upgrade-values">` +
@@ -5213,17 +5623,21 @@ function upgradeOptionHtml(id, i, lp, weapon, lpPicked) {
   const near = synergiesFinishingFor(myList, id);
   const active = synergyNamesForBoon(myList, id);
   const parts = elementCardPartsFor(id, nm, myList, near, active, owned, weapon, total);
-  return upgradeCardOpenHtml(i, lpPicked, mine, u.color, parts.extra, upgradeRowTitle(near)) +
+  const elDef = Core.elementBoonDef(id);
+  const color = familyRowColor(id, u);
+  const kind = parts.kind || `<span class="upgrade-kind upgrade-own">${escapeHtml(stackRailText('TEMPER', 'WEAPON BOON', owned))}</span>`;
+  const extra = familyRowClass(id) + parts.extra;
+  return upgradeCardOpenHtml(i, lpPicked, mine, color, extra, upgradeRowTitle(near)) +
     `<span class="upgrade-key">${i + 1}</span>` +
     `<span class="upgrade-bar"></span>` +
     `<span class="upgrade-rune">${boonIconHtml(u, weapon)}</span>` +
     `<span class="upgrade-info">` +
       `<span class="upgrade-name">${parts.name}</span>` +
-      parts.kind +
+      kind +
       `<span class="upgrade-desc upgrade-flavour">${escapeHtml(boonFlavourFor(id))}</span>` +
     `</span>` +
     `<span class="upgrade-values">` +
-      (Core.elementBoonDef(id) ? '' : upgradeNowLine(owned, now)) +
+      runeUpgradeLineHtml(near, active) + upgradeExtraNowHtml(elDef, owned, now) +
       `<span class="upgrade-plate">` +
         `<span class="upgrade-plate-head"><b class="upgrade-plate-big">${escapeHtml(parts.plate.big)}</b><span class="upgrade-plate-label">${escapeHtml(parts.plate.label)}</span></span>` +
         `<span class="upgrade-plate-detail upgrade-desc">${escapeHtml(parts.plate.detail)}</span>` +
@@ -5408,6 +5822,7 @@ function applyPickedUpgrades() {
     if (p.upgradePick) {
       markBoonPicked(p, p.upgradePick);
       applyUpgrade(p, p.upgradePick);
+      if (typeof recordNewComboSurges === 'function' && net.mode !== 'guest') recordNewComboSurges(p);
       if (p === local) keptPick = p.upgradePick;
     }
     p.upgradePick = null;
@@ -5508,7 +5923,7 @@ function resetPlayerAtSpawn(p) {
   p.slideX = 0; p.slideY = 0;
   p.charging = false; p.chargeT = 0; p.chargeHoldT = 0; p.chargeReadyT = 0; p.chargeExpiredHold = false; p.stam = STAM_MAX; p.stamDelay = 0; p.tapQueued = 0;
   p.blocking = false; p.blockT = 0; p.blockHitT = 0; p.blockBroken = false;
-  p.meleeHits = 0; p.doomT = 0; p.hideBlockCd = 0; p.bulwarkUsed = false; p.dashHitIds = {};
+  p.meleeHits = 0; p.elemHits = 0; p.doomT = 0; p.hideBlockCd = 0; p.bulwarkUsed = false; p.dashHitIds = {};
   p.netMove.x = 0; p.netMove.y = 0; p.netAtk = false; p.netPrevAtk = false; p.netBlk = false; p.netDash = false; p.netAim = -Math.PI / 2;
 }
 
@@ -5636,6 +6051,7 @@ function resetStartRunState(prac) {
   game.stageActive = false; game.stageClearT = 0; game.stageTotal = 0; game.stageKilled = 0; game.stageWave = 0;
   game.stageRespawnsLeft = 0; game.stageScheduledLeft = 0; game.stageSpawnT = 0; game.stageSpawnSeq = 0;
   game.banner = null; game.bannerQueue = [];
+  surgeQueue = [];
   particles = []; projectiles = []; telegraphs = []; rings = []; texts = []; afterimages = []; netFx = []; bursts = []; enemies = []; pickups = []; if (typeof clearPassiveEffects === 'function') clearPassiveEffects(); clearBlood();
   game.damage = emptyBoard(); game.fightDamage = emptyBoard(); game.fightBoard = null;
 }
@@ -5652,9 +6068,11 @@ function prepareSoloStartPlayer(p) {
   p.name = save.name || cls.name;
   p.upgrades = save.upgrades.slice();
   p.boonUpgrades = Array.isArray(save.boonUpgrades) ? save.boonUpgrades.slice() : [];
+  p.firedSurges = cleanSurgeList(save.surges);
   seedPlayerBoonHistory(p);
   p.stats = statsFor(p.upgrades, p.classId, p.boonUpgrades);
   p.maxHp = 100 + p.stats.hp; p.hp = p.maxHp; p.upgradePick = null; p.upgradeChoices = null; p.counterT = 0;
+  if (typeof recordNewComboSurges === 'function') recordNewComboSurges(p);
 }
 function prepareOtherStartPlayer(p) {
   if (!Array.isArray(p.upgrades)) p.upgrades = [];
@@ -7859,6 +8277,8 @@ function updateGame(dt) {
   tickGameCombo(dt);
   updateCombatPlayers(dt);
   if (game.state !== 'playing') return;
+  updatePendingSurges(dt);
+  if (game.state !== 'playing') return;
   updateHazardsFrame(dt);
   if (game.state !== 'playing') return;
   updateFieldFrame(dt);
@@ -8426,7 +8846,10 @@ function onMultiplayerModeClick(e) {
 }
 
 function hideAllOverlays() {
-  if (typeof hideSettingsPanel === 'function') hideSettingsPanel();
+  try {
+    hideSettingsPanel();
+    sagaEl.classList.add('hidden');
+  } catch (err) { /* helper or overlay not present in a stripped test sandbox */ }
   menuEl.classList.add('hidden');
   if (typeof multiplayerEl !== 'undefined') multiplayerEl.classList.add('hidden');
   if (endRunConfirmEl) endRunConfirmEl.classList.add('hidden');
@@ -10071,7 +10494,7 @@ function snapEnemy(e) {
     i: e.id, k: e.kind, x: r1(e.x), y: r1(e.y), hp: r1(e.hp), mhp: e.maxHp, fx: e.faceX, st: e.state,
     stt: r2(e.stateT), mv: e.moving ? 1 : 0, wt: r2(e.walkT), fl: r2(e.flashT), sd: r2(e.seed || 0), sp: r2(e.spawnT || 0),
     kx: r1(e.pushX || 0), ky: r1(e.pushY || 0), bu: r2(e.burnT), bs: r2(e.burnStacks), ch: r2(e.chillT), cs: r2(e.chillSlow || 1),
-    fz: r2(e.freezeT), qg: r2(e.quagT), sc: r2(e.steamCd)
+    fz: r2(e.freezeT), qg: r2(e.quagT), qs: r2(e.quagSurgeT), sc: r2(e.steamCd)
   };
 }
 
@@ -10093,6 +10516,7 @@ function addSnapPlayerFull(o, p) {
   o.bs = p.boonsSeen || [];
   o.bp = p.boonsPicked || [];
   o.bu = p.boonUpgrades || [];
+  o.surge = p.firedSurges || [];
 }
 /** @param {object} p player (host or guest) @param {boolean} full include slow-changing fields (boons, picks, choices) @returns {object} wire record */
 function snapPlayer(p, full) {
@@ -10120,7 +10544,7 @@ function snapBoss(b) {
     bl: Math.round(b.breathLen), bh: r2(b.breathHalf), mt: r2(b.moveT),
     cdv: b.chargeDir ? [r2(b.chargeDir.x), r2(b.chargeDir.y)] : null,
     kx: r1(b.pushX || 0), ky: r1(b.pushY || 0), bu: r2(b.burnT), bs: r2(b.burnStacks), ch: r2(b.chillT), cs: r2(b.chillSlow || 1),
-    fz: r2(b.freezeT), qg: r2(b.quagT), sc: r2(b.steamCd)
+    fz: r2(b.freezeT), qg: r2(b.quagT), qs: r2(b.quagSurgeT), sc: r2(b.steamCd)
   };
 }
 
@@ -10162,13 +10586,14 @@ function snapProjectile(p) {
 function snapPassiveProjectile(pr) {
   return {
     x: r1(pr.x), y: r1(pr.y), an: r2(pr.ang), fx: pr.fx, c: pr.color || null, tn: pr.tint || null,
-    a: r2(pr.age || 0), sd: r2(pr.seed || 0), r: pr.r || PASSIVE_HIT_R, id: pr.id || ''
+    a: r2(pr.age || 0), sd: r2(pr.seed || 0), r: pr.r || PASSIVE_HIT_R, id: pr.id || '',
+    el: Array.isArray(pr.els) ? pr.els.join(',') : ''
   };
 }
 
 /** @param {object} z passive damage zone @returns {object} */
 function snapPassiveZone(z) {
-  return { o: z.owner, id: z.id, x: r1(z.x), y: r1(z.y), r: r1(z.r), pu: r2(z.pulse || 0) };
+  return { o: z.owner, id: z.id, x: r1(z.x), y: r1(z.y), r: r1(z.r), pu: r2(z.pulse || 0), el: Array.isArray(z.els) ? z.els.join(',') : '' };
 }
 
 /** @param {object} k health pickup @returns {object} */
@@ -10247,7 +10672,7 @@ function buildSnapshot(full) {
 let structSigBuf = '';
 function snapSigList(list) { return list ? list.join(',') : ''; }
 function snapSigCore(p) {
-  return [p.netId, p.slot, p.name, p.classId || '', snapSigList(p.upgrades), snapSigList(p.boonUpgrades), p.upgradePick || '', snapSigList(p.upgradeChoices)].join(':');
+  return [p.netId, p.slot, p.name, p.classId || '', snapSigList(p.upgrades), snapSigList(p.boonUpgrades), snapSigList(p.firedSurges), p.upgradePick || '', snapSigList(p.upgradeChoices)].join(':');
 }
 function snapSigBoonHistory(p) {
   return ':' + (p.boonsSeen ? p.boonsSeen.join(',') : '') + ':' + (p.boonsPicked ? p.boonsPicked.join(',') : '');
@@ -10785,6 +11210,7 @@ function applySnapPlayerIdentity(p, o, cls, pal, myId) {
   p.name = nm || cls.name; p.title = cls.role; p.color = pal.accent; p.palette = pal.art;
   p.weapon = WEAPONS[cls.weapon] || WEAPONS.unarmed;
   if (Array.isArray(o.bu)) p.boonUpgrades = Core.cleanBoonList(o.bu, UPGRADE_IDS);
+  if (Array.isArray(o.surge)) p.firedSurges = cleanSurgeList(o.surge);
   if (Array.isArray(o.up)) { p.upgrades = Core.cleanBoonList(o.up, UPGRADE_IDS); p.stats = statsFor(p.upgrades, p.classId, p.boonUpgrades); }
   else if (!Array.isArray(p.upgrades)) { p.upgrades = []; p.stats = statsFor(p.upgrades, p.classId, p.boonUpgrades); }
   p.isLocal = (o.i === myId); p.netIsRemote = false;
@@ -10929,7 +11355,7 @@ function applySnapshotBossFields(b, sb) {
   b.pushX = finiteOr(sb.kx, 0); b.pushY = finiteOr(sb.ky, 0);
   b.burnT = Math.max(0, finiteOr(sb.bu, 0)); b.burnStacks = Math.max(0, Math.min(3, Math.floor(finiteOr(sb.bs, 0))));
   b.chillT = Math.max(0, finiteOr(sb.ch, 0)); b.chillSlow = finiteOr(sb.cs, 1);
-  b.freezeT = Math.max(0, finiteOr(sb.fz, 0)); b.quagT = Math.max(0, finiteOr(sb.qg, 0)); b.steamCd = Math.max(0, finiteOr(sb.sc, 0));
+  b.freezeT = Math.max(0, finiteOr(sb.fz, 0)); b.quagT = Math.max(0, finiteOr(sb.qg, 0)); b.quagSurgeT = Math.max(0, finiteOr(sb.qs, 0)); b.steamCd = Math.max(0, finiteOr(sb.sc, 0));
   b.pendingRage = false;
   if (Array.isArray(b.events)) b.events.length = 0; else b.events = [];
 }
@@ -10960,7 +11386,7 @@ function applySnapEnemyFields(e, o) {
   e.pushX = finiteOr(o.kx, 0); e.pushY = finiteOr(o.ky, 0);
   e.burnT = Math.max(0, finiteOr(o.bu, 0)); e.burnStacks = Math.max(0, Math.min(3, Math.floor(finiteOr(o.bs, 0))));
   e.chillT = Math.max(0, finiteOr(o.ch, 0)); e.chillSlow = finiteOr(o.cs, 1);
-  e.freezeT = Math.max(0, finiteOr(o.fz, 0)); e.quagT = Math.max(0, finiteOr(o.qg, 0)); e.steamCd = Math.max(0, finiteOr(o.sc, 0));
+  e.freezeT = Math.max(0, finiteOr(o.fz, 0)); e.quagT = Math.max(0, finiteOr(o.qg, 0)); e.quagSurgeT = Math.max(0, finiteOr(o.qs, 0)); e.steamCd = Math.max(0, finiteOr(o.sc, 0));
 }
 function buildSnapEnemy(prevEnemies, o) {
   const kind = o.k === 'ranged' ? 'ranged' : 'melee';
@@ -11121,6 +11547,7 @@ function applySnapshotPassiveProjectiles(pp) {
     k.fx = typeof p.fx === 'string' ? p.fx : 'spell_icelance'; k.color = p.c ? snapColor(p.c, '#a9c4dc') : null;
     k.tint = p.tn ? snapColor(p.tn, '#c9655a') : null; k.age = Math.max(0, finiteOr(p.a, 0)); k.seed = finiteOr(p.sd, 0);
     k.r = Math.max(4, Math.min(64, finiteOr(p.r, PASSIVE_HIT_R))); k.id = typeof p.id === 'string' ? p.id : '';
+    k.els = parseElementIds(p.el);
     next.push(k);
   }
   releaseSnapTail(prev, n, snapPassiveProjFree);
@@ -11140,7 +11567,7 @@ function applySnapshotPassiveZones(pz) {
     n++;
     k.owner = finiteOr(z.o, 0); k.id = id; k.x = finiteOr(z.x, 0); k.y = finiteOr(z.y, 0);
     k.r = Math.max(10, Math.min(4096, finiteOr(z.r, 80))); k.pulse = Math.max(0, Math.min(1, finiteOr(z.pu, 0)));
-    k.color = Core.PASSIVE_BOONS[id].color;
+    k.color = Core.PASSIVE_BOONS[id].color; k.els = parseElementIds(z.el);
     next.push(k);
   }
   releaseSnapTail(prev, n, snapPassiveZoneFree);
@@ -11588,6 +12015,223 @@ function guestNetTick(now) {
   if (game.state === 'playing') guestSendInput(false);
 }
 
+/* ---- YOUR SAGA: read-only build overview in the pause menu ---- */
+function sagaBoardOpen() { return !!(sagaEl && !sagaEl.classList.contains('hidden')); }
+function sagaSweep(weapon) { return weapon || WEAPONS.sword; }
+function sagaElementChips(els) {
+  return els.map(id => {
+    const def = Core.ELEMENTS[id];
+    return `<span class="element-chip saga-element-chip" style="--el-col:${def.color}"><img class="element-sigil" src="${def.sigil}" alt="" width="16" height="16" draggable="false"><span>${escapeHtml(def.name)}</span></span>`;
+  }).join('');
+}
+function sagaTemperRowHtml(id, n, up, weapon) {
+  const u = UPGRADE_BY_ID[id];
+  const nm = boonName(u, weapon), total = boonDesc(u, weapon, n);
+  const desc = up ? `${total} · UPGRADED` : total;
+  const big = boonBasePlateFor(id, total).big;
+  const goldClass = up ? ' gold' : '';
+  const goldTag = up ? ' <em class="saga-gold-tag">GOLD</em>' : '';
+  return `<div class="saga-row saga-temper-row${goldClass}" data-boon="${escapeHtml(id)}">` +
+    `<span class="saga-row-ico">${boonIconHtml(u, weapon)}</span>` +
+    `<span class="saga-row-main"><b class="saga-row-name">${escapeHtml(nm)} <i class="saga-stack">×${n}</i>${goldTag}</b>` +
+    `<span class="saga-row-desc">${escapeHtml(desc)}</span></span>` +
+    `<span class="saga-row-val">${escapeHtml(big)}</span></div>`;
+}
+function sagaTempersFoot(n) {
+  if (n >= Core.TEMPER_BOON_IDS.length) return 'ALL TEMPERS CARRIED';
+  return `${n} TEMPER${n === 1 ? '' : 'S'} CARRIED · NEXT PICK OFFERS A NEW ONE`;
+}
+function sagaTemperCounts(p) {
+  const counts = {};
+  for (const id of p.upgrades || []) {
+    if (Core.TEMPER_BOON_IDS.indexOf(id) === -1) continue;
+    counts[id] = (counts[id] || 0) + 1;
+  }
+  return counts;
+}
+function sagaTempersHtml(p, weapon) {
+  const counts = sagaTemperCounts(p);
+  const ids = Core.TEMPER_BOON_IDS.filter(id => counts[id] > 0);
+  const upgraded = Array.isArray(p.boonUpgrades) ? p.boonUpgrades : [];
+  const rows = ids.map(id => sagaTemperRowHtml(id, counts[id], upgraded.indexOf(id) !== -1, weapon)).join('');
+  return `<section class="saga-col saga-col-temper"><h3 class="saga-col-title">TEMPERS</h3><div class="saga-col-sub">body &amp; weapon stats</div>` +
+    `<div class="saga-col-body">${rows || '<div class="saga-none">NO TEMPERS CARRIED</div>'}</div><div class="saga-col-foot">${escapeHtml(sagaTempersFoot(ids.length))}</div></section>`;
+}
+function sagaArtsHtml(p, weapon) {
+  const src = p.upgrades || [];
+  const arts = Core.classArtIds(p.classId);
+  const touch = elementTouchHtml(p);
+  const rows = arts.map(id => {
+    const def = Core.PASSIVE_BOONS[id], n = src.filter(x => x === id).length;
+    if (!n) {
+      const base = Core.passiveBoonStats(id, 1);
+      const kind = def.type === 'zone' ? 'DAMAGE ZONE' : 'HOMING PROJECTILE';
+      return `<div class="saga-row saga-art-row saga-art-open" data-boon="${escapeHtml(id)}">` +
+        `<span class="saga-row-ico">${boonIconHtml(UPGRADE_BY_ID[id], weapon)}</span>` +
+        `<span class="saga-row-main"><b class="saga-row-name">${escapeHtml(def.name)}</b>` +
+        `<span class="saga-row-desc">NOT TAKEN · ${escapeHtml(kind)} · ${escapeHtml(passiveNowText(base))}</span></span></div>`;
+    }
+    const ps = Core.passiveBoonStats(id, n);
+    const kind = def.type === 'zone' ? 'DAMAGE ZONE' : 'HOMING PROJECTILE';
+    return `<div class="saga-row saga-art-row${touch ? ' rune-touched' : ''}" data-boon="${escapeHtml(id)}">` +
+      `<span class="saga-row-ico">${boonIconHtml(UPGRADE_BY_ID[id], weapon)}</span>` +
+      `<span class="saga-row-main"><b class="saga-row-name">${escapeHtml(def.name)}</b>` +
+      `<span class="saga-row-sub">×${n} · ${escapeHtml(kind)}</span>` +
+      `<span class="saga-row-desc">${escapeHtml(passiveNowText(ps))}</span>` +
+      (touch ? `<span class="saga-art-touch">${touch}</span>` : '') + `</span></div>`;
+  }).join('');
+  return `<section class="saga-col saga-col-art"><h3 class="saga-col-title">ARTS</h3><div class="saga-col-sub">auto strikes</div>` +
+    `<div class="saga-col-body">${rows}</div><div class="saga-col-foot">ART HITS COUNT AS YOUR HITS FOR ELEMENTS &amp; COMBOS</div></section>`;
+}
+function sagaRunesHtml(p) {
+  const src = p.upgrades || [];
+  const counts = {}, heldEls = [];
+  for (const id of Core.ELEMENT_BOON_IDS) {
+    const n = src.filter(x => x === id).length;
+    if (!n) continue;
+    counts[id] = n;
+    const el = Core.elementBoonOf(id);
+    if (heldEls.indexOf(el) === -1) heldEls.push(el);
+  }
+  const upgraded = Array.isArray(p.boonUpgrades) ? p.boonUpgrades : [];
+  const rows = Core.ELEMENT_BOON_IDS.filter(id => counts[id] > 0).map(id => {
+    const def = Core.elementBoonDef(id), el = Core.ELEMENTS[def.element];
+    const up = upgraded.indexOf(id) !== -1;
+    const desc = up ? (RUNE_UPGRADE_DESC[id] || def.desc) : def.desc;
+    const goldTag = up ? ' <em class="saga-gold-tag">GOLD</em>' : '';
+    return `<div class="saga-rune-row${up ? ' gold' : ''}" data-boon="${escapeHtml(id)}" style="--el-col:${el.color}">` +
+      `<span class="saga-rune-sigil"><img src="${el.sigil}" alt="" width="16" height="16" draggable="false"><img src="${el.sigil}" alt="" width="24" height="24" draggable="false"></span>` +
+      `<span class="saga-rune-main"><b class="saga-rune-name">${escapeHtml(def.name)} <i class="saga-stack">×${counts[id]}</i>${goldTag}</b>` +
+      `<span class="saga-rune-desc">${escapeHtml(desc)}</span></span>` +
+      `<span class="saga-rune-ico">${boonIconHtml(UPGRADE_BY_ID[id], WEAPONS.sword)}</span></div>`;
+  }).join('');
+  const open = Core.ELEMENT_ORDER.filter(el => heldEls.indexOf(el) === -1).map(el =>
+    `<div class="saga-open-slot" style="--el-col:${Core.ELEMENTS[el].color}"><span>${escapeHtml(Core.ELEMENTS[el].name)} · OPEN</span></div>`).join('');
+  return `<section class="saga-col saga-col-rune"><h3 class="saga-col-title">RUNES</h3><div class="saga-col-sub">elements &amp; combos</div>` +
+    `<div class="saga-col-body saga-rune-grid">${rows}${open}</div><div class="saga-col-foot">EACH NEW ELEMENT PAIRS WITH EVERY OTHER</div></section>`;
+}
+function sagaActiveComboIds(p) {
+  return Core.activeSynergies((p && p.upgrades) || []).filter(s => s.elementCombo).map(s => s.id);
+}
+function sagaComboChipHtml(combo) {
+  const sigs = combo.els.map(el => `<img src="${Core.ELEMENTS[el].sigil}" alt="" width="16" height="16" draggable="false">`).join('');
+  return `<span class="saga-combo-chip" data-combo="${escapeHtml(combo.id)}">${sigs}<b>${escapeHtml(combo.name)}</b></span>`;
+}
+function sagaUpgradeCounts(p) {
+  const counts = {};
+  for (const id of (p && p.upgrades) || []) counts[id] = (counts[id] || 0) + 1;
+  return counts;
+}
+function sagaBondProgress(s, counts) {
+  let need = 0, have = 0;
+  for (const r of s.req) { need += r[1]; have += Math.min(r[1], counts[r[0]] || 0); }
+  return { need: need, have: have, ratio: need ? have / need : 0, deficit: need - have };
+}
+function sagaBondIsBetter(pr, best) {
+  if (!best) return true;
+  if (pr.ratio > best.ratio + 1e-9) return true;
+  return Math.abs(pr.ratio - best.ratio) <= 1e-9 && pr.deficit < best.deficit;
+}
+function sagaPickNextBond(p) {
+  const active = new Set(Core.activeSynergies((p && p.upgrades) || []).map(s => s.id));
+  const counts = sagaUpgradeCounts(p);
+  let best = null;
+  for (const s of Core.BOON_SYNERGIES) {
+    if (active.has(s.id)) continue;
+    const pr = sagaBondProgress(s, counts);
+    if (!sagaBondIsBetter(pr, best)) continue;
+    best = { s: s, ratio: pr.ratio, deficit: pr.deficit };
+  }
+  return best ? best.s : null;
+}
+function sagaBondPipsHtml(unmet) {
+  let pips = '';
+  for (let i = 0; i < unmet.need; i++) pips += `<i class="saga-pip${i < unmet.have ? ' on' : ''}"></i>`;
+  return pips;
+}
+function sagaBondNextLine(bond, unmet) {
+  const left = unmet.need - unmet.have;
+  const more = left === 1 ? `ONE MORE ${escapeHtml(unmet.name)} TEMPER` : `${left} MORE ${escapeHtml(unmet.name)} TEMPERS`;
+  return `NEXT: TAKE ${more} TO TURN ON ${escapeHtml(bond.name)}`;
+}
+function sagaNextBond(p, weapon) {
+  const bond = sagaPickNextBond(p);
+  if (!bond) return { allDone: true, html: '<span class="saga-none">ALL TEMPER BONDS ACTIVE</span>' };
+  const counts = sagaUpgradeCounts(p);
+  const reqs = bond.req.map(r => ({ id: r[0], name: boonName(UPGRADE_BY_ID[r[0]], weapon), need: r[1], have: Math.min(r[1], counts[r[0]] || 0) }));
+  const reqText = reqs.map(r => `${escapeHtml(r.name)} ×${r.need}`).join(' + ');
+  const unmet = reqs.find(r => r.have < r.need) || reqs[reqs.length - 1];
+  const pips = sagaBondPipsHtml(unmet);
+  const eff = SYNERGY_EFFECTS[bond.id] || 'TEMPER BOND';
+  return { allDone: false, id: bond.id, name: bond.name,
+    html: `<div class="saga-bond-main"><span class="saga-bond-cap">TEMPER BOND · NEXT</span><div class="saga-bond-row"><b class="saga-bond-name">${escapeHtml(bond.name)}</b><span class="saga-bond-req">${reqText}</span><span class="saga-bond-pips">${pips}</span><span class="saga-bond-prog">${unmet.have} OF ${unmet.need} ${escapeHtml(unmet.name)}</span></div></div>` +
+      `<div class="saga-bond-side"><span class="saga-bond-eff">${escapeHtml(eff)}</span><span class="saga-bond-next">${sagaBondNextLine(bond, unmet)}</span></div>` };
+}
+function sagaResonancesHtml(p, weapon) {
+  const ids = sagaActiveComboIds(p);
+  const combos = Core.ELEMENT_COMBOS.filter(c => ids.indexOf(c.id) !== -1);
+  const chips = combos.map(sagaComboChipHtml).join('');
+  const fired = cleanSurgeList(p.firedSurges).length;
+  const bond = sagaNextBond(p, weapon);
+  const heldEls = Core.elementPresence((p && p.upgrades) || []);
+  const openEls = Core.ELEMENT_ORDER.filter(el => heldEls.indexOf(el) === -1);
+  const elFoot = openEls.length ? `${heldEls.length} OF 5 ELEMENTS · ADD ${openEls.map(e => Core.ELEMENTS[e].name).join(' OR ')} TO OPEN NEW PAIRS` : 'ALL 5 ELEMENTS HELD · EVERY PAIR OPEN';
+  return `<section class="saga-res-card"><div class="saga-res-head"><div class="saga-res-left"><span class="saga-res-cap">RESONANCES</span><div class="saga-combo-chips">${chips || '<span class="saga-none">NO RUNE COMBOS YET</span>'}</div></div><div class="saga-res-right"><span class="saga-res-cap">RUNES · ACTIVE</span><span class="saga-surge-count">${fired} COMBO SURGE${fired === 1 ? '' : 'S'} FIRED</span></div></div>` +
+    `<div class="saga-bond">${bond.html}</div><div class="saga-res-foot">${escapeHtml(elFoot)}</div></section>`;
+}
+function sagaWaveLabel() {
+  if (!game.stageActive) return 'BOSS ' + trialNumeral((game.roundIndex | 0) + 1);
+  return (['WAVE I', 'WAVE II', 'WAVE III'])[Core.stageWaveIndex(game.stageWave)] || 'WAVE III';
+}
+function sagaHeadText(lp, weapon) {
+  const cls = classFor(lp.classId);
+  const arena = (ARENAS[game.arena] || ARENAS[0]).short || 'ASHEN PIT';
+  return {
+    sub: `${cls.name} · ${weapon.label} · ${sagaWaveLabel()} · ${arena}`,
+    chips: `<span class="saga-chip">${escapeHtml(cls.name)}</span><span class="saga-chip">${escapeHtml(weapon.label)}</span>`
+  };
+}
+function renderSagaBoard() {
+  if (!sagaEl) return;
+  const lp = getLocalPlayer();
+  if (!lp) return;
+  const weapon = sagaSweep(upgradeWeaponFor(lp));
+  const head = sagaHeadText(lp, weapon);
+  if (sagaSubEl) sagaSubEl.textContent = head.sub;
+  if (sagaChipsEl) sagaChipsEl.innerHTML = head.chips;
+  if (sagaColsEl) sagaColsEl.innerHTML = sagaTempersHtml(lp, weapon) + sagaArtsHtml(lp, weapon) + sagaRunesHtml(lp);
+  if (sagaResEl) sagaResEl.innerHTML = sagaResonancesHtml(lp, weapon);
+}
+function openSagaBoard() {
+  if (game.state === 'playing' && !isGuest()) pauseHostGame();
+  renderSagaBoard();
+  if (pauseEl) pauseEl.classList.add('hidden');
+  if (sagaEl) sagaEl.classList.remove('hidden');
+  setTouchVisible(false);
+  if (sagaCloseBtn) { try { sagaCloseBtn.focus(); } catch (err) { /* ignore */ } }
+}
+function restoreAfterSaga() {
+  if (game.state === 'paused') {
+    if (isGuest()) { if (pauseEl) pauseEl.classList.remove('hidden'); showGuestPause(true); }
+    else resumeHostGame();
+    return;
+  }
+  if (!isGuest() || !pauseEl) return;
+  const card = pauseEl.querySelector('.pause-card');
+  if (card && (card.classList.contains('guest') || card.classList.contains('local-pause'))) closeGuestLocalPause(card);
+}
+function closeSagaBoard() {
+  if (sagaEl) sagaEl.classList.add('hidden');
+  releasePauseFocus();
+  restoreAfterSaga();
+}
+function handleSagaKey(e) {
+  if (!sagaBoardOpen()) return false;
+  e.preventDefault();
+  if (e.code === 'Escape') { closeSagaBoard(); return true; }
+  return true;
+}
+
 /* ---- pause / restart / leaving ---- */
 function showQuitConfirm(on) {
   if (!quitConfirmEl) return;
@@ -11620,7 +12264,9 @@ function confirmQuitRun() {
 
 function releasePauseFocus() {
   const active = document.activeElement;
-  if (active && pauseEl && pauseEl.contains(active)) {
+  const inPause = active && pauseEl && pauseEl.contains(active);
+  const inSaga = typeof sagaEl !== 'undefined' && active && sagaEl && sagaEl.contains(active);
+  if (inPause || inSaga) {
     try { active.blur(); } catch (err) { /* ignore */ }
   }
 }
@@ -12227,6 +12873,7 @@ function handleMultiplayerKey(e, tag) {
 function modalDialogEl() {
   if (typeof settingsPanelOpen === 'function' && settingsPanelOpen()) return settingsOverlay;
   if (controlsIntroOpen()) return controlsIntroEl;
+  if (typeof sagaBoardOpen === 'function' && sagaBoardOpen()) return sagaEl;
   if (isQuitConfirmOpen()) return quitConfirmEl;
   if (isEndRunConfirmOpen()) return endRunConfirmEl;
   return null;
@@ -12254,7 +12901,7 @@ function handleModalTabKey(e) {
   if (target) { e.preventDefault(); target.focus(); }
   return true;
 }
-const KEY_GUARDS = [handleModalTabKey, handleSettingsKey, handleQuitConfirmKey, handleEndRunConfirmKey, handleMultiplayerKey, handleJoiningKey, handleLeaderboardKey, handleDuelEndKey];
+const KEY_GUARDS = [handleModalTabKey, handleSettingsKey, handleSagaKey, handleQuitConfirmKey, handleEndRunConfirmKey, handleMultiplayerKey, handleJoiningKey, handleLeaderboardKey, handleDuelEndKey];
 
 function handleButtonPauseKey(e) {
   if (game.state === 'upgrade') { handleUpgradeChoiceKey(e); return true; }
@@ -12603,6 +13250,8 @@ function bindLobbyScreenButtons() {
 function bindPauseAndEndButtons() {
   pauseBtn.addEventListener('click', onPauseButtonClick);
   resumeBtn.addEventListener('click', togglePause);
+  if (sagaBtn) sagaBtn.addEventListener('click', openSagaBoard);
+  if (sagaCloseBtn) sagaCloseBtn.addEventListener('click', closeSagaBoard);
   if (quitBtn) quitBtn.addEventListener('click', onQuitButtonClick);
   if (quitYesBtn) quitYesBtn.addEventListener('click', confirmQuitRun);
   if (quitNoBtn) quitNoBtn.addEventListener('click', () => showQuitConfirm(false));

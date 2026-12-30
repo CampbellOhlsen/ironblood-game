@@ -596,14 +596,14 @@ test('unseen boon history is weighted per player, saved locally and synced in co
   assert.match(core, /if \(!boonOwnLeft\(own, out\) \|\| rand\(\) >= \.75\) return boonTakeEither\(takeCommon, takeOwn\);/);
   assert.ok(!/rand\(\) < \.75[^\n]*seen/.test(core), 'common-card rule is unchanged');
   // Save format and migration.
-  assert.match(game, /musicVol: 70, sfxVol: 85, boonsSeen: \[\], boonsPicked: \[\] \};/);
+  assert.match(game, /musicVol: 70, sfxVol: 85, boonsSeen: \[\], boonsPicked: \[\], surges: \[\] \};/);
   assert.match(game, /out\.boonsSeen = s\.boonsSeen;\n\s*out\.boonsPicked = s\.boonsPicked;/);
   const fresh = game.match(/function applyFreshSaga\(\)\s*\{([\s\S]*?)\n\}/);
   assert.ok(fresh, 'applyFreshSaga found');
   assert.ok(!/boonsSeen|boonsPicked/.test(fresh[1]), 'resetSagaProgress keeps boon history');
   assert.match(game, /save\.boonsSeen = ns; save\.boonsPicked = np;\n\s*writeSave\(\);/);
   // Players carry their own history; host seeds the local save and accepts the guest's list.
-  assert.match(game, /function rollUpgradesFor\(p, n\) \{ return Core\.rollUpgradesFor\(p && p\.classId, n, Math\.random, p && p\.boonsSeen\); \}/);
+  assert.match(game, /function rollUpgradesFor\(p, n\) \{ return Core\.rollThreeRailsFor\(p && p\.classId, n, Math\.random, p && p\.boonsSeen, \(p && p\.upgrades\) \|\| \[\]\); \}/);
   assert.match(game, /boonsSeen: \[\], boonsPicked: \[\],/);
   assert.match(game, /const p = createPlayer\(nextNetId\+\+, slot, false, data\.cl\);\n\s*p\.name = joinRes\.name;\n[\s\S]{0,220}p\.boonsSeen = Core\.cleanBoonList\(data\.bs, UPGRADE_IDS\);\n\s*p\.boonsPicked = Core\.cleanBoonList\(data\.bp, UPGRADE_IDS\);/);
   assert.match(game, /safeSend\(conn, \{ t: 'join', name: save\.name \|\| '', cl: net\.pickClass \|\| 'bjorn', bs: save\.boonsSeen \|\| \[\], bp: save\.boonsPicked \|\| \[\] \}\);/);

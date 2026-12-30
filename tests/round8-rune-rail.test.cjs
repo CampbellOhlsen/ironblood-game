@@ -69,7 +69,7 @@ function optionsCtx() {
     'upgradeCardClass', 'upgradeCardOpenHtml', 'synergyNamesForBoon', 'synergiesFinishingFor',
     'upgradeCardSynergyClass', 'upgradeFormOptionHtml', 'trialNumeral',
     'passiveNameHtml', 'passiveNowLineHtml', 'passiveOptionHtml', 'passiveUpgradeOptionHtml',
-    'upgradeOptionHtml', 'boonUpgradeEffectText'
+    'upgradeOptionHtml', 'boonUpgradeEffectText', 'bossUpgradeExtra', 'bossUpgradeKindHtml', 'upgradeExtraNowHtml'
   ];
   vm.runInContext(names.map(n => functionSource(n)).join('\n'), ctx);
   return ctx;
@@ -137,7 +137,9 @@ test('every row uses its boon colour from UPGRADES[].color for the bar, border, 
   for (const u of api.UPGRADES) {
     assert.equal(u.color, expected[u.id], u.id + ' keeps its colour');
     const out = ctx.upgradeOptionHtml(u.id, 0, { upgrades: [], upgradePick: null }, sword, false);
-    assert.match(out, new RegExp('style="--u-col:' + u.color + '"'), u.id + ' sets --u-col');
+    // Round 23: the 16 Temper rows use the shared TEMPER family colour #e3a55e.
+    const rowCol = Core.boonFamily(u.id) === 'temper' ? '#e3a55e' : u.color;
+    assert.match(out, new RegExp('style="--u-col:' + rowCol + '"'), u.id + ' sets --u-col');
     assert.match(out, /class="upgrade-key">1<\/span>/, u.id + ' has key box');
     assert.match(out, /class="upgrade-bar"><\/span>/, u.id + ' has colour bar');
     assert.match(out, /class="upgrade-rune">.*?<img class="boon-img" src="assets\/icons\/boons\/.*?"/, u.id + ' keeps its existing icon');
@@ -155,7 +157,7 @@ test('every row uses its boon colour from UPGRADES[].color for the bar, border, 
   assert.match(ctx.upgradeOptionHtml('whetstone', 0, { upgrades: ['whetstone'], upgradePick: null }, axe, false), /AXE WHETSTONE/);
   assert.match(ctx.upgradeOptionHtml('whetstone', 0, { upgrades: ['whetstone'], upgradePick: null }, un, false), /WAR PAINT/);
   const stacked = ctx.upgradeOptionHtml('whetstone', 1, { upgrades: ['whetstone'], upgradePick: null }, sword, false);
-  assert.match(stacked, /STACK ×1 → ×2/);
+  assert.match(stacked, /TEMPER · WEAPON BOON · STACK 2 OF 3/);
 });
 
 test('stat plate shows the result value, gold label and detail line, and the current line is bold bone', () => {
@@ -213,11 +215,11 @@ test('synergy banner shows the caption, name, effect and coloured requirement ch
   const ready = load(['upgradeSynergyReadyNames'], { synergiesFinishingFor: Core.synergiesFinishedBy });
   const lp = { upgrades: ['whetstone', 'whetstone', 'fury'], upgradeChoices: ['fury', 'boots', 'vigor'], upgradePick: null };
   assert.deepEqual(Array.from(ready.upgradeSynergyReadyNames(lp)), ['GRINDSTONE FURY']);
-  // Near-finish row kind line reads UNLOCKS in gold; no boss scaling numbers leak into the boon UI.
+  // Near-finish row shows the gold UNLOCKS line in the values column; no boss scaling numbers leak into the boon UI.
   const sword = api.WEAPONS.sword;
   const near = { upgrades: ['whetstone', 'whetstone', 'fury'], upgradePick: null };
   const nearHtml = optionsCtx().upgradeOptionHtml('fury', 0, near, sword, false);
-  assert.match(nearHtml, /class="upgrade-kind finishes-synergy">UNLOCKS GRINDSTONE FURY<\/span>/);
+  assert.match(nearHtml, /class="upgrade-now upgrade-unlocks finishes-synergy">UNLOCKS GRINDSTONE FURY<\/span>/);
   for (const fn of ['renderUpgradeHeader', 'renderUpgradeSynergies', 'upgradeHeaderSub', 'upgradeHeaderKicker', 'upgradeOptionHtml', 'upgradeFormOptionHtml']) {
     const src = functionSource(fn);
     assert.ok(!/power bonus|boss scaling|boonScale|\+30% power/i.test(src), fn + ' shows no boss scaling numbers');
@@ -229,7 +231,7 @@ test('boss upgrade rows show stack kind line, CURRENT line, upgraded plate and U
   const ctx = optionsCtx();
   const lp = { upgrades: ['whetstone', 'whetstone', 'fury', 'ruin'], upgradePick: null };
   const whet = ctx.upgradeOptionHtml('up:whetstone', 0, lp, sword, false);
-  assert.match(whet, /class="upgrade-card boon-upgrade"/);
+  assert.match(whet, /class="upgrade-card boon-upgrade[^"]*"/);
   assert.match(whet, /BOSS UPGRADE · YOUR ×2 STACKS/);
   assert.match(whet, /class="upgrade-now">CURRENT · \+50% sword damage<\/span>/);
   assert.match(whet, /class="upgrade-plate-big">4TH<\/b><span class="upgrade-plate-label">HIT STRIKES TWICE<\/span>/);

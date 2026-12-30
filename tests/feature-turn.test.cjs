@@ -529,7 +529,7 @@ test('all 24 base boons have powerful upgraded forms that change their effects',
   const api = boons().api;
   assert.equal(api.UPGRADES.length, 34);
   assert.equal(api.UPGRADE_IDS.length, 34);
-  assert.equal(api.UPGRADE_CHOICE_IDS.length, 58);
+  assert.equal(api.UPGRADE_CHOICE_IDS.length, 68, '34 boons, 24 base upgrades and 10 rune gold upgrades');
   const checks = {
     whetstone: (u, b) => Math.abs((u.dmg - b.dmg) - 0.5) < 1e-9,
     fury: (u, b) => Math.abs((u.atkSpd - b.atkSpd) - 0.45) < 1e-9 && Math.abs(u.speed - b.speed) < 1e-9,
@@ -563,10 +563,12 @@ test('all 24 base boons have powerful upgraded forms that change their effects',
     else assert.ok(up.power > 0.2, id + ' upgrade adds real boon power');
     const desc = typeof up.desc === 'function' ? up.desc(api.WEAPONS.sword) : up.desc;
     assert.ok(typeof desc === 'string' && desc.length > 10, id + ' upgrade has new effect text');
-    const base = api.statsFor([id], null, []);
-    const upgraded = Core.passiveBoonIs(id) ? api.statsFor([id, id], null, []) : api.statsFor([id], null, [id]);
-    assert.ok(checks[id], 'stat check exists for ' + id);
-    assert.equal(checks[id](upgraded, base), true, id + ' upgrade changes its effect');
+    if (!Core.elementBoonDef(id)) {
+      const base = api.statsFor([id], null, []);
+      const upgraded = Core.passiveBoonIs(id) ? api.statsFor([id, id], null, []) : api.statsFor([id], null, [id]);
+      assert.ok(checks[id], 'stat check exists for ' + id);
+      assert.equal(checks[id](upgraded, base), true, id + ' upgrade changes its effect');
+    }
     assert.equal(api.isBoonUpgradeChoice('up:' + id), true);
     assert.equal(api.isBoonUpgradeChoice(id), false);
   }
@@ -587,7 +589,7 @@ test('all 24 base boons have powerful upgraded forms that change their effects',
     assert.deepEqual(p.boonUpgrades, [id]);
     api.applyUpgrade(p, 'up:' + id);
     assert.deepEqual(p.boonUpgrades, [id], 'upgrade cannot be applied twice');
-    assert.notEqual(JSON.stringify(p.stats), JSON.stringify(base));
+    if (!Core.elementBoonDef(id)) assert.notEqual(JSON.stringify(p.stats), JSON.stringify(base));
   }
   const p = { upgrades: [], boonUpgrades: [], classId: null, stats: api.statsFor([], null, []), maxHp: 100, hp: 100, dead: false };
   api.applyUpgrade(p, 'vigor');
@@ -904,7 +906,8 @@ test('active synergies get gold trim and names, and near-finish boons are marked
   const ctx = boons();
   addGameFunctions(ctx, [
     'upgradeCardClass', 'upgradeCardOpenHtml', 'synergyNamesForBoon', 'synergiesFinishingFor',
-    'upgradeCardSynergyClass', 'upgradeFormOptionHtml', 'upgradeOptionHtml', 'boonUpgradeEffectText', 'boonTipText'
+    'upgradeCardSynergyClass', 'upgradeFormOptionHtml', 'upgradeOptionHtml', 'boonUpgradeEffectText', 'boonTipText',
+    'bossUpgradeExtra', 'bossUpgradeKindHtml', 'upgradeExtraNowHtml'
   ]);
   const sword = ctx.api.WEAPONS.sword;
   // Near finish: holding whetstone x2 and fury x1, a fury card is marked as finishing Grindstone Fury.
