@@ -7264,6 +7264,21 @@ function boonChipHtml(id, n, list, upgraded, weapon) {
     synTag +
     `<span class="boon-eff">${boonNumHtml(eff)}</span></span></span>`;
 }
+/** Compact Saga Plate boon slot: 48px framed icon with stack count and full tooltip. */
+function boonSlotHtml(id, n, list, upgraded, weapon) {
+  const u = UPGRADE_BY_ID[id];
+  if (!u) return '';
+  const nm = boonName(u, weapon);
+  const baseEff = boonDesc(u, weapon, n);
+  const syn = synergyNamesForBoon(list, id);
+  const up = upgraded.indexOf(id) !== -1 ? boonUpgradeDef(id) : null;
+  const eff = boonUpgradeEffectText(up, weapon) || baseEff;
+  const tip = boonTipText(nm, n, eff, up, syn, weapon);
+  const cls = 'boon-slot' + (syn.length ? ' synergy-active' : '') + (up ? ' boon-upgraded' : '');
+  return `<span class="${cls}" style="--u-col:${u.color}" title="${escapeHtml(tip)}" aria-label="${escapeHtml(tip)}">` +
+    `<b class="boon-ico">${boonIconHtml(u, weapon)}</b>` +
+    `<i class="boon-count">×${n}</i></span>`;
+}
 function renderBoons(lp) {
   const list = (lp && lp.upgrades) || [];
   const weapon = (lp && lp.weapon) || WEAPONS.sword;
@@ -7272,7 +7287,7 @@ function renderBoons(lp) {
   if (!ids.length) { boonsEl.classList.add('hidden'); boonsEl.innerHTML = ''; return; }
   boonsEl.classList.remove('hidden');
   const upgraded = upgradedListFor(lp);
-  boonsEl.innerHTML = ids.map(id => boonChipHtml(id, counts[id], list, upgraded, weapon)).join('');
+  boonsEl.innerHTML = ids.map(id => boonSlotHtml(id, counts[id], list, upgraded, weapon)).join('');
 }
 
 /**
@@ -11052,6 +11067,82 @@ function frame(now) {
   render();
 }
 
+/* ---- fullscreen + web app manifest helpers ---- */
+function fullscreenUnsupportedDevice() {
+  const ua = (navigator && navigator.userAgent) || '';
+  return /iPhone|iPod/i.test(ua);
+}
+function fullscreenApiRequest() {
+  const el = document.documentElement;
+  const req = el.requestFullscreen || el.webkitRequestFullscreen;
+  return req ? req.bind(el) : null;
+}
+function fullscreenApiExit() {
+  const exit = document.exitFullscreen || document.webkitExitFullscreen;
+  return exit ? exit.bind(document) : null;
+}
+function fullscreenTarget() {
+  return document.fullscreenElement || document.webkitFullscreenElement || null;
+}
+function fullscreenAvailable() {
+  if (fullscreenUnsupportedDevice()) return false;
+  const el = document.documentElement;
+  const req = el.requestFullscreen || el.webkitRequestFullscreen;
+  if (!req) return false;
+  const enabled = document.fullscreenEnabled !== undefined ? document.fullscreenEnabled : el.webkitFullscreenEnabled;
+  return enabled !== false;
+}
+function lockLandscapeInFullscreen() {
+  try {
+    if (!screen.orientation || typeof screen.orientation.lock !== 'function') return;
+    const lock = screen.orientation.lock('landscape');
+    if (lock && typeof lock.catch === 'function') lock.catch(() => {});
+  } catch (err) { /* screen orientation lock is optional */ }
+}
+function unlockLandscapeInFullscreen() {
+  try {
+    if (screen.orientation && typeof screen.orientation.unlock === 'function') screen.orientation.unlock();
+  } catch (err) { /* ignore */ }
+}
+function syncFullscreenUi() {
+  const btn = document.getElementById('fullscreenBtn');
+  if (!btn) return;
+  const on = !!fullscreenTarget();
+  btn.classList.toggle('on', on);
+  document.body.classList.toggle('is-fullscreen', on);
+  btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+  btn.title = on ? 'Exit fullscreen' : 'Fullscreen';
+}
+function onFullscreenChange() {
+  syncFullscreenUi();
+  if (fullscreenTarget()) lockLandscapeInFullscreen();
+  else unlockLandscapeInFullscreen();
+}
+async function toggleFullscreenMode() {
+  if (!fullscreenAvailable()) { syncFullscreenUi(); return; }
+  try {
+    if (fullscreenTarget()) {
+      const exit = fullscreenApiExit();
+      if (exit) await exit();
+    } else {
+      const request = fullscreenApiRequest();
+      if (request) await request({ navigationUI: 'hide' });
+    }
+  } catch (err) { /* fullscreen can be refused by the browser */ }
+  onFullscreenChange();
+}
+function initFullscreenButton() {
+  const btn = document.getElementById('fullscreenBtn');
+  if (!btn) return;
+  const available = fullscreenAvailable();
+  btn.classList.toggle('hidden', !available);
+  document.body.classList.toggle('no-fullscreen', !available);
+  if (!available) return;
+  btn.addEventListener('click', (e) => { e.preventDefault(); toggleFullscreenMode(); });
+  document.addEventListener('fullscreenchange', onFullscreenChange);
+  document.addEventListener('webkitfullscreenchange', onFullscreenChange);
+  syncFullscreenUi();
+}
 function reflectBloodToggle() {
   const btn = document.getElementById('bloodToggle');
   if (!btn) return;
@@ -11143,6 +11234,7 @@ function boot() {
   if (Art.build) Art.build();
   bindEvents();
   initBloodToggle();
+  initFullscreenButton();
   bindVolumeSave();
   renderClassCards();
   syncDifficultyPicker();

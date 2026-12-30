@@ -1,0 +1,29 @@
+{
+  "id": "./",
+  "name": "IRONBLOOD",
+  "short_name": "IRONBLOOD",
+  "description": "A grim Viking boss rush: 10 lords, 5 arenas, 4 Vikings.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "display_override": ["fullscreen", "standalone"],
+  "orientation": "landscape",
+  "background_color": "#070505",
+  "theme_color": "#070505",
+  "lang": "en",
+  "categories": ["games", "entertainment"],
+  "icons": [
+    {
+      "src": "assets/emblem-vikings.png",
+      "sizes": "540x540",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "assets/emblem-vikings.png",
+      "sizes": "540x540",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

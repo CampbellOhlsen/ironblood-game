@@ -2,9 +2,15 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="theme-color" content="#070808">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#070505">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="IRONBLOOD">
   <title>IRONBLOOD — A Grim Viking Boss Rush</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="assets/emblem-vikings.png">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23070808'/%3E%3Cpath d='M6 26L20 8' stroke='%23e0a84a' stroke-width='3'/%3E%3Cpath d='M16 7q7-4 11 3-4 5-10 6z' fill='%23e8dcc0'/%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -20,7 +26,7 @@
     <!-- Combat HUD -->
     <div class="hud" id="hud" aria-hidden="true" role="group" aria-label="Combat HUD">
       <div class="hud-left">
-        <div class="hud-plate">
+        <div class="hud-plate saga-plate">
           <div class="hud-row">
             <span class="hud-name" id="hudPlayerName">BJORN</span>
             <span class="hud-small" id="hpText">100 / 100</span>
@@ -43,13 +49,19 @@
       </div>
 
       <div class="hud-right">
-        <div class="score-label">SCORE</div>
-        <div class="score-num" id="scoreNum">0</div>
-        <div class="best-row">BEST <span id="bestNum">0</span></div>
-        <div class="hud-cycle" id="hudCycle">CYCLE 1</div>
-        <div class="hud-diff" id="hudDiff" data-diff="normal">NORMAL</div>
-        <button class="hud-pause" id="pauseBtn" type="button" aria-label="Pause game" title="Pause (P or Esc)"><svg class="hud-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="6" y="5" width="4" height="14" rx="1" fill="currentColor"/><rect x="14" y="5" width="4" height="14" rx="1" fill="currentColor"/></svg></button>
-        <div class="combo" id="combo"><b id="comboCount">0</b> HITS <span id="comboMult">x1</span></div>
+        <div class="hud-plate saga-plate hud-score-plate">
+          <div class="score-head">
+            <div class="score-label">SCORE</div>
+            <button class="hud-pause" id="pauseBtn" type="button" aria-label="Pause game" title="Pause (P or Esc)"><svg class="hud-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="6" y="5" width="4" height="14" rx="1" fill="currentColor"/><rect x="14" y="5" width="4" height="14" rx="1" fill="currentColor"/></svg></button>
+          </div>
+          <div class="score-num" id="scoreNum">0</div>
+          <div class="best-row">BEST <span id="bestNum">0</span></div>
+          <div class="hud-chips">
+            <span class="hud-cycle" id="hudCycle">CYCLE 1</span>
+            <span class="hud-diff" id="hudDiff" data-diff="normal">NORMAL</span>
+          </div>
+          <div class="combo" id="combo"><b id="comboCount">0</b> HITS <span id="comboMult">x1</span></div>
+        </div>
       </div>
     </div>
 
@@ -443,11 +455,18 @@
       <div class="pause-card">
         <div class="end-kicker">THE FJORD HOLDS ITS BREATH</div>
         <h2 class="end-title small">THE BATTLE WAITS</h2>
-        <div class="pause-keys">
+        <div class="pause-keys desktop-keys">
           <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><span>MOVE</span></div>
           <div><kbd>J</kbd><span>or</span><kbd>LMB</kbd><span>STRIKE · HOLD TO CHARGE</span></div>
           <div><kbd>B</kbd><span>or</span><kbd>RMB</kbd><span>BLOCK · HOLD TO GUARD THE FRONT</span></div>
           <div><kbd>SHIFT</kbd><span>or</span><kbd>SPACE</kbd><span>DASH THROUGH DANGER</span></div>
+        </div>
+        <div class="pause-keys touch-keys" aria-label="Touch controls">
+          <div><span class="ctrl-touch">JOYSTICK</span><span>Drag on the left</span><b>MOVE</b></div>
+          <div><span>Tap</span><span class="ctrl-touch">STRIKE</span><b>ATTACK</b></div>
+          <div><span>Hold</span><span class="ctrl-touch">STRIKE</span><span>and release</span><b>CHARGED ATTACK</b></div>
+          <div><span>Hold</span><span class="ctrl-touch">BLOCK</span><b>BLOCK</b></div>
+          <div><span>Tap</span><span class="ctrl-touch">DASH</span><b>DASH</b></div>
         </div>
         <div class="pause-actions">
           <button class="btn btn-primary" id="resumeBtn" type="button"><svg class="btn-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7 4.5l12 7.5-12 7.5V4.5z" fill="currentColor" stroke="none"/></svg><span class="btn-label">RETURN TO BATTLE</span></button>
@@ -475,6 +494,11 @@
       <svg class="blood-on" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3c3.6 4.2 6.2 7.5 6.2 10.6A6.2 6.2 0 0 1 12 20a6.2 6.2 0 0 1-6.2-6.4C5.8 10.5 8.4 7.2 12 3z" fill="currentColor"/><path d="M9.6 13.6c.2 1.9 1.1 3 2.8 3.3" fill="none" stroke="rgba(255,255,255,.55)" stroke-width="1.6" stroke-linecap="round"/></svg>
       <svg class="blood-off" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3c3.6 4.2 6.2 7.5 6.2 10.6A6.2 6.2 0 0 1 12 20a6.2 6.2 0 0 1-6.2-6.4C5.8 10.5 8.4 7.2 12 3z" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M5.5 5.5l13 13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
       <span class="audio-toggle-label">BLOOD: ON</span>
+    </button>
+
+    <button class="fullscreen-toggle hidden" id="fullscreenBtn" type="button" aria-label="Toggle fullscreen" title="Fullscreen" aria-pressed="false">
+      <svg class="fs-enter" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"/></svg>
+      <svg class="fs-exit" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"/></svg>
     </button>
 
     <!-- Music and effects volume; shown on the title screen and the pause screen while SOUND is on -->

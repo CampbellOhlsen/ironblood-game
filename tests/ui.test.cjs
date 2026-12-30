@@ -1802,7 +1802,7 @@ test('connection, audio, tooling and accessibility hardening stays in place', ()
   assert.match(read('js/enemyart.js'), /const barGrads = new WeakMap\(\);/);
   assert.match(read('js/enemyart.js'), /const animOut = \{ a: null, idx: 0, name: 'idle' \};/);
   assert.match(read('CREDITS.md'), /PeerJS.*MIT License|MIT License.*Copyright \(c\) 2015 Michelle Bu and Eric Zhang/s);
-  assert.match(html, /<meta name="viewport" content="width=device-width, initial-scale=1\.0">/);
+  assert.match(html, /<meta name="viewport" content="width=device-width, initial-scale=1\.0, viewport-fit=cover">/);
   assert.equal(/user-scalable=no|maximum-scale=1/.test(html), false, 'pinch zoom is not blocked');
   for (const id of ['pauseBtn', 'blockBtn', 'dashBtn', 'axeBtn']) assert.match(buttonHtml(html, id), /type="button"/, '#' + id + ' is an explicit button');
   assert.equal(/hudCache\.(bossPhase|stagePct|wave)\b/.test(game), false, 'dead HUD cache fields removed');

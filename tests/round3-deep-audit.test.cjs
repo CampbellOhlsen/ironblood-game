@@ -130,8 +130,8 @@ test('short phone landscape keeps menu, HUD and overlay text readable', () => {
   atLeast(['.hud-sub', '.score-label', '.best-row', '.hud-cycle', '.hud-diff', '.boon-name', '.boon-eff', '.party-row', '.party-hp'], 11);
   atLeast(['.tbtn.dash', '.tbtn.block'], 12);
   assert.ok(fsOf('.tbtn.axe') >= 12);
-  assert.equal((map.get('.hud-pause') || {}).width, '40px');
-  assert.equal((map.get('.hud-pause') || {}).height, '40px');
+  assert.equal((map.get('.hud-pause') || {}).width, '44px', 'Saga Plates pause button is a 44px target');
+  assert.equal((map.get('.hud-pause') || {}).height, '44px');
   for (const sel of ['.hud.show ~ .audio-toggle', '.hud.show ~ .blood-toggle',
     '#pause:not(.hidden) ~ .audio-toggle', '#pause:not(.hidden) ~ .blood-toggle',
     '#upgrade:not(.hidden) ~ .audio-toggle', '#upgrade:not(.hidden) ~ .blood-toggle',

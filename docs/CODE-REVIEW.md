@@ -3854,3 +3854,117 @@ Real Discord OAuth sign-in against the live Discord service, a real signed
 score post from a logged-in player, real iPhone Safari, a Bluetooth
 controller (no gamepad handler exists) and real browser-to-browser WebRTC
 transport remain external checks that cannot be completed in the sandbox.
+
+## Part AB — Round 6 (2026-12-30)
+
+Four jobs: phone fullscreen with a web app manifest and safe areas, a touch
+control list in the phone pause menu, a pixel-style portrait rotate screen,
+and the approved option A "Saga Plates" HUD.
+
+### 1. Fullscreen, manifest and safe areas
+
+- `#fullscreenBtn` is a square pixel button outside the screens (so it stays
+  mounted on the menu, in play, in pause and on the run-end screen), hidden by
+  default and shown by `initFullscreenButton()` only when fullscreen is
+  available. It calls `requestFullscreen({ navigationUI: 'hide' })` (or the
+  WebKit-prefixed request) and `exitFullscreen` on the next tap; `fullscreenchange`
+  and `webkitfullscreenchange` keep `aria-pressed`, the `.on` exit icon,
+  `body.is-fullscreen` and the title in sync. Entering fullscreen calls
+  `screen.orientation.lock('landscape')` (promise rejection caught); exiting
+  calls `unlock()`.
+- iPhone/iPod user agents and browsers without a working Fullscreen API hide
+  the button (`body.no-fullscreen`, `hidden` class) and skip listeners; the
+  game keeps the same layout. `viewport-fit=cover`, four `env(safe-area-inset-*)`
+  custom properties and body padding with a matching stage width cap keep the
+  16:9 stage inside notch and rounded-corner safe areas without shifting the
+  HUD or touch controls relative to the stage. In fullscreen the stage stays
+  at the same place and size and the button switches to its exit icon.
+- `manifest.webmanifest` carries `name`/`short_name` IRONBLOOD, `display:
+  fullscreen` plus `display_override`, `orientation: landscape`, `#070505`
+  theme/background, `./` start/scope and the existing licensed
+  `assets/emblem-vikings.png` (540x540) as any/maskable icons; `index.html`
+  links it with theme-color, mobile-web-app, Apple web-app and touch-icon tags.
+  This also fixed a round-5 menu bug where `#menu.menu-mode-on ~ .audio-toggle`
+  hid the SOUND/BLOOD toggles in play, pause and other overlays: the selector is
+  now `#menu:not(.hidden).menu-mode-on ~ ...`, so they only hide while the menu
+  setup screen is visible.
+
+### 2. Phone pause menu touch controls
+
+- The pause card's desktop key rows are marked `.desktop-keys`; a second
+  `.touch-keys` grid (JOYSTICK drag, Tap STRIKE, Hold STRIKE and release, Hold
+  BLOCK, Tap DASH) shows only under `body.touch`, with the desktop list hidden
+  and the keyboard press hint hidden. The touch rows use 40 px minimum height,
+  the resume and quit buttons stay 40 px targets, and the card hides
+  horizontal overflow. At 844x390 the card is 610x242 px with 40 px rows in two
+  columns, no vertical or sideways scroll, and the toggles/buttons at top right
+  clear the card.
+
+### 3. Pixel rotate screen
+
+- `.rotate-hint` and `.rotate-inner` now use the menu tokens: `#070505` page,
+  `#140d0e` panel, `3px solid #4a3229` border, `8px 8px 0 #000` shadow, square
+  corners, VT323 letter-spaced heading in `#ff6a55`, gold `#d9c49b` caption,
+  bone `#efe2c6` colour and a small CSS pixel-phone sigil in place of the rune
+  glyph (the rune stays in markup). Wording, `aria-hidden`, the portrait
+  coarse-pointer media query and reduced-motion rule are unchanged.
+
+### 4. Saga Plates HUD
+
+- Top left is one `#140d0e` plate (3 px `#4a3229` border, hard black shadow,
+  VT323 caps) with the player name, HP text, HP bar, stamina bar, class line
+  and combat state line; the co-op party list sits in compact menu-style rows
+  right under it. Boon slots below are 48 px square framed icons with a stack
+  count badge, plus/upgraded border, synergy ring and the same full tooltip
+  text (8-9 distinct boons fit in two rows; 36 px slots on the phone). The old
+  `boonChipHtml` helper stays for the upgrade tests.
+- Top centre keeps the boss trial line, boss name (hot red `.rage` in phase
+  2), boss bar with `#a3151a` fill, `#e0705a` edge and phase tick, boss title
+  and the boon hint chip; PvP and boss replay reuse the same centre markup.
+- Top right is one plate with SCORE, the score number, BEST, cycle and
+  difficulty chips, a 44 px pause button and the combo line. HP, stamina and
+  boss bars are square `#a3151a` fills with `#e0705a` edges, stamina gold, and
+  low-HP/low-stamina pulses and combat states (`GUARDING FRONT`, `GUARD BROKEN`,
+  `CHARGING`, `CHARGE READY · RELEASE`, `DOWN`) are kept.
+- At 1280x720 and 2560x1440 the plates are 25s / 37s / 20s wide with the
+  toggles row below the score plate. At 844x390 the columns are 30% / 32% / 23%
+  of the 693 px stage, the boss trial and name can wrap for long co-op labels,
+  party rows use two columns and boons use two rows of 36 px slots; play
+  toggles sit at 188 px top (right 63/109/155 px). Playwright geometry checks
+  at 1280x720, 2560x1440 and 844x390 touch with boons, a three-player party,
+  boon hint, phase-2 boss and low HP found no overlap between plates, party,
+  boons, toggles and the joystick/STRIKE/DASH/BLOCK, and zero console errors
+  or failed requests.
+
+### Verification
+
+- Upgrade screen follow-up: with the SOUND/BLOOD toggles now visible outside the
+  menu, Playwright found them overlapping the third boon card at 1280x720 and
+  844x390. On `#upgrade` the three toggles now sit in a small top-right row
+  (desktop `calc(var(--s) * 1.4)` from the top, phone 40 px squares at top 8 px,
+  right 16/62/108 px), clear of the boon cards and heading, and the toggles are
+  hidden while the first-run HOW TO FIGHT guide is open. Re-probe at both sizes
+  shows no overlap.
+- Full suite: 398 tests pass, 0 fail; the complexity guard passes (every named
+  function under 10 decisions, including the new fullscreen helpers and
+  `boonSlotHtml`). New `tests/round6-saga.test.cjs` (7 tests) covers fullscreen
+  toggle/lock/exit state, WebKit prefix, iPhone/API-missing hiding, the
+  manifest and head tags, phone pause touch controls, pixel rotate tokens and
+  copy, Saga Plates markup/CSS/phone geometry rules and boon slot rendering.
+  Three superseded assertions were updated (`round3-deep-audit` pause button
+  44 px, UI viewport `viewport-fit=cover`).
+- Playwright local checks at 1280x720, 2560x1440 and 844x390 touch: menu,
+  solo setup (fullscreen hidden while setup is open), boss HUD with party,
+  boons, hint and phase-2/low-HP state, pause (desktop keys on desktop, touch
+  controls on phone, fit and no sideways scroll), fullscreen toggle from menu,
+  pause, play and run end (real request/exit, exit icon, orientation lock
+  called), iPhone UA hiding the button, portrait 390x844 rotate screen tokens,
+  plus zero console errors and failed requests.
+
+### Still open
+
+Real iPhone Safari (fullscreen button hiding and safe-area insets on a real
+notch), real Android Chrome home-screen install and orientation lock, and a
+real Discord sign-in remain external checks that cannot be completed in the
+sandbox.
+
