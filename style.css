@@ -6086,3 +6086,627 @@ body.touch #pause .press-hint { display: none; }
   .diff-lock-note { font-size: clamp(9px, calc(var(--s) * .8), 12px); letter-spacing: .05em; }
   .lobby-difficulty.locked { letter-spacing: .08em; font-size: clamp(8px, calc(var(--s) * .74), 11px); }
 }
+/* ============================================================
+   ROUND 8 — RUNE RAIL BOON / UPGRADE SCREEN
+   Palette: #070505 bg, #140d0e panels, #1f1315 selected,
+   #0e0708 deep well, bone #efe2c6, muted #b09e84, gold #d9c49b,
+   hot red #ff6a55, red #a3151a, red edge #e0705a, hard shadows.
+   ============================================================ */
+#upgrade {
+  padding: 0;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  font-family: "VT323", "Courier New", monospace;
+  color: #efe2c6;
+  background: radial-gradient(ellipse at 50% 46%, #160b0c 0%, #0d0808 48%, #050404 100%);
+}
+#upgrade::before, #upgrade::after { display: none; }
+#upgrade .upgrade-wrap {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  width: min(95%, calc(var(--s) * 93));
+  max-width: none;
+  margin: 0 auto;
+  padding: 0;
+  text-align: left;
+  color: #efe2c6;
+  font-family: "VT323", "Courier New", monospace;
+  animation: menuIn .28s ease both;
+}
+#upgrade .upgrade-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: calc(var(--s) * 2);
+  margin-bottom: calc(var(--s) * .85);
+  padding: 0 calc(var(--s) * .2);
+}
+#upgrade .upgrade-head-left { min-width: 0; text-align: left; }
+#upgrade .upgrade-head-right {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: calc(var(--s) * .42);
+  min-width: 0;
+  text-align: right;
+}
+#upgrade #upgradeKicker {
+  padding: 0;
+  margin: 0;
+  font-family: "VT323", "Courier New", monospace;
+  font-weight: 700;
+  font-size: calc(var(--s) * 1.5625);
+  line-height: 1;
+  letter-spacing: .22em;
+  color: #ff6a55;
+  text-shadow: none;
+}
+#upgrade #upgradeTitle {
+  margin: calc(var(--s) * .26) 0 0;
+  padding: 0;
+  font-family: "VT323", "Courier New", monospace;
+  font-weight: 700;
+  font-size: calc(var(--s) * 4.0625);
+  line-height: .92;
+  letter-spacing: .07em;
+  color: #efe2c6;
+  background: none;
+  -webkit-background-clip: border-box;
+  background-clip: border-box;
+  -webkit-text-fill-color: currentColor;
+  filter: none;
+  transform: none;
+  text-shadow: 3px 3px 0 #000;
+  white-space: nowrap;
+}
+#upgrade #upgradeSub {
+  margin: 0;
+  max-width: none;
+  font-family: "VT323", "Courier New", monospace;
+  font-weight: 700;
+  font-size: calc(var(--s) * 1.05);
+  line-height: 1.1;
+  letter-spacing: .08em;
+  color: #b09e84;
+  text-shadow: none;
+}
+#upgrade .upgrade-pool {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: calc(var(--s) * .45);
+  margin: 0;
+  padding: 0;
+  background: none;
+  border: 0;
+  box-shadow: none;
+}
+#upgrade .up-chip {
+  display: inline-flex;
+  align-items: center;
+  min-height: calc(var(--s) * 1.8);
+  padding: 0 calc(var(--s) * .7) calc(var(--s) * .08);
+  font-family: "VT323", "Courier New", monospace;
+  font-weight: 700;
+  font-size: clamp(14px, calc(var(--s) * 1.08), 28px);
+  line-height: 1;
+  letter-spacing: .1em;
+  white-space: nowrap;
+  border-radius: 0;
+  box-shadow: 3px 3px 0 #000;
+  text-shadow: none;
+}
+#upgrade .up-chip-class { background: #1f1315; border: 3px solid #ff6a55; color: #efe2c6; }
+#upgrade .up-chip-weapon { background: #140d0e; border: 3px solid #4a3229; color: #d9c49b; }
+#upgrade .up-chip-synergy { background: #0e0708; border: 3px solid #d9c49b; color: #d9c49b; }
+
+/* synergy banner */
+#upgrade .upgrade-synergies {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: calc(var(--s) * .5);
+  margin: 0 0 calc(var(--s) * .85);
+  padding: 0;
+  min-height: 0;
+}
+#upgrade .upgrade-synergies:empty { display: none; }
+#upgrade .synergy-banner {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--s) * 1);
+  padding: calc(var(--s) * .55) calc(var(--s) * 1);
+  background: #140d0e;
+  border: 3px solid #d9c49b;
+  border-radius: 0;
+  box-shadow: 6px 6px 0 #000;
+  color: #efe2c6;
+  text-align: left;
+}
+#upgrade .synergy-banner-spark {
+  flex: 0 0 auto;
+  width: calc(var(--s) * 2.5);
+  height: calc(var(--s) * 2.5);
+  display: flex;
+  color: #d9c49b;
+}
+#upgrade .synergy-banner-spark svg { width: 100%; height: 100%; display: block; fill: currentColor; }
+#upgrade .synergy-banner-main { display: flex; flex-direction: column; gap: calc(var(--s) * .05); min-width: 0; }
+#upgrade .synergy-banner-cap {
+  font-family: "VT323", "Courier New", monospace;
+  font-weight: 700;
+  font-size: clamp(11px, calc(var(--s) * .82), 20px);
+  line-height: 1;
+  letter-spacing: .26em;
+  color: #d9c49b;
+  text-shadow: none;
+}
+#upgrade .synergy-banner-name {
+  font-family: "VT323", "Courier New", monospace;
+  font-weight: 700;
+  font-size: clamp(22px, calc(var(--s) * 2.45), 58px);
+  line-height: .95;
+  letter-spacing: .08em;
+  color: #d9c49b;
+  text-shadow: 2px 2px 0 #000;
+}
+#upgrade .synergy-banner-eff {
+  font-family: "VT323", "Courier New", monospace;
+  font-weight: 700;
+  font-size: clamp(13px, calc(var(--s) * 1.05), 26px);
+  line-height: 1.05;
+  letter-spacing: .08em;
+  color: #efe2c6;
+}
+#upgrade .synergy-banner-reqs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: calc(var(--s) * .35);
+  margin-left: auto;
+}
+#upgrade .synergy-req {
+  display: inline-flex;
+  align-items: center;
+  padding: calc(var(--s) * .12) calc(var(--s) * .5) calc(var(--s) * .08);
+  font-family: "VT323", "Courier New", monospace;
+  font-weight: 700;
+  font-size: clamp(12px, calc(var(--s) * .88), 22px);
+  line-height: 1;
+  letter-spacing: .08em;
+  color: var(--u-col, #d9c49b);
+  border: 2px solid var(--u-col, #d9c49b);
+  border-radius: 0;
+  background: #0e0708;
+  white-space: nowrap;
+}
+#upgrade .synergy-req-plus {
+  font-family: "VT323", "Courier New", monospace;
+  font-weight: 700;
+  font-size: clamp(12px, calc(var(--s) * .9), 22px);
+  color: #b09e84;
+}
+
+/* rows */
+#upgrade .upgrade-options {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  gap: calc(var(--s) * 1.09375);
+  margin: 0 0 calc(var(--s) * .8);
+  padding: 0;
+}
+#upgrade .upgrade-card {
+  position: relative;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  gap: calc(var(--s) * .9);
+  width: 100%;
+  min-height: 0;
+  flex: 0 0 auto;
+  padding: calc(var(--s) * .78) calc(var(--s) * 1);
+  margin: 0;
+  font-family: "VT323", "Courier New", monospace;
+  color: #efe2c6;
+  text-align: left;
+  cursor: pointer;
+  -webkit-appearance: none;
+  appearance: none;
+  background: #140d0e;
+  border: 3px solid var(--u-col, #d9c49b);
+  border-radius: 0;
+  box-shadow: 0 0 0 #000;
+  text-shadow: none;
+  transform: none;
+  clip-path: none;
+  outline: none;
+  transition: background .1s ease, box-shadow .1s ease, transform .08s ease;
+}
+#upgrade .upgrade-card::before { display: none; content: none; }
+#upgrade .upgrade-card.selected,
+#upgrade .upgrade-card:hover:not(:disabled),
+#upgrade .upgrade-card:focus-visible:not(:disabled),
+#upgrade .upgrade-card.chosen {
+  background: #1f1315;
+  border: 3px solid var(--u-col, #d9c49b);
+  box-shadow: 7px 7px 0 #000;
+}
+#upgrade .upgrade-card:active:not(:disabled) { transform: translate(2px, 2px); box-shadow: 4px 4px 0 #000; }
+#upgrade .upgrade-card:disabled { cursor: default; }
+#upgrade .upgrade-card.locked:not(.chosen) { opacity: .32; filter: grayscale(.75); }
+#upgrade .upgrade-key {
+  position: static;
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: calc(var(--s) * 3.4375);
+  height: calc(var(--s) * 3.4375);
+  font-family: "VT323", "Courier New", monospace;
+  font-weight: 700;
+  font-size: clamp(20px, calc(var(--s) * 2.15), 52px);
+  line-height: 1;
+  letter-spacing: 0;
+  color: #efe2c6;
+  background: #0e0708;
+  border: 2px solid var(--u-col, #d9c49b);
+  border-radius: 0;
+  box-shadow: 2px 2px 0 #000;
+  text-shadow: none;
+}
+#upgrade .upgrade-card.selected .upgrade-key,
+#upgrade .upgrade-card:hover:not(:disabled) .upgrade-key,
+#upgrade .upgrade-card:focus-visible:not(:disabled) .upgrade-key,
+#upgrade .upgrade-card.chosen .upgrade-key {
+  background: var(--u-col, #d9c49b);
+  color: #070505;
+  border-color: var(--u-col, #d9c49b);
+  box-shadow: 2px 2px 0 #000;
+}
+#upgrade .upgrade-bar {
+  flex: 0 0 auto;
+  align-self: stretch;
+  width: calc(var(--s) * .625);
+  min-width: calc(var(--s) * .625);
+  border-radius: 0;
+  background: var(--u-col, #d9c49b);
+  box-shadow: 2px 2px 0 #000;
+}
+#upgrade .upgrade-rune {
+  flex: 0 0 auto;
+  width: calc(var(--s) * 6.5625);
+  height: calc(var(--s) * 6.5625);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: calc(var(--s) * .55);
+  background: #0e0708;
+  border: 2px solid var(--u-col, #d9c49b);
+  border-radius: 0;
+  box-shadow: 3px 3px 0 #000;
+  filter: none;
+}
+#upgrade .upgrade-rune .boon-img { width: 100%; height: 100%; object-fit: contain; image-rendering: pixelated; }
+#upgrade .upgrade-info {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--s) * .18);
+}
+#upgrade .upgrade-name {
+  font-family: "VT323", "Courier New", monospace;
+  font-size: clamp(24px, calc(var(--s) * 2.65625), 72px);
+  font-weight: 700;
+  line-height: .95;
+  letter-spacing: .06em;
+  color: #efe2c6;
+  text-shadow: 2px 2px 0 #000;
+  white-space: nowrap;
+  overflow: visible;
+  text-overflow: clip;
+}
+#upgrade .upgrade-plus { color: #d9c49b; font-style: normal; font-size: .62em; letter-spacing: .08em; }
+#upgrade .upgrade-kind {
+  font-family: "VT323", "Courier New", monospace;
+  font-weight: 700;
+  font-size: clamp(13px, calc(var(--s) * .95), 24px);
+  line-height: 1;
+  letter-spacing: .16em;
+  color: #b09e84;
+  text-transform: uppercase;
+}
+#upgrade .upgrade-kind.finishes-synergy { color: #d9c49b; }
+#upgrade .upgrade-kind.synergy-active { color: #d9c49b; }
+#upgrade .upgrade-flavour {
+  font-family: "VT323", "Courier New", monospace;
+  font-weight: 700;
+  font-size: clamp(13px, calc(var(--s) * .95), 24px);
+  line-height: 1.05;
+  letter-spacing: .08em;
+  color: #b09e84;
+  background: none;
+  border: 0;
+  padding: 0;
+  text-transform: uppercase;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#upgrade .upgrade-values {
+  flex: 0 0 calc(var(--s) * 35.9375);
+  width: calc(var(--s) * 35.9375);
+  max-width: calc(var(--s) * 35.9375);
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--s) * .28);
+}
+#upgrade .upgrade-now {
+  font-family: "VT323", "Courier New", monospace;
+  font-weight: 700;
+  font-size: clamp(15px, calc(var(--s) * 1.22), 30px);
+  line-height: 1.05;
+  letter-spacing: .06em;
+  color: #efe2c6;
+  text-transform: uppercase;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#upgrade .upgrade-plate {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--s) * .12);
+  padding: calc(var(--s) * .42) calc(var(--s) * .7) calc(var(--s) * .4);
+  background: #0e0708;
+  border: 2px solid var(--u-col, #d9c49b);
+  border-radius: 0;
+  box-shadow: 3px 3px 0 #000;
+}
+#upgrade .upgrade-plate-head { display: flex; align-items: baseline; gap: calc(var(--s) * .55); min-width: 0; }
+#upgrade .upgrade-plate-big {
+  flex: 0 0 auto;
+  font-family: "VT323", "Courier New", monospace;
+  font-weight: 700;
+  font-size: clamp(22px, calc(var(--s) * 2.34375), 66px);
+  line-height: .9;
+  letter-spacing: .02em;
+  color: var(--u-col, #d9c49b);
+  text-transform: uppercase;
+  text-shadow: 2px 2px 0 #000;
+}
+#upgrade .upgrade-plate-label {
+  font-family: "VT323", "Courier New", monospace;
+  font-weight: 700;
+  font-size: clamp(13px, calc(var(--s) * 1.05), 28px);
+  line-height: 1;
+  letter-spacing: .1em;
+  color: #d9c49b;
+  text-transform: uppercase;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#upgrade .upgrade-plate-detail {
+  display: block;
+  font-family: "VT323", "Courier New", monospace;
+  font-weight: 700;
+  font-size: clamp(12px, calc(var(--s) * .86), 22px);
+  line-height: 1.05;
+  letter-spacing: .07em;
+  color: #d9c49b;
+  background: none;
+  border: 0;
+  padding: 0;
+  text-align: left;
+  text-transform: uppercase;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#upgrade .upgrade-new-tag {
+  display: inline;
+  padding: 0;
+  margin: 0;
+  font-size: 1em;
+  font-style: normal;
+  font-weight: 700;
+  letter-spacing: inherit;
+  color: #d9c49b;
+  background: none;
+  border: 0;
+  vertical-align: baseline;
+}
+#upgrade .upgrade-cta {
+  flex: 0 0 calc(var(--s) * 11.71875);
+  width: calc(var(--s) * 11.71875);
+  height: calc(var(--s) * 3.75);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 calc(var(--s) * .4);
+  font-family: "VT323", "Courier New", monospace;
+  font-weight: 700;
+  font-size: clamp(16px, calc(var(--s) * 1.3), 34px);
+  line-height: 1;
+  letter-spacing: .1em;
+  color: #d9c49b;
+  background: #0e0708;
+  border: 2px solid #4a3229;
+  border-radius: 0;
+  box-shadow: 3px 3px 0 #000;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+#upgrade .upgrade-card.selected .upgrade-cta,
+#upgrade .upgrade-card:hover:not(:disabled) .upgrade-cta,
+#upgrade .upgrade-card:focus-visible:not(:disabled) .upgrade-cta,
+#upgrade .upgrade-card.chosen .upgrade-cta {
+  background: #a3151a;
+  border: 3px solid #e0705a;
+  color: #fff3da;
+  box-shadow: 3px 3px 0 #000;
+}
+
+/* co-op picks, damage board, footer */
+#upgrade .upgrade-picks {
+  gap: calc(var(--s) * .5);
+  min-height: 0;
+  margin: 0 auto calc(var(--s) * .35);
+}
+#upgrade .upgrade-picks:empty { display: none; }
+#upgrade .upgrade-pick {
+  font-family: "VT323", "Courier New", monospace;
+  font-weight: 700;
+  font-size: clamp(13px, calc(var(--s) * .95), 24px);
+  letter-spacing: .08em;
+  color: #d9c49b;
+  background: #140d0e;
+  border: 2px solid #4a3229;
+  border-radius: 0;
+  box-shadow: 2px 2px 0 #000;
+  text-shadow: none;
+  padding: calc(var(--s) * .18) calc(var(--s) * .6);
+}
+#upgrade .upgrade-pick.done { color: #efe2c6; border-color: #d9c49b; background: #1f1315; }
+#upgrade .upgrade-pick i { border-radius: 0; box-shadow: none; }
+#upgrade .upgrade-board {
+  min-height: 0;
+  margin: 0 auto calc(var(--s) * .35);
+  gap: calc(var(--s) * .3) calc(var(--s) * .55);
+  font-family: "VT323", "Courier New", monospace;
+  font-weight: 700;
+  font-size: clamp(12px, calc(var(--s) * .85), 22px);
+  letter-spacing: .08em;
+  color: #b09e84;
+}
+#upgrade .upgrade-board:empty { display: none; }
+#upgrade .ub-label { color: #d9c49b; letter-spacing: .16em; }
+#upgrade .ub-row {
+  padding: 1px 5px;
+  background: #140d0e;
+  border: 2px solid #4a3229;
+  border-radius: 0;
+  box-shadow: none;
+  text-shadow: none;
+}
+#upgrade .upgrade-hint {
+  min-height: 0;
+  margin: calc(var(--s) * .2) 0 0;
+  padding: 0;
+  font-family: "VT323", "Courier New", monospace;
+  font-weight: 700;
+  font-size: clamp(13px, calc(var(--s) * 1.05), 26px);
+  line-height: 1.1;
+  letter-spacing: .26em;
+  color: #d9c49b;
+  text-align: center;
+  text-shadow: none;
+  text-transform: uppercase;
+}
+
+/* phone 844x390 touch: same three rows, no sideways or vertical scroll */
+@media (max-width: 980px), (max-height: 470px) {
+  #upgrade { padding: 4px 0 2px; }
+  #upgrade .upgrade-wrap {
+    width: 96%;
+    height: 100%;
+    max-height: 390px;
+    padding: 0;
+    justify-content: flex-start;
+  }
+  #upgrade .upgrade-head {
+    align-items: flex-start;
+    gap: 6px;
+    margin-bottom: 2px;
+    padding: 0 150px 0 2px;
+    min-height: 42px;
+  }
+  #upgrade #upgradeKicker { font-size: 11px; letter-spacing: .1em; line-height: 1; white-space: nowrap; }
+  #upgrade #upgradeTitle { margin: 1px 0 0; font-size: 23px; line-height: .9; letter-spacing: .03em; text-shadow: 2px 2px 0 #000; }
+  #upgrade .upgrade-head-right { gap: 2px; align-items: flex-end; padding-top: 1px; }
+  #upgrade #upgradeSub { font-size: 11px; letter-spacing: .01em; line-height: 1; white-space: nowrap; }
+  #upgrade .upgrade-pool { gap: 3px; flex-wrap: nowrap; }
+  #upgrade .up-chip {
+    min-height: 0;
+    padding: 1px 4px 0;
+    font-size: 11px;
+    letter-spacing: .02em;
+    box-shadow: 2px 2px 0 #000;
+    border-width: 2px;
+  }
+  #upgrade .up-chip-synergy { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+  #upgrade .upgrade-synergies { gap: 2px; margin: 0 0 3px; }
+  #upgrade .synergy-banner {
+    gap: 5px;
+    min-height: 34px;
+    padding: 2px 6px;
+    border-width: 2px;
+    box-shadow: 4px 4px 0 #000;
+  }
+  #upgrade .synergy-banner-spark { width: 18px; height: 18px; }
+  #upgrade .synergy-banner-main { gap: 0; }
+  #upgrade .synergy-banner-cap { font-size: 9px; letter-spacing: .14em; }
+  #upgrade .synergy-banner-name { font-size: 15px; letter-spacing: .04em; text-shadow: 1px 1px 0 #000; }
+  #upgrade .synergy-banner-eff { font-size: 11px; letter-spacing: .03em; white-space: nowrap; }
+  #upgrade .synergy-banner-reqs { gap: 2px; flex-wrap: nowrap; }
+  #upgrade .synergy-req { font-size: 10px; padding: 0 3px; border-width: 1px; letter-spacing: .01em; }
+  #upgrade .synergy-req-plus { font-size: 10px; }
+  #upgrade .upgrade-options { gap: 6px; margin: 0 0 4px; }
+  #upgrade .upgrade-card {
+    min-height: 62px;
+    gap: 6px;
+    padding: 5px 7px;
+    border-width: 3px;
+    box-shadow: 3px 3px 0 #000;
+  }
+  #upgrade .upgrade-card.selected,
+  #upgrade .upgrade-card:hover:not(:disabled),
+  #upgrade .upgrade-card:focus-visible:not(:disabled),
+  #upgrade .upgrade-card.chosen {
+    border-width: 3px;
+    box-shadow: 7px 7px 0 #000;
+  }
+  #upgrade .upgrade-key { width: 26px; height: 26px; font-size: 16px; border-width: 2px; }
+  #upgrade .upgrade-bar { width: 5px; min-width: 5px; box-shadow: 1px 1px 0 #000; }
+  #upgrade .upgrade-rune { width: 46px; height: 46px; padding: 4px; border-width: 2px; box-shadow: 2px 2px 0 #000; }
+  #upgrade .upgrade-info { gap: 1px; }
+  #upgrade .upgrade-name { font-size: 18px; line-height: .95; letter-spacing: .02em; text-shadow: 1px 1px 0 #000; }
+  #upgrade .upgrade-kind, #upgrade .upgrade-own { font-size: 11px; letter-spacing: .03em; }
+  #upgrade .upgrade-flavour, #upgrade .upgrade-desc.upgrade-flavour { display: none; }
+  #upgrade .upgrade-values { flex: 0 1 228px; width: auto; max-width: 228px; gap: 2px; }
+  #upgrade .upgrade-now { font-size: 11px; letter-spacing: .02em; }
+  #upgrade .upgrade-plate { padding: 2px 5px 3px; border-width: 2px; gap: 1px; box-shadow: 2px 2px 0 #000; }
+  #upgrade .upgrade-plate-head { gap: 5px; }
+  #upgrade .upgrade-plate-big { font-size: 20px; letter-spacing: 0; text-shadow: 1px 1px 0 #000; }
+  #upgrade .upgrade-plate-label { font-size: 12px; letter-spacing: .02em; }
+  #upgrade .upgrade-plate-detail { font-size: 10px; letter-spacing: .01em; line-height: 1.05; }
+  #upgrade .upgrade-cta {
+    flex: 0 0 86px;
+    width: 86px;
+    height: 42px;
+    min-height: 40px;
+    padding: 0 3px;
+    font-size: 14px;
+    letter-spacing: .03em;
+    border-width: 2px;
+    box-shadow: 2px 2px 0 #000;
+  }
+  #upgrade .upgrade-card.selected .upgrade-cta,
+  #upgrade .upgrade-card:hover:not(:disabled) .upgrade-cta,
+  #upgrade .upgrade-card:focus-visible:not(:disabled) .upgrade-cta,
+  #upgrade .upgrade-card.chosen .upgrade-cta { border-width: 2px; }
+  #upgrade .upgrade-picks { gap: 3px; margin-bottom: 2px; }
+  #upgrade .upgrade-pick { font-size: 11px; padding: 1px 4px; box-shadow: 1px 1px 0 #000; }
+  #upgrade .upgrade-board { font-size: 10px; margin-bottom: 2px; gap: 2px 4px; }
+  #upgrade .upgrade-hint { font-size: 12px; letter-spacing: .1em; margin-top: 1px; }
+}

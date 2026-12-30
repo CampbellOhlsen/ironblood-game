@@ -4044,3 +4044,76 @@ Real Discord sign-in, real peer-to-peer multiplayer rooms across two devices
 protocol fields in VM tests), real Android fullscreen/orientation lock and real
 iPhone Safari remain external checks that cannot be completed in the sandbox.
 
+
+## Part AD — Round 8 (2026-12-30)
+
+Job: restyle the boon and boss-upgrade screens to the approved Rune Rail look
+without changing boon data, stacking, weapon names, upgraded forms, icons,
+co-op picks or keyboard 1/2/3/click behaviour.
+
+### Changes
+
+- `index.html`: the upgrade section now has a two-sided header (kicker and
+  `CHOOSE YOUR BOON` title on the left; muted sub line and chip row on the
+  right), the synergy banner slot, the three-row options rail, co-op pick chips,
+  the damage board and the centred `PRESS 1, 2 OR 3 · OR CLICK A ROW` hint.
+- `js/game.js`: `upgradeHeaderKicker` uses `TRIAL <X> SURVIVED · TRIAL <Y>
+  AWAITS` (roman numerals from the boss index), `upgradeHeaderSub` uses the
+  approved short sub line, `renderUpgradeHeader` renders the class chip,
+  weapon chip and conditional `SYNERGY READY: <NAME>` gold chip. New
+  display-only maps (`BOON_FLAVOUR`, `BOON_PLATE_LABELS`,
+  `BOON_PLATE_DETAILS`, `BOON_UPGRADE_PLATES`) and small helpers build the
+  stat plate (`boonBasePlateFor`, `boonUpgradePlateFor`, `boonBigFromText`)
+  and row parts (`upgradeKindHtml`, `upgradeRowTitle`, `upgradeNowLine`,
+  `upgradeCtaHtml`). `upgradeOptionHtml` and `upgradeFormOptionHtml` now emit
+  Rune Rail rows (key box, colour bar, `upgrade-rune` icon well, text column,
+  values column with current line and stat plate, CTA) while keeping every
+  boon id, name, description, upgrade definition and icon call unchanged.
+  `renderUpgradeSynergies` renders gold-outlined banners with a sparkles SVG,
+  `SYNERGY UNLOCKED`, the synergy name, effect text and requirement chips in
+  each boon's colour. Near-finish rows show `UNLOCKS <NAME>` in gold and keep
+  the old `FINISHES SYNERGY · ...` tooltip; active rows show `ACTIVE · ...`.
+  `renderUpgradeOptions` marks the first enabled row selected and mouseover /
+  focusin move the selected style; the click handler and keyboard 1/2/3 handler
+  are untouched. Boss upgrade rows keep the `UPGRADE OF ... · BOSS REWARD ·
+  PERMANENT UPGRADE` tooltip and `upgrade-new-effect`/`upgrade-new-tag` classes
+  for compatibility while showing `BOSS UPGRADE · YOUR ×n STACKS`,
+  `CURRENT · ...`, the upgraded plate and `UPGRADED · ...` detail line.
+- `style.css`: appended the Rune Rail section (desktop 1280x720 sizes through
+  `--s`, so they scale at 2560x1440): `#070505`/`#160b0c`/`#050404` glow,
+  `#140d0e` rows, `#1f1315` selected/hover rows, `#0e0708` wells, 3 px
+  boon-colour borders, 7 px hard black shadows, square corners, VT323 wide
+  spacing, 44x44 key box, 8 px bar, 84x84 icon well, 460 px values column,
+  150x48 button and 14 px row gaps. Phone media block keeps the three rows on
+  844x390 with 26px key, 5px bar, 46px icon well, 228px values, 86x42 button,
+  68px rows and a 150px right header reserve so the 40px toggles never overlap.
+  Old toggle placement rules and difficulty lock rules stay untouched.
+- Boss scaling numbers (for example the old +30% power bonus) are not rendered
+  anywhere in the upgrade UI.
+
+### Tests and checks
+
+- Full suite: 407 tests pass, 0 fail; the complexity guard passes.
+- New `tests/round8-rune-rail.test.cjs` (5 tests): palette, sizing and phone
+  fit CSS; all 15 `UPGRADES[].color` values used for bar/border/icon well/big
+  number and weapon-specific names/stacking kept; stat plate values/labels/
+  details and bold current line; synergy banner text, coloured requirement
+  chips, `SYNERGY READY`, `UNLOCKS` kind line and no boss scaling text; boss
+  upgrade rows' stack kind line, `CURRENT`, upgraded plate and `UPGRADE`
+  button.
+- Updated one superseded text assertion in `tests/feature-turn.test.cjs` for
+  the new uppercased boss-upgrade plate (still checks the new effect is shown).
+- Local Playwright checks at 1280x720, 2560x1440 and 844x390 touch in the
+  normal pick, synergy-unlocked pick and boss upgrade pick: 3 rows, correct
+  boon colours on row border/bar/icon well/plate, selected row `#1f1315` with
+  3 px border and 7 px black shadow, red selected CTA, dark unselected CTA,
+  exact header/banner/hint text, no sideways or vertical scroll, rows and
+  toggles inside the stage without overlap, 40 px+ tap targets on phone, no
+  boss scaling text, zero console errors and zero failed requests.
+  Screenshots: `screenshots/audit8/`.
+
+### Still open
+
+Real Discord sign-in, real peer-to-peer multiplayer rooms across two devices,
+real Android fullscreen/orientation lock and real iPhone Safari remain
+external checks that cannot be completed in the sandbox.

@@ -439,15 +439,21 @@
     <!-- Upgrade choice between bosses -->
     <section class="screen hidden" id="upgrade" aria-label="Choose a boon">
       <div class="upgrade-wrap">
-        <div class="end-kicker" id="upgradeKicker">TRIAL I SURVIVED · TRIAL II AWAITS</div>
-        <h2 class="end-title small">CHOOSE YOUR BOON</h2>
-        <p class="upgrade-sub" id="upgradeSub">Pick one boon before the next lord wakes.</p>
-        <div class="upgrade-pool" id="upgradePool"></div>
+        <header class="upgrade-head">
+          <div class="upgrade-head-left">
+            <div class="upgrade-kicker" id="upgradeKicker">TRIAL I SURVIVED · TRIAL II AWAITS</div>
+            <h2 class="upgrade-title" id="upgradeTitle">CHOOSE YOUR BOON</h2>
+          </div>
+          <div class="upgrade-head-right">
+            <p class="upgrade-sub" id="upgradeSub">Pick one boon before the next lord wakes.</p>
+            <div class="upgrade-pool" id="upgradePool"></div>
+          </div>
+        </header>
         <div class="upgrade-synergies" id="upgradeSynergies"></div>
         <div class="upgrade-options" id="upgradeOptions"></div>
         <div class="upgrade-picks" id="upgradePicks"></div>
         <div class="upgrade-board" id="upgradeBoard"></div>
-        <div class="upgrade-hint" id="upgradeHint">PRESS 1, 2 OR 3 · OR CLICK A CARD</div>
+        <div class="upgrade-hint" id="upgradeHint">PRESS 1, 2 OR 3 · OR CLICK A ROW</div>
       </div>
     </section>
 

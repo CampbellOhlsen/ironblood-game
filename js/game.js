@@ -444,6 +444,94 @@ function boonNumHtml(text) {
     `<span class="bn"><span class="bn-num">${sign}${num}</span>${unit ? `<span class="bn-unit">${unit}</span>` : ''}</span>`);
 }
 
+/* Display-only Rune Rail flavour, labels and stat plates. Boon names,
+   effects, stacking and upgrades stay in UPGRADES and BOON_UPGRADES. */
+const BOON_FLAVOUR = {
+  whetstone: 'A keener edge bites deeper.',
+  fury: 'Strike first. Strike again.',
+  boots: 'The wolf runs before the storm.',
+  reach: 'Keep them at the edge of steel.',
+  vigor: 'The jarl\'s blood runs hot.',
+  wind: 'The second breath comes fast.',
+  thirst: 'Every wound feeds you.',
+  ruin: 'Ruin favours the bold.',
+  hide: 'Iron skin turns the blade.',
+  bane: 'Giants fall the hardest.',
+  sweep: 'Make the whole line bleed.',
+  parry: 'Turn the blow aside.',
+  pierce: 'Drive it through.',
+  stagger: 'Knock them off balance.',
+  counter: 'Answer every hit.'
+};
+const BOON_PLATE_LABELS = {
+  whetstone: 'WEAPON DAMAGE', fury: 'ATTACK SPEED', boots: 'MOVE SPEED', reach: 'REACH',
+  vigor: 'MAX HEALTH', wind: 'DASH RECHARGE', thirst: 'HEAL PER HIT', ruin: 'CRITICAL CHANCE',
+  hide: 'LESS DAMAGE', bane: 'BOSS DAMAGE', sweep: 'ATTACK AREA', parry: 'LESS DAMAGE',
+  pierce: 'WEAPON DAMAGE', stagger: 'STAGGER CHANCE', counter: 'COUNTER DAMAGE'
+};
+const BOON_PLATE_DETAILS = {
+  whetstone: 'PER STACK', fury: 'PER STACK', boots: 'PER STACK', reach: '',
+  vigor: 'PER STACK', wind: 'FASTER RECHARGE', thirst: 'PER HIT', ruin: 'DEAL DOUBLE DAMAGE',
+  hide: 'FROM ALL HITS', bane: 'BELOW HALF HEALTH', sweep: 'WIDER SWINGS', parry: 'BLOCK REDUCTION',
+  pierce: 'PER STACK', stagger: '', counter: 'FOR 2.5 S AFTER A HIT'
+};
+const BOON_UPGRADE_PLATES = {
+  whetstone: { big: '4TH', label: 'HIT STRIKES TWICE', detail: '+50% WEAPON DAMAGE' },
+  fury: { big: '+35%', label: 'ATTACK SPEED', detail: '+10% MOVE SPEED' },
+  boots: { big: '+25%', label: 'MOVE SPEED', detail: 'DASH RECHARGES 25% FASTER' },
+  reach: { big: '+35%', label: 'REACH', detail: '+25% WIDER SWINGS · +10% WEAPON DAMAGE' },
+  vigor: { big: '+50', label: 'MAX HEALTH', detail: 'TAKE 18% LESS DAMAGE' },
+  wind: { big: '40%', label: 'DASH RECHARGE', detail: 'DASH RESTORES 15 STAMINA' },
+  thirst: { big: '8%', label: 'PARTY HEAL', detail: 'HEALS THE WHOLE PARTY' },
+  ruin: { big: '×3', label: 'CRITICAL DAMAGE', detail: 'CRITICAL HITS DEAL 3 TIMES DAMAGE' },
+  hide: { big: '1', label: 'BIG HIT BLOCKED', detail: 'EVERY 10 S' },
+  bane: { big: '+50%', label: 'BOSS DAMAGE', detail: 'BELOW HALF HEALTH · +15% BOSS DAMAGE' },
+  sweep: { big: '+35%', label: 'ATTACK AREA', detail: '+10% WEAPON DAMAGE' },
+  parry: { big: '20%', label: 'LESS DAMAGE', detail: 'BLOCKED HITS COST 50% LESS STAMINA' },
+  pierce: { big: '+30%', label: 'WEAPON DAMAGE', detail: '+15% ATTACK SPEED' },
+  stagger: { big: '+30%', label: 'STAGGER CHANCE', detail: '+15% DAMAGE TO BOSSES' },
+  counter: { big: '+40%', label: 'COUNTER DAMAGE', detail: 'FOR 4 S AFTER YOU ARE STRUCK' }
+};
+function boonFlavourFor(id) { return BOON_FLAVOUR[id] || ''; }
+function boonBigFromText(text) {
+  const tokens = String(text || '').split(' ');
+  for (const tok of tokens) {
+    const clean = tok.replace(/[^0-9+×.%\-]/g, '');
+    if (clean && /[0-9]/.test(clean)) return clean;
+  }
+  return '—';
+}
+function boonBasePlateFor(id, text) {
+  const clauses = String(text || '').split(' · ');
+  if (id === 'ruin' && clauses.length > 1) {
+    return { big: boonBigFromText(text), label: 'CRITICAL DAMAGE', detail: 'ALWAYS CRITICAL HITS' };
+  }
+  const rest = clauses.slice(1).join(' · ');
+  const label = BOON_PLATE_LABELS[id] || 'BOON';
+  return { big: boonBigFromText(text), label, detail: rest || BOON_PLATE_DETAILS[id] || '' };
+}
+function boonUpgradePlateFor(id, text) {
+  const known = BOON_UPGRADE_PLATES[id];
+  if (known) return known;
+  return { big: boonBigFromText(text), label: 'UPGRADED', detail: String(text || '').toUpperCase() };
+}
+function upgradeKindHtml(near, active, owned) {
+  if (near.length) return `<span class="upgrade-kind finishes-synergy">UNLOCKS ${escapeHtml(near.map(s => s.name).join(' · '))}</span>`;
+  if (active.length) return `<span class="upgrade-kind synergy-active">ACTIVE · ${escapeHtml(active.join(' · '))}</span>`;
+  if (owned) return `<span class="upgrade-kind upgrade-own">STACK ×${owned} → ×${owned + 1}</span>`;
+  return `<span class="upgrade-kind upgrade-own">NEW BOON</span>`;
+}
+function upgradeRowTitle(near) {
+  if (!near.length) return '';
+  return `FINISHES SYNERGY · ${near.map(s => s.name).join(' · ')}`;
+}
+function upgradeNowLine(owned, now) {
+  return `<span class="upgrade-now">NOW ${owned ? escapeHtml(now) : 'NONE'}</span>`;
+}
+function upgradeCtaHtml(mine, i) {
+  return `<span class="upgrade-cta">${mine ? 'CHOSEN' : `CHOOSE ${i + 1}`}</span>`;
+}
+
 function emptyStats() {
   return { dmg: 1, atkSpd: 1, speed: 1, range: 1, arc: 1, hp: 0, dashCd: 1, dashN: 0, lifesteal: 0, crit: 0, critN: 0, critMult: 2, armor: 0, armorN: 0, bane: 0, pierce: 0, parry: 0, stagger: 0, staggerBoss: 0, counter: 0,
     boonUp: {}, syn: {}, dashCdMul: 1, blockStamMul: 1, dashStamGain: 0, partyHeal: 0, hideBlock: false, hideBlockCdMax: 10, counterTUp: false };
@@ -3709,41 +3797,83 @@ function upgradeRenderStateKey(lp, choices, weapon, cls, fbRows) {
   return [choices.join(','), players.length, pick, upgrades, upgradeBuffKey(lp), upgradeKindKey(), picks, isTouch ? 1 : 0, weapon.id, cls.id, fbKey].join(';');
 }
 
+const TRIAL_NUMERALS = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII'];
+const SYNERGY_EFFECTS = {
+  grindstoneFury: 'EVERY 5TH STRIKE DEALS +50%',
+  redFrenzy: 'BELOW HALF HEALTH: +30% ATTACK SPEED · +30% HEALING',
+  shieldWall: 'BLOCKED HITS REFLECT 15% DAMAGE',
+  kingsbane: 'CRITICAL HITS DEAL +25% TO A BOSS BELOW HALF HEALTH',
+  whirlwind: 'REACH AND SWEEP GRANT +10% AREA PER COPY',
+  giantFeller: 'STAGGERED FOES TAKE +20% DAMAGE',
+  windrider: 'DASHES STRIKE FOES AND BOSSES FOR 60% DAMAGE',
+  riposteMaster: 'BLOCKS CAN PARRY: NO DAMAGE, FULL COUNTER WINDOW',
+  skewer: 'SPEAR THRUSTS SKEWER UP TO TWO FOES',
+  jarlsBulwark: 'ONCE PER FIGHT, A LETHAL HIT HEALS 15% INSTEAD',
+  doomgrinder: 'CRITICAL HITS START A +25% ATTACK SPEED BURST',
+  lastStand: 'BELOW HALF HEALTH: +30% HEALING'
+};
+const SYNERGY_SPARK_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 1l1.9 5.4L17 8.5l-5.1 2.1L10 16l-1.9-5.4L3 8.5l5.1-2.1L10 1zm8 9l1.2 3.3L22.5 14.5l-3.3 1.2L18 19l-1.2-3.3-3.3-1.2 3.3-1.2L18 10zM5 16l.9 2.4L8.3 19l-2.4.9L5 22.3l-.9-2.4L1.7 19l2.4-.6L5 16z"/></svg>';
+function trialNumeral(n) { return TRIAL_NUMERALS[n - 1] || String(n); }
 function upgradeHeaderKicker() {
   if (game.upgradeKind === 'wave') {
     const labels = ['WAVE I', 'WAVE II', 'WAVE III'];
     const wv = Core.stageWaveIndex(game.stageWave);
     return `${labels[wv] || 'WAVE III'} FELLED · CHOOSE A BOON` + (game.practice != null ? ' · PRACTICE' : '');
   }
-  const next = Math.min(BOSSES.length - 1, game.roundIndex + 1);
-  return `BOSS ${game.roundIndex + 1} OF ${BOSSES.length} SLAIN · BOSS ${next + 1} OF ${BOSSES.length} AWAITS` + (game.practice != null ? ' · PRACTICE' : '');
+  const next = Math.min(BOSSES.length, game.roundIndex + 2);
+  return `TRIAL ${trialNumeral(game.roundIndex + 1)} SURVIVED · TRIAL ${trialNumeral(next)} AWAITS` + (game.practice != null ? ' · PRACTICE' : '');
 }
 function upgradeHeaderSub() {
-  if (game.upgradeKind === 'wave') {
-    const last = Core.stageWaveIndex(game.stageWave) + 1 >= Core.STAGE_WAVES;
-    if (players.length > 1) return last ? 'Every Viking picks one boon. The boss wakes when all have chosen.' : 'Every Viking picks one boon. The next wave begins when all have chosen.';
-    return last ? 'Pick one boon. It stays in your saga. The boss wakes.' : 'Pick one boon. It stays in your saga for every later run.';
-  }
-  const next = Math.min(BOSSES.length - 1, game.roundIndex + 1);
-  const nextFoes = enemySetForIndex(next);
-  return (players.length > 1
-    ? 'Every Viking upgrades one boon they carry. The next lord wakes when all have chosen.'
-    : `Choose one upgrade for a boon you carry. It lasts for every later run. You carry ${save.upgrades.length} boon${save.upgrades.length === 1 ? '' : 's'}.`) + ` Next foes: ${nextFoes.name} — ${nextFoes.melee.name} and ${nextFoes.ranged.name}.`;
+  return game.upgradeKind === 'wave'
+    ? 'Pick one boon before the next wave wakes.'
+    : 'Pick one boon before the next lord wakes.';
 }
 function activeSynergyListFor(lp) {
   if (typeof Core.activeSynergies !== 'function') return [];
   return Core.activeSynergies((lp && lp.upgrades) || []);
 }
+function synergyBannerHtml(s, weapon) {
+  const reqs = (s.req || []).map(r => {
+    const u = UPGRADE_BY_ID[r[0]];
+    const nm = u ? boonName(u, weapon) : r[0].toUpperCase();
+    const col = u ? u.color : '#d9c49b';
+    return `<span class="synergy-req" style="--u-col:${col}">${escapeHtml(nm)} ×${r[1]}</span>`;
+  }).join('<span class="synergy-req-plus">+</span>');
+  const eff = SYNERGY_EFFECTS[s.id] || 'SYNERGY POWER RISES';
+  return `<div class="synergy-banner" data-synergy="${escapeHtml(s.id)}">` +
+    `<span class="synergy-banner-spark" aria-hidden="true">${SYNERGY_SPARK_SVG}</span>` +
+    `<span class="synergy-banner-main">` +
+      `<span class="synergy-banner-cap synergy-group-label">SYNERGY UNLOCKED</span>` +
+      `<span class="synergy-banner-name">${escapeHtml(s.name)}</span>` +
+      `<span class="synergy-banner-eff">${escapeHtml(eff)}</span>` +
+    `</span>` +
+    `<span class="synergy-banner-reqs">${reqs}</span>` +
+  `</div>`;
+}
 function renderUpgradeSynergies(lp) {
+  // ACTIVE SYNERGIES banner(s): one gold-outlined rail above the rows.
   if (!upgradeSynergiesEl) return;
   const active = activeSynergyListFor(lp);
-  upgradeSynergiesEl.innerHTML = active.length
-    ? `<span class="synergy-group-label">ACTIVE SYNERGIES</span>` + active.map(s => `<span class="synergy-active">${escapeHtml(s.name)}</span>`).join('')
-    : `<span class="synergy-group-label synergy-none">NO ACTIVE SYNERGIES YET · STACK THE LISTED BOONS TO UNLOCK THEM</span>`;
+  const weapon = upgradeWeaponFor(lp);
+  upgradeSynergiesEl.innerHTML = active.map(s => synergyBannerHtml(s, weapon)).join('');
+}
+function upgradeSynergyReadyNames(lp) {
+  const list = (lp && lp.upgrades) || [];
+  const choices = (lp && lp.upgradeChoices) || [];
+  const names = [];
+  for (const id of choices) {
+    for (const s of synergiesFinishingFor(list, id)) {
+      if (names.indexOf(s.name) === -1) names.push(s.name);
+    }
+  }
+  return names;
 }
 function renderUpgradeHeader(lp, weapon, cls) {
   if (upgradePool) {
-    upgradePool.innerHTML = `<span class="upgrade-pool-mark">${escapeHtml(cls.name)}</span><span class="upgrade-pool-text">YOUR BOON POOL · ${escapeHtml(cls.role)} · ${escapeHtml(weapon.label)}</span>`;
+    const ready = upgradeSynergyReadyNames(lp);
+    const synChip = ready.length ? `<span class="up-chip up-chip-synergy">SYNERGY READY: ${escapeHtml(ready.join(' · '))}</span>` : '';
+    upgradePool.innerHTML = `<span class="up-chip up-chip-class">${escapeHtml(cls.name)}</span>` +
+      `<span class="up-chip up-chip-weapon">${escapeHtml(weapon.label)}</span>` + synChip;
   }
   upgradeKicker.textContent = upgradeHeaderKicker();
   upgradeSub.textContent = upgradeHeaderSub();
@@ -3760,9 +3890,10 @@ function upgradeCardClass(lpPicked, mine) {
   return lpPicked ? 'upgrade-card locked' : 'upgrade-card';
 }
 
-function upgradeCardOpenHtml(i, lpPicked, mine, color, extra) {
+function upgradeCardOpenHtml(i, lpPicked, mine, color, extra, title) {
   const disabled = lpPicked && !mine ? ' disabled' : '';
-  return `<button class="${upgradeCardClass(lpPicked, mine)}${extra || ''}" data-i="${i}" type="button"${disabled} style="--u-col:${color}">`;
+  const titleAttr = title ? ` title="${escapeHtml(title)}"` : '';
+  return `<button class="${upgradeCardClass(lpPicked, mine)}${extra || ''}" data-i="${i}" type="button"${disabled}${titleAttr} style="--u-col:${color}">`;
 }
 function synergyNamesForBoon(list, id) {
   const active = typeof Core.activeSynergies === 'function' ? Core.activeSynergies(list) : [];
@@ -3791,14 +3922,25 @@ function upgradeFormOptionHtml(id, i, lp, weapon, lpPicked) {
   const owned = Math.max(1, myList.filter(x => x === baseId).length);
   const cur = boonDesc(u, weapon, owned);
   const next = typeof ud.desc === 'function' ? ud.desc(weapon) : ud.desc;
-  return upgradeCardOpenHtml(i, lpPicked, mine, u.color, ' boon-upgrade') +
+  const plate = boonUpgradePlateFor(baseId, next);
+  return upgradeCardOpenHtml(i, lpPicked, mine, u.color, ' boon-upgrade', `UPGRADE OF ${nm} · BOSS REWARD · PERMANENT UPGRADE`) +
     `<span class="upgrade-key">${i + 1}</span>` +
+    `<span class="upgrade-bar"></span>` +
     `<span class="upgrade-rune">${boonIconHtml(u, weapon)}</span>` +
-    `<span class="upgrade-up-badge">UPGRADE OF ${escapeHtml(nm)}</span>` +
-    `<span class="upgrade-name">${escapeHtml(nm)} <i class="upgrade-plus">UPGRADED</i></span>` +
-    `<span class="upgrade-now">CURRENT: ${boonNumHtml(cur)}</span>` +
-    `<span class="upgrade-desc upgrade-new-effect"><b class="upgrade-new-tag">NEW</b> ${boonNumHtml(next)}</span>` +
-    (mine ? '<span class="upgrade-picked">CHOSEN · UPGRADED</span>' : '<span class="upgrade-own">BOSS REWARD · PERMANENT UPGRADE</span>') + '</button>';
+    `<span class="upgrade-info">` +
+      `<span class="upgrade-name">${escapeHtml(nm)} <i class="upgrade-plus">UPGRADED</i></span>` +
+      `<span class="upgrade-kind upgrade-own">BOSS UPGRADE · YOUR ×${owned} STACKS</span>` +
+      `<span class="upgrade-desc upgrade-flavour">${escapeHtml(boonFlavourFor(baseId))}</span>` +
+    `</span>` +
+    `<span class="upgrade-values">` +
+      `<span class="upgrade-now">CURRENT · ${escapeHtml(cur)}</span>` +
+      `<span class="upgrade-plate">` +
+        `<span class="upgrade-plate-head"><b class="upgrade-plate-big">${escapeHtml(plate.big)}</b><span class="upgrade-plate-label">${escapeHtml(plate.label)}</span></span>` +
+        `<span class="upgrade-plate-detail upgrade-desc upgrade-new-effect"><b class="upgrade-new-tag">UPGRADED</b> · ${escapeHtml(plate.detail)}</span>` +
+      `</span>` +
+    `</span>` +
+    `<span class="upgrade-cta">UPGRADE</span>` +
+  `</button>`;
 }
 
 function upgradeCountHtml(owned) {
@@ -3819,19 +3961,43 @@ function upgradeOptionHtml(id, i, lp, weapon, lpPicked) {
   const nm = boonName(u, weapon);
   const total = boonDesc(u, weapon, owned + 1);
   const now = owned ? boonDesc(u, weapon, owned) : '';
-  return upgradeCardOpenHtml(i, lpPicked, mine, u.color, upgradeCardSynergyClass(myList, id)) +
+  const near = synergiesFinishingFor(myList, id);
+  const active = synergyNamesForBoon(myList, id);
+  const plate = boonBasePlateFor(id, total);
+  return upgradeCardOpenHtml(i, lpPicked, mine, u.color, upgradeCardSynergyClass(myList, id), upgradeRowTitle(near)) +
     `<span class="upgrade-key">${i + 1}</span>` +
+    `<span class="upgrade-bar"></span>` +
     `<span class="upgrade-rune">${boonIconHtml(u, weapon)}</span>` +
-    `<span class="upgrade-name">${escapeHtml(nm)}${upgradeCountHtml(owned)}</span>` +
-    upgradeCardSynergyBadges(myList, id) +
-    `<span class="upgrade-desc">${boonNumHtml(total)}</span>` +
-    upgradeNowHtml(weapon, owned, now) +
-    upgradeFootHtml(weapon, owned, mine) + '</button>';
+    `<span class="upgrade-info">` +
+      `<span class="upgrade-name">${escapeHtml(nm)}</span>` +
+      upgradeKindHtml(near, active, owned) +
+      `<span class="upgrade-desc upgrade-flavour">${escapeHtml(boonFlavourFor(id))}</span>` +
+    `</span>` +
+    `<span class="upgrade-values">` +
+      upgradeNowLine(owned, now) +
+      `<span class="upgrade-plate">` +
+        `<span class="upgrade-plate-head"><b class="upgrade-plate-big">${escapeHtml(plate.big)}</b><span class="upgrade-plate-label">${escapeHtml(plate.label)}</span></span>` +
+        `<span class="upgrade-plate-detail upgrade-desc">${escapeHtml(plate.detail)}</span>` +
+      `</span>` +
+    `</span>` +
+    upgradeCtaHtml(mine, i) +
+  `</button>`;
 }
 
 function renderUpgradeOptions(lp, weapon, choices) {
   const lpPicked = !!(lp && lp.upgradePick);
   upgradeOptions.innerHTML = choices.map((id, i) => upgradeOptionHtml(id, i, lp, weapon, lpPicked)).join('');
+  const rows = upgradeOptions.querySelectorAll ? upgradeOptions.querySelectorAll('.upgrade-card') : [];
+  if (rows.length && !lpPicked) rows[0].classList.add('selected');
+}
+function markUpgradeRowSelected(row) {
+  if (!row || row.disabled || !row.classList) return;
+  const rows = upgradeOptions.querySelectorAll ? upgradeOptions.querySelectorAll('.upgrade-card') : [];
+  for (const el of rows) el.classList.toggle('selected', el === row && !el.disabled);
+}
+function onUpgradeOptionsHover(e) {
+  const row = e.target && e.target.closest ? e.target.closest('.upgrade-card') : null;
+  markUpgradeRowSelected(row);
 }
 
 function upgradePickInfo(p) {
@@ -3870,7 +4036,7 @@ function renderUpgradeHint(lpPicked) {
     upgradeHint.textContent = players.length > 1 && waiting.length ? `WAITING FOR ${waiting.map(p => p.name).join(', ')}...` : 'THE NEXT LORD WAKES...';
     return;
   }
-  upgradeHint.textContent = isTouch ? 'TAP A CARD TO CHOOSE' : 'PRESS 1, 2 OR 3 · OR CLICK A CARD';
+  upgradeHint.textContent = 'PRESS 1, 2 OR 3 · OR CLICK A ROW';
 }
 
 function renderUpgradeScreen() {
@@ -10889,6 +11055,8 @@ function bindPauseAndEndButtons() {
   if (endMenuBtn) endMenuBtn.addEventListener('click', onEndMenuButtonClick);
   leaveEndBtn.addEventListener('click', () => goToMenu('', ''));
   upgradeOptions.addEventListener('click', onUpgradeOptionsClick);
+  upgradeOptions.addEventListener('mouseover', onUpgradeOptionsHover);
+  upgradeOptions.addEventListener('focusin', onUpgradeOptionsHover);
 }
 
 function blurButtonSoon(btn) {

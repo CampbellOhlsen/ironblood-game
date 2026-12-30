@@ -900,8 +900,8 @@ test('active synergies get gold trim and names, and near-finish boons are marked
   assert.match(upHtml, /BOSS REWARD · PERMANENT UPGRADE/);
   assert.match(upHtml, /upgrade-desc upgrade-new-effect/);
   assert.match(upHtml, /upgrade-new-tag/);
-  const upText = upHtml.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ');
-  assert.ok(upText.includes('weapon damage') && upText.includes('every 4th hit hits twice'), 'upgrade card shows the new effect');
+  const upText = upHtml.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+  assert.ok(/weapon damage/i.test(upText) && /hit strikes twice/i.test(upText) && /4TH/i.test(upText), 'upgrade card shows the new effect');
   // HUD chip gets gold trim, synergy name, and upgraded tag/effect.
   const baseChip = ctx.boonChipHtml('whetstone', 2, activeLp.upgrades, [], sword);
   assert.match(baseChip, /class="boon synergy-active"/);
