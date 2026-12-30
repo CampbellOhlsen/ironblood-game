@@ -6,6 +6,10 @@ All notable changes to IRONBLOOD are listed here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- 2026-12-30: glass warp cut by 20% from round 14. `GLASS_K` and `GLASS_K4` are now `0.008` (was `0.010`), so the barrel warp is `f = 1 + k*r^2 + 0.008*r^4`; the centre stays sharp and aim/touch inverse mapping follows the same formula. The dark `#080606` rim, 40 px rounded glass, 42% rim darkening over 26 px, 6% sheen, thin rim lip, bright-only BLOOM (52% threshold, 9 px blur, 60% screen), the GLASS WARP on/off toggle, reduced-motion behaviour and every other game system stay unchanged. `tests/round14-settings-glass-bloom.test.cjs` updates the warp-math expectations and adds a test pinning `0.008` (15 tests); 458 tests pass, 0 fail, complexity guard passes.
+
 ### Fixed
 
 - 2026-12-30: audit round 1. **Phone HUD type:** the 844x390 score plate CSS now matches the approved compact spec: the BEST row is 11 px with a 35 px label and 13 px value (was 12/36/14), the combo count is 12 px, HITS is 11 px and the `x3` chip is 12 px (was 16/12/11). **Compact mode chips:** the two score-plate chips no longer repeat long practice/PvP labels that spilled outside the plate (36 px past the row at 1280x720, 43 px at 844x390): solo keeps `CYCLE n` + difficulty, practice shows `PRACTICE` + difficulty, and PvP shows `PVP` + mode (`1V1`, `1V1V1V1`, `2V2`), so every live mode and difficulty value stays visible inside the plate. HUD ids, gameplay values, sprites, arena and boss art, the crest file, the settings panel, CRT, GLASS WARP and BLOOM are unchanged. **Docs:** README now describes the current main menu (END CURRENT RUN under SOLO SAGA, settings button, current HUD phone numbers and compact chips) and the CODE-REVIEW intro points to the latest Parts. Tests: updated phone HUD and chip assertions in `tests/round15-final.test.cjs` and `tests/ui.test.cjs`; 457 tests pass and the complexity guard passes.

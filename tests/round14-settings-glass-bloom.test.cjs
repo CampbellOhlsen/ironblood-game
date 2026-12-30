@@ -376,22 +376,39 @@ test('GLASS WARP and BLOOM are on by default and saved with the existing setting
   assert.match(game, /out\.glass = s\.glass !== false;\n  out\.bloom = s\.bloom !== false;/);
 });
 
-test('glass warp math keeps the centre sharp and pulls edges outward with k = 0.010 and r^4 term', () => {
-  assert.equal(Core.GLASS_K, 0.010);
-  assert.equal(Core.GLASS_K4, 0.010);
+test('glass warp math keeps the centre sharp and pulls edges outward with k = 0.008 and r^4 term', () => {
+  assert.equal(Core.GLASS_K, 0.008);
+  assert.equal(Core.GLASS_K4, 0.008);
   assert.equal(Core.GLASS_RADIUS, 40);
   assert.equal(Core.GLASS_BEZEL, 4);
   assert.deepEqual(Array.from(Core.glassWarpPoint(640, 360)), [640, 360], 'centre stays fixed');
   const near = Core.glassWarpPoint(641, 360);
   assert.ok(Math.abs(near[0] - 641) < 0.01 && Math.abs(near[1] - 360) < 1e-9, 'centre stays sharp');
   const edge = Core.glassWarpPoint(960, 360);
-  assert.ok(Math.abs(edge[0] - 963.034137) < 1e-5 && edge[1] === 360, 'mid-right edge is pulled outward by the barrel formula');
+  assert.ok(Math.abs(edge[0] - 962.829825) < 1e-5 && edge[1] === 360, 'mid-right edge is pulled outward by the barrel formula');
   const hw = 640, bx = 636;
   const r2 = Math.pow((960 - hw) / bx, 2);
-  const f = 1 + 0.010 * r2 + 0.010 * r2 * r2;
-  assert.ok(Math.abs(edge[0] - (hw + ((960 - hw) / bx) * f * hw)) < 1e-9, 'matches f = 1 + k*r^2 + 0.010*r^4');
+  const f = 1 + 0.008 * r2 + 0.008 * r2 * r2;
+  assert.ok(Math.abs(edge[0] - (hw + ((960 - hw) / bx) * f * hw)) < 1e-9, 'matches f = 1 + k*r^2 + 0.008*r^4');
   assert.deepEqual(Array.from(Core.glassWarpPoint(0, 0)), [0, 0], 'corners clamp to the frame');
   assert.deepEqual(Array.from(Core.glassWarpPoint(1276, 360)), [1280, 360], 'glass edge clamps inside the frame');
+});
+
+test('glass warp strength is pinned at 0.008 (20% below the earlier 0.010)', () => {
+  assert.equal(Core.GLASS_K, 0.008, 'k is 0.008');
+  assert.equal(Core.GLASS_K4, 0.008, 'quartic term is 0.008');
+  assert.equal(Core.GLASS_K / 0.010, 0.8, 'k is 20% under 0.010');
+  assert.equal(Core.GLASS_K4 / 0.010, 0.8, 'quartic term is 20% under 0.010');
+  const hw = 640, bx = 636, x = 960;
+  const u = (x - hw) / bx, r2 = u * u;
+  const fOld = 1 + 0.010 * r2 + 0.010 * r2 * r2;
+  const fNew = 1 + 0.008 * r2 + 0.008 * r2 * r2;
+  const edge = Core.glassWarpPoint(x, 360);
+  const base = hw + u * hw;
+  const oldEdge = hw + u * fOld * hw;
+  const newEdge = hw + u * fNew * hw;
+  assert.ok(Math.abs(edge[0] - newEdge) < 1e-9, 'edge uses the pinned 0.008 formula');
+  assert.ok(Math.abs((newEdge - base) / (oldEdge - base) - 0.8) < 1e-12, 'barrel pull is 20% under the 0.010 value');
 });
 
 test('one whole-frame post pass carries warp and bloom with the renderer numbers', () => {
@@ -515,10 +532,10 @@ test('mouse aim and touch canvas positions map through the inverse warp and retu
   const centre = ctx.glassPointerGamePoint(640, 360);
   assert.deepEqual(Array.from(centre), [640, 360], 'cursor at centre maps to the centre');
   const edge = ctx.glassPointerGamePoint(960, 360);
-  assert.ok(Math.abs(edge[0] - 963.034137) < 1e-5, 'cursor near the right edge maps back through the barrel warp');
+  assert.ok(Math.abs(edge[0] - 962.829825) < 1e-5, 'cursor near the right edge maps back through the barrel warp');
   // canvasPos applies the camera transform on top of the unwarped point.
   ctx.canvasPos({ clientX: 960, clientY: 360 });
-  assert.ok(Math.abs(ctx.input.mx - 963.034137) < 1e-5);
+  assert.ok(Math.abs(ctx.input.mx - 962.829825) < 1e-5);
   assert.ok(Math.abs(ctx.input.my - 360) < 1e-9);
   // Glass off: plain canvas rectangle mapping.
   ctx.save.glass = false;

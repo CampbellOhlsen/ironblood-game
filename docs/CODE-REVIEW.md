@@ -6,9 +6,10 @@ sprites, head-first sky rain, dash attack rule, button icons, Skarn spawn
 sprites, scrollable Saga Complete/ledger cards with Quit, guest snapshot list
 pooling, six legacy function rewrites, the presence Worker tests, and Part E:
 charge glow rework, Sigrún double-bit axe, block ring and F4 developer panel).
-Part AL at the end of this file records the latest state (audit round 1:
-compact HUD phone type and mode-chip fit, plus doc updates), after Part AK
-(round 15 final visual turn). Part R records audit round 11 (production
+Part AM at the end of this file records the latest state (glass warp strength
+cut by 20% to 0.008, 2026-12-30), after Part AL (audit round 1: compact HUD
+phone type and mode-chip fit, plus doc updates) and Part AK (round 15 final
+visual turn). Part R records audit round 11 (production
 publish, live Discord sign-in button and signed-score leaderboard), Part Q
 records the round-11 Discord/save build and Part P records audit round 10;
 earlier Part A/B/C tables and inventory counts are kept as their original
@@ -4451,3 +4452,27 @@ Correctness, code quality, tests and docs pass after round 15. Two HUD defects w
 ### Still open
 
 Real Discord sign-in, real peer-to-peer multiplayer rooms across two devices, real Android fullscreen/orientation lock and real iPhone Safari remain external checks. Headless Chromium verifies the compact HUD type and chip fit, but real-device touch feel and the Safari/Firefox rendering of the SVG backdrop-filter glass/bloom/fringe chain remain unverified.
+
+## Part AM — Glass warp 20% cut (2026-12-30)
+
+The live glass warp is slightly less curved. Nothing else in the game changes.
+
+### What changed
+
+- Correctness / warp strength (`js/core.js`): `GLASS_K` and `GLASS_K4` drop from `0.010` to `0.008` (20% lower), so the barrel formula is `f = 1 + k*r^2 + 0.008*r^4` and the mid-right edge sample at (960, 360) moves from 963.034137 to 962.829825. The centre stays fixed; the map builder and mouse/touch inverse mapping use the same `Core.glassWarpPoint` formula.
+- Settings spec and docs (`README.md`, `CHANGELOG.md`, this file): the GLASS WARP and BLOOM spec line now records `GLASS_K = 0.008`, `GLASS_K4 = 0.008`, `f = 1 + k*r^2 + 0.008*r^4` (20% below the earlier 0.010 value), with README test counts updated to 458. The GLASS WARP on/off toggle, panel copy, phone layout and settings persistence are unchanged.
+- Tests (`tests/round14-settings-glass-bloom.test.cjs`): the warp-math test now expects `0.008` and edge 962.829825; the inverse warp test uses the new edge; a new test pins `GLASS_K = 0.008` and `GLASS_K4 = 0.008` and checks the warp pull is 80% of the earlier 0.010 value. 15 tests in the file, 458 total.
+
+### Unchanged
+
+- Dark bezel `#080606` (4 px at 1280x720), 40 px rounded glass corners (scaled with the viewport), 42% rim darkening over 26 px, 6% top-left sheen at 24%/18%, thin rim lip, bright-only BLOOM (52% threshold, 9 px blur at 1280x720, 60% screen), FRINGE/CRT overlay layering, the GLASS WARP switch and reduced-motion static warp/bloom behaviour.
+
+### Checks
+
+- `npm test`: 458 pass, 0 fail. Complexity guard (`tests/complexity.test.cjs`, `tests/game-splits.test.cjs`): 8 pass, 0 fail.
+- Local Playwright probe (`screenshots/warp20/probe.cjs`) at 1280x720 and 844x390 touch: `IB.Core.GLASS_K/K4 = 0.008`, edge sample 962.829825, active `ibGlassWarpBloom` filter, bezel 4 px at desktop (2 px at phone), 40 px/21.67 px glass radius, data-post matches viewport, settings panel shows GLASS WARP on inside the glass z-order, toggle off switches to bloom-only `ibGlassBloom` and saves `glass:false`, toggle on restores `ibGlassWarpBloom` and saves `glass:true`, reduced motion keeps the static pass, fight/combo action and zero console errors. Screenshots saved under `screenshots/warp20/` and `screenshots/warp20-live/`.
+- Live verification after deploy: file hashes match with 0 mismatches, live Playwright probe passes at both sizes, Discord post confirmed.
+
+### Still open
+
+Real-device touch feel, notch safe-area insets and Safari/Firefox rendering of the SVG backdrop-filter glass/bloom/fringe chain remain external checks, as do real Discord sign-in, two-device multiplayer, Android fullscreen/orientation lock and iPhone Safari.

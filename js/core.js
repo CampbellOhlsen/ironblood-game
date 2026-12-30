@@ -39,8 +39,8 @@
   /** Round 14 default sound effects volume percent. */
   const SFX_VOLUME_DEFAULT = 85;
   /** Round 14 CRT glass warp constants (renderer render_crt_glass.js). */
-  const GLASS_K = 0.010;
-  const GLASS_K4 = 0.010;
+  const GLASS_K = 0.008;
+  const GLASS_K4 = 0.008;
   const GLASS_INSET = 4;
   const GLASS_RADIUS = 40;
   const GLASS_BEZEL = 4;
@@ -1390,7 +1390,7 @@
   /**
    * Inverse CRT glass warp: map a point on screen (logical 1280x720, or the
    * given size) back to the source pixel sampled there. The centre is fixed
-   * and the edges pull outward with f = 1 + k*r^2 + 0.010*r^4 inside the
+   * and the edges pull outward with f = 1 + k*r^2 + 0.008*r^4 inside the
    * 4 px inset glass. Used by the post-pass map and mouse/touch aim.
    * @param {number} x screen x in logical pixels
    * @param {number} y screen y in logical pixels
