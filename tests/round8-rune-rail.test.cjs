@@ -125,12 +125,15 @@ test('every row uses its boon colour from UPGRADES[].color for the bar, border, 
     sweep: '#ffe08a', parry: '#9fd8ff', pierce: '#7ff0d0', stagger: '#ffb56a', counter: '#b7e36b',
     knockback: '#f0a35e',
     skaldsEdge: '#a9c4dc', whirlingSteel: '#a9c4dc', gungnirsShade: '#d9b566', spearGrove: '#d9b566',
-    dancingAxe: '#d16a38', emberAxeRing: '#d16a38', fenrirsFang: '#c9655a', stompShockwave: '#c9655a'
+    dancingAxe: '#d16a38', emberAxeRing: '#d16a38', fenrirsFang: '#c9655a', stompShockwave: '#c9655a',
+    cinderEdge: '#e8612e', ashenHeart: '#e8612e', rimeTouch: '#8fd8ff', wintersGrip: '#8fd8ff',
+    stormCall: '#f2c94c', thunderhead: '#f2c94c', stoneSkin: '#9fb56b', faultLine: '#9fb56b',
+    tidecall: '#5fe0c8', undercurrent: '#5fe0c8'
   };
   const api = boons().api;
   const sword = api.WEAPONS.sword;
   const ctx = optionsCtx();
-  assert.equal(api.UPGRADES.length, 24);
+  assert.equal(api.UPGRADES.length, 34);
   for (const u of api.UPGRADES) {
     assert.equal(u.color, expected[u.id], u.id + ' keeps its colour');
     const out = ctx.upgradeOptionHtml(u.id, 0, { upgrades: [], upgradePick: null }, sword, false);

@@ -636,10 +636,10 @@
      fighting style, and the last card is a common boon 1 time in 4. Every
      boon in every pool still works with every weapon. */
   const BOON_POOLS = {
-    halvar: { own: [['sweep', 5], ['parry', 4], ['whetstone', 2], ['ruin', 2], ['skaldsEdge', 3], ['whirlingSteel', 3]], common: ['vigor', 'boots', 'wind', 'thirst', 'bane', 'fury', 'knockback'] },
-    astrid: { own: [['pierce', 5], ['reach', 4], ['ruin', 2], ['fury', 2], ['wind', 2], ['gungnirsShade', 3], ['spearGrove', 3]], common: ['vigor', 'hide', 'boots', 'thirst', 'bane', 'knockback'] },
-    sigrun: { own: [['stagger', 5], ['whetstone', 4], ['ruin', 2], ['reach', 2], ['dancingAxe', 3], ['emberAxeRing', 3]], common: ['vigor', 'hide', 'boots', 'wind', 'thirst', 'fury', 'knockback'] },
-    bjorn: { own: [['counter', 5], ['fury', 4], ['boots', 3], ['wind', 2], ['thirst', 2], ['fenrirsFang', 3], ['stompShockwave', 3]], common: ['vigor', 'hide', 'ruin', 'bane', 'reach', 'knockback'] }
+    halvar: { own: [['sweep', 5], ['parry', 4], ['whetstone', 2], ['ruin', 2], ['skaldsEdge', 3], ['whirlingSteel', 3]], common: ['vigor', 'boots', 'wind', 'thirst', 'bane', 'fury', 'knockback', 'cinderEdge', 'ashenHeart', 'rimeTouch', 'wintersGrip', 'stormCall', 'thunderhead', 'stoneSkin', 'faultLine', 'tidecall', 'undercurrent'] },
+    astrid: { own: [['pierce', 5], ['reach', 4], ['ruin', 2], ['fury', 2], ['wind', 2], ['gungnirsShade', 3], ['spearGrove', 3]], common: ['vigor', 'hide', 'boots', 'thirst', 'bane', 'knockback', 'cinderEdge', 'ashenHeart', 'rimeTouch', 'wintersGrip', 'stormCall', 'thunderhead', 'stoneSkin', 'faultLine', 'tidecall', 'undercurrent'] },
+    sigrun: { own: [['stagger', 5], ['whetstone', 4], ['ruin', 2], ['reach', 2], ['dancingAxe', 3], ['emberAxeRing', 3]], common: ['vigor', 'hide', 'boots', 'wind', 'thirst', 'fury', 'knockback', 'cinderEdge', 'ashenHeart', 'rimeTouch', 'wintersGrip', 'stormCall', 'thunderhead', 'stoneSkin', 'faultLine', 'tidecall', 'undercurrent'] },
+    bjorn: { own: [['counter', 5], ['fury', 4], ['boots', 3], ['wind', 2], ['thirst', 2], ['fenrirsFang', 3], ['stompShockwave', 3]], common: ['vigor', 'hide', 'ruin', 'bane', 'reach', 'knockback', 'cinderEdge', 'ashenHeart', 'rimeTouch', 'wintersGrip', 'stormCall', 'thunderhead', 'stoneSkin', 'faultLine', 'tidecall', 'undercurrent'] }
   };
 
   /* B4: one boon per stat per character. Boon stat sets list every stat a
@@ -653,7 +653,10 @@
     wind: ['dashRecharge'], thirst: ['healing'], ruin: ['criticalChance'],
     bane: ['bossDamage'], stagger: ['stagger', 'bossDamage'], knockback: ['knockback'],
     skaldsEdge: ['passiveProjectile'], gungnirsShade: ['passiveProjectile'], dancingAxe: ['passiveProjectile'], fenrirsFang: ['passiveProjectile'],
-    whirlingSteel: ['passiveZone'], spearGrove: ['passiveZone'], emberAxeRing: ['passiveZone'], stompShockwave: ['passiveZone']
+    whirlingSteel: ['passiveZone'], spearGrove: ['passiveZone'], emberAxeRing: ['passiveZone'], stompShockwave: ['passiveZone'],
+    cinderEdge: ['elementBurn'], ashenHeart: ['elementBurnAmp'], rimeTouch: ['elementChill'], wintersGrip: ['elementChillCrit'],
+    stormCall: ['elementStorm'], thunderhead: ['elementThunder'], stoneSkin: ['elementStone'], faultLine: ['elementFault'],
+    tidecall: ['elementTide'], undercurrent: ['elementUnder']
   };
   const BOON_UPGRADE_STATS = {
     whetstone: ['damage'], pierce: ['damage'], counter: ['damage'],
@@ -663,7 +666,8 @@
     wind: ['dashRecharge'], thirst: ['healing'], ruin: ['criticalChance'],
     bane: ['bossDamage'], stagger: ['stagger', 'bossDamage'], knockback: ['knockback'],
     skaldsEdge: ['passiveProjectile'], gungnirsShade: ['passiveProjectile'], dancingAxe: ['passiveProjectile'], fenrirsFang: ['passiveProjectile'],
-    whirlingSteel: ['passiveZone'], spearGrove: ['passiveZone'], emberAxeRing: ['passiveZone'], stompShockwave: ['passiveZone']
+    whirlingSteel: ['passiveZone'], spearGrove: ['passiveZone'], emberAxeRing: ['passiveZone'], stompShockwave: ['passiveZone'],
+    cinderEdge: [], ashenHeart: [], rimeTouch: [], wintersGrip: [], stormCall: [], thunderhead: [], stoneSkin: [], faultLine: [], tidecall: [], undercurrent: []
   };
   /* Eight passive boons, two per class: one homing projectile and one damage
      zone. Stats stay far apart by class. Stack formulas (s = new stack):
@@ -733,6 +737,44 @@
   /* A boon the player has not been offered yet is this many times as likely
      as one already seen. The base pool weights and the common-card rule stay
      exactly as before, so a fully experienced player sees the old odds. */
+  /* Five elements, ten elemental boons, ten pair combo synergies. Element
+     boons join every class common pool. Holding at least one boon of an
+     element turns it on; extra copies do not add another element stack. */
+  const ELEMENTS = {
+    ember: { id: 'ember', name: 'EMBER', color: '#e8612e', tagline: 'Burns foes over time', sigil: 'assets/icons/elements/ember.png' },
+    frost: { id: 'frost', name: 'FROST', color: '#8fd8ff', tagline: 'Chills and slows foes', sigil: 'assets/icons/elements/frost.png' },
+    storm: { id: 'storm', name: 'STORM', color: '#f2c94c', tagline: 'Calls lightning on foes', sigil: 'assets/icons/elements/storm.png' },
+    earth: { id: 'earth', name: 'EARTH', color: '#9fb56b', tagline: 'Knockback and stagger', sigil: 'assets/icons/elements/earth.png' },
+    tide: { id: 'tide', name: 'TIDE', color: '#5fe0c8', tagline: 'Heals you as you fight', sigil: 'assets/icons/elements/tide.png' }
+  };
+  const ELEMENT_ORDER = ['ember', 'frost', 'storm', 'earth', 'tide'];
+  const ELEMENT_BOONS = {
+    cinderEdge: { id: 'cinderEdge', element: 'ember', name: 'CINDER EDGE', desc: 'Your hits set foes alight: 3 damage/s for 3 s. Stacks up to 3 times.', big: '3', label: 'DMG/S · FOR 3 S', detail: 'STACKS UP TO 3 · 9 DMG/S MAX', flavour: 'The blade remembers the pyre.' },
+    ashenHeart: { id: 'ashenHeart', element: 'ember', name: 'ASHEN HEART', desc: 'Burning foes take 15% more damage from your hits.', big: '+15%', label: 'DAMAGE TAKEN · HITS', detail: 'ON BURNING FOES', flavour: 'What burns, feeds the fire.' },
+    rimeTouch: { id: 'rimeTouch', element: 'frost', name: 'RIME TOUCH', desc: 'Your hits chill foes: 20% slower moves and attacks for 2 s.', big: '-20%', label: 'MOVE + ATTACK SPEED', detail: 'FOR 2 S · CHILL', flavour: 'Winter follows your hand.' },
+    wintersGrip: { id: 'wintersGrip', element: 'frost', name: "WINTER'S GRIP", desc: 'Your hits on a chilled foe have 15% more critical chance. Bosses chill at half strength.', big: '+15%', label: 'CRIT CHANCE', detail: 'ON CHILLED FOES · BOSSES CHILL HALF', flavour: 'The cold finds every seam.' },
+    stormCall: { id: 'stormCall', element: 'storm', name: 'STORM CALL', desc: 'Every 5th hit calls lightning on 2 nearby foes for 12 damage.', big: '12', label: 'DMG · EVERY 5TH HIT', detail: '2 NEARBY FOES · LIGHTNING', flavour: 'The sky answers steel.' },
+    thunderhead: { id: 'thunderhead', element: 'storm', name: 'THUNDERHEAD', desc: 'Your critical hits call a second bolt for 60% damage.', big: '60%', label: 'DAMAGE · 2ND BOLT', detail: 'ON CRITICAL HITS', flavour: 'A second bolt for the bold.' },
+    stoneSkin: { id: 'stoneSkin', element: 'earth', name: 'STONE SKIN', desc: 'Take 4 less damage from each hit (min 1) and 30% less knockback.', big: '-4', label: 'DAMAGE PER HIT', detail: 'MIN 1 · -30% KNOCKBACK', flavour: 'The mountain does not flinch.' },
+    faultLine: { id: 'faultLine', element: 'earth', name: 'FAULT LINE', desc: 'Your knockback pushes 30% farther and staggers foes for 0.35 s.', big: '+30%', label: 'KNOCKBACK', detail: 'STAGGERS FOES 0.35 S', flavour: 'The ground gives way.' },
+    tidecall: { id: 'tidecall', element: 'tide', name: 'TIDECALL', desc: 'Every 8th hit restores 2 health.', big: '+2', label: 'HEALTH · EVERY 8TH HIT', detail: 'HEALS ON HIT', flavour: 'The sea gives back.' },
+    undercurrent: { id: 'undercurrent', element: 'tide', name: 'UNDERCURRENT', desc: 'Killing a foe you hit in the last 3 s restores 3 health.', big: '+3', label: 'HEALTH · ON KILL', detail: 'FOE HIT WITHIN 3 S', flavour: 'The deep takes its due.' }
+  };
+  const ELEMENT_BOON_IDS = Object.keys(ELEMENT_BOONS);
+  function elementBoonDef(id) { return typeof id === 'string' && Object.prototype.hasOwnProperty.call(ELEMENT_BOONS, id) ? ELEMENT_BOONS[id] : null; }
+  function elementBoonOf(id) { const d = elementBoonDef(id); return d ? d.element : null; }
+  function elementCounts(list) {
+    const els = Object.create(null);
+    if (!Array.isArray(list)) return els;
+    for (const id of list) { const el = elementBoonOf(id); if (el) els[el] = (els[el] || 0) + 1; }
+    return els;
+  }
+  function elementPresence(list) {
+    const els = elementCounts(list), out = [];
+    for (const el of ELEMENT_ORDER) if (els[el] > 0) out.push(el);
+    return out;
+  }
+  function elementComboMet(combo, els) { return combo.els.every(el => (els[el] || 0) >= 1); }
   /* Named boon synergies. Each turns on when the player holds the listed
      stacks of every required boon. power is added to the boss scaling.
      The effects live in js/game.js; the rules are pure data for tests. */
@@ -750,6 +792,22 @@
     { id: 'doomgrinder', name: 'DOOMGRINDER', req: [['whetstone', 2], ['fury', 2], ['ruin', 2]], power: .30 },
     { id: 'lastStand', name: 'LAST STAND', req: [['vigor', 2], ['hide', 2], ['thirst', 2]], power: .25 }
   ];
+  /* Ten pair combos: any one boon of each element turns the pair on.
+     More copies of an element do not add another stack for combos. */
+  const ELEMENT_COMBOS = [
+    { id: 'steamBurst', name: 'STEAM BURST', els: ['ember', 'frost'], power: .15, effect: 'HITTING A BURNING, CHILLED FOE BLASTS STEAM: 20 DAMAGE IN A 110 PX CIRCLE. ONCE PER FOE EVERY 2 S.' },
+    { id: 'wildfire', name: 'WILDFIRE', els: ['ember', 'storm'], power: .15, effect: 'STORM CALL BOLTS SET FOES ALIGHT AND SPREAD ANY BURN THEY CARRY TO EVERY FOE THE ARC JUMPS TO.' },
+    { id: 'moltenCore', name: 'MOLTEN CORE', els: ['ember', 'earth'], power: .15, effect: 'KNOCKING BACK A BURNING FOE LEAVES A MOLTEN PATCH: 60 PX RADIUS, 8 DMG/S, 3 S.' },
+    { id: 'scaldingMist', name: 'SCALDING MIST', els: ['ember', 'tide'], power: .15, effect: '30% OF ALL BURN DAMAGE HEALS YOU.' },
+    { id: 'blizzard', name: 'BLIZZARD', els: ['frost', 'storm'], power: .15, effect: 'STORM CALL CHILLS ITS TARGETS FOR 2 S. CHILLED FOES TAKE 30% MORE DAMAGE FROM STORM CALL.' },
+    { id: 'permafrost', name: 'PERMAFROST', els: ['frost', 'earth'], power: .15, effect: 'KNOCKING BACK A CHILLED FOE FREEZES IT SOLID FOR 0.6 S. BOSSES FREEZE FOR 0.25 S.' },
+    { id: 'blackIce', name: 'BLACK ICE', els: ['frost', 'tide'], power: .15, effect: 'DASHING LEAVES AN ICE SLICK FOR 2 S: 70 PX RADIUS, CHILLS FOES INSIDE.' },
+    { id: 'earthshock', name: 'EARTHSHOCK', els: ['storm', 'earth'], power: .15, effect: 'STORM CALL SHAKES THE GROUND: STRUCK FOES KNOCK BACK AND STAGGER OTHER FOES WITHIN 90 PX FOR 0.4 S.' },
+    { id: 'tempest', name: 'TEMPEST', els: ['storm', 'tide'], power: .15, effect: 'STORM CALL STRIKES ONE MORE FOE: 3 TOTAL. HEAL 1 HEALTH PER FOE STRUCK.' },
+    { id: 'quagmire', name: 'QUAGMIRE', els: ['earth', 'tide'], power: .15, effect: 'KNOCKED-BACK FOES ARE SLOWED 30% AND TAKE 10% MORE DAMAGE FOR 2 S. BOSSES TAKE THE DAMAGE ONLY.' }
+  ];
+  for (const c of ELEMENT_COMBOS) { c.req = c.els.map(el => [el, 1]); c.elementCombo = true; }
+  function elementComboById(id) { return ELEMENT_COMBOS.find(c => c.id === id) || null; }
   function boonCountMap(list) {
     const counts = Object.create(null);
     if (!Array.isArray(list)) return counts;
@@ -759,24 +817,36 @@
   function synergyReqMet(req, counts) {
     return req.every(r => (counts[r[0]] || 0) >= r[1]);
   }
-  /** Active synergy definitions for a boon id list. */
-  function activeSynergiesFromCounts(counts) {
-    return BOON_SYNERGIES.filter(s => synergyReqMet(s.req, counts));
+  function allSynergyDefs() { return BOON_SYNERGIES.concat(ELEMENT_COMBOS); }
+  function synergyActiveFor(def, counts, els) {
+    if (def.elementCombo) return elementComboMet(def, els);
+    return synergyReqMet(def.req, counts);
+  }
+  /** Active synergy definitions for a boon id list, including element pairs. */
+  function activeSynergiesFromCounts(counts, els) {
+    const e = els || Object.create(null);
+    return allSynergyDefs().filter(s => synergyActiveFor(s, counts, e));
   }
   function activeSynergies(list) {
-    return activeSynergiesFromCounts(boonCountMap(list));
+    return activeSynergiesFromCounts(boonCountMap(list), elementCounts(list));
   }
   function synergyById(id) {
-    return BOON_SYNERGIES.find(s => s.id === id) || null;
+    return allSynergyDefs().find(s => s.id === id) || null;
   }
   /** Synergies that one more copy of boon id would finish right now. */
   function synergiesFinishedBy(list, id) {
     if (typeof id !== 'string' || !id || id.indexOf('up:') === 0) return [];
-    const counts = boonCountMap(list);
-    const before = new Set(activeSynergiesFromCounts(counts).map(s => s.id));
+    const counts = boonCountMap(list), els = elementCounts(list);
+    const before = new Set(activeSynergiesFromCounts(counts, els).map(s => s.id));
     const next = Object.assign(Object.create(null), counts);
     next[id] = (next[id] || 0) + 1;
-    return activeSynergiesFromCounts(next).filter(s => !before.has(s.id) && s.req.some(r => r[0] === id));
+    const nextEls = Object.assign(Object.create(null), els);
+    const el = elementBoonOf(id);
+    if (el) nextEls[el] = (nextEls[el] || 0) + 1;
+    return activeSynergiesFromCounts(next, nextEls).filter(s => {
+      if (before.has(s.id)) return false;
+      return s.elementCombo ? s.els.indexOf(el) !== -1 : s.req.some(r => r[0] === id);
+    });
   }
   /** Power added by active synergies for one boon id list. */
   function synergyPowerOf(list) {
@@ -1860,7 +1930,7 @@
     ARENA_FLOOR_DEFAULT, arenaFloorNorm, inArenaFloor, clampToArenaFloor,
     fxFightPlan, fxPrewarmPlan,
     boonPowerOf, boonScaleFor, boonScalePct, hasBoonScale,
-    BOON_SYNERGIES, activeSynergies, synergyById, synergiesFinishedBy, synergyPowerOf,
+    BOON_SYNERGIES, ELEMENTS, ELEMENT_ORDER, ELEMENT_BOONS, ELEMENT_BOON_IDS, ELEMENT_COMBOS, elementBoonDef, elementBoonOf, elementCounts, elementPresence, elementComboById, activeSynergies, synergyById, synergiesFinishedBy, synergyPowerOf,
     weightedPick, rollPool, rollUpgradesFor, boonSet, cleanBoonList,
     inCircle, inLine, inCone, inRing, inFloorLine, inFloorCone, placeStageSpawns,
     aimScreenDir, screenToFloorAngle, floorToScreenAngle, floorMeleeHits, floorBlockFaces, chargeHoldStep, chargeReadyStep, chargeReadyFlashAlpha, chargeReadyFlashStart,

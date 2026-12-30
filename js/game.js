@@ -389,6 +389,26 @@ for (const pid of Core.PASSIVE_BOON_IDS) {
     apply: () => {}
   });
 }
+/* Ten elemental boons: each carries one element and joins every class
+   common pool (Core.BOON_POOLS). They are a separate stat axis, so they
+   never collide with the one-boon-per-stat rule of the base pools. */
+function applyElementBoonStats(st, id) {
+  if (!st.elements) st.elements = {};
+  st.elements[id] = true;
+  if (id === 'stoneSkin') { st.flatArmor = (st.flatArmor || 0) + 4; st.knockTakenMul = (st.knockTakenMul || 1) * .7; }
+  if (id === 'faultLine') st.knockback += .30;
+  if (id === 'stormCall') st.stormCall = true;
+  if (id === 'tidecall') st.tidecall = true;
+}
+for (const eid of Core.ELEMENT_BOON_IDS) {
+  const ed = Core.ELEMENT_BOONS[eid];
+  const el = Core.ELEMENTS[ed.element];
+  UPGRADES.push({
+    id: eid, name: ed.name, color: el.color, power: .14, element: ed.element, elementBoon: true,
+    desc: () => ed.desc,
+    apply: (st) => { applyElementBoonStats(st, eid); }
+  });
+}
 const UPGRADE_BY_ID = Object.create(null);
 for (const u of UPGRADES) UPGRADE_BY_ID[u.id] = u;
 const UPGRADE_IDS = UPGRADES.map(u => u.id);
@@ -418,9 +438,9 @@ const BOON_UPGRADES = {
 for (const pid of Core.PASSIVE_BOON_IDS) {
   BOON_UPGRADES[pid] = { power: 0, desc: (w, n) => `+1 stack · ${Core.PASSIVE_BOONS[pid].name}` };
 }
-const UPGRADE_CHOICE_IDS = UPGRADE_IDS.concat(UPGRADE_IDS.map(id => 'up:' + id));
+const UPGRADE_CHOICE_IDS = UPGRADE_IDS.concat(UPGRADE_IDS.filter(id => !!boonUpgradeDef(id)).map(id => 'up:' + id));
 function isBoonUpgradeChoice(id) {
-  return typeof id === 'string' && id.indexOf('up:') === 0 && !!UPGRADE_BY_ID[id.slice(3)];
+  return typeof id === 'string' && id.indexOf('up:') === 0 && !!boonUpgradeDef(id.slice(3));
 }
 function boonUpgradeDef(id) {
   return Object.prototype.hasOwnProperty.call(BOON_UPGRADES, id) ? BOON_UPGRADES[id] : null;
@@ -530,7 +550,7 @@ const BOON_UPGRADE_PLATES = {
   counter: { big: '+40%', label: 'COUNTER DAMAGE', detail: 'FOR 4 S AFTER YOU ARE STRUCK' },
   knockback: { big: '+60%', label: 'KNOCKBACK', detail: 'BRIEFLY STAGGERS SMALL FOES' }
 };
-function boonFlavourFor(id) { return BOON_FLAVOUR[id] || ''; }
+function boonFlavourFor(id) { const e = Core.elementBoonDef(id); return BOON_FLAVOUR[id] || (e && e.flavour) || ''; }
 /* ---- passive boon card numbers (stack formulas from Core.PASSIVE_BOONS) ---- */
 function passiveFmtDamage(v) {
   const r = Math.round(v);
@@ -608,6 +628,7 @@ function upgradeCtaHtml(mine, i) {
 function emptyStats() {
   return { dmg: 1, atkSpd: 1, speed: 1, range: 1, arc: 1, hp: 0, dashCd: 1, dashN: 0, lifesteal: 0, crit: 0, critN: 0, critMult: 2, armor: 0, armorN: 0, bane: 0, pierce: 0, parry: 0, stagger: 0, staggerBoss: 0, counter: 0, knockback: 0, knockStagger: false, knockbackBase: 120,
     boonUp: {}, syn: {}, dashCdMul: 1, blockStamMul: 1, dashStamGain: 0, partyHeal: 0, hideBlock: false, hideBlockCdMax: 10, counterTUp: false,
+    elements: {}, flatArmor: 0, knockTakenMul: 1,
     passiveStacks: {}, passiveProjectile: null, passiveZone: null };
 }
 const BOON_UPGRADE_EFFECTS = {
@@ -848,6 +869,35 @@ function applyUpgrade(p, id) {
 /* Boon card rolls are pure rules and live in js/core.js (unit tested).
    Each player's own offered history lifts the chance of unseen boons. */
 function rollUpgradesFor(p, n) { return Core.rollUpgradesFor(p && p.classId, n, Math.random, p && p.boonsSeen); }
+function synergyReqChipHtml(r, weapon, elementCombo) {
+  if (elementCombo) {
+    const el = Core.ELEMENTS[r[0]];
+    if (!el) return '';
+    return `<span class="synergy-req element-req" style="--u-col:${el.color}"><img class="synergy-req-sigil" src="${el.sigil}" alt="" width="16" height="16" draggable="false">${escapeHtml(el.name)} ×${r[1]}</span>`;
+  }
+  const u = UPGRADE_BY_ID[r[0]];
+  const nm = u ? boonName(u, weapon) : r[0].toUpperCase();
+  const col = u ? u.color : '#d9c49b';
+  return `<span class="synergy-req" style="--u-col:${col}">${escapeHtml(nm)} ×${r[1]}</span>`;
+}
+function elementChipHtml(def) {
+  const el = Core.ELEMENTS[def.element];
+  return `<span class="element-chip" style="--el-col:${el.color}">` +
+    `<img class="element-sigil" src="${el.sigil}" alt="" width="16" height="16" draggable="false"><span>${escapeHtml(el.name)}</span></span>`;
+}
+function elementKindHtml(def, near, active) {
+  if (near.length) return `<span class="upgrade-kind finishes-synergy">UNLOCKS ${escapeHtml(near.map(s => s.name).join(' · '))}</span>`;
+  if (active.length) return `<span class="upgrade-kind synergy-active">ACTIVE · ${escapeHtml(active.join(' · '))}</span>`;
+  return `<span class="upgrade-kind element-kind">ELEMENTAL BOON · ${escapeHtml(Core.ELEMENTS[def.element].name)}</span>`;
+}
+function elementCardPartsFor(id, nm, myList, near, active, owned, weapon, total) {
+  const elDef = Core.elementBoonDef(id);
+  if (!elDef) {
+    return { plate: boonBasePlateFor(id, total), extra: upgradeCardSynergyClass(myList, id), name: escapeHtml(nm), kind: upgradeKindHtml(near, active, owned) };
+  }
+  return { plate: elDef, extra: upgradeCardSynergyClass(myList, id) + ' element-card',
+    name: `${escapeHtml(nm)}${elementChipHtml(elDef)}`, kind: elementKindHtml(elDef, near, active) };
+}
 const sameIdList = (a, b) => Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((v, i) => v === b[i]);
 /** Persist one device's boon history (seen + picked) into the saga save. */
 function saveBoonHistory(seen, picked) {
@@ -2133,10 +2183,13 @@ function separateEnemy(e, dt) {
 }
 
 function updateEnemy(e, dt) {
-  tickEnemyTimers(e, dt);
+  const frame = typeof enemyElementFrame === 'function' ? enemyElementFrame(e, dt) : { dead: false, stopped: false, slow: 1, cdSlow: 1 };
+  if (frame.dead) { killEnemy(e); return; }
+  tickEnemyTimers(e, dt * frame.cdSlow);
   if (advanceEnemySpawn(e, dt)) return;
   stepPushVelocity(e, dt, 30);
-  dt *= Math.max(.05, tuneNum('speed.enemy', 1));
+  dt *= Math.max(.05, tuneNum('speed.enemy', 1)) * frame.slow;
+  if (frame.stopped) { e.moving = false; return; }
   if (e.staggerT > 0) { e.staggerT -= dt; e.moving = false; return; }
   e.stateT += dt;
   const tgt = nearestAlive(e.x, e.y);
@@ -2147,7 +2200,7 @@ function updateEnemy(e, dt) {
 }
 
 function updateEnemies(dt) {
-  for (const e of enemies) updateEnemy(e, dt);
+  for (const e of enemies.slice()) if (e && !e._killed) updateEnemy(e, dt);
 }
 function stageWaveDelay() {
   return ((game.stageWave || 0) === 0 ? .8 : .9) * Math.max(.05, tuneNum('spawn.timing', 1));
@@ -2347,7 +2400,7 @@ function bossBlockedByTransform(b) {
 function meleeSynergyFlags(p, st) {
   p.meleeHits = (p.meleeHits || 0) + 1;
   const n = p.meleeHits;
-  return { grind: !!(st.syn && st.syn.grindstoneFury && n % 5 === 0), second: !!(st.boonUp && st.boonUp.whetstone && n % 4 === 0) };
+  return { grind: !!(st.syn && st.syn.grindstoneFury && n % 5 === 0), second: !!(st.boonUp && st.boonUp.whetstone && n % 4 === 0), storm: !!(st.stormCall && n % 5 === 0), tide: !!(st.tidecall && n % 8 === 0) };
 }
 function bossCritModifiers(rolled, b, st, p) {
   if (!rolled.crit || !st.syn) return rolled;
@@ -2362,16 +2415,445 @@ function meleeHitCallouts(target, flags, yMin, y1, y2) {
   if (flags.grind) addFloating(target.x + rand(-12, 12), Math.max(yMin, target.y - y1), 'GRINDSTONE +50%', '#ffd27a', 24);
   if (flags.second) addFloating(target.x + rand(-12, 12), Math.max(yMin, target.y - y2), 'DOUBLE HIT!', '#ffe6ae', 26);
 }
+/* ------------------------------------------------------------
+   ELEMENTAL BOONS & PAIR COMBO SYNERGIES (Round 22)
+   Pure data lives in Core.ELEMENT_BOONS / Core.ELEMENT_COMBOS.
+   Status fields live on stage foes and the boss; the host owns
+   them and syncs them in snapshots. Numbers follow ELEMENT-BOONS.md.
+   ------------------------------------------------------------ */
+const BURN_DPS = 3, BURN_MAX = 3, BURN_DUR = 3;
+const STORM_DMG = 12, STORM_RANGE = 320;
+let elementPatches = [];
+
+function hasSyn(st, id) { return !!(st && st.syn && st.syn[id]); }
+function hasEl(st, id) { return !!(st && st.elements && st.elements[id]); }
+function targetIsBoss(t) { return !!(t && t === boss); }
+function winterCritBonus(st, target) {
+  if (!hasEl(st, 'wintersGrip')) return 0;
+  return (target.chillT || 0) > 0 ? .15 : 0;
+}
+function quagmireDamageMul(target) {
+  return target && (target.quagT || 0) > 0 ? 1.10 : 1;
+}
+function elementHitMul(st, target) {
+  let m = 1;
+  if (hasEl(st, 'ashenHeart') && (target.burnT || 0) > 0) m *= 1.15;
+  if (hasSyn(st, 'quagmire')) m *= quagmireDamageMul(target);
+  return m;
+}
+
+function recordElementHit(p, target) {
+  if (!p || !target || targetIsBoss(target)) return;
+  if (!target.elHitters) target.elHitters = {};
+  const k = p.netId == null ? 'local' : String(p.netId);
+  target.elHitters[k] = { p: p, t: game.time };
+}
+function undercurrentKillHeal(e) {
+  const hitters = e && e.elHitters;
+  if (!hitters) return;
+  for (const k in hitters) {
+    const h = hitters[k], p = h && h.p;
+    if (!p || p.dead || !hasEl(p.stats, 'undercurrent')) continue;
+    if (game.time - h.t <= 3.0001) healPlayerBy(p, 3, 'UNDERCURRENT');
+  }
+}
+
+function igniteFx(target) {
+  const y = target.y - (targetIsBoss(target) ? 86 : 46);
+  emberBurst(target.x, y, '#e8612e', 7, 180);
+  addFloating(target.x, target.y - (targetIsBoss(target) ? 176 : 108), 'BURN', '#e8612e', 20, 800, .55);
+}
+function chillFx(target) {
+  const y = target.y - (targetIsBoss(target) ? 86 : 46);
+  sparkBurst(target.x, y, '#8fd8ff', 7, 180);
+  addFloating(target.x, target.y - (targetIsBoss(target) ? 176 : 108), 'CHILL', '#8fd8ff', 20, 800, .55);
+}
+function applyBurn(p, target, add, dur) {
+  const prev = target.burnT || 0;
+  target.burnStacks = Math.min(BURN_MAX, (prev > 0 ? (target.burnStacks || 0) : 0) + (add || 1));
+  target.burnT = Math.max(prev, dur || BURN_DUR);
+  target.burnOwner = p || target.burnOwner;
+  recordElementHit(p, target);
+  if (prev <= 0) igniteFx(target);
+}
+function applyBurnExact(p, target, stacks, dur) {
+  const s = Math.min(BURN_MAX, Math.max(1, stacks || 1));
+  const prev = target.burnT || 0;
+  const cur = prev > 0 ? (target.burnStacks || 0) : 0;
+  target.burnStacks = Math.max(s, cur);
+  target.burnT = Math.max(prev, dur || BURN_DUR);
+  target.burnOwner = p || target.burnOwner;
+  recordElementHit(p, target);
+  if (prev <= 0) igniteFx(target);
+}
+function applyChill(p, target, dur) {
+  const prev = target.chillT || 0;
+  target.chillT = Math.max(prev, dur || 2);
+  target.chillSlow = targetIsBoss(target) ? .9 : .8;
+  target.chillOwner = p || target.chillOwner;
+  if (prev <= 0) chillFx(target);
+}
+
+function burnTickFx(target, raw) {
+  target._burnAcc = (target._burnAcc || 0) + raw;
+  if (target._burnAcc < 1) return;
+  const n = Math.floor(target._burnAcc);
+  target._burnAcc -= n;
+  addFloating(target.x + rand(-10, 10), target.y - (targetIsBoss(target) ? 156 : 98), `-${n}`, '#e8612e', 19, 700, .5);
+  emberBurst(target.x, target.y - 40, '#e8612e', 1, 70, Math.PI, -Math.PI / 2, .7);
+}
+function scaldingMistHeal(owner, raw) {
+  if (!owner || owner.dead || !hasSyn(owner.stats, 'scaldingMist') || !(raw > 0)) return;
+  const heal = raw * .3;
+  owner.hp = Math.min(owner.maxHp, owner.hp + heal);
+  owner._scaldAcc = (owner._scaldAcc || 0) + heal;
+  if (owner._scaldAcc >= 2) {
+    const n = Math.floor(owner._scaldAcc);
+    owner._scaldAcc -= n;
+    addFloating(owner.x, owner.y - 118, `+${n} SCALDING MIST`, '#e8612e', 20, 800, .6);
+  }
+}
+function tickEnemyBurn(e, dt) {
+  if (!e || !(e.burnT > 0) || e.hp <= 0) return false;
+  const stacks = Math.min(BURN_MAX, e.burnStacks || 1);
+  const step = Math.min(dt, e.burnT);
+  e.burnT -= dt;
+  if (e.burnT <= 0) { e.burnT = 0; e.burnStacks = 0; }
+  const raw = stacks * BURN_DPS * step * quagmireDamageMul(e);
+  const hp0 = e.hp;
+  e.hp = Math.max(0, e.hp - raw);
+  recordPlayerDamage(e.burnOwner, Math.min(raw, hp0));
+  scaldingMistHeal(e.burnOwner, raw);
+  burnTickFx(e, raw);
+  return e.hp <= 0;
+}
+function tickBossBurn(b, dt) {
+  if (!b || !(b.burnT > 0) || b.hp <= 0) return false;
+  const stacks = Math.min(BURN_MAX, b.burnStacks || 1);
+  const step = Math.min(dt, b.burnT);
+  b.burnT -= dt;
+  if (b.burnT <= 0) { b.burnT = 0; b.burnStacks = 0; }
+  if (bossTfImmune(b)) return false;
+  const raw = stacks * BURN_DPS * step * quagmireDamageMul(b);
+  const hp0 = b.hp;
+  b.hp = Math.max(0, b.hp - raw);
+  recordPlayerDamage(b.burnOwner, Math.min(raw, hp0));
+  scaldingMistHeal(b.burnOwner, raw);
+  burnTickFx(b, raw);
+  return b.hp <= 0;
+}
+
+function elementTargetHittable(target) {
+  if (!target || target.hp <= 0) return false;
+  if (targetIsBoss(target)) return !(bossBlockedByTransform(target) || target.state === 'intro' || target.state === 'dying');
+  return !passiveEnemySpawnImmune(target);
+}
+function dealElementDamage(p, target, isBoss, raw) {
+  if (!elementTargetHittable(target)) return 0;
+  const dmg = Math.max(1, Math.round(raw * quagmireDamageMul(target)));
+  const hp0 = target.hp;
+  target.hp = Math.max(0, target.hp - dmg);
+  recordPlayerDamage(p, Math.min(dmg, hp0));
+  recordElementHit(p, target);
+  target.flashT = Math.max(target.flashT || 0, .08);
+  if (target.hp <= 0) {
+    if (targetIsBoss(target)) killBoss(); else killEnemy(target);
+  } else if (targetIsBoss(target)) checkPhase(target);
+  return dmg;
+}
+
+function stormBossEntry(ox, oy) {
+  if (!boss || boss.hp <= 0 || boss.state === 'intro' || boss.state === 'dying' || bossTfImmune(boss)) return null;
+  return { t: boss, boss: true, d: floorDist(ox, oy, boss.x, boss.y) };
+}
+function livingStormFoes(ox, oy) {
+  const out = [];
+  for (const e of enemies) if (e && e.hp > 0 && !passiveEnemySpawnImmune(e)) out.push({ t: e, boss: false, d: floorDist(ox, oy, e.x, e.y) });
+  const be = stormBossEntry(ox, oy);
+  if (be) out.push(be);
+  out.sort((a, b) => a.d - b.d);
+  return out;
+}
+function stormTargets(ox, oy, limit) {
+  const all = livingStormFoes(ox, oy), out = [];
+  for (const en of all) if (en.d <= STORM_RANGE && out.length < limit) out.push(en);
+  return out;
+}
+function stormBoltFx(target, isBoss) {
+  const y = target.y - (isBoss ? 96 : 50);
+  addParticle({ x: target.x + rand(-8, 8), y: target.y - (isBoss ? 250 : 170), vx: rand(-30, 30), vy: 900, life: .16, size: 7, color: '#fff3b0', shape: 'spark', grav: 0, drag: 0 });
+  spawnBurst('lightning', target.x, y, { scale: isBoss ? 1.35 : 1.05, color: '#f2c94c' });
+  sparkBurst(target.x, y, '#f2c94c', 8, 320);
+  addFloating(target.x + rand(-8, 8), target.y - (isBoss ? 184 : 116), 'LIGHTNING', '#f2c94c', 21, 800, .55);
+}
+function stormBoltDamage(st, target, base) {
+  let dmg = base;
+  if (hasSyn(st, 'blizzard') && (target.chillT || 0) > 0) dmg *= 1.3;
+  return Math.round(dmg);
+}
+function pushFoeFromPoint(p, target, dist) {
+  let d = dist;
+  if (targetIsBoss(target)) d = Math.min(KNOCKBACK_BOSS_CAP, d * KNOCKBACK_BOSS_RESIST);
+  pushTargetFromPoint(p, target, d);
+}
+function staggerFoe(e, dur) {
+  if (!e || e.hp <= 0) return;
+  if (e.attackTg) { e.attackTg.dead = true; e.attackTg = null; }
+  e.state = 'idle'; e.stateT = 0; e.moving = false;
+  e.staggerT = Math.max(e.staggerT || 0, dur);
+  e.cd = Math.max(e.cd || 0, dur);
+}
+function earthshockOtherFoe(o, target, tx, ty) {
+  if (o === target || o.hp <= 0 || passiveEnemySpawnImmune(o)) return;
+  if (floorDist(o.x, o.y, tx, ty) > 90) return;
+  staggerFoe(o, .4);
+  addFloating(o.x, o.y - 108, 'STAGGERED', '#9fb56b', 18, 700, .45);
+}
+function earthshockStrike(p, target, isBoss) {
+  const tx = target.x, ty = target.y;
+  if (target.hp > 0) pushFoeFromPoint(p, target, isBoss ? 18 : 70);
+  for (const o of enemies.slice()) earthshockOtherFoe(o, target, tx, ty);
+  shardBurst(tx, ty - 36, '#9fb56b', 8, 240);
+  addFloating(tx, ty - (isBoss ? 178 : 110), 'EARTHSHOCK', '#9fb56b', 21, 800, .55);
+}
+function wildfireSource(p, st, primaryEntry) {
+  if (!hasSyn(st, 'wildfire')) return null;
+  const t = primaryEntry && primaryEntry.t;
+  if (!t) return { stacks: 1, dur: BURN_DUR };
+  if (!((t.burnT || 0) > 0)) applyBurnExact(p, t, 1, BURN_DUR);
+  return { stacks: t.burnStacks || 1, dur: t.burnT || BURN_DUR };
+}
+function stormCallOne(p, st, en, primaryEntry, spread) {
+  const t = en.t;
+  if (!t || t.hp <= 0) return 0;
+  if (spread && en !== primaryEntry) applyBurnExact(p, t, spread.stacks, spread.dur);
+  if (hasSyn(st, 'blizzard')) applyChill(p, t, 2);
+  stormBoltFx(t, en.boss);
+  const dealt = dealElementDamage(p, t, en.boss, stormBoltDamage(st, t, STORM_DMG));
+  if (dealt > 0 && hasSyn(st, 'earthshock')) earthshockStrike(p, t, en.boss);
+  return dealt > 0 ? 1 : 0;
+}
+function stormCallStrike(p, st, primary, ox, oy) {
+  const count = hasSyn(st, 'tempest') ? 3 : 2;
+  const entries = stormTargets(ox, oy, count);
+  if (!entries.length) return 0;
+  const primaryEntry = entries.find(en => en.t === primary) || null;
+  const spread = wildfireSource(p, st, primaryEntry);
+  let struck = 0;
+  for (const en of entries) struck += stormCallOne(p, st, en, primaryEntry, spread);
+  if (struck > 0 && hasSyn(st, 'tempest')) healPlayerBy(p, struck, 'TEMPEST');
+  return struck;
+}
+function thunderheadStrike(p, st, primary) {
+  const entries = stormTargets(primary.x, primary.y, 2);
+  const en = entries[0];
+  if (!en) return 0;
+  stormBoltFx(en.t, en.boss);
+  const dmg = stormBoltDamage(st, en.t, STORM_DMG * .6);
+  const dealt = dealElementDamage(p, en.t, en.boss, dmg);
+  addFloating(en.t.x, en.t.y - (en.boss ? 208 : 138), 'THUNDERHEAD', '#f2c94c', 19, 800, .55);
+  return dealt;
+}
+
+function steamBlastHit(p, en, center) {
+  if (!elementTargetHittable(en.t)) return;
+  const dealt = dealElementDamage(p, en.t, en.boss, 20);
+  if (dealt > 0) addFloating(en.t.x, en.t.y - (en.boss ? 208 : 132), '-20', '#d8f3ff', 24, 800, .55);
+}
+function steamBlast(p, st, center) {
+  const targets = elementAreaTargets(center.x, center.y, 110);
+  for (const en of targets) steamBlastHit(p, en, center);
+  addSmoke(center.x, center.y - 30, '#d8f3ff', 8, 62);
+  sparkBurst(center.x, center.y - 40, '#8fd8ff', 12, 300);
+  addFloating(center.x, center.y - 112, 'STEAM BURST', '#d8f3ff', 25, 800, .7);
+}
+function checkSteamBurst(p, st, target) {
+  if (!hasSyn(st, 'steamBurst') || target.hp <= 0 || (target.steamCd || 0) > 0) return;
+  if (!((target.burnT || 0) > 0 && (target.chillT || 0) > 0)) return;
+  target.steamCd = 2;
+  steamBlast(p, st, target);
+}
+function elementAreaTargets(x, y, r) {
+  const out = [];
+  for (const e of enemies) {
+    if (e && e.hp > 0 && !passiveEnemySpawnImmune(e) && Core.inCircle(e.x, e.y, x, y, r)) out.push({ t: e, boss: false });
+  }
+  const be = stormBossEntry(x, y);
+  if (be && Core.inCircle(be.t.x, be.t.y, x, y, r)) out.push(be);
+  return out;
+}
+function applyElementalOnHit(p, st, target, isBoss, crit, flags) {
+  if (hasEl(st, 'cinderEdge')) applyBurn(p, target, 1, BURN_DUR);
+  if (hasEl(st, 'rimeTouch')) applyChill(p, target, 2);
+  if (flags.tide) healPlayerBy(p, 2, 'TIDECALL');
+  recordElementHit(p, target);
+  checkSteamBurst(p, st, target);
+  if (flags.storm) stormCallStrike(p, st, target, target.x, target.y);
+  if (crit && hasEl(st, 'thunderhead')) thunderheadStrike(p, st, target);
+}
+
+function applyFreeze(p, target, isBoss) {
+  const dur = isBoss ? .25 : .6;
+  target.freezeT = Math.max(target.freezeT || 0, dur);
+  if (!isBoss) {
+    if (target.attackTg) target.attackTg.dead = true;
+    target.attackTg = null; target.state = 'idle'; target.stateT = 0; target.moving = false;
+  }
+  sparkBurst(target.x, target.y - (isBoss ? 82 : 48), '#8fd8ff', 10, 260);
+  addFloating(target.x, target.y - (isBoss ? 190 : 120), 'FROZEN', '#8fd8ff', 22, 800, .65);
+}
+function faultLineStagger(target) {
+  if (target.attackTg) target.attackTg.dead = true;
+  target.attackTg = null; target.state = 'idle'; target.stateT = 0; target.moving = false;
+  target.staggerT = Math.max(target.staggerT || 0, .35);
+  target.cd = Math.max(target.cd || 0, .35);
+}
+function applyQuagmire(target, isBoss) {
+  target.quagT = Math.max(target.quagT || 0, 2);
+  if (!isBoss) { target.quagSlow = true; addFloating(target.x, target.y - 112, 'QUAGMIRE', '#5fe0c8', 19, 700, .5); }
+}
+function knockbackFault(st, target, isBoss) {
+  if (hasEl(st, 'faultLine') && !isBoss) faultLineStagger(target);
+}
+function knockbackMolten(p, st, target) {
+  if (!hasSyn(st, 'moltenCore') || !((target.burnT || 0) > 0)) return;
+  addElementPatch('molten', target.x, target.y, 60, 3, p, 8);
+  addFloating(target.x, target.y - 116, 'MOLTEN CORE', '#e8612e', 21, 800, .55);
+}
+function knockbackPermafrost(p, st, target, isBoss) {
+  if (hasSyn(st, 'permafrost') && (target.chillT || 0) > 0) applyFreeze(p, target, isBoss);
+}
+function knockbackQuagmire(st, target, isBoss) {
+  if (hasSyn(st, 'quagmire')) applyQuagmire(target, isBoss);
+}
+function applyKnockbackCombos(p, st, target, isBoss) {
+  if (!p || !target || target.hp <= 0) return;
+  knockbackFault(st, target, isBoss);
+  knockbackMolten(p, st, target);
+  knockbackPermafrost(p, st, target, isBoss);
+  knockbackQuagmire(st, target, isBoss);
+}
+
+function addElementPatch(kind, x, y, r, dur, owner, dps) {
+  elementPatches.push({ kind: kind, x: x, y: y, r: r, t: dur, dur: dur, owner: owner, dps: dps || 0 });
+  if (elementPatches.length > 18) elementPatches.shift();
+}
+function patchEnemyCandidates(x, y, r, out) {
+  for (const e of enemies) {
+    if (e && e.hp > 0 && !passiveEnemySpawnImmune(e) && Core.inCircle(e.x, e.y, x, y, r)) out.push({ t: e, boss: false });
+  }
+}
+function patchBossCandidate(x, y, r, out) {
+  if (!boss || boss.hp <= 0 || boss.state === 'intro' || boss.state === 'dying' || bossTfImmune(boss)) return;
+  if (Core.inCircle(boss.x, boss.y, x, y, r)) out.push({ t: boss, boss: true });
+}
+function patchTargets(x, y, r) {
+  const out = [];
+  patchEnemyCandidates(x, y, r, out);
+  patchBossCandidate(x, y, r, out);
+  return out;
+}
+function damagePatchTarget(patch, en, raw) {
+  const t = en.t;
+  if (t.hp <= 0) return;
+  const hp0 = t.hp;
+  t.hp = Math.max(0, t.hp - raw);
+  recordPlayerDamage(patch.owner, Math.min(raw, hp0));
+  recordElementHit(patch.owner, t);
+  t._moltenAcc = (t._moltenAcc || 0) + raw;
+  if (t._moltenAcc >= 8) {
+    t._moltenAcc -= 8;
+    addFloating(t.x, t.y - (en.boss ? 166 : 100), '-8', '#e8612e', 19, 700, .5);
+  }
+  if (t.hp <= 0) { if (en.boss) killBoss(); else killEnemy(t); }
+}
+function stepIcePatch(patch, dt) {
+  for (const en of patchTargets(patch.x, patch.y, patch.r)) applyChill(patch.owner, en.t, 2);
+  if (Math.random() < dt * 6) sparkBurst(patch.x + rand(-patch.r, patch.r), patch.y - rand(0, 14), '#8fd8ff', 1, 90);
+}
+function stepMoltenPatch(patch, dt) {
+  const raw = patch.dps * dt;
+  for (const en of patchTargets(patch.x, patch.y, patch.r)) damagePatchTarget(patch, en, raw * quagmireDamageMul(en.t));
+  if (Math.random() < dt * 8) emberBurst(patch.x + rand(-patch.r * .8, patch.r * .8), patch.y + rand(-18, 10), '#e8612e', 1, 70);
+}
+function stepElementPatch(patch, dt) {
+  if (patch.kind === 'ice') stepIcePatch(patch, dt);
+  else if (patch.kind === 'molten') stepMoltenPatch(patch, dt);
+}
+function updateElementEffects(dt) {
+  if (game.state !== 'playing') { elementPatches.length = 0; return; }
+  for (let i = elementPatches.length - 1; i >= 0; i--) {
+    const patch = elementPatches[i];
+    stepElementPatch(patch, dt);
+    patch.t -= dt;
+    if (patch.t <= 0) elementPatches.splice(i, 1);
+  }
+}
+function drawElementPatches(c) {
+  if (!elementPatches.length) return;
+  for (const patch of elementPatches) {
+    const rgb = patch.kind === 'ice' ? '143,216,255' : '232,97,46';
+    c.save();
+    c.globalAlpha = .20 + .07 * Math.sin(game.time * 10);
+    c.fillStyle = `rgba(${rgb},0.30)`;
+    c.strokeStyle = `rgba(${rgb},0.85)`;
+    c.lineWidth = 3;
+    c.beginPath();
+    c.ellipse(patch.x, patch.y, patch.r, patch.r * GYS, 0, 0, Math.PI * 2);
+    c.fill(); c.stroke();
+    c.restore();
+  }
+}
+
+function tickEnemyStatusTimers(e, dt) {
+  if (e.chillT > 0) { e.chillT = Math.max(0, e.chillT - dt); if (e.chillT <= 0) e.chillSlow = 1; }
+  if (e.quagT > 0) e.quagT = Math.max(0, e.quagT - dt);
+  if (e.freezeT > 0) e.freezeT = Math.max(0, e.freezeT - dt);
+}
+function tickBossStatusTimers(b, dt) {
+  if (b.chillT > 0) { b.chillT = Math.max(0, b.chillT - dt); if (b.chillT <= 0) b.chillSlow = 1; }
+  if (b.quagT > 0) b.quagT = Math.max(0, b.quagT - dt);
+  if (b.freezeT > 0) b.freezeT = Math.max(0, b.freezeT - dt);
+  b.steamCd = Math.max(0, (b.steamCd || 0) - dt);
+}
+function enemyActionSlow(e) {
+  let m = 1;
+  if ((e.chillT || 0) > 0) m *= e.chillSlow || .8;
+  if ((e.quagT || 0) > 0) m *= .7;
+  return m;
+}
+function bossActionSlow(b) { return (b.chillT || 0) > 0 ? (b.chillSlow || .9) : 1; }
+
+function addBlackIceOnDash(p) {
+  if (hasSyn(p && p.stats, 'blackIce')) addElementPatch('ice', p.x, p.y, 70, 2, p, 0);
+}
+function enemyElementFrame(e, dt) {
+  e.steamCd = Math.max(0, (e.steamCd || 0) - dt);
+  tickEnemyStatusTimers(e, dt);
+  if (tickEnemyBurn(e, dt)) return { dead: true, stopped: true, slow: 1, cdSlow: 1 };
+  const slow = enemyActionSlow(e);
+  return { dead: false, stopped: (e.freezeT || 0) > 0, slow: slow, cdSlow: slow };
+}
+function bossElementFrame(b, dt) {
+  tickBossStatusTimers(b, dt);
+  if (tickBossBurn(b, dt)) return { dead: true, stop: true, slow: 1 };
+  const slow = bossActionSlow(b);
+  if (b.hp > 0) checkPhase(b);
+  return { dead: false, stop: (b.freezeT || 0) > 0, slow: slow };
+}
 function enemyMeleeRoll(p, e, a, st) {
   const flags = meleeSynergyFlags(p, st);
-  const rolled = rollMeleeCrit(a.damage * (flags.grind ? 1.5 : 1), st);
+  let bonus = 0, elMul = 1;
+  if (st.elements) { bonus = winterCritBonus(st, e); elMul = elementHitMul(st, e); }
+  const rolled = rollMeleeCrit(a.damage * (flags.grind ? 1.5 : 1), st, false, bonus);
   let dmg = rolled.dmg;
   if (rolled.crit && st.syn) {
     if (st.syn.giantFeller && e.staggerT > 0) dmg = Math.round(dmg * 1.2);
     if (st.syn.doomgrinder) p.doomT = 2.2;
   }
   if (flags.second) dmg *= 2;
-  return { dmg, crit: rolled.crit, grind: flags.grind, second: flags.second };
+  dmg = Math.round(dmg * elMul);
+  return { dmg, crit: rolled.crit, grind: flags.grind, second: flags.second, storm: flags.storm, tide: flags.tide };
 }
 function syncBossTransformFlag() {
   if (!boss || net.mode === 'guest') return;
@@ -3131,6 +3613,7 @@ function tryDashFor(p, mv) {
     smokePuff(p.x, p.y - 30, '#a69b8b', 2, 24);
     afterimages.push({ x: p.x, y: p.y, life: .26, maxLife: .26 });
   }
+  if (typeof addBlackIceOnDash === 'function') addBlackIceOnDash(p);
   return true;
 }
 function dashStaminaGain(p) {
@@ -3225,8 +3708,9 @@ function meleeLifestealAndCombo(p, st, damageDealt) {
     addFloating(p.x, p.y - 136, `${comboMult()}x FURY`, '#ffd27a', 32);
   }
 }
-function rollMeleeCrit(dmg, st, roundResult) {
-  if (st.crit > 0 && Math.random() < st.crit) {
+function rollMeleeCrit(dmg, st, roundResult, bonusCrit) {
+  const chance = Math.min(1, (st.crit || 0) + (bonusCrit || 0));
+  if (chance > 0 && Math.random() < chance) {
     const raw = dmg * (st.critMult || 2);
     return { dmg: roundResult ? Math.round(raw) : raw, crit: true };
   }
@@ -3274,7 +3758,8 @@ function hitBossWithMelee(p, b, a, st, heavy) {
   const dx = b.x - p.x, dy = b.y - p.y, d = Math.hypot(dx, dy);
   const ang = Math.atan2(dy, dx);
   const flags = meleeSynergyFlags(p, st);
-  const rolled = bossCritModifiers(rollMeleeCrit(bossBaneDamage(a.damage * (flags.grind ? 1.5 : 1), b, st), st), b, st, p);
+  const rolled = bossCritModifiers(rollMeleeCrit(bossBaneDamage(a.damage * (flags.grind ? 1.5 : 1), b, st), st, false, winterCritBonus(st, b)), b, st, p);
+  rolled.dmg = Math.round(rolled.dmg * elementHitMul(st, b));
   const dmg = bossTransformDamage(b, flags.second ? rolled.dmg * 2 : rolled.dmg), crit = rolled.crit;
   if (dmg <= 0) { checkPhase(b); return; }
   const pts = scoreMeleeHit(dmg, 10);
@@ -3287,6 +3772,7 @@ function hitBossWithMelee(p, b, a, st, heavy) {
   bossStrikeNumbers(b, pts, heavy, cg, crit);
   meleeHitCallouts(b, flags, 196, 170, 198);
   meleeLifestealAndCombo(p, st, dealt);
+  if (typeof applyElementalOnHit === 'function') applyElementalOnHit(p, st, b, true, crit, flags);
   if (b.hp > 0) applyMeleeKnockback(p, b, st, heavy, true);
   if (b.hp <= 0) killBoss();
   else checkPhase(b);
@@ -3368,6 +3854,7 @@ function applyMeleeKnockback(p, target, st, heavy, isBoss) {
   if (isBoss) dist = Math.min(KNOCKBACK_BOSS_CAP, dist * KNOCKBACK_BOSS_RESIST);
   pushTargetFromPoint(p, target, dist);
   if (!isBoss) applyKnockbackStagger(target, st, false);
+  if (typeof applyKnockbackCombos === 'function') applyKnockbackCombos(p, st, target, isBoss);
   return dist;
 }
 function stepPushVelocity(obj, dt, margin) {
@@ -3393,11 +3880,15 @@ function hitEnemyWithMelee(p, e, a, st, heavy) {
   enemyStrikeNumbers(e, pts, heavy, cg, crit);
   meleeHitCallouts(e, rolled, 0, 150, 174);
   meleeLifestealAndCombo(p, st, dealt);
+  if (typeof applyElementalOnHit === 'function') applyElementalOnHit(p, st, e, false, crit, rolled);
   if (e.hp > 0) applyMeleeKnockback(p, e, st, heavy, false);
   applyEnemyStagger(e, st, cg);
   if (e.hp <= 0) killEnemy(e);
 }
 function killEnemy(e) {
+  if (!e || e._killed) return;
+  e._killed = true;
+  undercurrentKillHeal(e);
   Sound.sfx('enemyDeath');
   if (IB.EnemyArt && IB.EnemyArt.death) IB.EnemyArt.death(e);
   const idx = enemies.indexOf(e);
@@ -3407,11 +3898,17 @@ function killEnemy(e) {
   // No ring of fire on death: only a little dust and falling debris.
   const dbCol = tuneAuto('fx.deathBurstColor', '');
   const dbSz = Math.max(.05, tuneNum('fx.deathBurstSize', 1));
-  smokePuff(e.x, e.y - 30, dbCol || '#3a2c24', 4, 34 * dbSz);
-  shardBurst(e.x, e.y - 40, dbCol || '#8c7a66', 6, 280, dbSz);
+  killEnemyDust(e, dbCol, dbSz);
   spawnDust(e.x, e.y, 4);
   game.shake = Math.max(game.shake, 8);
   addFloating(e.x, e.y - 84, 'FOE SLAIN', '#ffd27a', 24, 800, .8);
+  killEnemyFx(e);
+}
+function killEnemyDust(e, dbCol, dbSz) {
+  smokePuff(e.x, e.y - 30, dbCol || '#3a2c24', 4, 34 * dbSz);
+  shardBurst(e.x, e.y - 40, dbCol || '#8c7a66', 6, 280, dbSz);
+}
+function killEnemyFx(e) {
   fx('kill', { x: e.x, y: e.y - 50, k: e.kind, ek: e.art, ex: e.x, ey: e.y, sd: e.seed || 0, f: e.faceX || 1 });
 }
 /* Weapon hit test: exact overlap between the attack's hit area (drawn by
@@ -3820,10 +4317,11 @@ function passiveHitFx(x, y, color, count, heavy) {
 function passiveKnockback(p, target, kb, isBoss) {
   if (!p || !target || target.hp <= 0) return 0;
   const st = p.stats || emptyStats();
-  let dist = Math.max(0, Number(kb) || 0) * (1 + (st.knockback || 0));
+  let dist = Math.max(0, Number(kb)) * (1 + (st.knockback || 0));
   if (isBoss) dist = Math.min(KNOCKBACK_BOSS_CAP, dist * KNOCKBACK_BOSS_RESIST);
   pushTargetFromPoint(p, target, dist);
   if (!isBoss) applyKnockbackStagger(target, st, false);
+  if (typeof applyKnockbackCombos === 'function') applyKnockbackCombos(p, st, target, isBoss);
   return dist;
 }
 function passiveFloatingColor(p) {
@@ -4131,6 +4629,8 @@ function mitigatedHitAmount(amount, p, frontBlock) {
   const parry = p.stats ? Math.min(.6, p.stats.parry || 0) : 0;
   const guard = 1 - (1 - armor) * (1 - parry);
   if (guard > 0) out = Math.max(1, Math.round(out * (1 - guard)));
+  const flat = p.stats && p.stats.flatArmor ? p.stats.flatArmor : 0;
+  if (flat > 0) out = Math.max(1, out - flat);
   return out;
 }
 function killPlayerFromHit(p, guardBroken) {
@@ -4168,8 +4668,9 @@ function applyUnblockedHit(p, amount, force, sx, sy) {
   game.redFlash = Math.max(game.redFlash, .56);
   game.shake = Math.max(game.shake, 14);
   const dx = p.x - sx, dy = p.y - sy, d = Math.hypot(dx, dy) || 1;
-  p.knockX += dx / d * 300 * force;
-  p.knockY += dy / d * 300 * force;
+  const kbMul = (p.stats && p.stats.knockTakenMul) || 1;
+  p.knockX += dx / d * 300 * force * kbMul;
+  p.knockY += dy / d * 300 * force * kbMul;
   if (d < 8) { p.knockX += rand(-1, 1) * 220; p.knockY += 200; }
   addFloating(p.x + rand(-8, 8), p.y - 118, `-${amount}`, '#ff7a5a', 32);
   sparkBurst(p.x, p.y - 50, '#ff6a3a', 10, 380);
@@ -4373,6 +4874,7 @@ function finishBossDeath(b) {
    UPGRADE PHASE — pick one boon after each boss
    ------------------------------------------------------------ */
 function bossUpgradeOfferable(id, doneMapped) {
+  if (Core.elementBoonDef(id)) return false;
   if (Core.passiveBoonIs(id)) return true;
   return doneMapped.indexOf(id) === -1;
 }
@@ -4529,13 +5031,9 @@ function activeSynergyListFor(lp) {
   return Core.activeSynergies((lp && lp.upgrades) || []);
 }
 function synergyBannerHtml(s, weapon) {
-  const reqs = (s.req || []).map(r => {
-    const u = UPGRADE_BY_ID[r[0]];
-    const nm = u ? boonName(u, weapon) : r[0].toUpperCase();
-    const col = u ? u.color : '#d9c49b';
-    return `<span class="synergy-req" style="--u-col:${col}">${escapeHtml(nm)} ×${r[1]}</span>`;
-  }).join('<span class="synergy-req-plus">+</span>');
-  const eff = SYNERGY_EFFECTS[s.id] || 'SYNERGY POWER RISES';
+  const reqs = (s.req || []).map(r => synergyReqChipHtml(r, weapon, !!s.elementCombo)).join('<span class="synergy-req-plus">+</span>');
+  const combo = s.elementCombo ? Core.elementComboById(s.id) : null;
+  const eff = SYNERGY_EFFECTS[s.id] || (combo && combo.effect) || 'SYNERGY POWER RISES';
   return `<div class="synergy-banner" data-synergy="${escapeHtml(s.id)}">` +
     `<span class="synergy-banner-spark" aria-hidden="true">${SYNERGY_SPARK_SVG}</span>` +
     `<span class="synergy-banner-main">` +
@@ -4588,8 +5086,13 @@ function upgradeCardOpenHtml(i, lpPicked, mine, color, extra, title) {
 }
 function synergyNamesForBoon(list, id) {
   const active = typeof Core.activeSynergies === 'function' ? Core.activeSynergies(list) : [];
-  return active.filter(s => s.req && s.req.some(r => r[0] === id)).map(s => s.name);
+  const el = Core.elementBoonOf(id);
+  return active.filter(s => {
+    if (s.elementCombo) return el ? s.els.indexOf(el) !== -1 : false;
+    return s.req && s.req.some(r => r[0] === id);
+  }).map(s => s.name);
 }
+
 function synergiesFinishingFor(list, id) {
   return typeof Core.synergiesFinishedBy === 'function' ? Core.synergiesFinishedBy(list, id) : [];
 }
@@ -4709,21 +5212,21 @@ function upgradeOptionHtml(id, i, lp, weapon, lpPicked) {
   const now = owned ? boonDesc(u, weapon, owned) : '';
   const near = synergiesFinishingFor(myList, id);
   const active = synergyNamesForBoon(myList, id);
-  const plate = boonBasePlateFor(id, total);
-  return upgradeCardOpenHtml(i, lpPicked, mine, u.color, upgradeCardSynergyClass(myList, id), upgradeRowTitle(near)) +
+  const parts = elementCardPartsFor(id, nm, myList, near, active, owned, weapon, total);
+  return upgradeCardOpenHtml(i, lpPicked, mine, u.color, parts.extra, upgradeRowTitle(near)) +
     `<span class="upgrade-key">${i + 1}</span>` +
     `<span class="upgrade-bar"></span>` +
     `<span class="upgrade-rune">${boonIconHtml(u, weapon)}</span>` +
     `<span class="upgrade-info">` +
-      `<span class="upgrade-name">${escapeHtml(nm)}</span>` +
-      upgradeKindHtml(near, active, owned) +
+      `<span class="upgrade-name">${parts.name}</span>` +
+      parts.kind +
       `<span class="upgrade-desc upgrade-flavour">${escapeHtml(boonFlavourFor(id))}</span>` +
     `</span>` +
     `<span class="upgrade-values">` +
-      upgradeNowLine(owned, now) +
+      (Core.elementBoonDef(id) ? '' : upgradeNowLine(owned, now)) +
       `<span class="upgrade-plate">` +
-        `<span class="upgrade-plate-head"><b class="upgrade-plate-big">${escapeHtml(plate.big)}</b><span class="upgrade-plate-label">${escapeHtml(plate.label)}</span></span>` +
-        `<span class="upgrade-plate-detail upgrade-desc">${escapeHtml(plate.detail)}</span>` +
+        `<span class="upgrade-plate-head"><b class="upgrade-plate-big">${escapeHtml(parts.plate.big)}</b><span class="upgrade-plate-label">${escapeHtml(parts.plate.label)}</span></span>` +
+        `<span class="upgrade-plate-detail upgrade-desc">${escapeHtml(parts.plate.detail)}</span>` +
       `</span>` +
     `</span>` +
     upgradeCtaHtml(mine, i) +
@@ -6828,8 +7331,12 @@ function updateBoss(b, dt) {
   tickBossTimers(b, dt);
   if (b.state === 'intro') { updateBossIntro(b, dt); return; }
   if (b.state === 'dying') { updateBossDying(b, dt); return; }
-  stepPushVelocity(b, dt, bossArenaMargin(b));
-  dt *= Math.max(.05, tuneNum('speed.boss', 1));
+  const frame = typeof bossElementFrame === 'function' ? bossElementFrame(b, dt) : { dead: false, stop: false, slow: 1 };
+  if (frame.dead) { killBoss(); return; }
+  if (frame.stop) { setBossFace(b); return; }
+  const stepDt = dt * frame.slow;
+  stepPushVelocity(b, stepDt, bossArenaMargin(b));
+  dt = stepDt * Math.max(.05, tuneNum('speed.boss', 1));
   updateBossBreath(b, dt);
   if (tryStartPendingRage(b)) return;
   const step = BOSS_STATE_STEPS[b.state];
@@ -7307,6 +7814,7 @@ function updateCombatPlayers(dt) {
   for (const p of players) spawnChargeParticlesFor(p, dt);
   if (game.stageActive) updateEnemies(dt);
   if (boss) updateBoss(boss, dt);
+  updateElementEffects(dt);
 }
 function updateHazardsFrame(dt) {
   updateArena(dt);
@@ -7363,7 +7871,7 @@ function updateGame(dt) {
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 let nextNetId = 1;
 const r1 = (v) => Math.round(v * 10) / 10;
-const r2 = (v) => Math.round(v * 100) / 100;
+const r2 = (v) => Math.round((Number(v) || 0) * 100) / 100;
 
 function makeRoomCode() {
   let s = '';
@@ -9562,7 +10070,8 @@ function snapEnemy(e) {
   return {
     i: e.id, k: e.kind, x: r1(e.x), y: r1(e.y), hp: r1(e.hp), mhp: e.maxHp, fx: e.faceX, st: e.state,
     stt: r2(e.stateT), mv: e.moving ? 1 : 0, wt: r2(e.walkT), fl: r2(e.flashT), sd: r2(e.seed || 0), sp: r2(e.spawnT || 0),
-    kx: r1(e.pushX || 0), ky: r1(e.pushY || 0)
+    kx: r1(e.pushX || 0), ky: r1(e.pushY || 0), bu: r2(e.burnT), bs: r2(e.burnStacks), ch: r2(e.chillT), cs: r2(e.chillSlow || 1),
+    fz: r2(e.freezeT), qg: r2(e.quagT), sc: r2(e.steamCd)
   };
 }
 
@@ -9610,7 +10119,8 @@ function snapBoss(b) {
     dsh: r2(b.dashT), f: b.faceX, fl: r2(b.flashT), det: r2(b.dieT), bt: r2(b.breathT), bd: r2(b.breathDir),
     bl: Math.round(b.breathLen), bh: r2(b.breathHalf), mt: r2(b.moveT),
     cdv: b.chargeDir ? [r2(b.chargeDir.x), r2(b.chargeDir.y)] : null,
-    kx: r1(b.pushX || 0), ky: r1(b.pushY || 0)
+    kx: r1(b.pushX || 0), ky: r1(b.pushY || 0), bu: r2(b.burnT), bs: r2(b.burnStacks), ch: r2(b.chillT), cs: r2(b.chillSlow || 1),
+    fz: r2(b.freezeT), qg: r2(b.quagT), sc: r2(b.steamCd)
   };
 }
 
@@ -10417,6 +10927,9 @@ function applySnapshotBossFields(b, sb) {
   b.breathT = Math.max(0, finiteOr(sb.bt, 0)); b.breathDir = finiteOr(sb.bd, 0); b.breathLen = Math.max(0, finiteOr(sb.bl, 0)); b.breathHalf = Math.max(0, finiteOr(sb.bh, 0)); b.moveT = finiteOr(sb.mt, 0);
   b.chargeDir = Array.isArray(sb.cdv) ? { x: finiteOr(sb.cdv[0], 0), y: finiteOr(sb.cdv[1], 0) } : null;
   b.pushX = finiteOr(sb.kx, 0); b.pushY = finiteOr(sb.ky, 0);
+  b.burnT = Math.max(0, finiteOr(sb.bu, 0)); b.burnStacks = Math.max(0, Math.min(3, Math.floor(finiteOr(sb.bs, 0))));
+  b.chillT = Math.max(0, finiteOr(sb.ch, 0)); b.chillSlow = finiteOr(sb.cs, 1);
+  b.freezeT = Math.max(0, finiteOr(sb.fz, 0)); b.quagT = Math.max(0, finiteOr(sb.qg, 0)); b.steamCd = Math.max(0, finiteOr(sb.sc, 0));
   b.pendingRage = false;
   if (Array.isArray(b.events)) b.events.length = 0; else b.events = [];
 }
@@ -10445,6 +10958,9 @@ function applySnapEnemyFields(e, o) {
   e.moving = !!o.mv; e.walkT = finiteOr(o.wt, 0); e.flashT = Math.max(0, finiteOr(o.fl, 0));
   e.spawnT = typeof o.sp === 'number' && isFinite(o.sp) ? o.sp : ENEMY_SPAWN_T * Math.max(.05, tuneNum('spawn.timing', 1));
   e.pushX = finiteOr(o.kx, 0); e.pushY = finiteOr(o.ky, 0);
+  e.burnT = Math.max(0, finiteOr(o.bu, 0)); e.burnStacks = Math.max(0, Math.min(3, Math.floor(finiteOr(o.bs, 0))));
+  e.chillT = Math.max(0, finiteOr(o.ch, 0)); e.chillSlow = finiteOr(o.cs, 1);
+  e.freezeT = Math.max(0, finiteOr(o.fz, 0)); e.quagT = Math.max(0, finiteOr(o.qg, 0)); e.steamCd = Math.max(0, finiteOr(o.sc, 0));
 }
 function buildSnapEnemy(prevEnemies, o) {
   const kind = o.k === 'ranged' ? 'ranged' : 'melee';
@@ -11316,6 +11832,7 @@ function drawFloorBackdrop(c, floorB) {
 function drawGroundLayer(c) {
   // Passive damage zones sit on the floor, under blood, markers and fighters.
   for (let i = 0; i < passiveZones.length; i++) Art.drawPassiveZone(c, passiveZones[i], game.time);
+  drawElementPatches(c);
   Art.drawGroundBlood(c, GROUND_BLOOD, GROUND_BLOOD_STATE, game.arena);
   for (let i = 0; i < telegraphs.length; i++) Art.drawTelegraph(c, telegraphs[i]);
   for (let i = 0; i < rings.length; i++) Art.drawRing(c, rings[i], game.time);

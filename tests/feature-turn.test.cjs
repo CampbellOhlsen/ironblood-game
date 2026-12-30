@@ -525,11 +525,11 @@ test('wave clear opens a boon choice and resumes into the next wave or the boss 
 
 /* ---------------- boons and boss upgrades ---------------- */
 
-test('all 24 boons have powerful upgraded forms that change their effects', () => {
+test('all 24 base boons have powerful upgraded forms that change their effects', () => {
   const api = boons().api;
-  assert.equal(api.UPGRADES.length, 24);
-  assert.equal(api.UPGRADE_IDS.length, 24);
-  assert.equal(api.UPGRADE_CHOICE_IDS.length, 48);
+  assert.equal(api.UPGRADES.length, 34);
+  assert.equal(api.UPGRADE_IDS.length, 34);
+  assert.equal(api.UPGRADE_CHOICE_IDS.length, 58);
   const checks = {
     whetstone: (u, b) => Math.abs((u.dmg - b.dmg) - 0.5) < 1e-9,
     fury: (u, b) => Math.abs((u.atkSpd - b.atkSpd) - 0.45) < 1e-9 && Math.abs(u.speed - b.speed) < 1e-9,
@@ -556,7 +556,7 @@ test('all 24 boons have powerful upgraded forms that change their effects', () =
     fenrirsFang: (u, b) => u.passiveProjectile.interval < b.passiveProjectile.interval && u.passiveProjectile.damage > b.passiveProjectile.damage,
     stompShockwave: (u, b) => u.passiveZone.damage > b.passiveZone.damage && u.passiveZone.radius > b.passiveZone.radius
   };
-  for (const id of api.UPGRADE_IDS) {
+  for (const id of Object.keys(api.BOON_UPGRADES)) {
     const up = api.BOON_UPGRADES[id];
     assert.ok(up, id + ' has an upgraded form');
     if (Core.passiveBoonIs(id)) assert.ok(Number.isFinite(up.power), id + ' passive boss upgrade has a power field');
@@ -571,8 +571,8 @@ test('all 24 boons have powerful upgraded forms that change their effects', () =
     assert.equal(api.isBoonUpgradeChoice(id), false);
   }
   assert.equal(api.isBoonUpgradeChoice('up:nope'), false);
-  // Every upgrade is applied through applyUpgrade into boonUpgrades, not upgrades.
-  for (const id of api.UPGRADE_IDS) {
+  // Every base upgrade is applied through applyUpgrade into boonUpgrades, not upgrades.
+  for (const id of Object.keys(api.BOON_UPGRADES)) {
     const base = api.statsFor([id], null, []);
     const p = { upgrades: [id], boonUpgrades: [], classId: null, stats: base, maxHp: 100 + base.hp, hp: 100 + base.hp, dead: false };
     api.applyUpgrade(p, 'up:' + id);

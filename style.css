@@ -7872,3 +7872,63 @@ body.glass-on .glass-frame::after {
 #upgrade.upgrade-locked .upgrade-card::before,
 #upgrade.upgrade-locked .upgrade-card::after { display: none !important; animation: none !important; }
 #upgrade.upgrade-locked .upgrade-card.boon-upgrade { animation: none !important; }
+
+/* ------------------------------------------------------------
+   ELEMENTAL BOONS (Round 22): element card colour, chip & sigils.
+   Cards keep their element colour on border, bar, rune well and
+   value plate; kind line turns gold when a combo applies.
+   ------------------------------------------------------------ */
+#upgrade .upgrade-card.element-card .upgrade-rune {
+  background: #0a0606;
+  background: color-mix(in srgb, var(--u-col, #d9c49b) 16%, #0a0606);
+}
+#upgrade .upgrade-card.element-card .upgrade-kind.element-kind { color: var(--u-col, #d9c49b); }
+#upgrade .upgrade-card.element-card.synergy-active {
+  border-color: var(--u-col, #d9c49b);
+  box-shadow: 0 0 0 4px #060404, 0 calc(var(--s) * .65) 0 var(--u-col, #d9c49b),
+    0 0 calc(var(--s) * 2.2) color-mix(in srgb, var(--u-col, #d9c49b) 32%, transparent),
+    inset 0 0 calc(var(--s) * 1.6) color-mix(in srgb, var(--u-col, #d9c49b) 14%, transparent);
+}
+#upgrade .element-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  vertical-align: middle;
+  margin-left: calc(var(--s) * .5);
+  padding: 1px 5px 1px 3px;
+  border: 2px solid var(--el-col, #d9c49b);
+  background: #0a0606;
+  color: var(--el-col, #d9c49b);
+  font-family: "VT323", "Courier New", monospace;
+  font-style: normal;
+  font-weight: 700;
+  font-size: clamp(11px, calc(var(--s) * .86), 21px);
+  line-height: 1;
+  letter-spacing: .08em;
+  text-shadow: none;
+  box-shadow: 2px 2px 0 #000;
+  white-space: nowrap;
+}
+#upgrade .element-sigil,
+#upgrade .synergy-req-sigil {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 auto;
+  object-fit: contain;
+  image-rendering: pixelated;
+  display: inline-block;
+}
+#upgrade .synergy-req.element-req { gap: 4px; padding-left: calc(var(--s) * .35); }
+#upgrade .synergy-req.element-req .synergy-req-sigil { width: 16px; height: 16px; }
+@media (max-width: 980px), (max-height: 470px) {
+  #upgrade .element-chip { margin-left: 5px; padding: 0 3px; border-width: 1px; font-size: 10px; gap: 2px; box-shadow: 1px 1px 0 #000; }
+  #upgrade .element-sigil { width: 14px; height: 14px; }
+  #upgrade .synergy-req-sigil { width: 12px; height: 12px; }
+  #upgrade .synergy-req.element-req { gap: 2px; padding-left: 2px; }
+}
+#upgrade .upgrade-rune .boon-img[src$="/stormCall.png"],
+#upgrade .upgrade-rune .boon-img[src$="/faultLine.png"] { width: 32px; height: 32px; flex: 0 0 auto; object-fit: contain; image-rendering: pixelated; }
+@media (max-width: 980px), (max-height: 470px) {
+  #upgrade .upgrade-rune .boon-img[src$="/stormCall.png"],
+  #upgrade .upgrade-rune .boon-img[src$="/faultLine.png"] { width: 24px; height: 24px; }
+}
