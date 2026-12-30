@@ -79,6 +79,43 @@ def grade(im, g):
     ))
 
 
+def hex_rgb(value):
+    """Parse #rrggbb into three 0..255 channels."""
+    v = value.lstrip("#")
+    return int(v[0:2], 16), int(v[2:4], 16), int(v[4:6], 16)
+
+
+def tint_grade(im, tint, strength):
+    """Bake the approved single-hue tint grade (wave_alt2 gradeCanvas).
+
+    Luminance maps to a ramp of the tint colour; the ramp is then mixed back
+    with the original pixel at `strength`. Alpha is unchanged.
+    """
+    tr, tg, tb = hex_rgb(tint)
+    t = max(0.0, min(1.0, float(strength)))
+    src = im.convert("RGBA")
+    px = list(src.getdata())
+    lums = sorted(0.299 * r + 0.587 * g + 0.114 * b for r, g, b, a in px if a > 0)
+    # Normalise against the bright range, ignoring the sparse top 1% (eyes, fangs)
+    # so a dark sprite still reaches the full tint colour across its body.
+    max_lum = max(1.0, lums[int(len(lums) * 0.99) - 1] if lums else 1.0)
+    out = []
+    for r, g, b, a in px:
+        if a == 0:
+            out.append((0, 0, 0, 0))
+            continue
+        lum = (0.299 * r + 0.587 * g + 0.114 * b) / max_lum
+        nr = r + (tr * lum - r) * t
+        ng = g + (tg * lum - g) * t
+        nb = b + (tb * lum - b) * t
+        out.append((max(0, min(255, int(round(nr)))),
+                    max(0, min(255, int(round(ng)))),
+                    max(0, min(255, int(round(nb)))), a))
+    dst = Image.new("RGBA", src.size)
+    dst.putdata(out)
+    return dst
+
+
 def pack(spec):
     anims = {}
     for name, a in spec["anims"].items():
@@ -145,7 +182,10 @@ def pack(spec):
             sheet.alpha_composite(cell, (0, row * ch))
             row += 1
         meta["anims"][name] = {"start": start, "n": len(place), "fps": a["fps"], "loop": a["loop"]}
-    sheet = grade(sheet, spec.get("grade"))
+    if spec.get("tint"):
+        sheet = tint_grade(sheet, spec["tint"], spec.get("strength", 0.7))
+    else:
+        sheet = grade(sheet, spec.get("grade"))
     os.makedirs(OUT, exist_ok=True)
     sheet.save(os.path.join(OUT, spec["id"] + ".png"), optimize=True)
     meta.update({
@@ -383,6 +423,81 @@ def specs():
             "move": A(HUNTRESS2 + "/Run.png", 100, 100, 11, True),
             "attack": A(HUNTRESS2 + "/Attack.png", 100, 100, 13, False),
             "death": A(HUNTRESS2 + "/Death.png", 100, 100, 9, False),
+        },
+    })
+
+    # ---------------- Roster B (round 15): Enemy Galore I new sheets ----------------
+    # All seven new creatures come from Admurin's Enemy Galore I (CC BY 4.0),
+    # sliced from the approved 4-column grids and baked with the single-hue
+    # tint grade (source map: sprite-source-map.txt).
+    out.append({
+        "id": "canine_brown", "targetH": 68, "hover": 0, "shadowR": 30,
+        "tint": "#ff8a3d", "strength": 0.72,
+        "anims": {
+            "idle": A(EG_NEW + "/Canines/Canine_Brown_Idle.png", 48, 32, 8, True, cols=4),
+            "move": A(EG_NEW + "/Canines/Canine_Brown_Run.png", 48, 32, 12, True, cols=4),
+            "attack": A(EG_NEW + "/Canines/Canine_Brown_Attack.png", 48, 32, 14, False, cols=4),
+            "death": A(EG_NEW + "/Canines/Canine_Brown_Death.png", 48, 32, 10, False, cols=4),
+        },
+    })
+    out.append({
+        "id": "canine_black", "targetH": 68, "hover": 0, "shadowR": 30,
+        "tint": "#8fd8ff", "strength": 0.76,
+        "anims": {
+            "idle": A(EG_NEW + "/Canines/Canine_Black_Idle.png", 48, 32, 8, True, cols=4),
+            "move": A(EG_NEW + "/Canines/Canine_Black_Run.png", 48, 32, 12, True, cols=4),
+            "attack": A(EG_NEW + "/Canines/Canine_Black_Attack.png", 48, 32, 14, False, cols=4),
+            "death": A(EG_NEW + "/Canines/Canine_Black_Death.png", 48, 32, 10, False, cols=4),
+        },
+    })
+    out.append({
+        "id": "spiked_slime", "targetH": 62, "hover": 0, "shadowR": 27,
+        "tint": "#e04030", "strength": 0.76,
+        "anims": {
+            "idle": A(EG_NEW + "/Slime/Slime_Spiked_Idle.png", 64, 64, 8, True, cols=4),
+            "move": A(EG_NEW + "/Slime/Slime_Spiked_Run.png", 64, 64, 10, True, cols=4),
+            "attack": A(EG_NEW + "/Slime/Slime_Spiked_Jump.png", 64, 64, 14, False, cols=4),
+            "death": A(EG_NEW + "/Slime/Slime_Spiked_Death.png", 64, 64, 9, False, cols=4),
+        },
+    })
+    out.append({
+        "id": "armored_golem", "targetH": 116, "hover": 0, "shadowR": 32,
+        "tint": "#ff9a4a", "strength": 0.55,
+        "anims": {
+            "idle": A(EG_NEW + "/Golem/Armored/Golem_Armor_Idle.png", 64, 64, 7, True, cols=4),
+            "move": A(EG_NEW + "/Golem/Armored/Golem_Armor_Run.png", 64, 64, 8, True, cols=4),
+            "attack": A(EG_NEW + "/Golem/Armored/Golem_Armor_AttackA.png", 64, 64, 13, False, cols=4),
+            "death": A(EG_NEW + "/Golem/Armored/Golem_Armor_ArmorBreak.png", 64, 64, 9, False, cols=4),
+        },
+    })
+    out.append({
+        "id": "pebble", "targetH": 62, "hover": 0, "shadowR": 26,
+        "tint": "#ffd76a", "strength": 0.74,
+        "anims": {
+            "idle": A(EG_NEW + "/Pebble/Pebble_Idle.png", 64, 64, 8, True, cols=4),
+            "move": A(EG_NEW + "/Pebble/Pebble_Idle.png", 64, 64, 10, True, cols=4),
+            "attack": A(EG_NEW + "/Pebble/Pebble_Run.png", 64, 64, 14, False, cols=4),
+            "death": A(EG_NEW + "/Pebble/Pebble_Death.png", 64, 64, 9, False, cols=4),
+        },
+    })
+    out.append({
+        "id": "ash_bat", "targetH": 62, "hover": 24, "shadowR": 24,
+        "tint": "#b45cff", "strength": 0.78,
+        "anims": {
+            "idle": A(EG_NEW + "/Bat/Bat_Fly.png", 64, 64, 10, True, cols=4),
+            "move": A(EG_NEW + "/Bat/Bat_Fly.png", 64, 64, 14, True, cols=4),
+            "attack": A(EG_NEW + "/Bat/Bat_Attack.png", 64, 64, 14, False, cols=4),
+            "death": A(EG_NEW + "/Bat/Bat_Death.png", 64, 64, 9, False, cols=4),
+        },
+    })
+    out.append({
+        "id": "bilge_rat", "targetH": 48, "hover": 0, "shadowR": 24,
+        "tint": "#5fe0c8", "strength": 0.72,
+        "anims": {
+            "idle": A(EG_NEW + "/Rat/Rat_Idle.png", 64, 64, 8, True, cols=4),
+            "move": A(EG_NEW + "/Rat/Rat_Run.png", 64, 64, 11, True, cols=4),
+            "attack": A(EG_NEW + "/Rat/Rat_Attack.png", 64, 64, 14, False, cols=4),
+            "death": A(EG_NEW + "/Rat/Rat_Death.png", 64, 64, 9, False, cols=4),
         },
     })
     return out

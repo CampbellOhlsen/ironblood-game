@@ -164,7 +164,7 @@ test('ten-boss saga: arena five, two new lords, stages, counts and cycle trigger
   assert.match(game, /key: 'hrimgrim', arena: 4, name: 'HRÍMGRIMM THE STORM-SMITH'/);
   assert.match(game, /key: 'nidhogg', arena: 4, name: 'NÍÐHÖGGR THE BARROW-GOD'/);
   assert.match(game, /\{ id: 4, name: 'THE STORM-HOWE'/);
-  assert.match(game, /name: 'THE GALEBOUND'[\s\S]{0,220}melee: \{ name: 'STORM SKULL', art: 'skull'/);
+  assert.match(game, /name: 'THE GALEBOUND'[\s\S]{0,220}melee: \{ name: 'WARD STONE', art: 'pebble'/);
   assert.match(game, /name: 'BARROW SWARM'[\s\S]{0,220}melee: \{ name: 'GRAVE RAT', art: 'rat'/);
   assert.match(game, /hrimgrim: \{ smite: hrimgrimSmite, gale: hrimgrimGale, sparks: hrimgrimSparks, stormline: hrimgrimStormline, anvil: hrimgrimAnvil, thunderdome: hrimgrimThunderdome \}/);
   assert.match(game, /nidhogg: \{ rootburst: nidhoggRootburst, gnaw: nidhoggGnaw, darkbolts: nidhoggDarkbolts, sinkring: nidhoggSinkring, barrow: nidhoggBarrow, worldroot: nidhoggWorldroot \}/);
@@ -917,7 +917,7 @@ test('new bosses behave: rotation, stage sets, scaling, 10-boss cycle finish and
   assert.deepEqual([d.BOSSES[8].key, d.BOSSES[9].key], ['hrimgrim', 'nidhogg']);
   // New stages: themed melee and ranged foe sets with the same wave/pickup rules.
   assert.equal(d.ENEMY_SETS[8].name, 'THE GALEBOUND');
-  assert.deepEqual([d.ENEMY_SETS[8].melee.art, d.ENEMY_SETS[8].ranged.art], ['skull', 'seer']);
+  assert.deepEqual([d.ENEMY_SETS[8].melee.art, d.ENEMY_SETS[8].ranged.art], ['pebble', 'wraith']);
   assert.equal(d.ENEMY_SETS[9].name, 'BARROW SWARM');
   assert.deepEqual([d.ENEMY_SETS[9].melee.art, d.ENEMY_SETS[9].ranged.art], ['rat', 'archer']);
   assert.ok(d.ENEMY_SETS[8].hpMul > d.ENEMY_SETS[7].hpMul && d.ENEMY_SETS[9].hpMul > d.ENEMY_SETS[8].hpMul);
@@ -1186,7 +1186,7 @@ test('every title and pause button has a clear inline icon and dynamic labels ke
   for (const id of ['againBtn', 'endMenuBtn', 'leaveEndBtn', 'lbBackBtn', 'lbSummaryBtn', 'duelRematchBtn', 'duelMenuBtn', 'lobbyStartBtn', 'lobbyLeaveBtn', 'joinPickConfirm', 'joinPickCancel', 'copyLinkBtn', 'endRunBtn', 'endRunYesBtn', 'endRunNoBtn', 'multiBackBtn', 'modeJoinBtn']) {
     assert.match(buttonHtml(html, id), /<svg class="btn-ico"/, '#' + id + ' has an icon');
   }
-  assert.match(buttonHtml(html, 'pauseBtn'), /<svg class="hud-ico" viewBox="0 0 24 24"/, '#pauseBtn has a pause icon');
+  assert.match(buttonHtml(html, 'pauseBtn'), /<span class="pause-bar" aria-hidden="true"><\/span><span class="pause-bar" aria-hidden="true"><\/span>/, '#pauseBtn has two pause bars');
   for (const lid of ['startBtnLabel', 'againBtnLabel', 'quitBtnLabel', 'lbBackLabel', 'leaveEndLabel', 'copyLinkLabel', 'lobbyStartLabel', 'joinPickConfirmLabel']) {
     assert.match(html, new RegExp('id="' + lid + '"'), lid + ' exists');
   }
@@ -1205,7 +1205,7 @@ test('every title and pause button has a clear inline icon and dynamic labels ke
   assert.match(css, /\.btn \{\n  position: relative;\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  gap: \.34em;/);
   assert.match(css, /\.btn-ico \{[^}]*width: 1\.16em;[^}]*height: 1\.16em;[^}]*stroke: currentColor;[^}]*transform: skewX\(3deg\);/);
   assert.match(css, /\.btn-mini \{\n  display: inline-flex;/);
-  assert.match(css, /\.hud-pause \.hud-ico \{ width: 1\.05em; height: 1\.05em; display: block; \}/);
+  assert.match(css, /\.hud-score-plate \.pause-bar \{[^}]*width: calc\(var\(--u\) \* 6\);[^}]*height: calc\(var\(--u\) \* 22\);/s);
 });
 
 test('a saved solo run locks the Viking picker until death, Saga Complete or an explicit end', () => {
@@ -1267,7 +1267,7 @@ test('a saved solo run locks the Viking picker until death, Saga Complete or an 
 
 test('the main menu offers END CURRENT RUN with a plain confirm and keeps leaderboard and records', () => {
   const html = read('index.html'), css = read('style.css'), game = read('js/game.js');
-  // Button and plain helper text sit in the menu save row, hidden until a run exists.
+  // Button and plain helper text sit directly under SOLO SAGA, hidden until a run exists.
   assert.match(html, /<button class="btn-mini menu-end-run hidden" id="endRunBtn" type="button" aria-haspopup="dialog" aria-controls="endRunConfirm" title="Clear the saved run so you can pick a new Viking and start fresh\.">[\s\S]*?<span class="btn-label">END CURRENT RUN<\/span><\/button>/);
   assert.match(html, /<span class="menu-end-note hidden" id="menuEndNote">CLEARS SAVED PROGRESS SO YOU CAN PICK A NEW VIKING<\/span>/);
   // Confirm dialog says exactly what is cleared, what stays and what happens to the score.

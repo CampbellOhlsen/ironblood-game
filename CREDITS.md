@@ -57,31 +57,31 @@ sound effects section below. License texts are in `assets/audio/licenses/`.
 ## Small stage foes
 
 Every stage before a boss has its own melee and ranged foe set, themed to
-that boss. `tools/build_enemy_sprites.py` repacks the source frames into 16
+that boss. `tools/build_enemy_sprites.py` repacks the source frames into 23
 sheets under `assets/sprites/enemies/`, one per enemy. Each sheet has idle,
 move, attack and death rows from its source pack. Licence files for these
 packs are in `assets/sprites/enemies/licenses/`.
 
 | Stage / boss theme | Foe set, role and in-game name | Art used (pack and animations) | Author | Source | Licence |
 |---|---|---|---|---|---|
-| 1 · Skarn the Bonecrusher (Ashen Pit) | Ashen Draugr — Draugr Thrall (melee) | *Monsters Creatures Fantasy* — Skeleton (`Idle`, `Walk`, `Attack`, `Death`) | LuizMelo | https://luizmelo.itch.io/monsters-creatures-fantasy | CC0 1.0 |
-| 1 · Skarn the Bonecrusher (Ashen Pit) | Ashen Draugr — Ash Wraith (ranged) | *Gothicvania Patreon's Collection* — Ghost (`ghost-idle`, `ghost-appears`, `ghost-shriek`, `ghost-vanish`) | ansimuz | https://opengameart.org/content/gothicvania-patreons-collection | CC0 1.0 |
-| 2 · Syldr the Ash-Priestess (Ashen Pit) | Cinder Brood — Cinder Worm (melee) | *Fire Worm* — Worm (`Idle`, `Walk`, `Attack`, `Death`) | LuizMelo | https://luizmelo.itch.io/fire-worm | CC0 1.0 |
-| 2 · Syldr the Ash-Priestess (Ashen Pit) | Cinder Brood — Ember Spore (ranged) | *Monsters Creatures Fantasy* — Mushroom (`Idle`, `Run`, `Attack`, `Death`) | LuizMelo | https://luizmelo.itch.io/monsters-creatures-fantasy | CC0 1.0 |
+| 1 · Skarn the Bonecrusher (Ashen Pit) | Ashen Pit — Pit Hound (melee) | *Enemy Galore I* — Canine Brown (`Idle`, `Run`, `Attack`, `Death`), tint-baked `#ff8a3d` at 0.72 | Admurin | https://opengameart.org/content/enemy-galore-i | CC BY 4.0 |
+| 1 · Skarn the Bonecrusher (Ashen Pit) | Ashen Pit — Ash Wraith (ranged) | *Gothicvania Patreon's Collection* — Ghost (`ghost-idle`, `ghost-appears`, `ghost-shriek`, `ghost-vanish`) | ansimuz | https://opengameart.org/content/gothicvania-patreons-collection | CC0 1.0 |
+| 2 · Syldr the Ash-Priestess (Ashen Pit) | Cinder Brood — Ash Bat (melee) | *Enemy Galore I* — Bat (`Fly`, `Attack`, `Death`), tint-baked `#b45cff` at 0.78 | Admurin | https://opengameart.org/content/enemy-galore-i | CC BY 4.0 |
+| 2 · Syldr the Ash-Priestess (Ashen Pit) | Cinder Brood — Hex Seer (ranged) | *Wizard Pack* — Idle, Run, Attack1, Death | LuizMelo | https://luizmelo.itch.io/wizard-pack | CC0 1.0 |
 | 3 · Vargr the Winter-Fang (Frozen Pass) | Winter Pack — Rime Wolf (melee) | *Enemy Galore I* — Canine White (`Idle`, `Run`, `Attack`, `Death`) | Admurin | https://opengameart.org/content/enemy-galore-i | CC BY 4.0 |
-| 3 · Vargr the Winter-Fang (Frozen Pass) | Winter Pack — Frost Howler (ranged) | *Enemy Galore I* — Canine Gray (`Idle`, `Run`, `Attack`, `Death`) | Admurin | https://opengameart.org/content/enemy-galore-i | CC BY 4.0 |
-| 4 · Fáfnir the Gravewyrm (Frozen Pass) | Wyrmfire Brood — Magma Maw (melee) | *Monsters Creatures Fantasy 2* — Mimic (`idle_transformed`, `walk`, `attack_1`, `death`) | LuizMelo | https://luizmelo.itch.io/monsters-creatures-fantasy-2 | CC0 1.0 |
+| 3 · Vargr the Winter-Fang (Frozen Pass) | Winter Pack — Frost Howler (ranged) | *Enemy Galore I* — Canine Black (`Idle`, `Run`, `Attack`, `Death`), tint-baked `#8fd8ff` at 0.76 | Admurin | https://opengameart.org/content/enemy-galore-i | CC BY 4.0 |
+| 4 · Fáfnir the Gravewyrm (Frozen Pass) | Wyrmfire Brood — Wyrm Spawn (melee) | *Enemy Galore I* — Spiked Slime (`Idle`, `Run`, `Jump` attack, `Death`), tint-baked `#e04030` at 0.76 | Admurin | https://opengameart.org/content/enemy-galore-i | CC BY 4.0 |
 | 4 · Fáfnir the Gravewyrm (Frozen Pass) | Wyrmfire Brood — Wyrmfire Kobold (ranged) | *Monsters Creatures Fantasy* (version 1.3 update) — Goblin (`Idle`, `Run`, `Attack3` bomb throw, `Death`) | LuizMelo | https://luizmelo.itch.io/monsters-creatures-fantasy | CC0 1.0 |
-| 5 · Mordred the Drowned King (Drowned Hall) | Drowned Court — Drowned Claw (melee) | *Enemy Galore I* — Crab (`Idle`, `Run`, `Attack A`, `Death`) | Admurin | https://opengameart.org/content/enemy-galore-i | CC BY 4.0 |
+| 5 · Mordred the Drowned King (Drowned Hall) | Drowned Court — Bilge Rat (melee) | *Enemy Galore I* — Rat (`Idle`, `Run`, `Attack`, `Death`), tint-baked `#5fe0c8` at 0.72 | Admurin | https://opengameart.org/content/enemy-galore-i | CC BY 4.0 |
 | 5 · Mordred the Drowned King (Drowned Hall) | Drowned Court — Deep Gazer (ranged) | *Monsters Creatures Fantasy* — Flying Eye (`Flight`, `Attack`, `Death`) | LuizMelo | https://luizmelo.itch.io/monsters-creatures-fantasy | CC0 1.0 |
 | 6 · Rán the Tide-Weaver (Drowned Hall) | Tide and Mist — Brine Slime (melee) | *Monsters Creatures Fantasy 2* — Slime (`idle`, `walk`, `attack`, `death`) | LuizMelo | https://luizmelo.itch.io/monsters-creatures-fantasy-2 | CC0 1.0 |
-| 6 · Rán the Tide-Weaver (Drowned Hall) | Tide and Mist — Mist Wraith (ranged) | *Evil Wizard 2* — Idle, Run, Attack 1, Death | LuizMelo | https://luizmelo.itch.io/evil-wizard-2 | CC0 1.0 |
+| 6 · Rán the Tide-Weaver (Drowned Hall) | Tide and Mist — Drowned Skull (ranged) | *Enemy Galore I* — Skull (`Idle`, `Fly` used for move and lunge attack, `Death`) | Admurin | https://opengameart.org/content/enemy-galore-i | CC BY 4.0 |
 | 7 · Eirvíg the Crimson Valkyrie (Doomspire) | Crimson Chorus — Crimson Bat (melee) | *Monsters Creatures Fantasy 2* — Bat (`fly`, `attack`, `death`) | LuizMelo | https://luizmelo.itch.io/monsters-creatures-fantasy-2 | CC0 1.0 |
 | 7 · Eirvíg the Crimson Valkyrie (Doomspire) | Crimson Chorus — Blood Acolyte (ranged) | *Evil Wizard* — Idle, Move, Attack, Death | LuizMelo | https://luizmelo.itch.io/evil-wizard | CC0 1.0 |
-| 8 · The Ironblood (Doomspire) | Iron and Forge — Forge Golem (melee) | *Enemy Galore I* — Golem, No Armor (`Idle A`, `Run`, `Attack A`, `Death A`) | Admurin | https://opengameart.org/content/enemy-galore-i | CC BY 4.0 |
+| 8 · The Ironblood (Doomspire) | Iron and Forge — Armored Golem (melee) | *Enemy Galore I* — Armored Golem (`Idle`, `Run`, `Attack A`, `Armor Break` death), tint-baked `#ff9a4a` at 0.55 | Admurin | https://opengameart.org/content/enemy-galore-i | CC BY 4.0 |
 | 8 · The Ironblood (Doomspire) | Iron and Forge — Slag Spitter (ranged) | *Enemy Galore I* — Spiked Slime (`Idle`, `Run`, `Ability`, `Death`; `Ability` used as its ranged strike) | Admurin | https://opengameart.org/content/enemy-galore-i | CC BY 4.0 |
-| 9 · Hrímgrim the Storm-Smith (Storm-Howe) | Galebound — Storm Skull (melee) | *Enemy Galore I* — Skull (`Idle`, `Fly` used for move and lunge attack, `Death`) | Admurin | https://opengameart.org/content/enemy-galore-i | CC BY 4.0 |
-| 9 · Hrímgrim the Storm-Smith (Storm-Howe) | Galebound — Gale Seer (ranged) | *Wizard Pack* — Idle, Run, Attack1, Death | LuizMelo | https://luizmelo.itch.io/wizard-pack | CC0 1.0 |
+| 9 · Hrímgrim the Storm-Smith (Storm-Howe) | The Galebound — Ward Stone (melee) | *Enemy Galore I* — Pebble (`Idle`, `Run` lunge attack, `Death`), tint-baked `#ffd76a` at 0.74 | Admurin | https://opengameart.org/content/enemy-galore-i | CC BY 4.0 |
+| 9 · Hrímgrim the Storm-Smith (Storm-Howe) | The Galebound — Storm Wraith (ranged) | *Evil Wizard 2* — Idle, Run, Attack 1, Death | LuizMelo | https://luizmelo.itch.io/evil-wizard-2 | CC0 1.0 |
 | 10 · Níðhöggr the Barrow-God (Storm-Howe) | Barrow Swarm — Grave Rat (melee) | *Monsters Creatures Fantasy 2* — Rat (`idle`, `run`, `attack_bite`, `rat-death`) | LuizMelo | https://luizmelo.itch.io/monsters-creatures-fantasy-2 | CC0 1.0 |
 | 10 · Níðhöggr the Barrow-God (Storm-Howe) | Barrow Swarm — Howe Archer (ranged) | *Huntress 2* — Idle, Run, Attack, Death | LuizMelo | https://luizmelo.itch.io/huntress-2 | CC0 1.0 |
 
@@ -98,7 +98,7 @@ thanks.
 | Earth spikes and falling rocks (`earth_spike`, `rocks`) | *Earth Impact Magic Effect* (effects `01` and `05`, 5 frames each) | Cethiel | https://opengameart.org/content/earth-impact-magic-effect | CC0 1.0 |
 | Explosions, maelstrom vortexes and the telegraphed portal ring (`explosion`, `tornado`, `portal`) | *Free Pixel Effects Pack* (`16_sunburn`, `13_vortex`, `8_protectioncircle`, 100x100 cells) | CodeManu (Davit Masia) | https://opengameart.org/content/free-pixel-effects-pack | CC0 1.0 |
 | Wind blades on waves, lines and cones (`wind`) | *Pixel Art Spells* (`Wind Bolt.png`, 6 frames of 16x16) | DevWizard | https://opengameart.org/content/pixel-art-spells | CC0 1.0 |
-| Stage-foe ranged shots: Ash Wraith orb (`spell_orb`), Ember Spore fireball (`spell_fireball`), Frost Howler ice lance (`spell_icelance`), Wyrmfire Kobold firebomb (`spell_firebomb`), Deep Gazer dark orb (`spell_darkorb`), Mist Wraith water orb (`spell_waterorb`), Blood Acolyte arcane bolt (`spell_arcanebolt`), Slag Spitter sling stone (`spell_rocksling`), Gale Seer light bolt (`spell_lightbolt`), Howe Archer plant missile (`spell_plantmissile`) | *Pixel Art Spells* — `Magic Orb.png`, `Fireball.png`, `Ice Lance.png`, `Firebomb.png`, `Darkness Orb.png`, `Water Orb.png`, `Arcane Bolt.png`, `Rock Sling.png` (single stone), `Light Bolt.png` and `Plant Missle.png` (16x16 frames, all flight frames; source filenames as shipped) | DevWizard | https://opengameart.org/content/pixel-art-spells | CC0 1.0 |
+| Stage-foe ranged shots: Ash Wraith orb (`spell_orb`), Hex Seer light bolt (`spell_lightbolt`), Frost Howler ice lance (`spell_icelance`), Wyrmfire Kobold firebomb (`spell_firebomb`), Deep Gazer dark orb (`spell_darkorb`), Drowned Skull water orb (`spell_waterorb`), Blood Acolyte arcane bolt (`spell_arcanebolt`), Slag Spitter sling stone (`spell_rocksling`), Storm Wraith fireball (`spell_fireball`), Howe Archer plant missile (`spell_plantmissile`) | *Pixel Art Spells* — `Magic Orb.png`, `Fireball.png`, `Ice Lance.png`, `Firebomb.png`, `Darkness Orb.png`, `Water Orb.png`, `Arcane Bolt.png`, `Rock Sling.png` (single stone), `Light Bolt.png` and `Plant Missle.png` (16x16 frames, all flight frames; source filenames as shipped) | DevWizard | https://opengameart.org/content/pixel-art-spells | CC0 1.0 |
 | Falling rock preview for Skarn and The Ironblood (`spell_firebomb` fall frame) | *Pixel Art Spells* — `Firebomb.png` (16x16 flight frames), turned head-first toward the ground | DevWizard | https://opengameart.org/content/pixel-art-spells | CC0 1.0 |
 | Skarn the Bonecrusher's spawn bones and skeleton omen (`skarn_bone`, `skarn_skeleton`) | *Skeleton Sprite* — `bone0000..0003.png` (4 frames of 10x10) and `throw_right0000..0008.png` (9 frames of 50x50) | r0ar | https://opengameart.org/content/skeleton-sprite | CC0 1.0 |
 | Hrímgrim's lightning bolts, sparks and storm strikes (`lightning`) | *Gothicvania Magic Pack 9* — Lightning (`Lightning1..11.png`, 11 frames of 64x128) | ansimuz | https://opengameart.org/content/gothicvania-magic-pack-9 | CC0 1.0 |
@@ -195,7 +195,7 @@ LuizMelo Hero Knight 2, all CC0 1.0).
 
 ## Attribution required (CC BY 4.0)
 
-- **Admurin** — *Enemy Galore I* (Vargr boss wolf, plus Rime Wolf, Frost Howler, Drowned Claw, Forge Golem and Slag Spitter stage-foe sprites; frames repacked and recoloured), https://opengameart.org/content/enemy-galore-i — CC BY 4.0.
+- **Admurin** — *Enemy Galore I* (Vargr boss wolf, plus Rime Wolf, Drowned Skull, Slag Spitter and the Roster B tint-baked sheets Pit Hound, Ash Bat, Frost Howler, Wyrm Spawn, Bilge Rat, Armored Golem and Ward Stone stage-foe sprites; frames repacked and recoloured), https://opengameart.org/content/enemy-galore-i — CC BY 4.0.
 - **chierit** — *Elementals: Water Priestess* (Rán), https://chierit.itch.io/elementals-water-priestess — CC BY 4.0. Credit "chierit" and link the itch page.
 - **chierit** — *Boss: Frost Guardian* FREE v1.0 (Hrímgrim the Storm-Smith; frames repacked and palette-graded), https://chierit.itch.io/boss-frost-guardian — CC BY 4.0. Credit "chierit" and link the itch page.
 - **chierit** — *FREE Cthulu* (`free_cthulu_v1.zip`; Níðhöggr the Barrow-God; frames repacked and palette-graded), https://chierit.itch.io/free-cthulu — CC BY 4.0. Credit "chierit" and link the itch page.

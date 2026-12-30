@@ -386,7 +386,7 @@ test('settings panel and button use the Iron & Ember pixel style, 40px targets, 
 
 test('Iron & Ember palette is applied to every UI surface and retires #ff6a55 and #e0705a', () => {
   const palette = ['#060404', '#0e0808', '#130c0c', '#0a0606', '#1c1212', '#46372d', '#8c8377', '#8f1418', '#b5382c', '#c4402f', '#d9c49b', '#efe2c6', '#b09e84', '#fff3da'];
-  const allowed = new Set(palette.concat(['#000000', '#080606'])); // #080606 = approved glass bezel (round 14)
+  const allowed = new Set(palette.concat(['#000000', '#080606', '#c9f08a', '#566b31', '#2a0d0c'])); // #080606 = approved glass bezel (round 14); last three = approved HUD difficulty chips (round 15)
   // All approved colours are present and CSS uses only these (plus #000 hard shadows).
   for (const hex of palette) assert.ok(css.toLowerCase().includes(hex), 'palette colour present in CSS: ' + hex);
   const cssHexes = Array.from(new Set((css.match(/#[0-9a-fA-F]{6}\b/g) || []).map(h => h.toLowerCase())));

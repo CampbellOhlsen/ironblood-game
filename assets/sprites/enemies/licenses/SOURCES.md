@@ -13,6 +13,7 @@ some sheets) palette-grades the original frames.
 | `acolyte.png` | Evil Wizard | LuizMelo | CC0 1.0 | https://luizmelo.itch.io/evil-wizard |
 | `wraith.png` | Evil Wizard 2 | LuizMelo | CC0 1.0 | https://luizmelo.itch.io/evil-wizard-2 |
 | `wolfwhite.png`, `wolfgray.png`, `crab.png`, `golem.png`, `slag.png`, `skull.png` | Enemy Galore I | Admurin | CC BY 4.0 | https://opengameart.org/content/enemy-galore-i |
+| `canine_brown.png`, `canine_black.png`, `spiked_slime.png`, `armored_golem.png`, `pebble.png`, `ash_bat.png`, `bilge_rat.png` | Enemy Galore I (Roster B new sheets, sliced from the approved 4-column grids and tint-baked) | Admurin | CC BY 4.0 | https://opengameart.org/content/enemy-galore-i |
 | `seer.png` | Wizard Pack | LuizMelo | CC0 1.0 | https://luizmelo.itch.io/wizard-pack |
 | `archer.png` | Huntress 2 | LuizMelo | CC0 1.0 | https://luizmelo.itch.io/huntress-2 |
 | `ghost.png` | Gothicvania Patreon's Collection — Ghost | ansimuz | CC0 1.0 (public domain dedication in the pack) | https://opengameart.org/content/gothicvania-patreons-collection |
@@ -45,6 +46,14 @@ some sheets) palette-grades the original frames.
   `public-license.txt` says the artwork is public domain and free to use;
   it is an old 2016-17 collection and the file has no AI-assistance note.
   A copy is in `ansimuz-gothicvania-public-license.txt`.
+
+- Roster B new sheets (`canine_brown.png`, `canine_black.png`, `spiked_slime.png`,
+  `armored_golem.png`, `pebble.png`, `ash_bat.png`, `bilge_rat.png`) are sliced
+  from Enemy Galore I's 4-column grids (Canines Brown/Black, Spiked Slime,
+  Armored Golem, Pebble, Bat, Rat) using `sprite-source-map.txt` and baked with
+  the single-hue tint grade (`#ff8a3d` 0.72, `#8fd8ff` 0.76, `#e04030` 0.76,
+  `#ff9a4a` 0.55, `#ffd76a` 0.74, `#b45cff` 0.78, `#5fe0c8` 0.72). Pixels are
+  kept from the pack frames; nothing is redrawn. Existing sheets are unchanged.
 
 ## Licence texts in this folder
 

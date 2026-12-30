@@ -7474,3 +7474,501 @@ body.glass-on .glass-frame::after {
     inset 0 0 0 calc(var(--s) * 0.078125) rgba(255, 243, 218, 0.13),
     inset 0 calc(var(--s) * 0.078125) 0 rgba(255, 243, 218, 0.20);
 }
+
+/* ============================================================
+   ROUND 15 · COMPACT HUD LAYOUT A
+   Desktop plate: right 12, top 16, width 268, padding 10/12, 3px
+   border, 6px shadow. Phone 844x390 scales to right 9, top 12,
+   width 209, padding 9/8, border 3, shadow 5. The colour rule,
+   title/chip sizes and icon row below the plate follow the spec.
+   ============================================================ */
+.hud-right {
+  top: calc(var(--u) * 16);
+  right: calc(var(--u) * 12);
+  width: calc(var(--u) * 268);
+  text-align: left;
+}
+.hud-right .hud-score-plate.hud-plate {
+  width: 100%;
+  box-sizing: border-box;
+  padding: calc(var(--u) * 10) calc(var(--u) * 12);
+  background: #130c0c;
+  border: calc(var(--u) * 3) solid #46372d;
+  border-radius: 0;
+  box-shadow: calc(var(--u) * 6) calc(var(--u) * 6) 0 #000;
+  text-align: left;
+}
+.hud-score-plate .score-head {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: calc(var(--u) * 10);
+  height: calc(var(--u) * 52);
+  margin: 0;
+}
+.hud-score-plate .score-crest {
+  display: block;
+  flex: 0 0 calc(var(--u) * 36);
+  width: calc(var(--u) * 36);
+  height: calc(var(--u) * 36);
+  object-fit: contain;
+  image-rendering: pixelated;
+  -ms-interpolation-mode: nearest-neighbor;
+}
+.hud-score-plate .score-main {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-start;
+  gap: 0;
+}
+.hud-score-plate .score-label {
+  display: block;
+  margin: 0;
+  padding: 0;
+  font-family: "VT323", "Courier New", monospace;
+  font-weight: 700;
+  font-size: calc(var(--u) * 16);
+  line-height: 1;
+  letter-spacing: calc(var(--u) * 2);
+  color: #d9c49b;
+  text-shadow: none;
+  white-space: nowrap;
+}
+.hud-score-plate .score-num {
+  display: block;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  font-family: "VT323", "Courier New", monospace;
+  font-weight: 700;
+  font-size: calc(var(--u) * 40);
+  line-height: .8;
+  color: #efe2c6;
+  text-shadow: calc(var(--u) * 2) calc(var(--u) * 2) 0 #000;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.hud-score-plate .hud-pause {
+  display: inline-flex;
+  flex: 0 0 calc(var(--u) * 44);
+  align-items: center;
+  justify-content: center;
+  gap: calc(var(--u) * 6);
+  width: calc(var(--u) * 44);
+  height: calc(var(--u) * 44);
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+  background: #8f1418;
+  border: calc(var(--u) * 3) solid #b5382c;
+  border-radius: 0;
+  box-shadow: calc(var(--u) * 3) calc(var(--u) * 3) 0 #000;
+  color: #fff3da;
+  line-height: 1;
+  clip-path: none;
+  cursor: pointer;
+}
+.hud-score-plate .hud-pause:hover,
+.hud-score-plate .hud-pause:focus-visible {
+  background: #b5382c;
+  border-color: #c4402f;
+  color: #fff3da;
+  outline: none;
+}
+.hud-score-plate .pause-bar {
+  display: block;
+  flex: 0 0 calc(var(--u) * 6);
+  width: calc(var(--u) * 6);
+  height: calc(var(--u) * 22);
+  background: #fff3da;
+}
+.hud-score-plate .score-rule {
+  height: calc(var(--u) * 3);
+  margin: calc(var(--u) * 6) 0;
+  background: #8f1418;
+}
+.hud-score-plate .score-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: calc(var(--u) * 6);
+  height: calc(var(--u) * 24);
+  margin: 0;
+}
+.hud-score-plate .best-row {
+  display: flex;
+  align-items: center;
+  flex: 0 0 auto;
+  margin: 0;
+  font-family: "VT323", "Courier New", monospace;
+  font-weight: 700;
+  font-size: calc(var(--u) * 14);
+  line-height: 1;
+  letter-spacing: calc(var(--u) * 1);
+  color: #d9c49b;
+  text-shadow: none;
+  white-space: nowrap;
+}
+.hud-score-plate .best-row .best-label {
+  display: inline-block;
+  width: calc(var(--u) * 44);
+  color: #d9c49b;
+  font-weight: 700;
+}
+.hud-score-plate .best-row .best-val {
+  display: inline-block;
+  font-size: calc(var(--u) * 16);
+  color: #efe2c6;
+  font-weight: 700;
+}
+.hud-score-plate .hud-chips {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: calc(var(--u) * 5);
+  margin: 0;
+}
+.hud-score-plate .hud-cycle,
+.hud-score-plate .hud-diff {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  height: calc(var(--u) * 22);
+  margin: 0;
+  padding: 0 calc(var(--u) * 6);
+  font-family: "VT323", "Courier New", monospace;
+  font-weight: 700;
+  font-size: calc(var(--u) * 15);
+  line-height: 1;
+  letter-spacing: calc(var(--u) * .6);
+  color: #d9c49b;
+  background: #0a0606;
+  border: calc(var(--u) * 2) solid #46372d;
+  border-radius: 0;
+  box-shadow: calc(var(--u) * 2) calc(var(--u) * 2) 0 #000;
+  text-shadow: none;
+  transform: none;
+  white-space: nowrap;
+}
+.hud-score-plate .hud-diff[data-diff="easy"] {
+  color: #c9f08a;
+  background: #0a0606;
+  border-color: #566b31;
+}
+.hud-score-plate .hud-diff[data-diff="normal"] {
+  color: #d9c49b;
+  background: #0a0606;
+  border-color: #46372d;
+}
+.hud-score-plate .hud-diff[data-diff="hard"] {
+  color: #efe2c6;
+  background: #2a0d0c;
+  border-color: #b5382c;
+}
+.hud-score-plate .combo {
+  position: static;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0;
+  width: 100%;
+  height: calc(var(--u) * 20);
+  min-height: calc(var(--u) * 20);
+  margin: calc(var(--u) * 6) 0 0;
+  font-family: "VT323", "Courier New", monospace;
+  font-size: calc(var(--u) * 16);
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0;
+  color: #efe2c6;
+  text-shadow: none;
+  opacity: 0;
+  transform: none;
+  transition: opacity .2s;
+  white-space: nowrap;
+}
+.hud-score-plate .combo.show { opacity: 1; transform: none; }
+.hud-score-plate .combo b {
+  display: inline-block;
+  font-family: "VT323", "Courier New", monospace;
+  font-weight: 700;
+  font-size: calc(var(--u) * 16);
+  line-height: 1;
+  color: #efe2c6;
+}
+.hud-score-plate .combo .combo-hits {
+  display: inline-block;
+  margin-left: calc(var(--u) * 5);
+  padding: 0;
+  font-family: "VT323", "Courier New", monospace;
+  font-weight: 700;
+  font-size: calc(var(--u) * 14);
+  line-height: 1;
+  letter-spacing: calc(var(--u) * 1);
+  color: #d9c49b;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+}
+.hud-score-plate .combo .combo-mult {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  height: calc(var(--u) * 20);
+  margin-left: calc(var(--u) * 5);
+  padding: 0 calc(var(--u) * 6);
+  font-family: "VT323", "Courier New", monospace;
+  font-weight: 700;
+  font-size: calc(var(--u) * 14);
+  line-height: 1;
+  color: #fff3da;
+  background: #8f1418;
+  border: calc(var(--u) * 2) solid #b5382c;
+  box-shadow: calc(var(--u) * 2) calc(var(--u) * 2) 0 #000;
+}
+/* Icon row stays below the plate with an 8px gap; outer right edge lines up with the plate. */
+.hud.show ~ .fullscreen-toggle {
+  top: calc(var(--u) * 167);
+  right: calc(var(--u) * 12);
+  width: calc(var(--u) * 40);
+  height: calc(var(--u) * 40);
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  box-shadow: calc(var(--u) * 2) calc(var(--u) * 2) 0 #000;
+}
+.hud.show ~ .fullscreen-toggle svg {
+  width: calc(var(--u) * 19);
+  height: calc(var(--u) * 19);
+}
+.hud.show ~ .settings-toggle {
+  top: calc(var(--u) * 167);
+  right: calc(var(--u) * 60);
+  width: calc(var(--u) * 44);
+  height: calc(var(--u) * 44);
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  box-shadow: calc(var(--u) * 2) calc(var(--u) * 2) 0 #000;
+}
+.hud.show ~ .settings-toggle svg {
+  width: calc(var(--u) * 20);
+  height: calc(var(--u) * 20);
+}
+
+@media (max-width: 980px), (max-height: 470px) {
+  .hud-right {
+    top: 12px;
+    right: 9px;
+    width: 209px;
+  }
+  .hud-right .hud-score-plate.hud-plate {
+    width: 209px;
+    padding: 8px 9px;
+    border-width: 3px;
+    box-shadow: 5px 5px 0 #000;
+  }
+  .hud-score-plate .score-head {
+    gap: 7px;
+    height: 41px;
+  }
+  .hud-score-plate .score-crest {
+    flex-basis: 28px;
+    width: 28px;
+    height: 28px;
+  }
+  .hud-score-plate .score-label {
+    font-size: 12px;
+    letter-spacing: 1px;
+  }
+  .hud-score-plate .score-num {
+    font-size: 31px;
+    line-height: .8;
+    text-shadow: 1.5px 1.5px 0 #000;
+  }
+  .hud-score-plate .hud-pause {
+    flex-basis: 40px;
+    gap: 5px;
+    width: 40px;
+    height: 40px;
+    border-width: 3px;
+    box-shadow: 2.5px 2.5px 0 #000;
+  }
+  .hud-score-plate .pause-bar {
+    flex-basis: 5px;
+    width: 5px;
+    height: 18px;
+  }
+  .hud-score-plate .score-rule {
+    height: 2px;
+    margin: 5px 0;
+  }
+  .hud-score-plate .score-meta {
+    gap: 4px;
+    height: 19px;
+  }
+  .hud-score-plate .best-row {
+    font-size: 12px;
+    letter-spacing: .5px;
+  }
+  .hud-score-plate .best-row .best-label {
+    width: 36px;
+  }
+  .hud-score-plate .best-row .best-val {
+    font-size: 14px;
+  }
+  .hud-score-plate .hud-chips {
+    gap: 4px;
+  }
+  .hud-score-plate .hud-cycle,
+  .hud-score-plate .hud-diff {
+    height: 17px;
+    padding: 0 5px;
+    font-size: 12px;
+    letter-spacing: .3px;
+    border-width: 2px;
+    box-shadow: 1.5px 1.5px 0 #000;
+  }
+  .hud-score-plate .combo {
+    height: 16px;
+    min-height: 16px;
+    margin-top: 5px;
+    font-size: 12px;
+  }
+  .hud-score-plate .combo b { font-size: 16px; }
+  .hud-score-plate .combo .combo-hits {
+    margin-left: 4px;
+    font-size: 12px;
+    letter-spacing: .5px;
+  }
+  .hud-score-plate .combo .combo-mult {
+    height: 16px;
+    margin-left: 4px;
+    padding: 0 4px;
+    font-size: 11px;
+    border-width: 2px;
+    box-shadow: 1.5px 1.5px 0 #000;
+  }
+  .hud.show ~ .fullscreen-toggle {
+    top: 135px;
+    right: 9px;
+    width: 40px;
+    height: 40px;
+    box-shadow: 2px 2px 0 #000;
+  }
+  .hud.show ~ .fullscreen-toggle svg {
+    width: 18px;
+    height: 18px;
+  }
+  .hud.show ~ .settings-toggle {
+    top: 135px;
+    right: 57px;
+    width: 40px;
+    height: 40px;
+    min-width: 40px;
+    min-height: 40px;
+    box-shadow: 2px 2px 0 #000;
+  }
+  .hud.show ~ .settings-toggle svg {
+    width: 18px;
+    height: 18px;
+  }
+}
+
+/* ============================================================
+   ROUND 15 · MENU ORDER / END CURRENT RUN UNDER SOLO SAGA
+   ============================================================ */
+#menu .mode-pick-cards .mode-solo-slot {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  row-gap: calc(var(--s) * .45);
+  width: 100%;
+  min-width: 0;
+}
+#menu .mode-solo-slot .menu-mode-solo { width: 100%; }
+#menu .mode-solo-slot .menu-end-run {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: calc(var(--s) * .4);
+  width: 100%;
+  min-height: max(40px, calc(var(--s) * 3.1));
+  padding: calc(var(--s) * .42) calc(var(--s) * .8) calc(var(--s) * .34);
+  background: #1c1212;
+  color: #efe2c6;
+  border: 2px solid #b5382c;
+  border-radius: 0;
+  box-shadow: 3px 3px 0 #000;
+  font-family: "VT323", "Courier New", monospace;
+  font-weight: 700;
+  font-size: clamp(14px, calc(var(--s) * 1.3), 32px);
+  line-height: 1;
+  letter-spacing: .08em;
+}
+#menu .mode-solo-slot .menu-end-run:hover,
+#menu .mode-solo-slot .menu-end-run:focus-visible {
+  background: #8f1418;
+  border-color: #c4402f;
+  color: #fff3da;
+  outline: 2px solid #c4402f;
+  outline-offset: 2px;
+}
+#menu .mode-solo-slot .menu-end-note {
+  display: block;
+  width: 100%;
+  text-align: center;
+  line-height: 1.15;
+  white-space: normal;
+}
+@media (max-width: 980px), (max-height: 470px) {
+  #menu .mode-pick-cards .mode-solo-slot { row-gap: 6px; }
+  #menu .mode-solo-slot .menu-end-run {
+    min-height: 40px;
+    padding: 4px 8px;
+    font-size: 14px;
+    letter-spacing: .5px;
+  }
+}
+
+/* ============================================================
+   ROUND 15 · LEADERBOARD BOUNDS / FLOATING CONTROL CLEARANCE
+   The leaderboard card keeps its own scroll area and sign-in prompt.
+   The fullscreen control sits in the screen corner so it never covers
+   the ledger card or its buttons on desktop and phone landscape.
+   ============================================================ */
+#leaderboard .board-card {
+  width: min(94%, calc(var(--s) * 82));
+  max-height: 95%;
+}
+#leaderboard .board-scroll {
+  overflow-y: auto;
+  min-height: 0;
+}
+#leaderboard:not(.hidden) ~ .fullscreen-toggle {
+  top: calc(var(--s) * 1.2);
+  right: calc(var(--s) * 1.2);
+}
+@media (max-width: 980px), (max-height: 470px) {
+  #leaderboard .board-card {
+    width: 84%;
+    max-width: 84%;
+    max-height: 96%;
+  }
+  #leaderboard:not(.hidden) ~ .fullscreen-toggle {
+    top: 6px;
+    right: 6px;
+    width: 40px;
+    height: 40px;
+  }
+}

@@ -798,5 +798,285 @@
   "s": 2.556,
   "frames": 34,
   "idleH": 36
+ },
+ "canine_brown": {
+  "anims": {
+   "idle": {
+    "start": 0,
+    "n": 4,
+    "fps": 8,
+    "loop": true
+   },
+   "move": {
+    "start": 4,
+    "n": 6,
+    "fps": 12,
+    "loop": true
+   },
+   "attack": {
+    "start": 10,
+    "n": 7,
+    "fps": 14,
+    "loop": false
+   },
+   "death": {
+    "start": 17,
+    "n": 8,
+    "fps": 10,
+    "loop": false
+   }
+  },
+  "hover": 0,
+  "targetH": 68,
+  "shadowR": 30,
+  "id": "canine_brown",
+  "sheet": "assets/sprites/enemies/canine_brown.png",
+  "cw": 49,
+  "ch": 30,
+  "ax": 20.5,
+  "ay": 28,
+  "s": 2.957,
+  "frames": 25,
+  "idleH": 23
+ },
+ "canine_black": {
+  "anims": {
+   "idle": {
+    "start": 0,
+    "n": 4,
+    "fps": 8,
+    "loop": true
+   },
+   "move": {
+    "start": 4,
+    "n": 6,
+    "fps": 12,
+    "loop": true
+   },
+   "attack": {
+    "start": 10,
+    "n": 7,
+    "fps": 14,
+    "loop": false
+   },
+   "death": {
+    "start": 17,
+    "n": 8,
+    "fps": 10,
+    "loop": false
+   }
+  },
+  "hover": 0,
+  "targetH": 68,
+  "shadowR": 30,
+  "id": "canine_black",
+  "sheet": "assets/sprites/enemies/canine_black.png",
+  "cw": 49,
+  "ch": 30,
+  "ax": 20.5,
+  "ay": 28,
+  "s": 2.957,
+  "frames": 25,
+  "idleH": 23
+ },
+ "spiked_slime": {
+  "anims": {
+   "idle": {
+    "start": 0,
+    "n": 4,
+    "fps": 8,
+    "loop": true
+   },
+   "move": {
+    "start": 4,
+    "n": 4,
+    "fps": 10,
+    "loop": true
+   },
+   "attack": {
+    "start": 8,
+    "n": 8,
+    "fps": 14,
+    "loop": false
+   },
+   "death": {
+    "start": 16,
+    "n": 6,
+    "fps": 9,
+    "loop": false
+   }
+  },
+  "hover": 0,
+  "targetH": 62,
+  "shadowR": 27,
+  "id": "spiked_slime",
+  "sheet": "assets/sprites/enemies/spiked_slime.png",
+  "cw": 34,
+  "ch": 31,
+  "ax": 15.5,
+  "ay": 29,
+  "s": 3.444,
+  "frames": 22,
+  "idleH": 18
+ },
+ "armored_golem": {
+  "anims": {
+   "idle": {
+    "start": 0,
+    "n": 4,
+    "fps": 7,
+    "loop": true
+   },
+   "move": {
+    "start": 4,
+    "n": 4,
+    "fps": 8,
+    "loop": true
+   },
+   "attack": {
+    "start": 8,
+    "n": 11,
+    "fps": 13,
+    "loop": false
+   },
+   "death": {
+    "start": 19,
+    "n": 5,
+    "fps": 9,
+    "loop": false
+   }
+  },
+  "hover": 0,
+  "targetH": 116,
+  "shadowR": 32,
+  "id": "armored_golem",
+  "sheet": "assets/sprites/enemies/armored_golem.png",
+  "cw": 35,
+  "ch": 36,
+  "ax": 19.0,
+  "ay": 33,
+  "s": 4.462,
+  "frames": 24,
+  "idleH": 26
+ },
+ "pebble": {
+  "anims": {
+   "idle": {
+    "start": 0,
+    "n": 4,
+    "fps": 8,
+    "loop": true
+   },
+   "move": {
+    "start": 4,
+    "n": 4,
+    "fps": 10,
+    "loop": true
+   },
+   "attack": {
+    "start": 8,
+    "n": 5,
+    "fps": 14,
+    "loop": false
+   },
+   "death": {
+    "start": 13,
+    "n": 7,
+    "fps": 9,
+    "loop": false
+   }
+  },
+  "hover": 0,
+  "targetH": 62,
+  "shadowR": 26,
+  "id": "pebble",
+  "sheet": "assets/sprites/enemies/pebble.png",
+  "cw": 31,
+  "ch": 34,
+  "ax": 10.5,
+  "ay": 20,
+  "s": 5.636,
+  "frames": 20,
+  "idleH": 11
+ },
+ "ash_bat": {
+  "anims": {
+   "idle": {
+    "start": 0,
+    "n": 4,
+    "fps": 10,
+    "loop": true
+   },
+   "move": {
+    "start": 4,
+    "n": 4,
+    "fps": 14,
+    "loop": true
+   },
+   "attack": {
+    "start": 8,
+    "n": 7,
+    "fps": 14,
+    "loop": false
+   },
+   "death": {
+    "start": 15,
+    "n": 11,
+    "fps": 9,
+    "loop": false
+   }
+  },
+  "hover": 24,
+  "targetH": 62,
+  "shadowR": 24,
+  "id": "ash_bat",
+  "sheet": "assets/sprites/enemies/ash_bat.png",
+  "cw": 25,
+  "ch": 30,
+  "ax": 11.5,
+  "ay": 21,
+  "s": 3.647,
+  "frames": 26,
+  "idleH": 17
+ },
+ "bilge_rat": {
+  "anims": {
+   "idle": {
+    "start": 0,
+    "n": 4,
+    "fps": 8,
+    "loop": true
+   },
+   "move": {
+    "start": 4,
+    "n": 6,
+    "fps": 11,
+    "loop": true
+   },
+   "attack": {
+    "start": 10,
+    "n": 8,
+    "fps": 14,
+    "loop": false
+   },
+   "death": {
+    "start": 18,
+    "n": 5,
+    "fps": 9,
+    "loop": false
+   }
+  },
+  "hover": 0,
+  "targetH": 48,
+  "shadowR": 24,
+  "id": "bilge_rat",
+  "sheet": "assets/sprites/enemies/bilge_rat.png",
+  "cw": 26,
+  "ch": 19,
+  "ax": 12.0,
+  "ay": 17,
+  "s": 4.364,
+  "frames": 23,
+  "idleH": 11
  }
 }

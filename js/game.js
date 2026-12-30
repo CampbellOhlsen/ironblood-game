@@ -42,34 +42,34 @@ const ENEMY_BASE = {
 };
 const ENEMY_SETS = [
   {
-    name: 'ASHEN DRAUGR', accent: '#ffb066', hpMul: 1.00, dmgMul: 1.00, speedMul: 1.00,
-    melee: { name: 'DRAUGR THRALL', art: 'skel', color: '#ffb066' },
+    name: 'ASHEN PIT', accent: '#ff8a3d', hpMul: 1.00, dmgMul: 1.00, speedMul: 1.00,
+    melee: { name: 'PIT HOUND', art: 'canine_brown', color: '#ff8a3d', dark: '#6a2410' },
     ranged: { name: 'ASH WRAITH', art: 'ghost', color: '#ffd38a', dark: '#5a4028', shotY: 64, shot: 'spell_orb' }
   },
   {
-    name: 'CINDER BROOD', accent: '#ff8a3d', hpMul: 1.00, dmgMul: 1.03, speedMul: 1.02,
-    melee: { name: 'CINDER WORM', art: 'fireworm', color: '#ff8a3d' },
-    ranged: { name: 'EMBER SPORE', art: 'mushroom', color: '#ffb24a', dark: '#7a2c12', shotY: 42, shot: 'spell_fireball' }
+    name: 'CINDER BROOD', accent: '#b45cff', hpMul: 1.00, dmgMul: 1.03, speedMul: 1.02,
+    melee: { name: 'ASH BAT', art: 'ash_bat', color: '#b45cff', dark: '#3a1f5a' },
+    ranged: { name: 'HEX SEER', art: 'seer', color: '#b45cff', dark: '#3a1f5a', shotY: 52, shot: 'spell_lightbolt' }
   },
   {
     name: 'WINTER PACK', accent: '#9fe6ff', hpMul: 0.95, dmgMul: 1.00, speedMul: 1.10,
     melee: { name: 'RIME WOLF', art: 'wolfwhite', color: '#bfeaff' },
-    ranged: { name: 'FROST HOWLER', art: 'wolfgray', color: '#d8f2ff', dark: '#3f6a8a', shotY: 36, shot: 'spell_icelance' }
+    ranged: { name: 'FROST HOWLER', art: 'canine_black', color: '#8fd8ff', dark: '#2a4f6a', shotY: 36, shot: 'spell_icelance' }
   },
   {
-    name: 'WYRMFIRE BROOD', accent: '#c8f06a', hpMul: 1.08, dmgMul: 1.06, speedMul: 0.98,
-    melee: { name: 'MAGMA MAW', art: 'mimic', color: '#ff8a3d' },
-    ranged: { name: 'WYRMFIRE KOBOLD', art: 'goblin', color: '#e8ff8a', dark: '#4f6a1a', shotY: 46, shot: 'spell_firebomb' }
+    name: 'WYRMFIRE BROOD', accent: '#e04030', hpMul: 1.08, dmgMul: 1.06, speedMul: 0.98,
+    melee: { name: 'WYRM SPAWN', art: 'spiked_slime', color: '#e04030', dark: '#6a1410' },
+    ranged: { name: 'WYRMFIRE KOBOLD', art: 'goblin', color: '#ff8a3d', dark: '#6a2410', shotY: 46, shot: 'spell_firebomb' }
   },
   {
     name: 'DROWNED COURT', accent: '#7fe8d8', hpMul: 1.06, dmgMul: 1.00, speedMul: 1.00,
-    melee: { name: 'DROWNED CLAW', art: 'crab', color: '#ff9a7a' },
+    melee: { name: 'BILGE RAT', art: 'bilge_rat', color: '#5fe0c8', dark: '#1f5a5a' },
     ranged: { name: 'DEEP GAZER', art: 'eye', color: '#8fe8d8', dark: '#1f5a5a', shotY: 64, shot: 'spell_darkorb' }
   },
   {
     name: 'TIDE AND MIST', accent: '#8fd8ff', hpMul: 1.06, dmgMul: 1.04, speedMul: 1.04,
     melee: { name: 'BRINE SLIME', art: 'slime', color: '#8fd8ff' },
-    ranged: { name: 'MIST WRAITH', art: 'wraith', color: '#a8e4ff', dark: '#2a5f8a', shotY: 56, shot: 'spell_waterorb' }
+    ranged: { name: 'DROWNED SKULL', art: 'skull', color: '#a8e4ff', dark: '#2a5f8a', shotY: 52, shot: 'spell_waterorb' }
   },
   {
     name: 'CRIMSON CHORUS', accent: '#ff6a5a', hpMul: 1.04, dmgMul: 1.08, speedMul: 1.08,
@@ -78,13 +78,13 @@ const ENEMY_SETS = [
   },
   {
     name: 'IRON AND FORGE', accent: '#ffb066', hpMul: 1.16, dmgMul: 1.10, speedMul: 0.97,
-    melee: { name: 'FORGE GOLEM', art: 'golem', color: '#ffb066' },
+    melee: { name: 'ARMORED GOLEM', art: 'armored_golem', color: '#ff9a4a', dark: '#6a3410' },
     ranged: { name: 'SLAG SPITTER', art: 'slag', color: '#ffc06a', dark: '#6a2c10', shotY: 42, shot: 'spell_rocksling' }
   },
   {
     name: 'THE GALEBOUND', accent: '#ffe07a', hpMul: 1.20, dmgMul: 1.12, speedMul: 1.06,
-    melee: { name: 'STORM SKULL', art: 'skull', color: '#ffe07a' },
-    ranged: { name: 'GALE SEER', art: 'seer', color: '#f2c94c', dark: '#5a4210', shotY: 52, shot: 'spell_lightbolt' }
+    melee: { name: 'WARD STONE', art: 'pebble', color: '#ffd76a', dark: '#6a5a2a' },
+    ranged: { name: 'STORM WRAITH', art: 'wraith', color: '#ffe07a', dark: '#5a4210', shotY: 56, shot: 'spell_fireball' }
   },
   {
     name: 'BARROW SWARM', accent: '#b4dc66', hpMul: 1.26, dmgMul: 1.16, speedMul: 1.04,
@@ -11608,7 +11608,7 @@ function initBloodToggle() {
 }
 
 /* ---- round 12: CRT overlay and colour fringe (both on by default) ---- */
-const FRINGE_MAX_SPLIT = 0.0035;
+const FRINGE_MAX_SPLIT = 0.0015;
 /** Build the radial RGB displacement map for the fringe filter: R/G hold the
  *  outward vector from the screen centre, zero at the centre and maximum at
  *  the corners. Small (128 px wide) and rebuilt only on resize. */
