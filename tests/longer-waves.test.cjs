@@ -45,6 +45,13 @@ function load(names, extra) {
   vm.runInContext(names.map(functionSource).join('\n'), ctx);
   return ctx;
 }
+function sliceBetween(text, start, end) {
+  const i = text.indexOf(start);
+  assert.ok(i >= 0, 'missing start: ' + start);
+  const j = text.indexOf(end, i + start.length);
+  assert.ok(j > i, 'missing end: ' + end);
+  return text.slice(i, j);
+}
 
 // Previous tuning before this change: three base enemies and three base respawns.
 function oldCount(cycle, party, wave) {
@@ -59,79 +66,90 @@ function oldRespawns(cycle, party, wave) {
   return Math.min(6, 3 + extra);
 }
 
-test('every solo wave is longer: +1 opening enemy and +1 respawn per wave, capped at 6 and 6', () => {
+test('every solo wave uses a higher fixed total, staged arrivals and a higher replacement cap', () => {
   const totals = [];
   for (let wave = 0; wave <= 2; wave++) {
     const spec = Core.stageWaveSpec(1, 1, wave);
     const respawns = Core.stageWaveRespawns(1, 1, wave);
-    assert.equal(spec.count, oldCount(1, 1, wave) + 1, 'wave ' + wave + ' adds an opening foe');
-    assert.equal(respawns, oldRespawns(1, 1, wave) + 1, 'wave ' + wave + ' adds a respawn');
-    assert.equal(spec.count, 4 + wave);
-    assert.equal(respawns, 4 + wave);
-    assert.ok(spec.count <= 6 && respawns <= 6, 'existing caps kept');
-    assert.equal(spec.count + respawns, 8 + wave * 2);
-    totals.push(spec.count + respawns);
+    assert.equal(spec.count, 3 + wave, 'opening group keeps the six-slot safe start');
+    assert.equal(respawns, 7 + wave, 'wave ' + wave + ' replacement quota rises');
+    assert.equal(spec.total, 12 + wave * 4, 'wave ' + wave + ' fixed total');
+    assert.equal(spec.scheduled, spec.total - spec.count - respawns, 'rest of the fixed total arrives on the wave clock');
+    assert.equal(spec.total, spec.count + respawns + spec.scheduled);
+    assert.equal(spec.respawnCap, respawns);
+    assert.ok(spec.scheduled >= 2, 'timed reinforcements spread the wave past its opening');
+    assert.ok(respawns > oldRespawns(1, 1, wave) && spec.total > oldCount(1, 1, wave) + oldRespawns(1, 1, wave),
+      'wave ' + wave + ' is longer than the older tuning');
+    totals.push(spec.total);
   }
-  assert.deepEqual(totals, [8, 10, 12], 'each wave lasts longer than before ([6, 8, 10]) and longer than the one before');
-  assert.ok(totals[0] > 6 && totals[1] > 8 && totals[2] > 10, 'all three waves beat the old totals');
+  assert.deepEqual(totals, [12, 16, 20], 'solo wave totals ramp [12, 16, 20]');
+  assert.deepEqual([0, 1, 2].map(w => Core.stageWaveRespawns(1, 1, w)), [7, 8, 9]);
 
-  // All party sizes and cycles stay at or above the old tuning and never exceed the caps.
+  // All party sizes and cycles stay above the older tuning and under the new finite caps.
   for (let cycle = 1; cycle <= 12; cycle++) {
     for (let party = 1; party <= 4; party++) {
       for (let wave = 0; wave <= 2; wave++) {
         const spec = Core.stageWaveSpec(cycle, party, wave);
         const respawns = Core.stageWaveRespawns(cycle, party, wave);
-        assert.ok(spec.count >= oldCount(cycle, party, wave), 'opening count never drops');
-        assert.ok(respawns >= oldRespawns(cycle, party, wave), 'respawns never drop');
-        if (oldCount(cycle, party, wave) < 6) assert.ok(spec.count > oldCount(cycle, party, wave), 'a free spawn slot is used');
-        if (oldRespawns(cycle, party, wave) < 6) assert.ok(respawns > oldRespawns(cycle, party, wave), 'a free respawn is used');
-        assert.ok(spec.count >= 4 && spec.count <= 6);
-        assert.ok(respawns >= 4 && respawns <= 6);
-        assert.ok(spec.count + respawns <= 12, 'wave ends under the existing total cap');
+        assert.ok(spec.total > oldCount(cycle, party, wave) + oldRespawns(cycle, party, wave), 'fixed total beats older tuning');
+        assert.ok(spec.count >= 3 && spec.count <= 6);
+        assert.ok(respawns >= 7 && respawns <= 12);
+        assert.ok(spec.total >= spec.count + respawns && spec.total <= 32, 'wave ends under the fixed total cap');
+        assert.equal(spec.total, spec.count + respawns + spec.scheduled);
+        assert.equal(spec.respawnCap, respawns);
       }
     }
   }
-  // Full party and late cycle sit on the existing caps.
-  for (let wave = 0; wave <= 2; wave++) {
-    assert.equal(Core.stageWaveSpec(9, 4, wave).count, 6);
-    assert.equal(Core.stageWaveRespawns(9, 4, wave), 6);
-  }
+  // Full party and late cycle sit on the new caps.
+  assert.equal(Core.stageWaveSpec(9, 4, 2).total, 32);
+  assert.equal(Core.stageWaveSpec(9, 4, 2).count, 6);
+  assert.equal(Core.stageWaveRespawns(9, 4, 2), 12);
 });
 
-test('a full new wave spends every opening foe and respawn then ends, for all three waves', () => {
+test('a full new wave spends every opening foe, timed reinforcement and replacement then ends, for all three waves', () => {
   const calls = [];
   let spawned = 0;
-  const g = { cycle: 1, roundIndex: 1, stageWave: 0, stageTotal: 0, stageKilled: 0, stageRespawnsLeft: 0 };
-  const mk = load(['spawnStageEnemies', 'spawnStageReplacement', 'stageRespawnKind', 'stageWaveIdNow'], {
-    game: g, players: [{ x: 640, y: 600 }], enemies: [],
-    planStageSpawns: (count) => Array.from({ length: count }, (_, i) => ({ x: 300 + i * 40, y: 400 })),
-    stageEnemySpot: (i) => ({ x: 300 + i * 40, y: 400 }),
-    rand: () => 0.5, clamp: Core.clamp,
-    addFloating() {},
+  const g = { cycle: 1, roundIndex: 1, stageWave: 0, stageTotal: 0, stageKilled: 0, stageRespawnsLeft: 0, state: 'playing', stageActive: true };
+  const players = [{ x: 640, y: 600 }];
+  const ctx = {
+    console, Core, game: g, players, enemies: [], net: { mode: 'solo', pvp: false },
+    ARENA, IB: { ENV: { stormstones: [] } }, ENEMY_BASE: { melee: { r: 22 }, ranged: { r: 20 } },
+    clamp: Core.clamp, tuneNum: (k, d) => d, ENEMY_SPAWN_T: .55, GYS: .62,
+    STAGE_FOE_SRC: { cat: 'enemies', key: 'stage', name: 'STAGE FOES', color: '#c65a3a' },
+    rand: () => 0.5, addFloating() {},
     createEnemy: (kind, x, y, index, seed, wave) => { spawned++; return { kind, x, y, wave, r: kind === 'ranged' ? 20 : 22 }; }
-  });
+  };
+  vm.createContext(ctx);
+  const region = sliceBetween(game, 'function stageEnemySpot(i) {', 'function updateStage(dt) {');
+  vm.runInContext('var enemies = [], projectiles = [];\n' + region + '\nglobalThis.__wave = { spawnStageEnemies, spawnStageReplacement, maybeRespawnStageFoe, stageSpawnTick, spawnStageScheduledFoe, get enemies() { return enemies; }, set enemies(v) { enemies = v; } };', ctx);
+  const mk = ctx.__wave;
+  ctx.planStageSpawns = (count) => Array.from({ length: count }, (_, i) => ({ x: 300 + i * 40, y: 400 }));
   mk.enemies = [];
   for (let wave = 0; wave <= 2; wave++) {
     spawned = 0; calls.length = 0;
     mk.spawnStageEnemies(1, wave);
     const spec = Core.stageWaveSpec(1, 1, wave);
-    const respawns = Core.stageWaveRespawns(1, 1, wave);
     assert.equal(mk.enemies.length, spec.count);
-    assert.equal(g.stageRespawnsLeft, respawns);
-    let killed = 0;
-    while (mk.enemies.length > 0 || g.stageRespawnsLeft > 0) {
-      mk.enemies.pop();
+    assert.equal(g.stageRespawnsLeft, spec.respawnCap);
+    assert.equal(g.stageScheduledLeft, spec.scheduled);
+    assert.equal(g.stageTotal, spec.count);
+    let killed = 0, guard = 0;
+    while (mk.enemies.length > 0 || g.stageScheduledLeft > 0 || g.stageRespawnsLeft > 0) {
+      assert.ok(guard++ < 2000, 'wave ' + wave + ' terminates');
+      mk.stageSpawnTick(0.1);
+      if (!mk.enemies.length) continue;
+      const e = mk.enemies.shift();
       killed++;
-      if (g.stageRespawnsLeft > 0) {
-        const e = mk.spawnStageReplacement(1, wave, killed % 3 === 0 ? 'ranged' : 'melee');
-        assert.equal(e.wave, wave);
-      }
+      mk.maybeRespawnStageFoe(e);
+      assert.ok(mk.enemies.length <= Core.STAGE_LIVE_CAP, 'live arena cap holds');
     }
-    assert.equal(killed, spec.count + respawns, 'wave ' + wave + ' spawned every opening foe and respawn');
-    assert.equal(killed, 8 + wave * 2, 'solo wave ' + wave + ' lasts ' + (8 + wave * 2) + ' kills');
+    assert.equal(killed, spec.total, 'wave ' + wave + ' spends its full fixed total');
+    assert.equal(killed, spec.total);
     assert.equal(spawned, killed);
-    assert.equal(g.stageRespawnsLeft, 0, 'respawn budget is spent, so the wave ends');
+    assert.equal(g.stageRespawnsLeft, 0, 'replacement quota is spent, so the wave ends');
+    assert.equal(g.stageScheduledLeft, 0, 'scheduled reinforcements are spent');
     assert.equal(g.stageTotal, killed);
+    assert.equal(mk.enemies.length, 0);
   }
 });
 

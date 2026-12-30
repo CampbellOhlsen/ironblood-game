@@ -4185,3 +4185,70 @@ regenerating the logo.
 Real Discord sign-in, real peer-to-peer multiplayer rooms across two devices,
 real Android fullscreen/orientation lock and real iPhone Safari remain
 external checks that cannot be completed in the sandbox.
+
+
+## Part AF — Round 10 (2026-12-30)
+
+Job: make non-boss enemy waves longer and keep sending enemies for more of
+the wave, while keeping boss fights, difficulty, class balance, boss scaling,
+UI/CSS and the approved crest logo unchanged.
+
+### Changes
+
+- `js/core.js`: added `STAGE_LIVE_CAP = 6`; added `stageWaveOpening`,
+  `stageWaveTotal`, `stageWaveScheduled`, `stageWaveSpawnGap` and exported
+  them with the existing wave helpers. The opening group stays 3-6 foes.
+  Fixed totals start at 12/16/20 (waves I/II/III, cycle 1 solo), add party
+  bonuses (up to +4) and cycle bonuses (up to +10) and cap at 32.
+  Replacement caps (`stageWaveRespawns`) start at 7/8/9 solo cycle 1, rise
+  with wave index, party size and cycle, and cap at 12 (higher than the old
+  cap of 6). Timed spawn gaps fall from 3.4 s toward 1.4 s in later, denser
+  waves; `stageWaveSpec` now exposes `total`, `respawnCap`, `scheduled`,
+  `spawnGap` and `firstSpawn` alongside the unchanged wave stat multipliers.
+- `js/game.js`: added `stageScheduledLeft`, `stageSpawnT` and `stageSpawnSeq`
+  state and resets at round/boss/menu transitions. `spawnStageEnemies` now
+  arms the opening group, replacement quota and scheduled quota.
+  `spawnStageScheduledFoe` / `stageSpawnTick` spawn timed reinforcements during
+  `updateStage` (host/solo only, not guest/PvP), alternating ranged/melee;
+  timed spawns respect the six-foe live cap, spawn immediately when the arena
+  is empty, and wait when the arena is full. Every kill still calls
+  `spawnStageReplacement` while the raised replacement quota lasts. Both
+  pools increment `stageTotal` and decrement their own budget, so each wave
+  has a fixed total and ends only after all enemies, scheduled spawns and
+  replacements are spent. All opening, timed and replacement spawns use the
+  shared safe planner (inside the arena, 150 px from every player, 24 px body
+  gap, clear of obstacles and live blockers).
+- Unchanged: wave health/damage/speed/attack multipliers, difficulty list and
+  scaling, class balance, boss fights and boss scaling, all HTML/CSS and the
+  approved crest files.
+- Tests: updated superseded wave expectations in `tests/core.test.cjs`,
+  `tests/feature-turn.test.cjs`, `tests/longer-waves.test.cjs`,
+  `tests/refactor.test.cjs`, `tests/round2-audit.test.cjs`,
+  `tests/spawn-safety.test.cjs` and `tests/wave-three.test.cjs`. Added
+  `tests/wave-pacing.test.cjs` (5 tests).
+- Docs: updated `README.md`, `CHANGELOG.md` and this part.
+
+### Tests and checks
+
+- Full suite: 419 tests pass, 0 fail; the complexity guard passes.
+- `tests/wave-pacing.test.cjs` covers the fixed wave totals and run ramp
+  (wave, cycle, party, caps), replacement triggers and raised cap (7-9 solo,
+  up to 12), timed reinforcement spread over the clock, live cap of 6,
+  fixed-total wave end, guest/PvP blocking, spawn placement rules for
+  opening/timed/replacement spawns, and unchanged wave multipliers,
+  difficulty/class hooks and boss scaling hooks.
+- Local Playwright checks at 1280x720, 2560x1440 and 844x390 touch: all four
+  classes (BJORN, ASTRIÐ, HALVAR, SIGRÚN) started, early wave opened with 3
+  foes and a timed reinforcement arrived later (4 total, scheduled counter
+  ticked), cycle-5 wave III opened with 6 foes / 28 fixed total and a kill
+  spawned a replacement back to 6 live (total 7, replacement budget 10 → 9),
+  boss wave cleared stage foes and started SKARN THE BONECRUSHER with stage
+  inactive, touch controls showed only on the 844x390 phone viewport, and
+  there were zero console errors, page errors, HTTP errors or failed
+  requests. Screenshots: `screenshots/audit10/`.
+
+### Still open
+
+Real Discord sign-in, real peer-to-peer multiplayer rooms across two devices,
+real Android fullscreen/orientation lock and real iPhone Safari remain
+external checks that cannot be completed in the sandbox.

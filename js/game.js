@@ -1406,6 +1406,7 @@ const game = {
   allDownT: 0,
   difficulty: save.difficulty,
   stageActive: false, stageTotal: 0, stageKilled: 0, stageClearT: 0, pickupT: 0, stageWave: 0,
+  stageRespawnsLeft: 0, stageScheduledLeft: 0, stageSpawnT: 0, stageSpawnSeq: 0,
   upgradeChoices: [], upgradeKind: '', upgradeAt: 0,
   damage: emptyBoard(), fightDamage: emptyBoard(), fightBoard: null
 };
@@ -1809,7 +1810,10 @@ function spawnStageEnemies(index, wave) {
   }
   game.stageTotal = enemies.length;
   game.stageKilled = 0;
-  game.stageRespawnsLeft = Core.stageWaveRespawns(game.cycle || 1, players.length || 1, wv);
+  game.stageRespawnsLeft = spec.respawnCap;
+  game.stageScheduledLeft = spec.scheduled;
+  game.stageSpawnT = spec.firstSpawn;
+  game.stageSpawnSeq = 0;
 }
 function spawnStageReplacement(index, wv, kind) {
   const blockers = enemies.filter(Boolean).map(o => ({ x: o.x, y: o.y, r: o.r || 22 }));
@@ -1826,6 +1830,29 @@ function spawnStageReplacement(index, wv, kind) {
 }
 function stageRespawnKind(e) { return e && e.kind === 'ranged' ? 'ranged' : 'melee'; }
 function stageWaveIdNow() { return Core.stageWaveIndex(game.stageWave); }
+function stageSpawnBlockers() { return enemies.filter(Boolean).map(o => ({ x: o.x, y: o.y, r: o.r || 22 })); }
+function stageScheduledKind() { const seq = game.stageSpawnSeq || 0; return seq % 3 === 0 ? 'ranged' : 'melee'; }
+function stageScheduledSpec() { return Core.stageWaveSpec(game.cycle || 1, players.length || 1, stageWaveIdNow()); }
+function stageScheduledAllowed() {
+  if (!game.stageActive) return false;
+  if ((game.stageScheduledLeft || 0) <= 0) return false;
+  return !(typeof net !== 'undefined' && (net.pvp || net.mode === 'guest'));
+}
+function spawnStageScheduledFoe() {
+  if (!stageScheduledAllowed()) return null;
+  const kind = stageScheduledKind();
+  const pts = planStageSpawns(1, kind === 'ranged' ? 1 : 0, stageSpawnBlockers());
+  const spot = pts[0] || { x: ARENA.cx, y: ARENA.cy };
+  const spec = stageScheduledSpec();
+  const e = createEnemy(kind, spot.x, spot.y, game.roundIndex, null, stageWaveIdNow());
+  e.spawnT = -.35; e.cd = rand(.4, .9); e.gapMul = spec.gapMul;
+  enemies.push(e);
+  game.stageScheduledLeft = Math.max(0, (game.stageScheduledLeft || 0) - 1);
+  game.stageSpawnSeq = (game.stageSpawnSeq || 0) + 1;
+  game.stageTotal += 1;
+  addFloating(spot.x, Math.max(200, spot.y - 124), 'REINFORCEMENT', '#ffb066', 22, 800, .8);
+  return e;
+}
 function maybeRespawnStageFoe(e) {
   if (!e || game.state !== 'playing' || !game.stageActive || (game.stageRespawnsLeft || 0) <= 0) return;
   if (typeof net !== 'undefined' && net.pvp) return;
@@ -1993,9 +2020,23 @@ function nextStagePhase() {
   if (cur + 1 < Core.STAGE_WAVES) beginStageWave(cur + 1);
   else beginBossFight(game.roundIndex);
 }
+function stageSpawnGapNow() { return Core.stageWaveSpawnGap(game.cycle || 1, players.length || 1, game.stageWave || 0); }
+function stageSpawnTick(dt) {
+  if (!stageScheduledAllowed()) return;
+  if (enemies.length >= Core.STAGE_LIVE_CAP) { game.stageSpawnT = 0; return; }
+  const gap = stageSpawnGapNow();
+  const timer = game.stageSpawnT == null ? gap : game.stageSpawnT;
+  const empty = enemies.length === 0;
+  game.stageSpawnT = empty ? 0 : Math.max(0, timer - dt);
+  if (game.stageSpawnT > 0) return;
+  spawnStageScheduledFoe();
+  game.stageSpawnT = gap;
+}
+function stageWavePending() { return (game.stageScheduledLeft || 0) > 0; }
 function updateStage(dt) {
   if (!game.stageActive) return;
-  if (enemies.length > 0) { game.stageClearT = 0; return; }
+  stageSpawnTick(dt);
+  if (enemies.length > 0 || stageWavePending()) { game.stageClearT = 0; return; }
   if (game.stageClearT <= 0) { clearStageForWave(); return; }
   game.stageClearT -= dt;
   if (game.stageClearT > 0) return;
@@ -4221,6 +4262,7 @@ function startRound(index, fromDeath) {
   // Every boss is preceded by three longer waves of smaller foes: normal,
   // hard and final. The pickup timer carries across all three waves and
   // resets when the boss arrives, so the extra waves do not change boon pacing.
+  game.stageRespawnsLeft = 0; game.stageScheduledLeft = 0; game.stageSpawnT = 0; game.stageSpawnSeq = 0;
   game.stageActive = true; game.stageClearT = 0; game.stageKilled = 0; game.stageTotal = 0; game.stageWave = 0;
   spawnStageEnemies(index, 0);
   game.pickupT = rand(10, 16);
@@ -4256,6 +4298,7 @@ function bossIntroCardFor(index, ar, boonOn, boonPct) {
 function beginBossFight(index) {
   if (!game.stageActive) return;
   game.stageActive = false; game.stageClearT = 0;
+  game.stageRespawnsLeft = 0; game.stageScheduledLeft = 0; game.stageSpawnT = 0; game.stageSpawnSeq = 0;
   enemies = []; pickups = []; telegraphs = []; projectiles = []; rings = [];
   boss = makeBoss(index, players.length, game.cycle, players, game.difficulty);
   clampObjToArena(boss, bossArenaMargin(boss));
@@ -4311,6 +4354,7 @@ function resetStartRunState(prac) {
   game.practice = prac; game.cycle = save.cycle;
   if (net.mode === 'solo') game.difficulty = save.difficulty;
   game.stageActive = false; game.stageClearT = 0; game.stageTotal = 0; game.stageKilled = 0; game.stageWave = 0;
+  game.stageRespawnsLeft = 0; game.stageScheduledLeft = 0; game.stageSpawnT = 0; game.stageSpawnSeq = 0;
   game.banner = null; game.bannerQueue = [];
   particles = []; projectiles = []; telegraphs = []; rings = []; texts = []; afterimages = []; netFx = []; bursts = []; enemies = []; pickups = []; clearBlood();
   game.damage = emptyBoard(); game.fightDamage = emptyBoard(); game.fightBoard = null;
@@ -8053,6 +8097,7 @@ function resetPvpRoundState() {
   game.arena = 0; game.arenaT = 0; game.arenaNext = 0; game.fissureFlip = 0;
   game.difficulty = 'normal';
   game.stageActive = false; game.stageTotal = 0; game.stageKilled = 0; game.stageClearT = 0; game.stageWave = 0;
+  game.stageRespawnsLeft = 0; game.stageScheduledLeft = 0; game.stageSpawnT = 0; game.stageSpawnSeq = 0;
   game.banner = null; game.bannerQueue = [];
   enemies = []; boss = null; pickups = []; particles = []; projectiles = []; telegraphs = []; rings = []; texts = []; afterimages = []; netFx = []; bursts = []; clearBlood();
   game.damage = emptyBoard(); game.fightDamage = emptyBoard(); game.fightBoard = null;
@@ -8172,6 +8217,7 @@ function clearRaidVisuals() {
   game.practice = null; game.cycle = save.cycle;
   game.difficulty = save.difficulty;
   game.stageActive = false; game.stageTotal = 0; game.stageKilled = 0; game.stageClearT = 0; game.pickupT = 0; game.stageWave = 0;
+  game.stageRespawnsLeft = 0; game.stageScheduledLeft = 0; game.stageSpawnT = 0; game.stageSpawnSeq = 0;
   nextEnemyId = 1; nextPickupId = 1;
   pendingJoinCode = null; pendingJoinClass = null; pendingJoinFromModes = false;
   hudCache.diff = ''; hudCache.bossName = ''; hudCache.boons = '';

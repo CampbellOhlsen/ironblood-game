@@ -185,12 +185,14 @@ test('round 2 integration: the real game flow plays from the menu through three 
     for (let w = 0; w < 3; w++) {
       const spec = Core.stageWaveSpec(save.cycle, players.length, w);
       const respawns = Core.stageWaveRespawns(save.cycle, players.length, w);
-      const before = { wave: game.stageWave, enemies: enemies.length, respawns: game.stageRespawnsLeft, total: game.stageTotal, specCount: spec.count, specRespawns: respawns };
+      const before = { wave: game.stageWave, enemies: enemies.length, respawns: game.stageRespawnsLeft, scheduled: game.stageScheduledLeft, total: game.stageTotal, specCount: spec.count, specRespawns: respawns, specScheduled: spec.scheduled, specTotal: spec.total };
       let guard = 0;
-      while (enemies.length && guard++ < 100) killEnemy(enemies[0]);
-      const killed = { stageKilled: game.stageKilled, stageTotal: game.stageTotal, respawnsLeft: game.stageRespawnsLeft };
-      let ticks = 0;
-      while (game.state === 'playing' && ticks++ < 30) updateStage(0.1);
+      while (game.state === 'playing' && guard++ < 500) {
+        while (enemies.length) killEnemy(enemies[0]);
+        if (game.state !== 'playing') break;
+        updateStage(0.1);
+      }
+      const killed = { stageKilled: game.stageKilled, stageTotal: game.stageTotal, respawnsLeft: game.stageRespawnsLeft, scheduledLeft: game.stageScheduledLeft };
       const choices = (players[0].upgradeChoices || []).slice();
       const screen = { state: game.state, kind: game.upgradeKind, choices };
       pickUpgrade(0);
@@ -216,16 +218,19 @@ test('round 2 integration: the real game flow plays from the menu through three 
   assert.equal(log.menu, 'menu');
   assert.equal(log.menuMode, 'solo');
   assert.equal(log.startHidden, false, 'the chosen solo mode reveals PLAY SOLO');
-  assert.deepEqual(log.started, { state: 'playing', wave: 0, enemies: 4, runActive: true, hp: 125 });
+  assert.deepEqual(log.started, { state: 'playing', wave: 0, enemies: 3, runActive: true, hp: 125 });
   assert.equal(log.waves.length, 3);
   for (let w = 0; w < 3; w++) {
     const wave = log.waves[w];
     assert.equal(wave.before.wave, w);
-    assert.equal(wave.before.enemies, wave.before.specCount, 'wave ' + w + ' starts with its spec count');
+    assert.equal(wave.before.enemies, wave.before.specCount, 'wave ' + w + ' starts with its opening group');
     assert.equal(wave.before.respawns, wave.before.specRespawns, 'wave ' + w + ' has its spec respawns');
-    assert.equal(wave.killed.stageKilled, wave.before.specCount + wave.before.specRespawns, 'every foe and respawn is killed in wave ' + w);
-    assert.equal(wave.killed.stageTotal, wave.before.specCount + wave.before.specRespawns);
+    assert.equal(wave.before.scheduled, wave.before.specScheduled, 'wave ' + w + ' has its spec scheduled spawns');
+    assert.equal(wave.before.specTotal, wave.before.specCount + wave.before.specRespawns + wave.before.specScheduled);
+    assert.equal(wave.killed.stageKilled, wave.before.specTotal, 'every foe and reinforcement is killed in wave ' + w);
+    assert.equal(wave.killed.stageTotal, wave.before.specTotal);
     assert.equal(wave.killed.respawnsLeft, 0);
+    assert.equal(wave.killed.scheduledLeft, 0);
     assert.equal(wave.screen.state, 'upgrade');
     assert.equal(wave.screen.kind, 'wave');
     assert.equal(wave.screen.choices.length, 3);

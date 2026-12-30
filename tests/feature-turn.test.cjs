@@ -299,23 +299,24 @@ test('enemy waves carry extra respawns with a cap and safe placement', () => {
   const r1 = Core.stageWaveRespawns(1, 1, 1);
   const r2 = Core.stageWaveRespawns(1, 1, 2);
   assert.equal(Core.STAGE_WAVES, 3);
-  assert.ok(r0 >= 3 && r1 > r0, 'several replacements per wave, hard wave has more');
+  assert.ok(r0 >= 7 && r1 > r0, 'several replacements per wave, hard wave has more');
   assert.ok(r2 >= r1 && r2 > r0, 'final wave keeps at least as many replacements');
-  assert.ok(spec0.count + r0 > spec0.count, 'wave total is larger than its opening group');
-  assert.ok(spec1.count + r1 > spec0.count + r0);
-  assert.ok(spec2.count + r2 > spec0.count + r0, 'third wave adds another capped group and respawns');
+  assert.ok(spec0.total > spec0.count, 'wave total is larger than its opening group');
+  assert.ok(spec1.total > spec0.total);
+  assert.ok(spec2.total > spec0.total, 'third wave adds another capped group and respawns');
   for (let cycle = 1; cycle <= 8; cycle++) {
     for (let party = 1; party <= 4; party++) {
       for (let wave = 0; wave <= 2; wave++) {
         const n = Core.stageWaveRespawns(cycle, party, wave);
-        assert.ok(n >= 3 && n <= 6, 'respawns stay capped at 6');
+        assert.ok(n >= 7 && n <= 12, 'respawns capped at 12');
         const spec = Core.stageWaveSpec(cycle, party, wave);
-        assert.ok(spec.count <= 6 && spec.count + n <= 12, 'wave always ends under a finite cap');
+        assert.ok(spec.count <= 6 && spec.total <= 32, 'wave always ends under a finite cap');
+        assert.equal(spec.total, spec.count + n + spec.scheduled);
       }
     }
   }
-  assert.equal(Core.stageWaveRespawns(3, 4, 1), 6, 'highest bonuses hit the cap');
-  assert.equal(Core.stageWaveRespawns(3, 4, 2), 6, 'final wave respawns hit the same cap');
+  assert.equal(Core.stageWaveRespawns(6, 4, 1), 12, 'highest bonuses hit the cap');
+  assert.equal(Core.stageWaveRespawns(9, 4, 2), 12, 'final wave respawns hit the same cap');
   let previous = 0;
   for (let wave = 0; wave <= 2; wave++) {
     const count = Core.stageWaveSpec(4, 2, wave).count;
@@ -366,13 +367,17 @@ test('enemy waves carry extra respawns with a cap and safe placement', () => {
   assert.equal(mk.enemies.length, spec0.count);
   assert.equal(mk.game.stageTotal, spec0.count);
   assert.equal(mk.game.stageRespawnsLeft, r0);
+  assert.equal(mk.game.stageScheduledLeft, spec0.scheduled);
+  assert.equal(mk.game.stageSpawnT, spec0.firstSpawn);
   mk.spawnStageEnemies(0, 1);
   assert.equal(mk.enemies.length, spec1.count);
   assert.equal(mk.game.stageRespawnsLeft, r1);
+  assert.equal(mk.game.stageScheduledLeft, spec1.scheduled);
   mk.spawnStageEnemies(0, 2);
   assert.equal(mk.enemies.length, spec2.count);
   assert.equal(mk.game.stageTotal, spec2.count);
   assert.equal(mk.game.stageRespawnsLeft, r2);
+  assert.equal(mk.game.stageScheduledLeft, spec2.scheduled);
 
   // Replacement planning avoids every player, stays inside the ellipse and does not overlap blockers.
   const lcg = (() => { let s = 7; return () => ((s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296); })();

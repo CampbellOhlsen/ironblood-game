@@ -554,20 +554,20 @@ test('enemy waves keep spawn order, hard-wave set, timers, melee/ranged states, 
   const E = ctx.__enemy;
   // Wave 0 uses the normal stage set; hard wave 1 uses the same boss set with one extra foe.
   ctx.game.stageWave = 0; E.spawnStageEnemies(2, 0);
-  assert.equal(ctx.game.stageWave, 0); assert.equal(ctx.game.stageTotal, 4); assert.equal(ctx.game.stageKilled, 0);
-  assert.equal(E.enemies.length, 4); assert.deepEqual(Array.from(E.enemies, (e) => e.kind), ['ranged', 'melee', 'melee', 'melee']);
-  assert.deepEqual(Array.from(calls.created, (c) => c.index), [2, 2, 2, 2]); assert.deepEqual(Array.from(calls.created, (c) => c.wave), [0, 0, 0, 0]);
+  assert.equal(ctx.game.stageWave, 0); assert.equal(ctx.game.stageTotal, 3); assert.equal(ctx.game.stageKilled, 0);
+  assert.equal(E.enemies.length, 3); assert.deepEqual(Array.from(E.enemies, (e) => e.kind), ['ranged', 'melee', 'melee']);
+  assert.deepEqual(Array.from(calls.created, (c) => c.index), [2, 2, 2]); assert.deepEqual(Array.from(calls.created, (c) => c.wave), [0, 0, 0]);
   assert.equal(calls.created.every((c) => Number.isInteger(c.x) || Number.isFinite(c.x)), true);
   assert.ok(Math.abs(E.enemies[0].spawnT) < 1e-9 && Math.abs(E.enemies[1].spawnT + .05) < 1e-9 && Math.abs(E.enemies[2].spawnT + .1) < 1e-9);
   calls.created.length = 0;
   E.spawnStageEnemies(2, 1);
-  assert.equal(ctx.game.stageWave, 1); assert.equal(ctx.game.stageTotal, 5); assert.equal(E.enemies.length, 5);
-  assert.deepEqual(Array.from(E.enemies, (e) => e.kind), ['ranged', 'melee', 'melee', 'melee', 'melee']);
-  assert.deepEqual(Array.from(calls.created, (c) => c.wave), [1, 1, 1, 1, 1]); assert.deepEqual(Array.from(calls.created, (c) => c.index), [2, 2, 2, 2, 2]);
+  assert.equal(ctx.game.stageWave, 1); assert.equal(ctx.game.stageTotal, 4); assert.equal(E.enemies.length, 4);
+  assert.deepEqual(Array.from(E.enemies, (e) => e.kind), ['ranged', 'melee', 'melee', 'melee']);
+  assert.deepEqual(Array.from(calls.created, (c) => c.wave), [1, 1, 1, 1]); assert.deepEqual(Array.from(calls.created, (c) => c.index), [2, 2, 2, 2]);
   calls.created.length = 0;
   E.spawnStageEnemies(0, 2); assert.equal(ctx.game.stageWave, 2, 'wave index 2 is the final pre-boss wave');
-  assert.equal(ctx.game.stageTotal, 6); assert.equal(E.enemies.length, 6);
-  assert.deepEqual(Array.from(calls.created, (c) => c.wave), [2, 2, 2, 2, 2, 2]);
+  assert.equal(ctx.game.stageTotal, 5); assert.equal(E.enemies.length, 5);
+  assert.deepEqual(Array.from(calls.created, (c) => c.wave), [2, 2, 2, 2, 2]);
   const base = (over) => Object.assign({ kind: 'melee', x: 100, y: 300, r: 20, faceX: 1, state: 'idle', stateT: 0, windup: .4, recover: .6,
     spawnT: 1, staggerT: 0, walkT: 0, moving: false, flashT: 0, seed: .5, meleeR: 58, speed: 100, dmg: 9,
     rangeMin: 210, rangeMax: 360, projSpeed: 300, shotRange: 560, cd: 0, gapMul: 1, shotFx: 'spell_ice', color: '#ff8a3d', dark: '#5a3a24', orbit: 1 }, over || {});

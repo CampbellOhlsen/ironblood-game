@@ -56,14 +56,16 @@ test('three waves scale fairly for party size and later cycles with a capped res
         assert.equal(spec.wave, wave);
         assert.ok(spec.count >= 3 && spec.count <= 6, 'opening group capped at six spots');
         assert.ok(spec.rangedCount >= 1 && spec.rangedCount <= spec.count - 1);
-        assert.ok(respawns >= 3 && respawns <= 6, 'respawns capped at six');
-        assert.ok(spec.count + respawns <= 12, 'finite wave total');
+        assert.ok(respawns >= 7 && respawns <= 12, 'respawns capped at twelve');
+        assert.equal(spec.total, spec.count + respawns + spec.scheduled, 'fixed wave total');
+        assert.ok(spec.total > spec.count && spec.total <= 32, 'finite wave total');
       }
     }
   }
   for (let party = 1; party <= 4; party++) {
     const a = Core.stageWaveSpec(1, party, 0), b = Core.stageWaveSpec(1, party, 1), c = Core.stageWaveSpec(1, party, 2);
     assert.ok(c.count >= b.count && b.count >= a.count);
+    assert.ok(c.total > b.total && b.total > a.total, 'wave totals ramp across the stage');
     assert.ok(c.hpMul > b.hpMul && b.hpMul > a.hpMul);
     assert.ok(c.dmgMul > b.dmgMul && b.dmgMul > a.dmgMul);
     assert.ok(c.speedMul > b.speedMul && b.speedMul > a.speedMul);
@@ -73,14 +75,17 @@ test('three waves scale fairly for party size and later cycles with a capped res
   }
   // Later cycles (3+) keep the same three-wave structure and step up base pressure.
   const cyc1 = Core.stageWaveSpec(1, 1, 2), cyc3 = Core.stageWaveSpec(3, 1, 2), cyc6 = Core.stageWaveSpec(6, 1, 2);
-  assert.equal(cyc3.count, Math.min(6, cyc1.count + 1));
-  assert.ok(cyc6.count >= cyc3.count && cyc6.count <= 6);
+  assert.equal(cyc3.count, cyc1.count, 'opening group only adds a foe from cycle 4');
+  assert.equal(Core.stageWaveSpec(4, 1, 2).count, Math.min(6, cyc1.count + 1));
+  assert.ok(cyc6.count >= cyc1.count && cyc6.count <= 6);
+  assert.ok(cyc3.total > cyc1.total && cyc6.total > cyc3.total, 'fixed totals ramp across cycles');
   assert.equal(cyc3.hpMul, cyc1.hpMul, 'wave multipliers stay tied to the wave index');
   assert.ok(Core.stageWaveRespawns(3, 1, 0) > Core.stageWaveRespawns(1, 1, 0), 'later cycles add a replacement when below the cap');
-  assert.ok(Core.stageWaveRespawns(3, 1, 1) > Core.stageWaveRespawns(1, 1, 1), 'the middle wave also gains a replacement later');
-  assert.equal(Core.stageWaveRespawns(3, 1, 2), 6, 'the final wave is already at the six-respawn cap');
+  assert.ok(Core.stageWaveRespawns(6, 1, 1) > Core.stageWaveRespawns(3, 1, 1), 'the middle wave also gains a replacement later');
+  assert.equal(Core.stageWaveRespawns(9, 4, 2), 12, 'the final wave hits the twelve-respawn cap');
   for (let wave = 0; wave <= 2; wave++) {
     assert.ok(Core.stageWaveSpec(4, 4, wave).count <= 6);
+    assert.ok(Core.stageWaveSpec(9, 4, wave).total <= 32);
     assert.equal(Core.stageWaveSpec(4, 4, wave).wave, wave);
   }
 });
@@ -121,6 +126,8 @@ test('third wave spawns safely inside the arena, away from every player and with
     assert.equal(mk.game.stageWave, wave);
     assert.equal(mk.game.stageTotal, specW.count);
     assert.equal(mk.game.stageRespawnsLeft, Core.stageWaveRespawns(1, 1, wave));
+    assert.equal(mk.game.stageScheduledLeft, specW.scheduled);
+    assert.equal(mk.game.stageSpawnT, specW.firstSpawn);
     assert.ok(calls.every(e => e.wave === wave), 'every foe carries the wave index');
   }
   assert.match(game, /game\.stageWave = 0;\s*\n\s*spawnStageEnemies\(index, 0\);/);
