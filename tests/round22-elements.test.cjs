@@ -56,6 +56,7 @@ function loadBase() {
     addSmoke() {}, spawnBurst() {}, spawnDust() {}, spawnBlood() {}, killPlayerFromHit() {},
     passiveEnemySpawnImmune: () => false,
     bossBlockedByTransform: () => false, bossTfImmune: () => false,
+    bossTfActive: () => false, bossTfHpFloor: (b) => Math.max(1, Math.floor((b.maxHp || 0) * .5)),
     bossTransformDamage: (b, d) => Math.max(1, Math.round(d)),
     floorDist: (x, y, tx, ty) => Math.hypot(tx - x, (ty - y) / .62),
     recordPlayerDamage: (p, amt) => { if (p) p.damageDone = (p.damageDone || 0) + amt; },
@@ -81,7 +82,7 @@ function loadBase() {
       return { x: fx / d, y: fy / d };
     }
   };
-  const extra = ['meleeSynergyFlags', 'applyElementBoonStats', 'mitigatedHitAmount', 'applyUnblockedHit'].map(n => functionSource(n)).join('\n');
+  const extra = ['bossFractionalDamage', 'bossBurnTickRaw', 'meleeSynergyFlags', 'applyElementBoonStats', 'mitigatedHitAmount', 'applyUnblockedHit'].map(n => functionSource(n)).join('\n');
   vm.createContext(ctx);
   vm.runInContext(sliceGame() + '\n' + extra + `
     globalThis.__el = { applyBurn, applyBurnExact, applyChill, tickEnemyBurn, tickBossBurn, tickEnemyStatusTimers,

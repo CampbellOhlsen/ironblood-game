@@ -653,7 +653,8 @@
     for (let i = 0; i < 5; i++) {
       const k = ((t * (.55 + i * .07) + i * .37 + phase) % 1);
       const sx = x + Math.sin(t * 5 + i * 2.3) * (10 + k * 22), sy = y - 20 - k * 90;
-      c.fillStyle = `rgba(255,${140 + i * 12},60,${(1 - k) * .8})`;
+      c.globalAlpha = (1 - k) * .8;
+      c.fillStyle = FLAME_SPARK_COLORS[i];
       c.beginPath(); c.arc(sx, sy, 2 - k * 1.2, 0, TAU); c.fill();
     }
     c.restore();
@@ -678,11 +679,12 @@
     drawTorchFlame(c, TORCHES[1].x, TORCHES[1].y - 82, t, 2.1);
     // low drifting ash behind the fight
     c.save();
+    c.fillStyle = 'rgb(205,190,164)';
     for (let i = 0; i < 34; i++) {
       const k = ((i * .137 + t * (.014 + (i % 4) * .004)) % 1);
       const x = ((i * 271.3 + Math.sin(t * .5 + i) * 44) % (W + 80)) - 40;
       const y = 300 - k * 280;
-      c.fillStyle = `rgba(205,190,164,${(1 - k) * .24})`;
+      c.globalAlpha = (1 - k) * .24;
       c.beginPath(); c.arc(x, y, 1 + (i % 3) * .7, 0, TAU); c.fill();
     }
     c.restore();
@@ -730,6 +732,11 @@
     }
   }
 
+  // Static particle colours live at module scope so live frames allocate no
+  // style strings. Alpha is animated with globalAlpha instead.
+  const RAIN_STYLES = Array.from({ length: 108 }, (_, i) => `rgba(196,210,208,${.05 + (i % 4) * .021})`);
+  const EMBER_COLORS = [110, 128, 146, 164].map(g => `rgb(255,${g},48)`);
+  const FLAME_SPARK_COLORS = [0, 1, 2, 3, 4].map(i => `rgb(255,${140 + i * 12},60)`);
   function drawWeatherRain(c, t) {
     c.save();
     c.lineCap = 'round';
@@ -738,7 +745,7 @@
       const yy = ((i * 97.3 + t * sp) % (H + 130)) - 60;
       const xx = ((i * 193.7 + yy * .24) % (W + 220)) - 120;
       const len = 16 + (i % 5) * 5;
-      c.strokeStyle = `rgba(196,210,208,${.05 + (i % 4) * .021})`;
+      c.strokeStyle = RAIN_STYLES[i];
       c.lineWidth = 1 + (i % 3) * .25;
       c.beginPath(); c.moveTo(xx, yy); c.lineTo(xx - len * .28, yy + len); c.stroke();
     }
@@ -755,7 +762,8 @@
       const x = baseX + Math.sin(t * .7 + i * 1.9) * 42 + k * 46;
       const y = 610 - k * 560;
       const a = Math.sin(k * Math.PI) * (.5 + (i % 3) * .15);
-      c.fillStyle = `rgba(255,${110 + (i % 4) * 18},48,${a})`;
+      c.globalAlpha = a;
+      c.fillStyle = EMBER_COLORS[i & 3];
       c.beginPath(); c.arc(x, y, 1.2 + (i % 4) * .65, 0, TAU); c.fill();
     }
     c.restore();
@@ -5116,12 +5124,19 @@
   const TINT_ALPHA_SOFT = 0.18, TINT_ALPHA_OVERLAY = 0.06, TINT_FADE_MS = 400;
   const TINT_EDGE_CX = 640, TINT_EDGE_CY = 430, TINT_EDGE_INNER = 240, TINT_EDGE_OUTER = 780;
   const TINT_EDGE_STOP = 0.72, TINT_EDGE_ALPHA = 0.34, TINT_EDGE_DARKEN = 0.55;
+  const tintRgbCache = new Map();
   function tintHexRgb(h) {
-    const m = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(String(h || '').trim());
+    const key = String(h || '').trim().toLowerCase();
+    const cached = tintRgbCache.get(key);
+    if (cached) return cached;
+    const m = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(key);
     if (!m) return [255, 138, 69];
     let s = m[1];
     if (s.length === 3) s = s[0] + s[0] + s[1] + s[1] + s[2] + s[2];
-    return [parseInt(s.slice(0, 2), 16), parseInt(s.slice(2, 4), 16), parseInt(s.slice(4, 6), 16)];
+    const out = [parseInt(s.slice(0, 2), 16), parseInt(s.slice(2, 4), 16), parseInt(s.slice(4, 6), 16)];
+    if (tintRgbCache.size >= 64) tintRgbCache.clear();
+    tintRgbCache.set(key, out);
+    return out;
   }
   function arenaTintColorAt(arena, prevArena, k) {
     const to = ARENA_TINT_ACCENTS[arena] || ARENA_TINT_ACCENTS[0];
@@ -5131,6 +5146,14 @@
   function drawArenaTint(c, accent) {
     const col = accent || ARENA_TINT_ACCENTS[0];
     const [r, g, b] = tintHexRgb(col);
+    const vg = cachedGrad(c, 'arenaTint:' + col, () => {
+      const dr = Math.round(r * (1 - TINT_EDGE_DARKEN)), dg = Math.round(g * (1 - TINT_EDGE_DARKEN)), db = Math.round(b * (1 - TINT_EDGE_DARKEN));
+      const grad = c.createRadialGradient(TINT_EDGE_CX, TINT_EDGE_CY, TINT_EDGE_INNER, TINT_EDGE_CX, TINT_EDGE_CY, TINT_EDGE_OUTER);
+      grad.addColorStop(0, `rgba(${r},${g},${b},0)`);
+      grad.addColorStop(TINT_EDGE_STOP, `rgba(${r},${g},${b},0)`);
+      grad.addColorStop(1, `rgba(${dr},${dg},${db},${TINT_EDGE_ALPHA})`);
+      return grad;
+    });
     c.save();
     c.globalAlpha = 1;
     c.globalCompositeOperation = 'soft-light';
@@ -5139,11 +5162,6 @@
     c.globalCompositeOperation = 'overlay';
     c.fillStyle = `rgba(${r},${g},${b},${TINT_ALPHA_OVERLAY})`;
     c.fillRect(0, 0, W, H);
-    const dr = Math.round(r * (1 - TINT_EDGE_DARKEN)), dg = Math.round(g * (1 - TINT_EDGE_DARKEN)), db = Math.round(b * (1 - TINT_EDGE_DARKEN));
-    const vg = c.createRadialGradient(TINT_EDGE_CX, TINT_EDGE_CY, TINT_EDGE_INNER, TINT_EDGE_CX, TINT_EDGE_CY, TINT_EDGE_OUTER);
-    vg.addColorStop(0, `rgba(${r},${g},${b},0)`);
-    vg.addColorStop(TINT_EDGE_STOP, `rgba(${r},${g},${b},0)`);
-    vg.addColorStop(1, `rgba(${dr},${dg},${db},${TINT_EDGE_ALPHA})`);
     c.globalCompositeOperation = 'multiply';
     c.fillStyle = vg; c.fillRect(0, 0, W, H);
     c.globalCompositeOperation = 'source-over';

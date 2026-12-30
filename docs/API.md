@@ -60,6 +60,23 @@ browser as `IB.Core` and in Node with `require('./js/core.js')`.
 | `fxPrewarmPlan(styleColors, pal)` | array | Complete diagnostic plan: unique `[sheetId, color]` pairs across every boss/foe marker, projectile, burst, aura, stage shot and hazard (includes the ten real `spell_*` shot strips). |
 | `fxFightPlan(styleColors, pal, info)` | array | Per-round plan (8–17 unique pairs) for `info = { key, aura, arena, stageColor }`: active boss markers and attacks, stage-foe bursts and the current arena's hazard tints. Invalid or sparse inputs return an empty or reduced list safely. |
 
+### Elemental boons, Three Rails and Combo Surges
+
+| Name | Value / signature | Meaning |
+|---|---|---|
+| `ELEMENTS` | object | The five elements (`ember`, `frost`, `storm`, `earth`, `tide`) with their name, colour and plate data. |
+| `ELEMENT_ORDER` | string[] | Stable display order of the five element ids. |
+| `ELEMENT_BOONS` / `ELEMENT_BOON_IDS` | object / string[] | Ten rune-touched elemental boons (`cinderEdge`, `ashenHeart`, `rimeTouch`, `wintersGrip`, `stormCall`, `thunderhead`, `stoneSkin`, `faultLine`, `tidecall`, `undercurrent`) and their ids. |
+| `ELEMENT_COMBOS` | array | Ten pair combos (`steamBurst`, `wildfire`, `moltenCore`, `scaldingMist`, `blizzard`, `permafrost`, `blackIce`, `earthshock`, `tempest`, `quagmire`) with `req` chips and `elementCombo: true`. |
+| `ELEMENT_SURGES` | object | One-shot Combo Surge tuning per combo id (burst damage, radius, boss effect and banner copy). |
+| `elementBoonDef(id)` / `elementBoonOf(id)` | object / string | Element boon definition, or its element id (null for non-element boons). |
+| `elementCounts(list)` / `elementPresence(list)` | object / string[] | Boon counts by element and the elements present on a build. |
+| `elementComboById(id)` / `elementSurgeById(id)` | object / null | Lookup helpers for a combo or its Surge definition. |
+| `BOON_FAMILIES` / `TEMPER_BOON_IDS` / `TEMPER_STACK_CAP` / `ART_STACK_CAP` | object / string[] / numbers | Three Rails families: Temper, Art (class arts, stack cap 3) and Rune (elemental boons, rare stack-up after all ten are owned). |
+| `classArtIds(classId)` / `boonFamily(id)` / `classTemperIds(classId)` | string[] / string | Class Art ids, family of a boon id and the Temper pool for a class. |
+| `rollThreeRailsFor(classId, n, rng, seen, upgrades)` | string[] | Build an offer row: one Temper, one class Art and one Rune; the Art row falls back to a second Temper when a class has no Art to offer. |
+| `weightedPick(entries, rand)` / `rollPool(pool, rand, seenSet)` / `rollUpgradesFor(...)` | mixed | Base weighted rollers used by the Three Rails builder. |
+
 ### Boon scaling
 
 Boon "power" is the sum of each boon's `power` in the upgrade table (unknown
@@ -900,3 +917,19 @@ and leaves Syldr's reference overlay and tint intact. `js/art.js` draws
 - **Developer menu removed:** `js/devpanel.js`, its script tag, the F4 handler/guards and dev CSS/name gate are gone. `js/settings.js` is only the frozen `IB.Tune` table (55 defaults); F4 is a normal key with no `preventDefault`, and no developer settings are read from or written to storage. `tests/settings.test.cjs` covers the frozen defaults, normal F4 key and no dev storage key; `tests/boss-phase2-balance.test.cjs` covers the always-on 50% boss transformation rules and `tf`/`im` sync.
 - **Gold boon-upgrade shimmer:** `#upgrade .upgrade-card.boon-upgrade::before` uses `background-position: calc(var(--p) * 300% - 80%) 0` and `::after` `calc(var(--p) * 300% - 100%) 50%`; both passes are fully off the card at `--p = 0` and `--p = 1`, keeping the 2.75 s loop, 4 px gold frame, glow, lock and reduced-motion behaviour. `tests/round18-handoff.test.cjs` checks the sweep geometry.
 - **Pixel ground markers (`js/markers.js`):** `IB.Art.MARKER_PIX = 3`. The marker subsystem lives in `js/markers.js` (`IB.Markers`), loaded after `js/art.js` and before `js/fxart.js`. Enemy/boss circles, cones and lines rasterise into cached `Path2D`/run layers (`markerLayerCache` 256, `markerAnimCache` 256, `markerRimCache` 96) looked up through 8-slot preallocated numeric memos; expanding rings use allocation-free row spans (`pixAnnulusRow`/`pixAnnulus`), and the player guard ring/aim wedge use `pixArcBand`, `pixDashedRing`, `pixSectorFill`, `pixRectFill` and `pixStroke`. All marker draw geometry uses wire precision (x/y/radius 0.1, time/age/angle/dir/charge 0.01, line length rounded) and `fxart.drawRing` rounds the same way, so host and guest choose identical cells/frames; `snapPlayer` also carries `bt` (blockT 0.01) and `drawAttackOutline`/`blockArcGeometry` quantise their inputs. Colours, per-boss fills/ticks, soft alphas (`MARKER_ALPHA_SCALE = 0.62`), rim alpha `0.42` and hit geometry are unchanged; the old vector `softMarkerCtx` proxy is removed. Pixel cells have a deliberate one-cell minimum thickness (4.8 floor units for guard rings, 4.2 px for outlines). `tests/round21.test.cjs` covers stepped cells/no smooth ops, cache reuse, allocation-free expanding rings, host/guest parity (enemy/boss shapes, rings, guard ring, aim wedge/line), cone-style cache isolation, player floor cues, fxart winding rounding, block timer snapshot round-trip, all 11 styles/hit geometry and a 15-marker + 8-ring + player-cue stress run. A cloud-browser draw benchmark measured about 1.1 ms/frame at 1280x720 with 20 markers, 10 expanding rings, 50 blood splats and fighters.
+
+## 17. Round 22 elemental boons and Combo Surges
+
+- **Core exports (`js/core.js`):** `ELEMENTS`, `ELEMENT_ORDER`, `ELEMENT_BOONS`, `ELEMENT_BOON_IDS`, `ELEMENT_COMBOS`, `ELEMENT_SURGES`, `elementBoonDef`, `elementBoonOf`, `elementCounts`, `elementPresence`, `elementComboById`, `elementSurgeById`, `classArtIds`, `boonFamily`, `rollThreeRailsFor`. `ELEMENT_COMBOS` entries carry `req` chips and `elementCombo: true`; `ELEMENT_SURGES` maps each combo id to its one-shot Surge values.
+- **Rules (`js/game.js`):** element boons live in every class common pool; element pairs add their combo id to `activeSynergies`; Surges fire once per run and save their fired ids in `save.surges` (`parseSave` rejects unknown ids and resets them on a new run). Elemental damage, burn ticks, patches, reflections and Windrider dashes all go through the boss transform helpers.
+- **Tests:** `tests/round22-elements.test.cjs` (24 tests) and `tests/round23-three-rails.test.cjs` (10 tests).
+
+## 18. Round 23 Three Rails and audit round 1
+
+- **Three Rails (`js/core.js`):** `BOON_FAMILIES`, `TEMPER_BOON_IDS`, `TEMPER_STACK_CAP`, `ART_STACK_CAP`, `classTemperIds`, `classArtIds` and `rollThreeRailsFor` build each offer as one Temper, one class Art and one Rune; the Art row falls back to a second Temper when a class has no Art. Runes prefer unowned runes and only stack up owned runes after all ten are owned. Each Rune Combo fires its Surge once per run.
+- **Audit round 1 (`js/game.js`, `js/art.js`):** shared `bossFractionalDamage`/`bossTransformDamage` helpers cover every boss damage path (element hits, burn ticks via `bossBurnTickRaw`, molten patches via `patchDamageAmount`/`patchDamageFx`/`finishPatchDamage`, Shield Wall reflection and Windrider dash); burn time holds during transform immunity; `allowPeerReplace` validates same-peer reconnects before `replaceStaleConn`, active PvP rooms answer `busy`, and PvE joins/names are checked before the old link is replaced. `clampObjToArena`, `getLocalPlayer`, `randomAlive` and `updateEnemies` avoid per-frame allocations; `drawArenaTint` caches gradients via `cachedGrad` and RGB parsing via `tintRgbCache`; weather and flame particle colours are precomputed. `tests/audit-r1.test.cjs` (6 tests) covers the regressions.
+
+## 19. Rounds 24 and 25 menu restyle
+
+- **Round 24:** the Option A home panel keeps the crest, title, tagline, red rule and facts, with the 500 px right panel carrying header icon buttons, SOLO SAGA / MULTIPLAYER cards, CURRENT SAGA save card, equal LEADERBOARD / HOW TO FIGHT actions, name field and Discord sign-in strip.
+- **Round 25:** setup, multiplayer and leaderboard use the VT323-only Iron & Ember restyle: class-colour cards, square gold LOCKED IN tag, red-picked difficulty buttons, flat multiplayer cards and square chips, join class picker, sticky ledger header, class-colour rows and 40 px phone targets; ids, ARIA roles, keyboard paths and gameplay are unchanged.

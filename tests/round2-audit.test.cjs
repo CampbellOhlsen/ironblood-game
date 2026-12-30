@@ -98,7 +98,6 @@ function loadGame() {
       }
     });
   }
-  const settingsStore = {};
   const IB = {
     W: 1280, H: 720, TAU: Math.PI * 2, GYS: 0.62,
     ARENA: { cx: 640, cy: 440, rx: 560, ry: 280 },
@@ -119,11 +118,6 @@ function loadGame() {
       hrimgrim: { color: '#f2c94c', mid: '#ffe07a', deep: '#b8861e', dark: '#5a4210', hot: '#fff6d0', smoke: '#8a7440', aura: '#ffd76a' },
       nidhogg: { color: '#9fce58', mid: '#c8ea7a', deep: '#5f7f24', dark: '#2f4012', hot: '#f4ffd0', smoke: '#5c6b3a', aura: '#b4dc66' }
     },
-    Settings: {
-      get(k, fb) { return k in settingsStore ? settingsStore[k] : fb; },
-      set(k, v) { settingsStore[k] = v; },
-      onChange() {}, beginSession() {}, isDevName() { return false; }
-    },
     Draw: {
       reducedMotion() { return false; }, chargeStateFor() { return null; },
       markerStyle() { return { color: '#ff5a32', hot: '#ffd27a', fill: 'rgba(255,90,50,.2)', tick: '#ffd27a' }; }
@@ -135,7 +129,7 @@ function loadGame() {
     BossArt: noopModule({}), BossTransform: noopModule({}), BossFx: noopModule({ drawRing() { return false; } }),
     ArenaArt: noopModule({}), FxArt: noopModule({}), Fx: noopModule({}),
     Leaderboard: undefined, Presence: noopModule({}), DiscordAuth: noopModule({ isConfigured() { return false; } }),
-    DevPanel: noopModule({ isOpen() { return false; } }), Tune: undefined
+    Tune: undefined
   };
   const timers = [];
   const win = {

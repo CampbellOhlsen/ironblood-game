@@ -217,7 +217,7 @@ test('round 8: storage cleared while open resets the menu save with a clear aler
 test('round 8: focus loss pauses solo/host fights and resets input; guest keeps playing; audio resumes', () => {
   const calls = [];
   const sandbox = loadFns(['pauseOnFocusLoss', 'onWindowBlur', 'onVisibilityChange', 'detailDocHidden', 'flushGuestNeutralInput', 'noteVisibleWake'], {
-    game: { state: 'playing' }, net: { mode: 'solo' }, devPanelOpen: () => false,
+    game: { state: 'playing' }, net: { mode: 'solo' },
     document: { visibilityState: 'hidden' },
     resetInput() { calls.push('reset'); }, pauseHostGame() { calls.push('pause'); }
   });
@@ -233,11 +233,7 @@ test('round 8: focus loss pauses solo/host fights and resets input; guest keeps 
   assert.deepEqual(calls, ['reset'], 'a guest never pauses the host fight');
   calls.length = 0;
   sandbox.game.state = 'playing'; sandbox.net.mode = 'solo';
-  sandbox.devPanelOpen = () => true;
-  sandbox.onWindowBlur();
-  assert.deepEqual(calls, ['reset'], 'a visible developer panel is not paused');
-  calls.length = 0;
-  sandbox.devPanelOpen = () => false; sandbox.document.visibilityState = 'visible';
+  sandbox.document.visibilityState = 'visible';
   sandbox.onVisibilityChange();
   assert.deepEqual(calls, [], 'visible tab does nothing');
 

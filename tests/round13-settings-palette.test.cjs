@@ -96,7 +96,7 @@ test('one settings button and one settings panel replace the loose SOUND, BLOOD,
   // FULLSCREEN stays outside the panel as before; room code and Discord sign-in stay in the menu.
   assert.match(html, /<button class="fullscreen-toggle hidden" id="fullscreenBtn" type="button" aria-label="Toggle fullscreen" title="Fullscreen" aria-pressed="false">/);
   assert.ok(html.indexOf('id="fullscreenBtn"') > html.indexOf('id="settingsBtn"') && html.indexOf('id="fullscreenBtn"') < html.indexOf('id="settingsOverlay"'), 'fullscreen button stays outside the settings panel');
-  assert.ok(html.includes('id="joinCode"') && html.indexOf('id="joinCode"') < html.indexOf('id="settingsOverlay"'), 'room key field stays in its screen');
+  assert.ok(html.includes('id="modeJoinCode"') && html.indexOf('id="modeJoinCode"') < html.indexOf('id="settingsOverlay"'), 'room key field stays in the multiplayer screen');
   assert.ok(html.indexOf('id="menuDiscordBtn"') < html.indexOf('id="settingsOverlay"'), 'Discord sign-in stays in the menu');
   // The panel owns the styled switches and sliders; the old loose-toggle styles are unused.
   assert.match(css, /\.settings-switch \{/);
@@ -133,7 +133,7 @@ test('the settings panel opens from the menu, from pause, and pauses a live run 
     activeKeyTag() { return 'body'; }
   };
   vm.createContext(ctx);
-  const names = ['settingsPanelOpen', 'hideSettingsPanel', 'openSettingsPanel', 'syncSettingsSoundPanel', 'closeSettingsPanel', 'handleSettingsKey', 'onSettingsScrimClick'];
+  const names = ['settingsPanelOpen', 'updateSettingsAria', 'hideSettingsPanel', 'openSettingsPanel', 'syncSettingsSoundPanel', 'closeSettingsPanel', 'handleSettingsKey', 'onSettingsScrimClick'];
   vm.runInContext(names.map(n => functionSource(n)).join('\n'), ctx);
 
   // Open from the main menu.
@@ -388,7 +388,11 @@ test('Iron & Ember palette is applied to every UI surface and retires #ff6a55 an
   const palette = ['#060404', '#0e0808', '#130c0c', '#0a0606', '#1c1212', '#46372d', '#8c8377', '#8f1418', '#b5382c', '#c4402f', '#d9c49b', '#efe2c6', '#b09e84', '#fff3da'];
   // Round 18 A6: approved gold boss-boon frame, glow and panel colours.
   const goldPalette = ['#a17a3a', '#d8ab5c', '#fff0bf', '#f0d08c', '#c79a4c', '#ffe6a8', '#b0853f', '#e3b866', '#fff6d4', '#f7d996', '#d4a552', '#ffedb6', '#241716', '#170f0f'];
-  const allowed = new Set(palette.concat(['#000000', '#080606', '#c9f08a', '#566b31', '#2a0d0c'], goldPalette)); // #080606 = approved glass bezel (round 14); last three = approved HUD difficulty chips (round 15)
+  // Round 23 Three Rails additions: TEMPER family #e3a55e, Art class slate #a9c4dc, muted open slot #8f7f6b.
+  // Round 25 screen restyle additions: class colours from the approved mockups,
+  // selected/idle card fills, chip/tag fills, row dividers and the Discord blue button.
+  const round25Palette = ['#d9b566', '#d16a38', '#c9655a', '#1a1214', '#1f1315', '#0e0708', '#2a1f19', '#5865f2', '#7983f5', '#4752c4', '#9aa2ff'];
+  const allowed = new Set(palette.concat(['#000000', '#080606', '#c9f08a', '#566b31', '#2a0d0c', '#e3a55e', '#a9c4dc', '#8f7f6b'], goldPalette, round25Palette)); // #080606 = approved glass bezel (round 14); last three = approved HUD difficulty chips (round 15)
   // All approved colours are present and CSS uses only these (plus #000 hard shadows).
   for (const hex of palette) assert.ok(css.toLowerCase().includes(hex), 'palette colour present in CSS: ' + hex);
   const cssHexes = Array.from(new Set((css.match(/#[0-9a-fA-F]{6}\b/g) || []).map(h => h.toLowerCase())));
@@ -412,7 +416,7 @@ test('Iron & Ember palette is applied to every UI surface and retires #ff6a55 an
     assert.ok(/^\s*(border(?:-[a-z]+)*|outline(?:-[a-z]+)*|box-shadow)\s*:\s*[^;{}]*$/i.test(decl), 'c4402f only in border/outline contexts: ' + decl.trim().slice(0, 80));
   }
   // #ff6a55 and #e0705a are retired from every UI file, excluding per-boon colours and sprite/art files.
-  const uiFiles = ['index.html', 'style.css', 'manifest.webmanifest', 'js/audio.js', 'js/core.js', 'js/devpanel.js', 'js/discord.js', 'js/game.js', 'js/leaderboard.js', 'js/namefilter.js', 'js/presence.js', 'js/settings.js'];
+  const uiFiles = ['index.html', 'style.css', 'manifest.webmanifest', 'js/audio.js', 'js/core.js', 'js/discord.js', 'js/game.js', 'js/leaderboard.js', 'js/namefilter.js', 'js/presence.js', 'js/settings.js'];
   const artFiles = ['js/arenaart.js', 'js/art.js', 'js/bossart.js', 'js/bosstransform.js', 'js/enemyart.js', 'js/enemysprites.js', 'js/fxart.js', 'js/sprites.js'];
   const boonsBlock = /const UPGRADES = \[[\s\S]*?\n\];/.exec(game);
   assert.ok(boonsBlock, 'per-boon colour block found');

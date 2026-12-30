@@ -785,7 +785,8 @@ test('Shield Wall reflects 15% of a blocked hit and Riposte Master parries witho
   let killed = 0;
   const sw = load(['shieldWallReady', 'shieldWallCanHitBoss', 'nearestReflectEnemy', 'reflectEnemyHit', 'reflectBossHit', 'shieldWallReflect'], {
     enemies, boss, GYS: 0.55, addFloating() {}, recordPlayerDamage: (p, d) => reflected.push(d),
-    killEnemy() { killed++; }, killBoss() {}, checkPhase() {}
+    killEnemy() { killed++; }, killBoss() {}, checkPhase() {},
+    bossTfImmune: () => false, bossTransformDamage: (b, d) => Math.max(1, Math.round(d))
   });
   const p = { stats: { syn: { shieldWall: true } } };
   sw.shieldWallReflect(p, 100, 0, 0, { cat: 'melee' });
@@ -845,7 +846,8 @@ test('Windrider makes a dash damage foes and the boss once per dash', () => {
   const hits = [];
   const wr = load(['shieldWallCanHitBoss', 'dashPassEnemies', 'dashPassBoss', 'dashPassThrough'], {
     enemies, boss, GYS: 0.55, recordPlayerDamage: (p, d) => hits.push(d), addFloating() {},
-    killEnemy() {}, killBoss() {}, checkPhase() {}, dashPassDamage: () => 30
+    killEnemy() {}, killBoss() {}, checkPhase() {}, dashPassDamage: () => 30,
+    bossTfImmune: () => false, bossTransformDamage: (b, d) => Math.max(1, Math.round(d))
   });
   const p = { x: 100, y: 100, netIsRemote: false, stats: { syn: { windrider: true } }, dashHitIds: {} };
   wr.dashPassThrough(p);

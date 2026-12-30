@@ -339,14 +339,29 @@ test('round 9: duplicate/out-of-order packets are dropped and a same-peer reconn
     onPvpGuestLeft() { throw new Error('not a duel'); }
   });
   linkCtx.registerHostConn(newConn);
-  assert.equal(oldConn.closed, 1, 'stale connection is closed');
-  assert.deepEqual(removed, [{ name: 'OLD' }], 'stale player is removed before the fresh link joins');
+  assert.equal(oldConn.closed, 0, 'the old link stays live until the replacement join is validated');
+  assert.deepEqual(removed, [], 'a replacement link alone cannot evict the raid player');
   const entry = linkCtx.net.conns.get('peer1');
-  assert.equal(entry.conn, newConn);
-  assert.equal(entry.player, null);
-  assert.equal(entry.lastSeen, 123);
-  linkCtx.onHostConnClosed(oldConn);
-  assert.equal(linkCtx.net.conns.get('peer1').conn, newConn, 'late close from the old link cannot drop the new one');
+  assert.equal(entry.conn, oldConn);
+  assert.deepEqual(entry.player, { name: 'OLD' });
+  const replacementCalls = [], added = [];
+  const replaceCtx = loadFns(['hostHandleJoin', 'allowPeerReplace'], {
+    net: { mode: 'host', pvp: false, conns: linkCtx.net.conns },
+    game: { state: 'playing' },
+    safeSend() {}, closeConnSoon() {},
+    defaultPlayerName() { return 'BJORN'; },
+    resolveRoomName() { return { name: 'RUNE', rejected: false }; },
+    rejectGuestName() { throw new Error('valid name must not be rejected'); },
+    replaceStaleConn(c, e) { replacementCalls.push([c.peer, e.conn]); },
+    refuseHostJoin() { return false; },
+    nextFreeSlot() { return 1; },
+    addGuestPlayer() { added.push('added'); }
+  });
+  replaceCtx.hostHandleJoin(newConn, { t: 'join', name: 'RUNE', cl: 'bjorn' }, entry);
+  assert.deepEqual(replacementCalls, [['peer1', oldConn]], 'a validated join replaces the old link');
+  assert.deepEqual(added, ['added']);
+  linkCtx.onHostConnClosed(newConn);
+  assert.equal(linkCtx.net.conns.get('peer1').conn, oldConn, 'late close from an unjoined replacement cannot drop the old link');
 
   const welcomes = [];
   const joins = [];

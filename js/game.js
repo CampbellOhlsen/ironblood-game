@@ -1769,13 +1769,24 @@ const isOnline = () => net.mode === 'host' || net.mode === 'guest';
 
 function getLocalPlayer() {
   if (!players.length) return null;
-  if (net.mode === 'guest') return players.find(p => p.netId === net.myId) || players[0];
+  if (net.mode !== 'guest') return players[0];
+  for (const p of players) if (p.netId === net.myId) return p;
   return players[0];
 }
 function alivePlayers() { return players.filter(p => !p.dead); }
 /** True when at least one player is alive. No array allocation. */
 function anyAlive() { for (const p of players) if (!p.dead) return true; return false; }
-function randomAlive() { const a = alivePlayers(); return a.length ? a[Math.floor(Math.random() * a.length)] : null; }
+function randomAlive() {
+  let n = 0;
+  for (const p of players) if (!p.dead) n++;
+  if (!n) return null;
+  let k = Math.floor(Math.random() * n);
+  for (const p of players) {
+    if (p.dead) continue;
+    if (k-- === 0) return p;
+  }
+  return null;
+}
 function nearestAlive(x, y) {
   let best = null, bd = 1e9;
   for (const p of players) {
@@ -1890,9 +1901,13 @@ function clampPointToArena(x, y, margin) {
   return { x, y, hit: false };
 }
 function clampObjToArena(obj, margin) {
-  const p = clampPointToArena(obj.x, obj.y, margin);
-  obj.x = p.x; obj.y = p.y;
-  return p.hit;
+  const rx = ARENA.rx - margin, ry = ARENA.ry - margin * .72;
+  const nx = (obj.x - ARENA.cx) / rx, ny = (obj.y - ARENA.cy) / ry;
+  const l = Math.hypot(nx, ny);
+  if (l <= 1) return false;
+  obj.x = ARENA.cx + nx / l * rx;
+  obj.y = ARENA.cy + ny / l * ry;
+  return true;
 }
 /* ---- attack areas match their ground indicators exactly ----
    Each test uses the player's foot point (p.x, p.y) and the exact shape
@@ -2283,7 +2298,10 @@ function updateEnemy(e, dt) {
 }
 
 function updateEnemies(dt) {
-  for (const e of enemies.slice()) if (e && !e._killed) updateEnemy(e, dt);
+  for (let i = enemies.length - 1; i >= 0; i--) {
+    const e = enemies[i];
+    if (e && !e._killed) updateEnemy(e, dt);
+  }
 }
 function stageWaveDelay() {
   return ((game.stageWave || 0) === 0 ? .8 : .9) * Math.max(.05, tuneNum('spawn.timing', 1));
@@ -2453,17 +2471,22 @@ function bossTfImmune(b) {
   return b.phase === 2 && b.state === 'cast' && b.act === 'rage';
 }
 function bossTfHpFloor(b) { return Math.max(1, Math.floor(b.maxHp * .5)); }
-// Damage the transformed boss takes (all melee, charged hits and boon damage
-// go through this function). Returns 0 while the boss is immune.
-function bossTransformDamage(b, raw) {
-  if (bossTfImmune(b)) return 0;
+// Fractional boss damage after the phase-2 0.75x multiplier and the phase-1
+// 50% floor. Damage-over-time ticks use this without per-tick rounding.
+function bossFractionalDamage(b, raw) {
   let dmg = bossTfActive(b) ? raw * BOSS_TRANSFORM_TAKEN_MUL : raw;
   if (b.phase === 1) {
     // The hit that reaches 50% can only take the boss down to the threshold,
     // so a burst of charged hits cannot skip or kill through the phase change.
     dmg = Math.min(dmg, Math.max(0, b.hp - bossTfHpFloor(b)));
   }
-  return Math.max(b.phase === 1 ? 0 : 1, Math.round(dmg));
+  return Math.max(0, dmg);
+}
+// Damage the transformed boss takes (all melee, charged hits and boon damage
+// go through this function). Returns 0 while the boss is immune.
+function bossTransformDamage(b, raw) {
+  if (bossTfImmune(b)) return 0;
+  return Math.max(b.phase === 1 ? 0 : 1, Math.round(bossFractionalDamage(b, raw)));
 }
 function bossTransformImmuneHit(b) {
   if (game.time - (b.tfBlockT == null ? -9 : b.tfBlockT) > .4) {
@@ -2636,20 +2659,27 @@ function tickEnemyBurn(e, dt) {
   burnTickFx(e, raw);
   return e.hp <= 0;
 }
-function tickBossBurn(b, dt) {
-  if (!b || !(b.burnT > 0) || b.hp <= 0) return false;
+function bossBurnTickRaw(b, dt) {
+  // Burn time holds during the transformation immunity window.
+  if (bossTfImmune(b)) return 0;
   const stacks = Math.min(BURN_MAX, b.burnStacks || 1);
   const step = Math.min(dt, b.burnT);
   b.burnT -= dt;
   if (b.burnT <= 0) { b.burnT = 0; b.burnStacks = 0; }
-  if (bossTfImmune(b)) return false;
-  const raw = stacks * (b.burnDps || BURN_DPS) * step * quagmireDamageMul(b);
+  return stacks * (b.burnDps || BURN_DPS) * step * quagmireDamageMul(b);
+}
+function tickBossBurn(b, dt) {
+  if (!b || !(b.burnT > 0) || b.hp <= 0) return false;
+  const dmg = bossFractionalDamage(b, bossBurnTickRaw(b, dt));
+  if (dmg <= 0) return false;
   const hp0 = b.hp;
-  b.hp = Math.max(0, b.hp - raw);
-  recordPlayerDamage(b.burnOwner, Math.min(raw, hp0));
-  scaldingMistHeal(b.burnOwner, raw);
-  burnTickFx(b, raw);
-  return b.hp <= 0;
+  b.hp = Math.max(0, b.hp - dmg);
+  recordPlayerDamage(b.burnOwner, Math.min(dmg, hp0));
+  scaldingMistHeal(b.burnOwner, dmg);
+  burnTickFx(b, dmg);
+  if (b.hp <= 0) return true;
+  checkPhase(b);
+  return false;
 }
 
 function elementTargetHittable(target) {
@@ -2659,7 +2689,9 @@ function elementTargetHittable(target) {
 }
 function dealElementDamage(p, target, isBoss, raw) {
   if (!elementTargetHittable(target)) return 0;
-  const dmg = Math.max(1, Math.round(raw * quagmireDamageMul(target)));
+  const scaled = raw * quagmireDamageMul(target);
+  const dmg = targetIsBoss(target) ? bossTransformDamage(target, scaled) : Math.max(1, Math.round(scaled));
+  if (dmg <= 0) { if (targetIsBoss(target)) checkPhase(target); return 0; }
   const hp0 = target.hp;
   target.hp = Math.max(0, target.hp - dmg);
   recordPlayerDamage(p, Math.min(dmg, hp0));
@@ -3107,19 +3139,32 @@ function patchTargets(x, y, r) {
   patchBossCandidate(x, y, r, out);
   return out;
 }
+function patchDamageAmount(en, raw) {
+  if (!en.boss) return raw;
+  if (bossTfImmune(en.t)) return 0;
+  return bossFractionalDamage(en.t, raw);
+}
+function patchDamageFx(t, dmg, isBoss) {
+  t._moltenAcc = (t._moltenAcc || 0) + dmg;
+  if (t._moltenAcc < 8) return;
+  t._moltenAcc -= 8;
+  addFloating(t.x, t.y - (isBoss ? 166 : 100), '-8', '#e8612e', 19, 700, .5);
+}
+function finishPatchDamage(en, t) {
+  if (t.hp <= 0) { if (en.boss) killBoss(); else killEnemy(t); }
+  else if (en.boss) checkPhase(t);
+}
 function damagePatchTarget(patch, en, raw) {
   const t = en.t;
   if (t.hp <= 0) return;
+  const dmg = patchDamageAmount(en, raw);
+  if (dmg <= 0) { if (en.boss) checkPhase(t); return; }
   const hp0 = t.hp;
-  t.hp = Math.max(0, t.hp - raw);
-  recordPlayerDamage(patch.owner, Math.min(raw, hp0));
+  t.hp = Math.max(0, t.hp - dmg);
+  recordPlayerDamage(patch.owner, Math.min(dmg, hp0));
   recordElementHit(patch.owner, t);
-  t._moltenAcc = (t._moltenAcc || 0) + raw;
-  if (t._moltenAcc >= 8) {
-    t._moltenAcc -= 8;
-    addFloating(t.x, t.y - (en.boss ? 166 : 100), '-8', '#e8612e', 19, 700, .5);
-  }
-  if (t.hp <= 0) { if (en.boss) killBoss(); else killEnemy(t); }
+  patchDamageFx(t, dmg, en.boss);
+  finishPatchDamage(en, t);
 }
 function stepIcePatch(patch, dt) {
   for (const en of patchTargets(patch.x, patch.y, patch.r)) applyChill(patch.owner, en.t, 2);
@@ -5135,7 +5180,7 @@ function nearestReflectEnemy(sx, sy) {
   return enemy;
 }
 function shieldWallCanHitBoss() {
-  return !!(boss && boss.state !== 'dying' && boss.state !== 'intro');
+  return !!(boss && boss.state !== 'dying' && boss.state !== 'intro' && !bossTfImmune(boss));
 }
 function reflectEnemyHit(p, enemy, dmg) {
   addFloating(enemy.x, enemy.y - 126, `SHIELD WALL -${dmg}`, '#9fd8ff', 26);
@@ -5145,9 +5190,11 @@ function reflectEnemyHit(p, enemy, dmg) {
   if (enemy.hp <= 0) killEnemy(enemy);
 }
 function reflectBossHit(p, dmg) {
-  addFloating(boss.x, Math.max(200, boss.y - 150), `SHIELD WALL -${dmg}`, '#9fd8ff', 28);
-  const dealt = Math.min(dmg, boss.hp);
-  boss.hp = Math.max(0, boss.hp - dmg);
+  const finalDmg = bossTransformDamage(boss, dmg);
+  if (finalDmg <= 0) { checkPhase(boss); return; }
+  addFloating(boss.x, Math.max(200, boss.y - 150), `SHIELD WALL -${finalDmg}`, '#9fd8ff', 28);
+  const dealt = Math.min(finalDmg, boss.hp);
+  boss.hp = Math.max(0, boss.hp - finalDmg);
   recordPlayerDamage(p, dealt);
   if (boss.hp <= 0) killBoss();
   else checkPhase(boss);
@@ -8033,8 +8080,9 @@ function dashPassBoss(p, base) {
   if (!p.dashHitIds) p.dashHitIds = {};
   if (!boss || p.dashHitIds.boss || !shieldWallCanHitBoss()) return;
   if (Math.hypot(boss.x - p.x, (boss.y - p.y) / GYS) >= boss.radius + 28) return;
+  const dmg = bossTransformDamage(boss, Math.max(1, base));
+  if (dmg <= 0) { checkPhase(boss); return; }
   p.dashHitIds.boss = 1;
-  const dmg = Math.max(1, base);
   const dealt = Math.min(dmg, boss.hp);
   boss.hp = Math.max(0, boss.hp - dmg);
   recordPlayerDamage(p, dealt);
@@ -10191,12 +10239,18 @@ function nextFreeSlot() {
 function registerHostConn(conn) {
   if (net.mode !== 'host') { try { conn.close(); } catch (e) { /* ignore */ } return; }
   const existing = net.conns.get(conn.peer);
-  // A fresh connection from the same peer replaces the stale one so a fast
-  // reconnect is not rejected while the old socket is still closing.
-  if (existing && existing.conn !== conn) replaceStaleConn(conn, existing);
+  if (existing && existing.conn !== conn) {
+    // A live peer cannot take over an active PvP room. For PvE, keep the old
+    // link and player until the replacement join passes name validation.
+    if (net.pvp && game.state !== 'lobby') {
+      safeSend(conn, { t: 'busy', pv: 1 });
+      closeConnSoon(conn, 160);
+    }
+    return;
+  }
   const now = performance.now();
-  if (!net.conns.has(conn.peer)) net.conns.set(conn.peer, { conn, player: null, lastSeen: now });
-  else net.conns.get(conn.peer).lastSeen = now;
+  if (!existing) net.conns.set(conn.peer, { conn, player: null, lastSeen: now });
+  else existing.lastSeen = now;
 }
 function handleHostConnection(conn) {
   conn.on('open', () => registerHostConn(conn));
@@ -10272,10 +10326,21 @@ function addGuestPlayer(conn, data, slot, joinRes) {
   resendWelcome(conn, p);
   onGuestJoined(p, slot);
 }
+function allowPeerReplace(conn, data, entry) {
+  if (net.pvp && game.state !== 'lobby') { safeSend(conn, { t: 'busy', pv: 1 }); closeConnSoon(conn, 160); return false; }
+  if (!entry.player) return true;
+  const checkName = resolveRoomName(data.name, defaultPlayerName(entry.player.slot, data.cl));
+  if (checkName.rejected) { rejectGuestName(conn, true); return false; }
+  return true;
+}
 function hostHandleJoin(conn, data, entry) {
   if (entry && entry.conn === conn && entry.player) { resendWelcome(conn, entry.player); return; }
-  // a fresh connection replaces a stale one from the same peer
-  if (entry && entry.conn !== conn) replaceStaleConn(conn, entry);
+  // A fresh connection from the same peer is validated before it replaces
+  // the old link, so a bad join can never evict a live raid player.
+  if (entry && entry.conn !== conn) {
+    if (!allowPeerReplace(conn, data, entry)) return;
+    replaceStaleConn(conn, entry);
+  }
   if (refuseHostJoin(conn)) return;
   const slot = nextFreeSlot();
   // Empty field: use the default class name. Blocked names are refused.
