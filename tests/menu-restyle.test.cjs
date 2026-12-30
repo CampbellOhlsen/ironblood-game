@@ -144,7 +144,7 @@ test('setup copy switches between solo and multiplayer and keeps the existing st
   assert.equal(elements.menuSetupKickerEl.textContent, 'SOLO SAGA');
   assert.equal(elements.menuSetupTitleEl.textContent, 'FORGE YOUR VIKING');
   assert.equal(elements.startBtn.classList.contains('hidden'), false);
-  assert.equal(elements.multiplayerBtn.classList.contains('hidden'), true);
+  assert.equal(elements.multiplayerBtn.classList.contains('hidden'), false, 'MULTIPLAYER sits beside BEGIN in solo setup');
   assert.equal(elements.replayBoxEl.classList.contains('hidden'), false);
   ctx.onMenuModeClick({ target: { closest: () => ({ getAttribute: () => 'multiplayer' }) } });
   assert.equal(elements.menuSetupKickerEl.textContent, 'MULTIPLAYER');

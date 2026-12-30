@@ -150,7 +150,7 @@ test('menu asks for mode first, then class and difficulty for solo and multiplay
   ctx.onMenuModeClick({ target: { closest: () => ({ getAttribute: () => 'solo' }) } });
   assert.equal(els.menuSetupEl.classList.contains('hidden'), false, 'class and difficulty appear after solo');
   assert.equal(els.startBtn.classList.contains('hidden'), false);
-  assert.equal(els.multiplayerBtn.classList.contains('hidden'), true);
+  assert.equal(els.multiplayerBtn.classList.contains('hidden'), false, 'MULTIPLAYER sits beside BEGIN in solo setup');
   assert.equal(els.replayBoxEl.classList.contains('hidden'), false, 'replay box under solo only');
   assert.equal(els.soloModeBtn.classList.contains('on'), true);
   assert.match(els.menuModeHintEl.textContent, /Press BEGIN THE SAGA/);

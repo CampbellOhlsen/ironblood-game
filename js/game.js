@@ -8949,7 +8949,7 @@ function syncMenuModeUi() {
   setModeBtn(soloModeBtn, mode === 'solo');
   setModeBtn(multiModeBtn, mode === 'multiplayer');
   if (startBtn) startBtn.classList.toggle('hidden', mode !== 'solo');
-  if (multiplayerBtn) multiplayerBtn.classList.toggle('hidden', mode !== 'multiplayer');
+  if (multiplayerBtn) multiplayerBtn.classList.toggle('hidden', !mode);
   if (replayBoxEl) replayBoxEl.classList.toggle('hidden', !replayBoxVisible(mode));
   if (menuModeHintEl) menuModeHintEl.textContent = menuModeHintText(mode);
   if (pressHintEl) pressHintEl.textContent = menuPressHintText(mode);
@@ -9622,11 +9622,12 @@ function runRowHtml(r, i, highlightId) {
   const partyHtml = isParty ? runPartyHtml(party) : '';
   const mineCls = mine ? ' mine' : '';
   const mineAria = mine ? ' aria-current="true"' : '';
+  const clsAttr = isParty ? '' : ` data-cls="${escapeHtml(cls.id)}"`;
   return `<div class="lb-entry${mineCls}" role="listitem"${mineAria}>` +
     `<div class="lb-row">` +
     `<span class="lb-rank">${i + 1}</span>` +
     nameCell +
-    `<span class="lb-class">${escapeHtml(clsCell)}</span>` +
+    `<span class="lb-class"${clsAttr}>${escapeHtml(clsCell)}</span>` +
     `<span class="lb-cycle">${Math.max(1, Math.floor(finiteOr(r.cycle, 1)))}</span>` +
     `<span class="lb-diff" data-diff="${diff.id}">${escapeHtml(diff.label)}</span>` +
     `<span class="lb-score">${formatScore(r.score)}</span>` +
