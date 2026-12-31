@@ -161,50 +161,44 @@ function waveHarness(opts) {
   const region = sliceBetween(game, 'function stageEnemySpot(i) {', 'function updateStage(dt) {');
   const update = sliceBetween(game, 'function updateStage(dt) {', '/* Start one pre-boss wave');
   vm.runInContext('var enemies = [], projectiles = [], telegraphs = [], rings = [];\n' + region + '\n' + update +
-    '\nglobalThis.__w = { spawnStageEnemies, spawnStageScheduledFoe, stageSpawnTick, stageWavePending, updateStage, stageSpawnGapNow, get enemies() { return enemies; }, set enemies(v) { enemies = v; } };', ctx);
+    '\nglobalThis.__w = { spawnStageEnemies, spawnStageScheduledFoe, stageSpawnTick, stageWavePending, updateStage, get enemies() { return enemies; }, set enemies(v) { enemies = v; } };', ctx);
   return { ctx, g, players, ended, w: ctx.__w };
 }
 
-test('B: killing foes one at a time still respawns at the wave normal gap until the quota is spent', () => {
+test('B: killing foes one at a time refills the live cap at once until the quota is spent', () => {
   const h = waveHarness({ cycle: 1 });
   const { g, w } = h;
   w.spawnStageEnemies(0, 0);
   const spec = Core.stageWaveSpec(1, 1, 0);
-  const gap = w.stageSpawnGapNow();
   assert.ok(spec.respawnCap > 0);
   assert.equal(g.stageRespawnsLeft, spec.respawnCap);
-  // Isolate the replacement pool from the timed reinforcement pool.
+  // Isolate the replacement reserve from the scheduled reserve.
   g.stageScheduledLeft = 0;
   w.enemies = [];
-  g.stageSpawnT = gap;
   assert.equal(w.stageWavePending(), true, 'replacements still pending after the arena is cleared');
-
-  const dt = 0.01;
-  const spawnTimes = [];
-  let time = 0, guard = 0;
-  while (g.stageRespawnsLeft > 0 && guard++ < 5000) {
-    time += dt;
-    w.stageSpawnTick(dt);
-    while (w.enemies.length > 0) {
-      // Kill one foe at a time, immediately after it spawns.
-      spawnTimes.push(time);
-      w.enemies.shift();
-      assert.equal(w.stageWavePending(), g.stageRespawnsLeft > 0, 'pending tracks the remaining replacement quota');
-    }
+  const cap = Core.STAGE_LIVE_CAP;
+  w.stageSpawnTick(0.01);
+  assert.equal(w.enemies.length, Math.min(cap, spec.respawnCap), 'all free slots fill at once');
+  let spawned = w.enemies.length;
+  let guard = 0;
+  while (g.stageRespawnsLeft > 0 && guard++ < 100) {
+    const before = w.enemies.length;
+    w.enemies.shift();
+    w.stageSpawnTick(0.01);
+    assert.equal(w.enemies.length, before, 'one kill refills one slot on the next tick');
+    spawned++;
   }
-  assert.equal(spawnTimes.length, spec.respawnCap, 'every replacement in the cap is used');
+  assert.equal(spawned, spec.respawnCap, 'every replacement in the cap is used');
   assert.equal(g.stageRespawnsLeft, 0);
-  assert.equal(w.enemies.length, 0);
-  assert.equal(w.stageWavePending(), false, 'wave can clear once all quotas are spent');
-  assert.ok(spawnTimes[0] >= gap - 1e-9 && spawnTimes[0] <= gap + dt + 1e-9, 'first replacement arrives after the normal gap');
-  for (let i = 1; i < spawnTimes.length; i++) {
-    const delta = spawnTimes[i] - spawnTimes[i - 1];
-    assert.ok(Math.abs(delta - gap) <= dt + 1e-9, 'spawn ' + i + ' keeps the normal wave gap (' + delta.toFixed(3) + ' vs ' + gap.toFixed(3) + ')');
-  }
-  // A kill itself no longer spawns an instant replacement: killEnemy only
-  // counts the kill and leaves the timed quota to stageSpawnTick.
+  assert.equal(w.stageWavePending(), false, 'wave can clear once all reserve is spent');
+  const atCap = w.enemies.length;
+  w.enemies.shift();
+  w.stageSpawnTick(0.01);
+  assert.equal(w.enemies.length, atCap - 1, 'no refill after the reserve is spent');
+  // Kills themselves only count progress; stageSpawnTick does the refill.
   assert.doesNotMatch(functionSource('killEnemy', game), /maybeRespawnStageFoe/);
-  assert.match(functionSource('stageSpawnTick', game), /spawnStageScheduledFoe\(\);/);
+  assert.match(functionSource('killEnemy', game), /game\.stageKilled = Math\.min/);
+  assert.match(functionSource('stageSpawnTick', game), /while \(enemies\.length < cap/);
 });
 
 test('C: one shared 0.85 scale covers sprites, hit radii, reach, projectiles, slams, breath, rings and markers', () => {

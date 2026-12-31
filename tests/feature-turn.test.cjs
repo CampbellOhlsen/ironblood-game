@@ -343,7 +343,7 @@ test('enemy waves carry extra respawns with a cap and safe placement', () => {
   assert.equal(mk.game.stageTotal, spec0.count);
   assert.equal(mk.game.stageRespawnsLeft, r0);
   assert.equal(mk.game.stageScheduledLeft, spec0.scheduled);
-  assert.equal(mk.game.stageSpawnT, spec0.firstSpawn);
+  assert.equal(Core.stageWaveSpec(1, 1, 0).firstSpawn, spec0.firstSpawn, 'spec keeps its timing fields for compatibility');
   mk.spawnStageEnemies(0, 1);
   assert.equal(mk.enemies.length, spec1.count);
   assert.equal(mk.game.stageRespawnsLeft, r1);

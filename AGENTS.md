@@ -80,7 +80,7 @@ End by confirming the file is at the project root and that it applies to all gam
 
 ## IRONBLOOD code facts
 - Shared fighter scale: `Core.FIGHTER_SCALE = 0.85`; `js/game.js` uses the named `FIGHTER_SCALE` constant, and `art.js`/`sprites.js`/`enemyart.js` read `IB.Core.FIGHTER_SCALE` (fallback 0.85).
-- Stage waves: `Core.stageWaveSpec` / `stageWaveRespawns` / `stageWaveSpawnGap` define totals, caps and gaps; opening, timed and replacement spawns all share one host timer and gap, with replacements spent after the scheduled pool. Kills do not spawn an instant foe.
+- Stage waves: `Core.stageWaveSpec` / `stageWaveRespawns` / `stageLiveCap` define totals, caps and opening groups. Opening plus one shared reserve (`scheduled + respawns`) spawn through `stageSpawnTick`, which fills every free slot up to the wave live cap immediately with no spawn gap: one kill refills one slot on the next update, and a multi-kill or wave start fills all open slots at once. The timed pool is folded into that reserve; the wave clears only when the reserve is spent and no foes are alive.
 - Boss stagger rule: regular hits never cancel, stagger or freeze a running boss attack; damage and hit flash still land. Regular foes cancel on knockback; only boss death clears pending boss projectiles, telegraphs and rings.
 - Entrance timing: stage foes about 0.55 s, bosses about 1.35 s, immune and harmless during spawn-in; host snapshot `ai`/`aif` keeps co-op in sync.
 - All 12 named synergies and their stack counts are listed in `README.md` and `docs/API.md`; keep those lists, the wave table in `docs/API.md` and these facts in sync with the code.

@@ -596,7 +596,7 @@ test('the live wave planner fits the raised opening and live cap and the game us
     assert.equal(full.length, 15, 'fifteen live foes fit at boss ' + (b + 1));
   }
   assert.match(game, /function stageLiveCapNow\(\) \{ return Core\.stageLiveCap \? Core\.stageLiveCap\(game\.roundIndex\) : Core\.STAGE_LIVE_CAP; \}/);
-  assert.match(functionSource('stageSpawnTick', game), /if \(enemies\.length >= stageLiveCapNow\(\)\) \{ game\.stageSpawnT = 0; return; \}/);
+  assert.match(functionSource('stageSpawnTick', game), /const cap = stageLiveCapNow\(\);[\s\S]*?while \(enemies\.length < cap/);
   // Every wave spec call passes the current boss index.
   assert.match(functionSource('stageScheduledSpec', game), /Core\.stageWaveSpec\(game\.cycle \|\| 1, players\.length \|\| 1, stageWaveIdNow\(\), game\.roundIndex\)/);
   assert.match(functionSource('spawnStageEnemies', game), /Core\.stageWaveSpec\(game\.cycle \|\| 1, players\.length \|\| 1, wv, index\)/);

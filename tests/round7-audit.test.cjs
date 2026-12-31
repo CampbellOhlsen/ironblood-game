@@ -1,7 +1,7 @@
 'use strict';
 
 // Round 7 audit regressions: dead stage-respawn and boss-cancel helpers removed,
-// one named fighter scale constant, safe/cheap stage spawn timer guards, and
+// one named fighter scale constant, safe/cheap stage spawn guards, and
 // documentation kept in step with the code.
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -89,7 +89,13 @@ function timerSandbox(extra) {
     net: { pvp: false, mode: 'solo', guest: false },
     stageSpawnGapNow: () => 1,
     stageLiveCapNow: () => 6,
-    spawnStageScheduledFoe: () => { calls.push(1); return {}; }
+    spawnStageScheduledFoe() {
+      calls.push(1);
+      if ((ctx.game.stageScheduledLeft || 0) > 0) ctx.game.stageScheduledLeft -= 1;
+      else if ((ctx.game.stageRespawnsLeft || 0) > 0) ctx.game.stageRespawnsLeft -= 1;
+      ctx.enemies.push({});
+      return {};
+    }
   }, extra || {});
   vm.createContext(ctx);
   const code = ['stageSpawnQuotaLeft', 'stageSpawnAllowed', 'stageSpawnTick'].map(functionSource).join('\n');
@@ -115,8 +121,9 @@ test('round 7: stageSpawnTick is a cheap no-op with no quota and never spawns fo
 
   const active = timerSandbox({});
   active.ctx.stageSpawnTick(10);
-  assert.equal(active.calls.length, 1, 'active host spends the timer once');
-  assert.equal(active.ctx.game.stageSpawnT, 1, 'timer resets to the wave gap after a spawn');
+  assert.equal(active.calls.length, 2, 'active host fills every free slot up to the quota');
+  assert.equal(active.ctx.game.stageRespawnsLeft, 0, 'reserve is spent');
+  assert.equal(active.ctx.enemies.length, 2, 'two free slots filled at once');
 });
 
 test('round 7: docs match the code for scale, wave timing, boss rule, entrance timing and synergies', () => {
@@ -127,9 +134,9 @@ test('round 7: docs match the code for scale, wave timing, boss rule, entrance t
   assert.match(readme, /Grindstone Fury/);
   assert.doesNotMatch(readme, /kill-triggered replacement/i);
   assert.doesNotMatch(readme, /a replacement after each kill/i);
-  assert.match(readme, /shared .*timer|shared spawn timer|timed replacement/i);
+  assert.match(readme, /every free slot|fills every free slot|live cap/i);
   assert.match(apiDocs, /FIGHTER_SCALE/);
-  assert.match(apiDocs, /scheduled pool is spent first, then the replacement quota/);
+  assert.match(apiDocs, /folded into one shared reserve|shared reserve/i);
   assert.match(apiDocs, /boss/i);
   assert.match(apiDocs, /entrance active flag/);
   assert.match(apiDocs, /synergy|Synergies/);

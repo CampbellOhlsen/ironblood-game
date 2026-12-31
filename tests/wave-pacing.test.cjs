@@ -1,8 +1,8 @@
 'use strict';
 
-// Round 10 longer non-boss waves: fixed totals, staged timed reinforcements,
-// timed replacements using the shared wave gap with a higher cap, run ramp, live cap, safe
-// placement and unchanged boss/difficulty/class scaling.
+// Round 10 longer non-boss waves: fixed totals, immediate refill to the live
+// cap from the shared reserve, run ramp, live cap, safe placement and
+// unchanged boss/difficulty/class scaling.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -52,7 +52,7 @@ function harness(opts) {
   const region = sliceBetween(game, 'function stageEnemySpot(i) {', 'function updateStage(dt) {');
   const update = sliceBetween(game, 'function updateStage(dt) {', '/* Start one pre-boss wave');
   vm.runInContext('var enemies = [], projectiles = [], telegraphs = [], rings = [];\n' + region + '\n' + update +
-    '\nglobalThis.__w = { spawnStageEnemies, spawnStageScheduledFoe, stageSpawnTick, stageSpawnGapNow, stageWavePending, updateStage, get enemies() { return enemies; }, set enemies(v) { enemies = v; } };', ctx);
+    '\nglobalThis.__w = { spawnStageEnemies, spawnStageScheduledFoe, stageSpawnTick, stageWavePending, updateStage, get enemies() { return enemies; }, set enemies(v) { enemies = v; } };', ctx);
   return { ctx, g, players, ended, w: ctx.__w };
 }
 
@@ -128,7 +128,6 @@ test('replacement quota is fed by the shared wave timer up to the higher cap, th
   // Isolate the replacement pool from timed reinforcements.
   g.stageScheduledLeft = 0;
   w.enemies = [];
-  g.stageSpawnT = 0;
   let replacements = 0;
   let guard = 0;
   while (g.stageRespawnsLeft > 0 && guard++ < 5000) {
@@ -152,7 +151,6 @@ test('replacement quota is fed by the shared wave timer up to the higher cap, th
   assert.equal(g.stageRespawnsLeft, 9);
   g.stageScheduledLeft = 0;
   w.enemies = [];
-  g.stageSpawnT = 0;
   let wave2Reps = 0;
   guard = 0;
   while (g.stageRespawnsLeft > 0 && guard++ < 5000) {
@@ -163,64 +161,42 @@ test('replacement quota is fed by the shared wave timer up to the higher cap, th
   assert.equal(g.stageTotal, Core.stageWaveSpec(1, 1, 2).count + 9);
 });
 
-test('timed reinforcements arrive over the wave, respect the live cap and the fixed total ends the wave', () => {
+test('the reserve fills every free slot to the live cap at once, then waits for slots', () => {
   const { g, w } = harness({ cycle: 1 });
   w.spawnStageEnemies(0, 0);
   const spec = Core.stageWaveSpec(1, 1, 0);
   assert.equal(w.enemies.length, 3);
   assert.equal(g.stageScheduledLeft, spec.scheduled);
-  assert.ok(spec.firstSpawn > 1, 'first reinforcement waits');
 
   w.updateStage(0.1);
-  assert.equal(g.stageScheduledLeft, spec.scheduled, 'scheduled foes do not arrive at wave start');
-  assert.equal(w.enemies.length, 3, 'opening group is not joined immediately');
-
-  let ticks = 0;
-  while (g.stageScheduledLeft === spec.scheduled && ticks++ < 300) w.updateStage(0.1);
-  assert.ok(ticks > 1, 'first timed reinforcement waited for the clock');
-  assert.equal(g.stageScheduledLeft, spec.scheduled - 1);
-  assert.equal(w.enemies.length, 4);
-  assert.equal(g.stageTotal, 4);
-
-  const secondStart = ticks;
-  while (g.stageScheduledLeft === spec.scheduled - 1 && ticks++ < 600) w.updateStage(0.1);
-  assert.ok(ticks - secondStart > 5, 'second timed reinforcement is spaced out too');
-  assert.equal(g.stageScheduledLeft, 0);
-  assert.equal(w.enemies.length, 5);
-
-  // Live cap: a sixth foe fills the arena, and a further scheduled spawn waits.
-  g.stageScheduledLeft = 2;
-  g.stageSpawnT = 0;
-  w.stageSpawnTick(0.1);
-  assert.equal(w.enemies.length, 6);
-  assert.equal(g.stageScheduledLeft, 1);
+  assert.equal(w.enemies.length, Core.STAGE_LIVE_CAP, 'wave start fills to the live cap immediately');
+  const spentFirst = (spec.scheduled + spec.respawnCap) - (g.stageScheduledLeft + g.stageRespawnsLeft);
+  assert.equal(spentFirst, Core.STAGE_LIVE_CAP - 3, 'only the spawned reserve is spent');
   const totalAtCap = g.stageTotal;
-  g.stageSpawnT = 0;
-  w.stageSpawnTick(0.1);
-  assert.equal(w.enemies.length, Core.STAGE_LIVE_CAP, 'scheduled spawns never exceed the live cap');
-  assert.equal(g.stageScheduledLeft, 1, 'blocked scheduled spawn is kept, not lost');
-  assert.equal(g.stageTotal, totalAtCap);
-  w.enemies.pop();
-  g.stageSpawnT = 0;
-  w.stageSpawnTick(0.1);
-  assert.equal(w.enemies.length, Core.STAGE_LIVE_CAP, 'blocked scheduled spawn fires when a slot opens');
-  assert.equal(g.stageScheduledLeft, 0);
-  assert.equal(g.stageTotal, totalAtCap + 1);
 
-  // Guests and PvP never run scheduled stage spawns.
+  w.updateStage(0.1);
+  assert.equal(w.enemies.length, Core.STAGE_LIVE_CAP, 'no spawn goes over the live cap');
+  assert.equal(g.stageTotal, totalAtCap, 'blocked reserve is kept, not spent');
+
+  const leftBefore = g.stageScheduledLeft + g.stageRespawnsLeft;
+  w.enemies.pop();
+  w.updateStage(0.1);
+  assert.equal(w.enemies.length, Core.STAGE_LIVE_CAP, 'an open slot refills on the next tick');
+  assert.equal(g.stageScheduledLeft + g.stageRespawnsLeft, leftBefore - 1);
+
+  // Guests and PvP never run stage reserve spawns.
   for (const blocked of [{ netMode: 'guest' }, { pvp: true }]) {
     const h = harness(blocked);
     h.w.spawnStageEnemies(0, 0);
     const live = h.w.enemies.length;
     h.g.stageScheduledLeft = 2;
-    h.g.stageSpawnT = 0;
     h.w.stageSpawnTick(0.1);
-    assert.equal(h.w.enemies.length, live, 'scheduled spawn blocked for guest/PvP');
+    assert.equal(h.w.enemies.length, live, 'reserve spawn blocked for guest/PvP');
     assert.equal(h.g.stageScheduledLeft, 2);
   }
 
-  // Full solo wave: kills spend the replacement quota, the clock spends the
-  // scheduled quota, and the wave only ends after the fixed total is dead.
+  // Full solo wave: kills open slots and the reserve fills them; the wave only
+  // ends after the fixed total is dead and all reserve is spent.
   const sim = harness({ cycle: 1 });
   sim.w.spawnStageEnemies(0, 0);
   let kills = 0, steps = 0;
@@ -239,7 +215,7 @@ test('timed reinforcements arrive over the wave, respect the live cap and the fi
   assert.equal(sim.g.stageRespawnsLeft, 0);
 });
 
-test('opening, scheduled and replacement spawns stay inside the arena, away from every player and apart', () => {
+test('opening and reserve spawns stay inside the arena, away from every player and apart', () => {
   const players = [{ name: 'HOST', x: 360, y: 520 }, { name: 'GUEST', x: 920, y: 520 }];
   const { g, w } = harness({ cycle: 1, players });
   const checkAll = () => {
@@ -261,29 +237,23 @@ test('opening, scheduled and replacement spawns stay inside the arena, away from
   checkAll();
 
   g.stageScheduledLeft = 5;
-  g.stageSpawnT = 0;
   w.stageSpawnTick(0.1);
-  g.stageSpawnT = 0;
-  w.stageSpawnTick(0.1);
-  assert.equal(w.enemies.length, 6, 'timed spawns fill the safe live cap');
+  assert.equal(w.enemies.length, 6, 'reserve spawns fill the safe live cap');
   checkAll();
 
   w.enemies.shift();
   g.stageScheduledLeft = 0;
-  g.stageSpawnT = 0;
   w.stageSpawnTick(0.1);
   assert.equal(w.enemies.length, 6, 'replacement fills the freed slot');
   checkAll();
 
   while (g.stageRespawnsLeft > 0) {
     w.enemies.shift();
-    g.stageSpawnT = 0;
-    w.stageSpawnTick(0.1);
+      w.stageSpawnTick(0.1);
     assert.equal(w.enemies.length, 6);
     checkAll();
   }
   w.enemies.shift();
-  g.stageSpawnT = 0;
   w.stageSpawnTick(0.1);
   assert.equal(w.enemies.length, 5, 'no replacement after quotas are spent');
   checkAll();

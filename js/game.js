@@ -1722,7 +1722,7 @@ const game = {
   allDownT: 0,
   difficulty: save.difficulty,
   stageActive: false, stageTotal: 0, stageKilled: 0, stageClearT: 0, pickupT: 0, stageWave: 0,
-  stageRespawnsLeft: 0, stageScheduledLeft: 0, stageSpawnT: 0, stageSpawnSeq: 0,
+  stageRespawnsLeft: 0, stageScheduledLeft: 0, stageSpawnSeq: 0,
   upgradeChoices: [], upgradeKind: '', upgradeAt: 0,
   damage: emptyBoard(), fightDamage: emptyBoard(), fightBoard: null
 };
@@ -2154,7 +2154,6 @@ function spawnStageEnemies(index, wave) {
   game.stageKilled = 0;
   game.stageRespawnsLeft = spec.respawnCap;
   game.stageScheduledLeft = spec.scheduled;
-  game.stageSpawnT = spec.firstSpawn;
   game.stageSpawnSeq = 0;
 }
 function stageWaveIdNow() { return Core.stageWaveIndex(game.stageWave); }
@@ -2361,17 +2360,14 @@ function clearStageForWave() {
   if (typeof clearPassiveProjectiles === 'function') clearPassiveProjectiles();
   if (net.mode === 'host') hostSendSnapshot();
 }
-function stageSpawnGapNow() { return Core.stageWaveSpawnGap(game.cycle || 1, players.length || 1, game.stageWave || 0, game.roundIndex); }
 function stageLiveCapNow() { return Core.stageLiveCap ? Core.stageLiveCap(game.roundIndex) : Core.STAGE_LIVE_CAP; }
 function stageSpawnTick(dt) {
   if (!stageSpawnAllowed()) return;
-  if (enemies.length >= stageLiveCapNow()) { game.stageSpawnT = 0; return; }
-  const gap = stageSpawnGapNow();
-  const timer = game.stageSpawnT == null ? gap : game.stageSpawnT;
-  game.stageSpawnT = Math.max(0, timer - dt);
-  if (game.stageSpawnT > 0) return;
-  spawnStageScheduledFoe();
-  game.stageSpawnT = gap;
+  const cap = stageLiveCapNow();
+  let guard = cap;
+  while (enemies.length < cap && stageSpawnQuotaLeft() > 0 && guard-- > 0) {
+    spawnStageScheduledFoe();
+  }
 }
 function stageWavePending() { return stageSpawnQuotaLeft() > 0; }
 function updateStage(dt) {
@@ -6424,7 +6420,7 @@ function startRound(index, fromDeath) {
   // Every boss is preceded by three longer waves of smaller foes: normal,
   // hard and final. The pickup timer carries across all three waves and
   // resets when the boss arrives, so the extra waves do not change boon pacing.
-  game.stageRespawnsLeft = 0; game.stageScheduledLeft = 0; game.stageSpawnT = 0; game.stageSpawnSeq = 0;
+  game.stageRespawnsLeft = 0; game.stageScheduledLeft = 0; game.stageSpawnSeq = 0;
   game.stageActive = true; game.stageClearT = 0; game.stageKilled = 0; game.stageTotal = 0; game.stageWave = 0;
   spawnStageEnemies(index, 0);
   game.pickupT = rand(10, 16);
@@ -6460,7 +6456,7 @@ function bossIntroCardFor(index, ar, boonOn, boonPct) {
 function beginBossFight(index) {
   if (!game.stageActive) return;
   game.stageActive = false; game.stageClearT = 0;
-  game.stageRespawnsLeft = 0; game.stageScheduledLeft = 0; game.stageSpawnT = 0; game.stageSpawnSeq = 0;
+  game.stageRespawnsLeft = 0; game.stageScheduledLeft = 0; game.stageSpawnSeq = 0;
   enemies = []; pickups = []; telegraphs = []; projectiles = []; rings = []; elementPatches = []; if (typeof clearPassiveEffects === 'function') clearPassiveEffects();
   boss = makeBoss(index, players.length, game.cycle, players, game.difficulty);
   clampObjToArena(boss, bossArenaMargin(boss));
@@ -6521,7 +6517,7 @@ function resetStartRunState(prac) {
   game.practice = prac; game.cycle = save.cycle;
   if (net.mode === 'solo') game.difficulty = save.difficulty;
   game.stageActive = false; game.stageClearT = 0; game.stageTotal = 0; game.stageKilled = 0; game.stageWave = 0;
-  game.stageRespawnsLeft = 0; game.stageScheduledLeft = 0; game.stageSpawnT = 0; game.stageSpawnSeq = 0;
+  game.stageRespawnsLeft = 0; game.stageScheduledLeft = 0; game.stageSpawnSeq = 0;
   game.banner = null; game.bannerQueue = [];
   surgeQueue = []; elementPatches = [];
   particles = []; projectiles = []; telegraphs = []; rings = []; texts = []; afterimages = []; netFx = []; bursts = []; enemies = []; pickups = []; if (typeof clearPassiveEffects === 'function') clearPassiveEffects(); clearBlood();
@@ -10389,7 +10385,7 @@ function resetPvpRoundState() {
   game.arena = 0; game.arenaT = 0; game.arenaNext = 0; game.fissureFlip = 0;
   game.difficulty = 'normal';
   game.stageActive = false; game.stageTotal = 0; game.stageKilled = 0; game.stageClearT = 0; game.stageWave = 0;
-  game.stageRespawnsLeft = 0; game.stageScheduledLeft = 0; game.stageSpawnT = 0; game.stageSpawnSeq = 0;
+  game.stageRespawnsLeft = 0; game.stageScheduledLeft = 0; game.stageSpawnSeq = 0;
   game.banner = null; game.bannerQueue = [];
   enemies = []; boss = null; pickups = []; particles = []; projectiles = []; telegraphs = []; rings = []; texts = []; afterimages = []; netFx = []; bursts = []; elementPatches = []; surgeQueue = []; if (typeof clearPassiveEffects === 'function') clearPassiveEffects(); clearBlood();
   game.damage = emptyBoard(); game.fightDamage = emptyBoard(); game.fightBoard = null;
@@ -10510,7 +10506,7 @@ function clearRaidVisuals() {
   game.practice = null; game.cycle = save.cycle;
   game.difficulty = save.difficulty;
   game.stageActive = false; game.stageTotal = 0; game.stageKilled = 0; game.stageClearT = 0; game.pickupT = 0; game.stageWave = 0;
-  game.stageRespawnsLeft = 0; game.stageScheduledLeft = 0; game.stageSpawnT = 0; game.stageSpawnSeq = 0;
+  game.stageRespawnsLeft = 0; game.stageScheduledLeft = 0; game.stageSpawnSeq = 0;
   nextEnemyId = 1; nextPickupId = 1;
   pendingJoinCode = null; pendingJoinClass = null; pendingJoinFromModes = false;
   hudCache.diff = ''; hudCache.bossName = ''; hudCache.boons = '';
