@@ -153,8 +153,8 @@ function boss(over) {
     x: 640, y: 460, key: 'skarn', state: 'idle', phase: 1, act: null, castT: 0, castDur: 1,
     recover: 1, timer: 0, moveT: 0, faceX: 1, breathT: 0, breathDir: 0, breathHalf: .36,
     breathLen: 440, breathPal: ['150,255,90', '255,225,120', '255,250,220'],
-    breathCore: ['255,250,210', '255,200,90'], introT: 0, dieT: 0, flashT: 0, flashR: 124,
-    flashY: -84, top: 166, radius: 70, aura: '#ff7a33', color: '#e0a84a', shadowR: 70,
+    breathCore: ['255,250,210', '255,200,90'], introT: 0, dieT: 0,
+    top: 166, radius: 70, aura: '#ff7a33', color: '#e0a84a', shadowR: 70,
     moveSpeed: 0
   }, over || {});
 }

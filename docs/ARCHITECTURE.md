@@ -289,7 +289,16 @@ PvP deltas on this model:
   state and still removes a closed link at once through `onHostConnClosed()`.
   `checkSilentCoopGuests()` only kicks a visible guest after 30 s of active
   play with no traffic of any kind; lobby, upgrade, pause, entrance and away
-  time refresh or skip the silence clock. `registerHostConn()` replaces a
+  time refresh or skip the silence clock. Picker time never counts as silence:
+  `isCoopHostSilent()` only runs in `playing`/`lobby`, `finishUpgradePhase()`
+  refreshes peer clocks on pick or auto-pick, and a guest on its own picker
+  sends `{ t: 'alive' }` every 2 s (`guestPickerKeepalive()` /
+  `net.pickerBeatAt`) to the no-op `hostHandleAlive` handler, which still
+  refreshes `entry.lastSeen` only for the live link (`entry.conn === conn`).
+  Host and guest peers use STUN first plus runtime-fetched Metered TURN relays
+  (`loadNetIceServers()` with a 5 s abort and retry after failure; validated,
+  bounded entries in `mergeNetIceServers()`); a blocked join shows
+  `JOIN_BLOCKED_NOTE` with RETRY JOIN. `registerHostConn()` replaces a
   closing stale link from the same peer via `replaceStaleConn()`. Guest pause
   classes and the quit label are cleared by `showGuestPause(false)` and
   `hideAllOverlays()`. `#duelEnd` buttons and Enter/Escape call `duelRematch()`
