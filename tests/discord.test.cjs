@@ -666,7 +666,7 @@ test('discord sign-in fills and locks both name fields, survives reload, and sig
   const ctx = loadFns([
     'defaultSave', 'applyParsedSave', 'discordLocked', 'discordDisplayName', 'discordConfigured',
     'syncDiscordButton', 'syncDiscordField', 'syncDiscordUi', 'validDiscordUser', 'applyLinkedNameLocal',
-    'writeDiscordToken', 'readDiscordToken',
+    'writeDiscordToken', 'readDiscordToken', 'discordTokenFresh', 'writeStoredPendingRun',
     'applyDiscordSignIn', 'signOutDiscord', 'nameDraftAllowed', 'checkNameInput',
     'setSavedName', 'flushPendingNameSave'
   ], env);

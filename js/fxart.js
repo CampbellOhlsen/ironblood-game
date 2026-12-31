@@ -137,6 +137,7 @@
     const key = id + '|' + color;
     if (!tints[key]) {
       if (planKeys && !planKeys[key]) offPlan[key] = 1;
+      if (Object.keys(offPlan).length > 64) delete offPlan[Object.keys(offPlan)[0]];
       tints[key] = buildTint(id, color);
     }
     return tints[key];

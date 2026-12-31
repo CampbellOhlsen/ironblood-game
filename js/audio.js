@@ -56,6 +56,7 @@
   let currentDuck = 1;
   let unlocked = false;
   let unlocking = false;
+  let unlockFailed = false;
   let ready = false;
   let muted = false;
   let musicPct = 70;
@@ -208,9 +209,10 @@
   }
 
   function unlock() {
-    if (unlocked || unlocking) return;
+    if (unlocked || unlocking || unlockFailed) return;
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) {
+      unlockFailed = true;
       loadErrors.push('Web Audio API is not available');
       reportAudioError();
       return;
@@ -221,7 +223,9 @@
     } catch (err) {
       unlocking = false;
       unlocked = false;
+      unlockFailed = true;
       loadErrors.push('AudioContext: ' + errorText(err));
+      reportAudioError();
     }
   }
 

@@ -541,9 +541,20 @@ function partyDamageTotal(party) {
   for (const m of party) total += m.dmg;
   return total;
 }
+function partyDamageRange(cycle, partySize, diffId, kills) {
+  let min = Infinity, max = 0;
+  for (let n = 1; n <= partySize; n++) {
+    const range = coopDamageRange(cycle, n, diffId, kills);
+    min = Math.min(min, range.min);
+    max = Math.max(max, range.max);
+  }
+  return { min: min === Infinity ? 0 : min, max };
+}
 function partyDamagedWrong(run) {
   if (run.party.length < 2) return false;
-  const range = coopDamageRange(run.cycle, run.party.length, run.diff, run.bosses);
+  // Players can join or leave during a raid, so total damage may fit any
+  // party size from 1 up to the final recorded party size.
+  const range = partyDamageRange(run.cycle, run.party.length, run.diff, run.bosses);
   const total = partyDamageTotal(run.party);
   return total < range.min || total > range.max;
 }

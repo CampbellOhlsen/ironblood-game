@@ -1352,7 +1352,15 @@ function applyFreshSaga() {
   game.cycle = fresh.cycle;
   hudCache.boss = -1; hudCache.trial = ''; hudCache.boons = ''; hudCache.cycle = ''; hudCache.boonHint = ''; hudCache.bossName = '';
 }
-function resetSagaProgress() { applyFreshSaga(); }
+function resetSagaProgress() {
+  if (typeof guestKeptSoloSave !== 'undefined' && guestKeptSoloSave) {
+    guestKeptSoloSave = false;
+    saveCleared = false;
+    applyParsedSave(save, loadSave());
+    return;
+  }
+  applyFreshSaga();
+}
 /** True while a saved run is under way (cycles, bosses or boons) and its Viking and difficulty are locked. */
 function hasRunInProgress() {
   if (save.highestBoss >= BOSS_COUNT) return false;
@@ -1497,10 +1505,11 @@ function recordEndRun(info, cycle) {
    are merged with the local list by run id. If it is unreachable the screen
    keeps showing the local runs and says so; the game stays playable. */
 let sharedRuns = [];
+const PENDING_RUN_KEY = 'ironblood.pending-run.v1';
 let sharedBoardState = 'idle';
 let sharedFetchSeq = 0;
 let endRunSignInPrompt = false;
-let pendingEndRun = null;
+let pendingEndRun = readStoredPendingRun();
 let discordSessionRefused = false;
 function isLocalBoardMode() {
   return !!(IB.Leaderboard && typeof IB.Leaderboard.isLocalMode === 'function' && IB.Leaderboard.isLocalMode());
@@ -1604,11 +1613,37 @@ function submitLocalRun(run) {
 }
 const DISCORD_SESSION_KEY = 'ironblood.discord.session';
 const DISCORD_TOKEN_RE = /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/;
+function discordTokenFresh(token) {
+  if (typeof atob !== 'function') return true;
+  try {
+    let text = token.split('.')[0].replace(/-/g, '+').replace(/_/g, '/');
+    while (text.length % 4) text += '=';
+    const data = JSON.parse(atob(text));
+    return !(typeof data.exp === 'number' && data.exp <= Date.now());
+  } catch (err) { return true; }
+}
 function readDiscordToken() {
   try {
     const token = localStorage.getItem(DISCORD_SESSION_KEY) || '';
-    return token.length <= 1200 && DISCORD_TOKEN_RE.test(token) ? token : '';
+    const valid = token.length <= 1200 && DISCORD_TOKEN_RE.test(token);
+    return valid && discordTokenFresh(token) ? token : '';
   } catch (err) { return ''; }
+}
+function readStoredPendingRun() {
+  try {
+    const raw = localStorage.getItem(PENDING_RUN_KEY);
+    return raw ? cleanRun(JSON.parse(raw)) : null;
+  } catch (err) { return null; }
+}
+function writeStoredPendingRun(run) {
+  try {
+    if (run) localStorage.setItem(PENDING_RUN_KEY, JSON.stringify(run));
+    else localStorage.removeItem(PENDING_RUN_KEY);
+  } catch (err) { /* storage full or blocked: keep the in-memory copy */ }
+}
+function setPendingEndRun(run) {
+  pendingEndRun = run;
+  writeStoredPendingRun(run);
 }
 function writeDiscordToken(token) {
   try {
@@ -1618,11 +1653,12 @@ function writeDiscordToken(token) {
   } catch (err) { return false; }
 }
 function leaderboardSignInNotice() {
+  if (pendingEndRun) writeStoredPendingRun(pendingEndRun);
   if (typeof flashGameNotice === 'function') flashGameNotice('SIGN IN WITH DISCORD TO POST A SCORE TO THE SHARED LEDGER.');
 }
 function finishSharedSubmit(saved, run) {
   endRunSignInPrompt = false;
-  pendingEndRun = null;
+  setPendingEndRun(null);
   addSharedRun(saved || run);
   // Reload the full board so a run posted while offline (or after a failed
   // boot fetch) brings the other shared runs and the real count back too.
@@ -1631,11 +1667,11 @@ function finishSharedSubmit(saved, run) {
 }
 function submitRemoteRun(run, api) {
   let pending;
-  try { pending = api.submitRun(run, { token: readDiscordToken() }); } catch (err) { return; }
-  if (!pending || typeof pending.then !== 'function') return;
+  try { pending = api.submitRun(run, { token: readDiscordToken() }); } catch (err) { pendingEndRun = run; writeStoredPendingRun(run); return; }
+  if (!pending || typeof pending.then !== 'function') { pendingEndRun = run; writeStoredPendingRun(run); return; }
   pending.then(function (saved) { finishSharedSubmit(saved, run); }).catch(function (err) {
     if (err && err.code === 'discord_sign_in_required') { pendingEndRun = run; showEndSignInPrompt(true); return; }
-    pendingEndRun = null;
+    setPendingEndRun(run);
     if (typeof flashGameNotice === 'function') flashGameNotice('SHARED LEDGER UNAVAILABLE — THIS RUN IS SAVED ON THIS DEVICE.');
   });
 }
@@ -1652,7 +1688,7 @@ function submitPendingEndRun() {
   const api = IB.Leaderboard;
   if (!api || typeof api.submitRun !== 'function' || isLocalBoardMode()) return false;
   if (!save.discordId || !readDiscordToken()) return false;
-  pendingEndRun = null;
+  setPendingEndRun(null);
   submitRemoteRun(run, api);
   return true;
 }
@@ -2398,6 +2434,7 @@ function collectPickup(k, p) {
   if (heal <= 0) return false;
   p.hp += heal;
   Sound.sfx('healthPickup');
+  fx('pickup', { w: p.netId });
   addFloating(p.x, p.y - 124, `+${Math.round(heal)} HEALTH`, '#b7ff5a', 28);
   sparkBurst(p.x, p.y - 40, '#b7ff5a', 12, 260);
   emberBurst(p.x, p.y - 56, '#ff6a5a', 8, 200);
@@ -3726,10 +3763,12 @@ function spawnGhost(p) {
 
 function guestFxHit(f) {
   const angle = f.a || 0;
+  Sound.sfx('enemyHit', { gain: f.h ? .9 : .8 });
   hitSparks(f.x, f.y, angle, !!f.h);
   spawnBlood(f.x, f.y, angle + Math.PI, { dmg: f.d || 0, crit: !!f.c, heavy: !!f.h, kind: f.k || 'foe' });
 }
 function guestFxHurt(f) {
+  Sound.sfx('hurt');
   sparkBurst(f.x, f.y, '#ff6a3a', 10, 380);
   shardBurst(f.x, f.y + 6, '#8c2a1c', 4, 260);
   spawnBlood(f.x, f.y + 2, f.a == null ? 0 : f.a, { dmg: f.d || 0, kind: 'player' });
@@ -3743,6 +3782,8 @@ function guestKillBurst() {
   };
 }
 function guestFxKill(f) {
+  if (BOSSES.some(b => b.key === f.k)) Sound.sfx('bossDeath');
+  else Sound.sfx('enemyDeath');
   const burst = guestKillBurst();
   smokePuff(f.x, f.y + 25, burst.smoke, 5, 48 * burst.size);
   shardBurst(f.x, f.y, burst.shard, 8, 300, burst.size);
@@ -3772,8 +3813,12 @@ function guestFxBlock(f) {
   blockClangLocal(f.x, f.y, f.a == null ? 0 : f.a, !!f.b);
   if (f.w != null && f.w === net.myId) Sound.sfx('enemyHit', { rate: f.b ? .82 : 1.34 });
 }
+function guestFxBossSpawn() { Sound.sfx('bossSpawn'); }
+function guestFxPickup(f) { if (f.w != null && f.w === net.myId) Sound.sfx('healthPickup'); }
 const GUEST_FX_HANDLERS = {
   hit: guestFxHit,
+  bossSpawn: guestFxBossSpawn,
+  pickup: guestFxPickup,
   impact: (f) => impactBurst(f.x, f.y, f.c, f.n),
   hurt: guestFxHurt,
   kill: guestFxKill,
@@ -6094,6 +6139,7 @@ function beginBossFight(index) {
   boss = makeBoss(index, players.length, game.cycle, players, game.difficulty);
   clampObjToArena(boss, bossArenaMargin(boss));
   Sound.sfx('bossSpawn');
+  fx('bossSpawn', { x: boss.x, y: boss.y });
   const boonScale = boss.boonScale || boonScaleFor(players);
   const boonPct = boonScalePct(boonScale);
   const boonOn = hasBoonScale(boonScale);
@@ -6145,7 +6191,6 @@ function resetStartRunState(prac) {
   game.runTime = 0; game.time = 0; game.hitstop = 0; game.shake = 0; game.redFlash = 0; game.blockFlash = 0;
   game.allDownT = 0; game.endInfo = null;
   endRunSignInPrompt = false;
-  pendingEndRun = null;
   saveCleared = false;
   game.practice = prac; game.cycle = save.cycle;
   if (net.mode === 'solo') game.difficulty = save.difficulty;
@@ -8642,7 +8687,7 @@ function setSavedName(raw, el) {
 
 /* ---- Discord sign-in: verified name lock, save link and sign-out ---- */
 function discordLocked() {
-  return !!(save && save.discordId && save.name);
+  return !!(save && save.discordId && save.name && readDiscordToken());
 }
 function discordDisplayName(username) {
   const text = String(username == null ? '' : username).trim();
@@ -8695,7 +8740,7 @@ function validDiscordUser(user) {
   const id = Core.cleanDiscordId(user.id);
   const nm = discordDisplayName(user.username);
   const token = typeof user.token === 'string' ? user.token : '';
-  if (!id || !nm || token.length > 1200 || !DISCORD_TOKEN_RE.test(token)) return null;
+  if (!id || !nm || token.length > 1200 || !DISCORD_TOKEN_RE.test(token) || !discordTokenFresh(token)) return null;
   return { id, nm, token };
 }
 function applyLinkedNameLocal(nm) {
@@ -8729,6 +8774,7 @@ function signOutDiscord() {
   endRunSignInPrompt = false;
   pendingEndRun = null;
   save.discordId = '';
+  writeStoredPendingRun(null);
   writeDiscordToken('');
   if (typeof writeSave === 'function') writeSave();
   syncNameInputs();
@@ -10718,7 +10764,12 @@ function removePlayerFromRaid(p) {
     if (hostCheckUpgradeDone()) return;
     renderUpgradeScreen();
     hostSendSnapshot();
-  } else if (game.state === 'paused' || game.state === 'ended') {
+  } else if (game.state === 'paused') {
+    rescaleBossForParty(oldN, players.length);
+    hudCache.party = ''; hudCache.trial = ''; hudCache.boss = -1;
+    syncHud();
+    hostSendSnapshot();
+  } else if (game.state === 'ended') {
     hudCache.party = '';
     hostSendSnapshot();
   }
@@ -11878,11 +11929,25 @@ function guestRaidClass() {
   const glp = getLocalPlayer();
   return glp && CLASS_BY_ID[glp.classId] ? glp.classId : null;
 }
+function clearGuestMemorySaga() {
+  save.cycle = 1; save.upgrades = []; save.boonUpgrades = []; save.wave = 0;
+  save.surges = []; save.highestBoss = 0;
+  surgeQueue = []; game.cycle = 1;
+  hudCache.boss = -1; hudCache.trial = ''; hudCache.boons = ''; hudCache.cycle = ''; hudCache.boonHint = ''; hudCache.bossName = '';
+}
 function resetGuestRaidOnStart(prevState) {
   if (net.pvp || !guestArrivedFromLobby(prevState)) return;
   // Starting a co-op raid ends any solo run the guest kept while in the lobby
-  // and saves the raid class they picked there.
+  // and saves the raid class they picked there. If a solo run is active on
+  // disk (another tab holds its Web Lock), keep that save and reset only the
+  // in-memory guest fields so the solo run is not overwritten.
   const raidClass = guestRaidClass();
+  if (save.runActive) {
+    guestKeptSoloSave = true;
+    clearGuestMemorySaga();
+    return;
+  }
+  guestKeptSoloSave = false;
   resetSagaProgress();
   if (raidClass && raidClass !== save.class) { save.class = raidClass; writeSave(); }
 }
@@ -12588,6 +12653,7 @@ function togglePause() {
    releases automatically when a tab closes or reloads, so a crashed tab can
    never leave the saga locked. A second tab may still launch practice runs. */
 const SOLO_RUN_LOCK = 'ironblood-solo-run';
+let guestKeptSoloSave = false;
 let soloRunLockHeld = false;
 let soloRunLockPending = false;
 let soloRunLockRelease = null;
@@ -12714,15 +12780,16 @@ function cameraView() {
 }
 
 function drawFloorBackdrop(c, floorB) {
+  const fxT = reducedMotion() ? 0 : game.time;
   if (floorB !== 1 && 'filter' in c) {
     c.save();
     c.filter = 'brightness(' + floorB.toFixed(3) + ')';
     Art.drawBackdrop(c, game.time, game.arena);
-    Art.drawGroundFx(c, game.arena, game.time);
+    Art.drawGroundFx(c, game.arena, fxT);
     c.restore();
   } else {
     Art.drawBackdrop(c, game.time, game.arena);
-    Art.drawGroundFx(c, game.arena, game.time);
+    Art.drawGroundFx(c, game.arena, fxT);
   }
 }
 function drawGroundLayer(c) {

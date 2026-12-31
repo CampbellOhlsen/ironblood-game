@@ -65,7 +65,7 @@ test('stage waves and the boss fight both bring the touch controls back after a 
   const bossCtx = load(['beginBossFight'], {
     game: g2, players: [{ x: 0, y: 0 }], boss: null, enemies: [1], pickups: [1], telegraphs: [1], projectiles: [1], rings: [1],
     makeBoss() { return { key: 'skarn', name: 'SKARN', sub: 'x', color: '#fff', boonScale: { hpMul: 2 }, introT: 0 }; },
-    clampObjToArena() {}, bossArenaMargin() { return 10; }, Sound: { sfx() {} },
+    clampObjToArena() {}, bossArenaMargin() { return 10; }, Sound: { sfx() {} }, fx() {},
     bossArenaCardFor() { return null; }, bossIntroCardFor() { return { dur: 1 }; },
     ARENAS: [{ name: 'A', sub: 's', accent: '#fff' }], rand: () => 1,
     boardEnsure() {}, hasBoonScale() { return true; }, boonScalePct() { return { hp: 10 }; }, boonScaleFor() { return { hpMul: 2 }; },
