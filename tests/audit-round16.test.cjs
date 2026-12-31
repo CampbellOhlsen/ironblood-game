@@ -202,7 +202,7 @@ test('audit round 16: HUD score scale keeps 7+ digit totals inside the fixed pla
     if (len >= 9) assert.ok(width >= 100, len + ' chars stay readable, got ' + width);
   }
   assert.ok(ctx.scoreFitScale('1,234,567') < 1, 'a 7-digit score scales down');
-  assert.ok(ctx.scoreFitScale('1,234,567') > 0.85, 'a 7-digit score only shrinks as needed');
+  assert.ok(ctx.scoreFitScale('1,234,567') > 0.8, 'a 7-digit score only shrinks as needed');
   assert.match(game, /scoreNumEl\.style\.setProperty\('--score-scale', String\(scoreFitScale\(txt\)\)\)/);
   const baseRule = /\.hud-score-plate \.score-num \{([^}]*)\}/.exec(css);
   assert.ok(baseRule, 'HUD score rule found');

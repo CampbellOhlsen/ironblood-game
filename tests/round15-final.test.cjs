@@ -256,7 +256,7 @@ test('HUD Layout A CSS matches the desktop and 844x390 phone spec and clears the
   assert.match(desk, /\.hud-score-plate \.score-meta \{[^}]*height: calc\(var\(--u\) \* 24\);/s);
   assert.match(desk, /\.hud-score-plate \.best-row \{[^}]*font-size: calc\(var\(--u\) \* 14\);[^}]*color: #d9c49b;/s);
   assert.match(desk, /\.hud-score-plate \.best-row \.best-label \{[^}]*width: calc\(var\(--u\) \* 44\);/s);
-  assert.match(desk, /\.hud-score-plate \.best-row \.best-val \{[^}]*font-size: calc\(var\(--u\) \* 16\);[^}]*color: #efe2c6;/s);
+  assert.match(desk, /\.hud-score-plate \.best-row \.best-val \{[^}]*font-size: calc\(var\(--u\) \* 16 \* var\(--best-scale, 1\)\);[^}]*color: #efe2c6;/s);
   assert.match(desk, /\.hud-score-plate \.hud-cycle,\s*\.hud-score-plate \.hud-diff \{[^}]*height: calc\(var\(--u\) \* 22\);[^}]*font-size: calc\(var\(--u\) \* 15\);[^}]*color: #d9c49b;[^}]*background: #0a0606;[^}]*border: calc\(var\(--u\) \* 2\) solid #46372d;/s);
   assert.match(desk, /\.hud-diff\[data-diff="easy"\] \{[^}]*color: #c9f08a;[^}]*border-color: #566b31;/s);
   assert.match(desk, /\.hud-diff\[data-diff="hard"\] \{[^}]*color: #efe2c6;[^}]*background: #2a0d0c;[^}]*border-color: #b5382c;/s);
@@ -279,7 +279,7 @@ test('HUD Layout A CSS matches the desktop and 844x390 phone spec and clears the
   assert.match(phone, /\.score-meta \{[^}]*height: 19px;/s);
   assert.match(phone, /\.best-row \{[^}]*font-size: 11px;[^}]*letter-spacing: \.5px;/s);
   assert.match(phone, /\.best-row \.best-label \{[^}]*width: 35px;/s);
-  assert.match(phone, /\.best-row \.best-val \{[^}]*font-size: 13px;/s);
+  assert.match(phone, /\.best-row \.best-val \{[^}]*font-size: calc\(13px \* var\(--best-scale, 1\)\);/s);
   assert.match(phone, /\.hud-cycle,\s*\.hud-score-plate \.hud-diff \{[^}]*height: 17px;[^}]*font-size: 12px;/s);
   assert.match(phone, /\.combo \{[^}]*height: 16px;[^}]*font-size: 12px;/s);
   assert.match(phone, /\.combo b \{ font-size: 12px; \}/);

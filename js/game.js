@@ -763,6 +763,8 @@ function statsFor(list, classId) {
     applyClassOffenseMods(st, cls.mods);
     applyClassDefenseMods(st, cls.mods);
   }
+  // Gold boss upgrades scale smoothly, but max health is always a whole number.
+  st.hp = Math.round(st.hp);
   return st;
 }
 function attackChainFor(p) {
@@ -10323,7 +10325,7 @@ function syncHudCycle() {
 /* Shrink the HUD score just enough to keep 7+ digit totals (and their
    thousands separators) inside the fixed plate at every viewport. */
 function scoreFitScale(txt) {
-  return Math.min(1, 8.2 / Math.max(1, String(txt == null ? '' : txt).length));
+  return Math.min(1, 7.5 / Math.max(1, String(txt == null ? '' : txt).length));
 }
 function syncHudScores() {
   if (hudCache.score !== game.score) {
@@ -10332,7 +10334,12 @@ function syncHudScores() {
     scoreNumEl.textContent = txt;
     if (scoreNumEl.style && scoreNumEl.style.setProperty) scoreNumEl.style.setProperty('--score-scale', String(scoreFitScale(txt)));
   }
-  if (hudCache.best !== game.best) { hudCache.best = game.best; bestNumEl.textContent = formatScore(game.best); }
+  if (hudCache.best !== game.best) {
+    hudCache.best = game.best;
+    const btxt = formatScore(game.best);
+    bestNumEl.textContent = btxt;
+    if (bestNumEl.style && bestNumEl.style.setProperty) bestNumEl.style.setProperty('--best-scale', String(scoreFitScale(btxt)));
+  }
   syncHudCycle();
   const mult = comboMult();
   if (hudCache.combo !== game.combo) {

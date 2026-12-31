@@ -7767,7 +7767,7 @@ body.glass-on .glass-frame::after {
 }
 .hud-score-plate .best-row .best-val {
   display: inline-block;
-  font-size: calc(var(--u) * 16);
+  font-size: calc(var(--u) * 16 * var(--best-scale, 1));
   color: #efe2c6;
   font-weight: 700;
 }
@@ -7970,7 +7970,7 @@ body.glass-on .glass-frame::after {
     width: 35px;
   }
   .hud-score-plate .best-row .best-val {
-    font-size: 13px;
+    font-size: calc(13px * var(--best-scale, 1));
   }
   .hud-score-plate .hud-chips {
     gap: 4px;

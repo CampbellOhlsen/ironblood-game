@@ -740,10 +740,12 @@ victory ledger. Round-15 UI helper: `restoreDialogFocusSoon(back)` queues one
 next-task focus fallback when a dialog closed by keydown loses focus to BODY;
 `hideControlsIntro(mark)` uses it so Escape on HOW TO FIGHT returns focus to
 the trigger while still focusing immediately on click.
-Round-16 helpers: `scoreFitScale(txt)` returns `min(1, 8.2 / txt.length)` and
-`syncHudScores()` stores it in `--score-scale` on the score number, used by
-both desktop and phone `.hud-score-plate .score-num` font-size rules so 7+
-digit totals stay inside the fixed plate. `#upgrade .upgrade-name` and
+Round-16 helpers: `scoreFitScale(txt)` returns `min(1, 7.5 / txt.length)` and
+`syncHudScores()` stores it in `--score-scale` on the score number and in
+`--best-scale` on the BEST number, used by both desktop and phone
+`.hud-score-plate .score-num` and `.best-row .best-val` font-size rules so
+7+ digit totals and long best scores stay inside the fixed plate without
+pushing the cycle or difficulty chip past its edge. `#upgrade .upgrade-name` and
 `#upgrade .upgrade-plate-detail` use `white-space: normal; overflow-wrap:
 anywhere` (with `text-overflow: clip`) so long boon names and plate details
 wrap instead of overlapping the stats plate or clipping on phone.
@@ -1013,3 +1015,9 @@ and leaves Syldr's reference overlay and tint intact. `js/art.js` draws
 - **Arena floor clamps:** `guestMoveLocal` and `applySnapPlayerMotion` clamp with `Core.clampToArenaFloor(..., 22, ARENA)` so local guest movement and host snapshots cannot place a player at a rectangular corner outside the arena ellipse. `clampToArenaFloor` returns a point 1e-9 inside the rim when it clamps, so `inArenaFloor` is true on the same frame.
 - **Class-only audit:** all 10 element runes are in every class's common pool and their effects are class-agnostic. The 8 passive Arts (2 per class) and 5 named synergies whose Temper is offered to one class only (`sweep`/Halvar, `pierce`/Astrid, `counter`/Bjorn, `stagger`/Sigrun, `parry`/Halvar) are intentional class-exclusive design, documented in `README.md` and section 14.
 - **Tests:** `tests/audit-round22.test.cjs` (6 tests) plus updated wave, Worker mirror, respawn and score-cap tests.
+
+## Audit round 23 full-run HUD fixes
+
+- **BEST fit and phone score fit:** `syncHudScores()` writes `scoreFitScale(btxt)` to `--best-scale` on `#bestNum`; both desktop `.hud-score-plate .best-row .best-val` (`calc(var(--u) * 16 * var(--best-scale, 1))`) and phone (`calc(13px * var(--best-scale, 1))`) use it, so long best scores stay inside the fixed plate and the difficulty chip stays inside the viewport. `scoreFitScale(txt)` uses `7.5 / txt.length` so 7+ digit totals, including `1,000,000,000`, fit the phone's 103 px score box without an ellipsis; 7-character and shorter values keep full size.
+- **Integer max health:** `statsFor()` rounds `st.hp` before return (`st.hp = Math.round(st.hp)`), so gold boss upgrade scaling (`1.16^(n-1)`) no longer leaves fractional max HP in the HUD (`100 + p.stats.hp`) or health math.
+- **Tests:** `tests/audit-round23.test.cjs` (2 tests); `tests/round15-final.test.cjs` HUD CSS regex updated. Full suite 754 tests pass.
