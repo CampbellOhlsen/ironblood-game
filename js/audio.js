@@ -25,6 +25,9 @@
     healthPickup: { file: 'sfx/healthPickup.mp3', gain: 0.64, gap: 0.09 },
     boonPickup: { file: 'sfx/boonPickup.mp3', gain: 0.68, gap: 0.09 },
     bossSpawn: { file: 'sfx/bossSpawn.mp3', gain: 0.72, gap: 0.25, rate: 0.78 },
+    // Arena entrance reuses the boss bell at a softer level and rate; it plays
+    // once when a new arena entrance starts (host start or guest snapshot).
+    arenaEntrance: { file: 'sfx/bossSpawn.mp3', gain: 0.56, gap: 0.25, rate: 0.92 },
     bossDeath: { file: 'sfx/bossDeath.mp3', gain: 0.9, gap: 0.25, rate: 0.82 },
     menuClick: { file: 'sfx/menuClick.mp3', gain: 0.42, gap: 0.035 },
     win: { file: 'sfx/win.mp3', gain: 0.9, gap: 0.5 },

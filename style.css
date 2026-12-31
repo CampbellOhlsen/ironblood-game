@@ -7581,6 +7581,7 @@ body.touch .tap-hint { display: inline; }
 }
 body.glass-on .glass-frame,
 body.bloom-on .glass-frame { display: block; }
+body.crt-off .glass-frame { display: none !important; }
 body.glass-on.bloom-on .glass-frame {
   -webkit-backdrop-filter: url(#ibGlassWarpBloom);
   backdrop-filter: url(#ibGlassWarpBloom);

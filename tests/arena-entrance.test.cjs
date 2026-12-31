@@ -770,7 +770,7 @@ function makeGameSandbox() {
   sb.window.window = sb.window;
   vm.createContext(sb);
   const names = [
-    'resetArenaEntranceForFreshRun', 'consumeArenaEntranceMarkerRetry', 'clearArenaEntrance', 'arenaEntranceActive', 'arenaEntranceFrame', 'beginArenaEntranceForRound',
+    'resetArenaEntranceForFreshRun', 'consumeArenaEntranceMarkerRetry', 'clearArenaEntrance', 'arenaEntranceActive', 'arenaEntranceFrame', 'arenaEntranceSound', 'beginArenaEntranceForRound',
     'tickArenaEntrance', 'releaseArenaEntranceSpawns', 'advanceGuestArenaEntrance', 'applySnapshotArenaEntrance', 'syncArenaEntranceHud',
     'arenaEntranceClassId', 'arenaEntranceSpawnSlot', 'arenaEntranceSpawnPoint', 'arenaEntranceSpawnAnchor', 'arenaEntranceDrawPlayers',
     'drawArenaEntranceOverlay', 'startGame'
@@ -783,3 +783,19 @@ function makeGameSandbox() {
   };
   return sb;
 }
+
+
+test('reduced motion skips the entrance full-screen strike flash and keeps the entrance drawn', () => {
+  const E = loadEntrance();
+  const isFullFlash = (c) => c.calls.some((k) => k.m === 'fillRect' && k.color === '#fff6c8' && k.alpha > 0.01 && k.w >= 1280 && k.h >= 720);
+  for (const cls of Object.keys(BOARD)) {
+    const b = BOARD[cls];
+    const extra = { arenaId: b.arena, arenaName: b.name };
+    const normal = drawFrame(E, cls, 14, mockCtx(), extra);
+    const calm = drawFrame(E, cls, 14, mockCtx(), Object.assign({ reducedMotion: true }, extra));
+    assert.equal(isFullFlash(normal), true, cls + ' normal motion keeps the strike flash');
+    assert.equal(isFullFlash(calm), false, cls + ' reduced motion has no full-screen flash');
+    assert.ok(visible(calm).length > 0, cls + ' reduced motion still draws the entrance');
+  }
+  assert.match(gameSource, /reducedMotion: typeof reducedMotion !== 'undefined' && reducedMotion\(\)/);
+});

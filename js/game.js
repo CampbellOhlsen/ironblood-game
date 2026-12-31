@@ -6528,6 +6528,9 @@ function consumeArenaEntranceMarkerRetry() {
   game.entranceMarkerRetry = false;
   return keep;
 }
+function arenaEntranceSound() {
+  if (typeof Sound !== 'undefined' && Sound && typeof Sound.sfx === 'function') Sound.sfx('arenaEntrance');
+}
 function beginArenaEntranceForRound(arena) {
   if (!IB.ArenaEntrance) return false;
   if (!IB.ArenaEntrance.isNewArena(game.arenaIntroLast, arena)) { clearArenaEntrance(); return false; }
@@ -6535,6 +6538,7 @@ function beginArenaEntranceForRound(arena) {
   game.arenaIntroActive = true;
   game.arenaIntroT = 0;
   game.shake = 0; game.redFlash = 0; game.blockFlash = 0;
+  arenaEntranceSound();
   resetInput();
   return true;
 }
@@ -6570,7 +6574,7 @@ function applySnapshotArenaEntrance(s) {
   if (typeof s.ai === 'undefined') return;
   var f = Math.max(0, Math.floor(finiteOr(s.aif, 0)));
   if (!s.ai) { clearArenaEntrance(); return; }
-  if (!game.arenaIntroActive) { game.arenaIntroActive = true; game.arenaIntroT = f / 30; return; }
+  if (!game.arenaIntroActive) { game.arenaIntroActive = true; game.arenaIntroT = f / 30; arenaEntranceSound(); return; }
   if (Math.abs(game.arenaIntroT - f / 30) > 0.08) game.arenaIntroT = f / 30;
 }
 function syncArenaEntranceHud(active, frame) {
@@ -6626,7 +6630,8 @@ function drawArenaEntranceOverlay(c, active) {
   IB.ArenaEntrance.draw(c, {
     frame: frame, classId: arenaEntranceClassId(lp),
     arenaId: game.arena || 0, arenaName: ar.name, player: lp,
-    players: arenaEntranceDrawPlayers(lp)
+    players: arenaEntranceDrawPlayers(lp),
+    reducedMotion: typeof reducedMotion !== 'undefined' && reducedMotion()
   });
 }
 function startRound(index, fromDeath) {
@@ -13699,7 +13704,7 @@ function drawArenaTint(c) {
    layout point that the player sees under the cursor. With GLASS WARP off this
    is the identity. Used for aim and for warped UI hit targets. */
 function glassUnwarpPoint(clientX, clientY) {
-  if (save.glass === false) return { x: clientX, y: clientY };
+  if (save.glass === false || save.crt === false) return { x: clientX, y: clientY };
   const frame = document.getElementById('glassFrame');
   if (!frame) return { x: clientX, y: clientY };
   const fr = frame.getBoundingClientRect();
@@ -13723,7 +13728,7 @@ function glassPointerGamePoint(clientX, clientY) {
 const GLASS_HIT_SELECTOR = 'button, a[href], [role="button"]';
 const glassTouchTargets = new Map();
 function glassRedirectTarget(e) {
-  if (save.glass === false) return null;
+  if (save.glass === false || save.crt === false) return null;
   const native = e.target && e.target.closest ? e.target.closest(GLASS_HIT_SELECTOR) : null;
   if (native) return null;
   const p = glassUnwarpPoint(e.clientX, e.clientY);
@@ -13742,7 +13747,7 @@ function glassForwardPointer(e, target) {
     button: e.button, buttons: e.buttons
   }));
 }
-function glassTouchEnabled(e) { return e.isTrusted && e.pointerType !== 'mouse' && save.glass !== false; }
+function glassTouchEnabled(e) { return e.isTrusted && e.pointerType !== 'mouse' && save.glass !== false && save.crt !== false; }
 function glassTouchDown(e) {
   const target = glassRedirectTarget(e);
   if (!target) return;
@@ -13777,7 +13782,7 @@ function exposePostFx() {
     glassWarpPoint: Core.glassWarpPoint,
     glassUnwarpPoint: glassUnwarpPoint,
     glassPointerGamePoint: glassPointerGamePoint,
-    glassOn: function () { return save.glass !== false; },
+    glassOn: function () { return save.glass !== false && save.crt !== false; },
     bloomOn: function () { return save.bloom !== false; }
   };
 }

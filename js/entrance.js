@@ -733,7 +733,7 @@
       E.ground(c, f);
       c.restore();
     }
-    drawFlash(c, flashMax(list.map(function (item) { return item.classId; }), f));
+    if (!opts.reducedMotion) drawFlash(c, flashMax(list.map(function (item) { return item.classId; }), f));
     /* Hero landing: feet on the exact spawn point with the normal sprite
        anchor and scale, squashed by the class's landing curve. */
     for (var j = 0; j < list.length; j++) {
