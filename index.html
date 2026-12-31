@@ -474,6 +474,50 @@
         <div class="upgrade-board" id="upgradeBoard"></div>
         <div class="upgrade-hint" id="upgradeHint">PRESS 1, 2 OR 3 · OR CLICK A ROW</div>
       </div>
+      <!-- Read-only synergies window: opens over the pick, changes nothing. -->
+      <div class="syn-overlay hidden" id="synergiesOverlay" aria-hidden="true">
+        <div class="syn-scrim" id="synergiesScrim"></div>
+        <section class="syn-panel" role="dialog" aria-modal="true" aria-labelledby="synergiesTitle">
+          <header class="syn-head">
+            <div class="syn-head-left">
+              <div class="syn-kicker" id="synergiesKicker">WHAT YOU CARRY INTO THE FRAY</div>
+              <h2 class="syn-title" id="synergiesTitle">SYNERGIES</h2>
+            </div>
+            <div class="syn-head-right">
+              <button class="syn-close" id="synergiesCloseBtn" type="button" aria-label="Close synergies">CLOSE <span class="syn-close-key">ESC</span><span class="syn-close-x" aria-hidden="true">✕</span></button>
+              <div class="syn-head-chips">
+                <span class="syn-head-chip syn-all" id="synergiesAllChip">ALL 22</span>
+                <span class="syn-head-chip syn-active" id="synergiesActiveChip">ACTIVE 0</span>
+              </div>
+            </div>
+          </header>
+          <div class="syn-tabs" role="tablist" aria-label="Synergies sections">
+            <button class="syn-tab on" id="synTabBoon" type="button" role="tab" aria-selected="true" data-syn-tab="boon">BOON SYNERGIES <span id="synTabBoonCount">0/12</span></button>
+            <button class="syn-tab" id="synTabElem" type="button" role="tab" aria-selected="false" data-syn-tab="elem">ELEMENT COMBOS <span id="synTabElemCount">0/10</span></button>
+          </div>
+          <div class="syn-cols">
+            <section class="syn-col syn-col-boon syn-mobile-on" data-syn-panel="boon" role="tabpanel" aria-labelledby="synTabBoon">
+              <div class="syn-col-head">
+                <span class="syn-col-title">BOON SYNERGIES <span id="synBoonHeadingCount">0 / 12</span></span>
+              </div>
+              <p class="syn-col-sub">Hold every stack named. The binding wakes on its own.</p>
+              <div class="syn-list" id="synBoonList"></div>
+            </section>
+            <section class="syn-col syn-col-elem" data-syn-panel="elem" role="tabpanel" aria-labelledby="synTabElem">
+              <div class="syn-col-head syn-elem-head">
+                <span class="syn-col-title">ELEMENT COMBOS <span id="synElemHeadingCount">0 / 10</span></span>
+                <span class="syn-carry"><span class="syn-carry-label">YOU CARRY</span><span class="syn-carry-chips" id="synCarryChips"></span></span>
+              </div>
+              <p class="syn-col-sub">Hold one boon of each element. The pair wakes on its own.</p>
+              <div class="syn-list" id="synElemList"></div>
+            </section>
+          </div>
+          <footer class="syn-foot">
+            <span class="syn-legend">GOLD = ACTIVE · BRIGHT ELEMENT = HELD · DIM = MISSING</span>
+            <span class="syn-keyhint">ESC OR CLOSE = BACK TO THE PICK</span>
+          </footer>
+        </section>
+      </div>
     </section>
 
     <!-- Pause screen -->

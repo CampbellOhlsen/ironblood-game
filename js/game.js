@@ -1099,6 +1099,8 @@ const upgradeSynergiesEl = document.getElementById('upgradeSynergies');
 const upgradeOptions = document.getElementById('upgradeOptions');
 const upgradePicks = document.getElementById('upgradePicks');
 const upgradeHint = document.getElementById('upgradeHint');
+const synergiesOverlayEl = document.getElementById('synergiesOverlay');
+const synergiesCloseBtn = document.getElementById('synergiesCloseBtn');
 const boonsEl = document.getElementById('boons');
 const hudCycleEl = document.getElementById('hudCycle');
 const menuCycleEl = document.getElementById('menuCycle');
@@ -5544,6 +5546,180 @@ const SYNERGY_EFFECTS = {
   lastStand: 'BELOW HALF HEALTH: +30% HEALING'
 };
 const SYNERGY_SPARK_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 1l1.9 5.4L17 8.5l-5.1 2.1L10 16l-1.9-5.4L3 8.5l5.1-2.1L10 1zm8 9l1.2 3.3L22.5 14.5l-3.3 1.2L18 19l-1.2-3.3-3.3-1.2 3.3-1.2L18 10zM5 16l.9 2.4L8.3 19l-2.4.9L5 22.3l-.9-2.4L1.7 19l2.4-.6L5 16z"/></svg>';
+/* ---- Synergies button + read-only window (local UI only) ---- */
+const SYNERGY_STAR_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1l2.3 8.7L23 12l-8.7 2.3L12 23l-2.3-8.7L1 12l8.7-2.3L12 1z"/></svg>';
+const SYNERGY_DIAMOND_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l9 9-9 9-9-9 9-9z" fill="none" stroke="currentColor" stroke-width="2.5"/></svg>';
+const SYNERGY_SPARK_FOUR_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1l2.4 8.6L23 12l-8.6 2.4L12 23l-2.4-8.6L1 12l8.6-2.4L12 1z"/></svg>';
+let synergiesOpen = false;
+let synergiesTab = 'boon';
+let synergiesRenderKey = '';
+function synergyBoonCounts(list) {
+  const counts = {};
+  for (const id of (list || [])) counts[id] = (counts[id] || 0) + 1;
+  return counts;
+}
+function synergyHeldElements(list) {
+  if (typeof Core.elementPresence === 'function') return Core.elementPresence(list || []);
+  return [];
+}
+function countActiveSynergyDefs(defs, ids) {
+  let n = 0;
+  for (const s of defs) if (ids.indexOf(s.id) !== -1) n++;
+  return n;
+}
+function synergiesViewData(lp) {
+  const list = (lp && lp.upgrades) || [];
+  const active = activeSynergyListFor(lp);
+  const ids = active.map(s => s.id);
+  const boonDefs = Core.BOON_SYNERGIES || [];
+  const elemDefs = Core.ELEMENT_COMBOS || [];
+  return {
+    total: boonDefs.length + elemDefs.length,
+    activeCount: active.length, activeIds: ids,
+    boonActive: countActiveSynergyDefs(boonDefs, ids), elemActive: countActiveSynergyDefs(elemDefs, ids),
+    boonTotal: boonDefs.length, elemTotal: elemDefs.length,
+    counts: synergyBoonCounts(list), heldEls: synergyHeldElements(list)
+  };
+}
+function synergyReqPartHtml(r, weapon, counts) {
+  const u = UPGRADE_BY_ID[r[0]];
+  const nm = u ? boonName(u, weapon) : String(r[0]).toUpperCase();
+  const have = counts[r[0]] || 0, need = r[1];
+  const state = have >= need ? 'met' : (have > 0 ? 'held' : 'missing');
+  return `<span class="syn-req-part ${state}" data-boon="${escapeHtml(r[0])}" data-have="${have}" data-need="${need}">${escapeHtml(nm)} ${have}/${need}</span>`;
+}
+function synergyBoonReqHtml(s, weapon, counts) {
+  return (s.req || []).map(r => synergyReqPartHtml(r, weapon, counts)).join('<span class="syn-req-plus" aria-hidden="true"> + </span>');
+}
+function synergyBoonRowHtml(s, active, weapon, counts) {
+  const mark = active ? SYNERGY_STAR_SVG : SYNERGY_DIAMOND_SVG;
+  const cls = 'syn-row syn-boon-row' + (active ? ' active' : '');
+  const tag = active ? '<span class="syn-tag">ACTIVE</span>' : '';
+  return `<div class="${cls}" data-synergy="${escapeHtml(s.id)}" data-active="${active ? 1 : 0}">` +
+    `<span class="syn-mark" aria-hidden="true">${mark}</span>` +
+    `<span class="syn-row-name">${escapeHtml(s.name)}</span>` +
+    `<span class="syn-req">${synergyBoonReqHtml(s, weapon, counts)}</span>${tag}</div>`;
+}
+function synergyElementMeta(el) {
+  return Core.ELEMENTS[el] || { name: String(el).toUpperCase(), color: '#b09e84' };
+}
+function synergyElemChipHtml(el, held) {
+  const meta = synergyElementMeta(el);
+  const isHeld = held.indexOf(el) !== -1;
+  const cls = isHeld ? 'held' : 'miss';
+  const tick = isHeld ? '<b class="syn-el-tick" aria-hidden="true">✓</b>' : '';
+  return `<span class="syn-el ${cls}" style="--el:${meta.color}" data-el="${escapeHtml(el)}" data-held="${isHeld ? 1 : 0}">${escapeHtml(meta.name)}${tick}</span>`;
+}
+function synergyElemRowHtml(s, active, heldEls) {
+  const held = heldEls || [];
+  const pair = (s.els || []).map(el => synergyElemChipHtml(el, held)).join('<span class="syn-el-plus" aria-hidden="true">+</span>');
+  const cls = 'syn-row syn-elem-row' + (active ? ' active' : '');
+  const tag = active ? '<span class="syn-tag">ACTIVE</span>' : '';
+  const on = active ? 1 : 0;
+  return `<div class="${cls}" data-synergy="${escapeHtml(s.id)}" data-active="${on}">` +
+    `<div class="syn-elem-top"><span class="syn-row-name">${escapeHtml(s.name)}</span>` +
+    `<span class="syn-elem-meta">${tag}<span class="syn-el-pair">${pair}</span></span></div>` +
+    `<div class="syn-elem-effect">${escapeHtml(s.effect || '')}</div></div>`;
+}
+function synergyCarryChipsHtml(heldEls) {
+  return (heldEls || []).map(el => {
+    const meta = synergyElementMeta(el);
+    return `<span class="syn-carry-chip" style="--el:${meta.color}" data-el="${escapeHtml(el)}">${escapeHtml(meta.name)}</span>`;
+  }).join('');
+}
+function synergyRenderDataKey(lp) {
+  const cls = (lp && lp.classId) || '';
+  const ups = (lp && lp.upgrades) || [];
+  return cls + '|' + ups.join(',');
+}
+function setSynergiesText(id, text) {
+  const el = document.getElementById(id);
+  if (el) el.textContent = text;
+}
+function setSynergiesHtml(id, html) {
+  const el = document.getElementById(id);
+  if (el) el.innerHTML = html;
+}
+function applySynergiesTabState() {
+  const panels = document.querySelectorAll('[data-syn-panel]');
+  for (const panel of panels) {
+    const on = panel.getAttribute('data-syn-panel') === synergiesTab;
+    panel.classList.toggle('syn-mobile-on', on);
+  }
+  const tabs = document.querySelectorAll('[data-syn-tab]');
+  for (const t of tabs) {
+    const on = t.getAttribute('data-syn-tab') === synergiesTab;
+    t.classList.toggle('on', on);
+    t.setAttribute('aria-selected', on ? 'true' : 'false');
+  }
+}
+function setSynergiesTab(tab) {
+  synergiesTab = tab === 'elem' ? 'elem' : 'boon';
+  applySynergiesTabState();
+}
+function renderSynergiesWindow(lp, weapon) {
+  const data = synergiesViewData(lp);
+  const boonDefs = Core.BOON_SYNERGIES || [];
+  const elemDefs = Core.ELEMENT_COMBOS || [];
+  synergiesRenderKey = synergyRenderDataKey(lp);
+  setSynergiesText('synergiesAllChip', 'ALL ' + data.total);
+  setSynergiesText('synergiesActiveChip', 'ACTIVE ' + data.activeCount);
+  setSynergiesText('synTabBoonCount', data.boonActive + '/' + data.boonTotal);
+  setSynergiesText('synTabElemCount', data.elemActive + '/' + data.elemTotal);
+  setSynergiesText('synBoonHeadingCount', data.boonActive + ' / ' + data.boonTotal);
+  setSynergiesText('synElemHeadingCount', data.elemActive + ' / ' + data.elemTotal);
+  setSynergiesHtml('synBoonList', boonDefs.map(s => synergyBoonRowHtml(s, data.activeIds.indexOf(s.id) !== -1, weapon, data.counts)).join(''));
+  setSynergiesHtml('synElemList', elemDefs.map(s => synergyElemRowHtml(s, data.activeIds.indexOf(s.id) !== -1, data.heldEls)).join(''));
+  setSynergiesHtml('synCarryChips', synergyCarryChipsHtml(data.heldEls));
+  applySynergiesTabState();
+}
+function refreshSynergiesWindow(lp, weapon) {
+  if (!synergiesOpen) return;
+  if (synergyRenderDataKey(lp) === synergiesRenderKey) return;
+  renderSynergiesWindow(lp, weapon);
+}
+function openSynergiesWindow() {
+  if (typeof game === 'undefined' || game.state !== 'upgrade') return;
+  const overlay = document.getElementById('synergiesOverlay');
+  if (!overlay) return;
+  const lp = getLocalPlayer();
+  synergiesOpen = true;
+  globalThis.__ibSynergiesOpen = true;
+  synergiesTab = 'boon';
+  renderSynergiesWindow(lp, upgradeWeaponFor(lp));
+  overlay.classList.remove('hidden');
+  overlay.setAttribute('aria-hidden', 'false');
+  const closeBtn = document.getElementById('synergiesCloseBtn');
+  if (closeBtn && closeBtn.focus) closeBtn.focus();
+}
+function closeSynergiesWindow() {
+  const overlay = document.getElementById('synergiesOverlay');
+  const wasOpen = synergiesOpen;
+  synergiesOpen = false;
+  globalThis.__ibSynergiesOpen = false;
+  if (overlay) {
+    overlay.classList.add('hidden');
+    overlay.setAttribute('aria-hidden', 'true');
+  }
+  if (wasOpen && game.state === 'upgrade') {
+    const btn = document.getElementById('synergiesBtn');
+    if (btn && btn.focus) btn.focus();
+  }
+}
+function onSynergiesOverlayClick(e) {
+  const target = e && e.target;
+  if (!target || !target.closest) return;
+  if (target.closest('#synergiesCloseBtn, #synergiesScrim, [data-syn-close]')) {
+    e.preventDefault();
+    closeSynergiesWindow();
+    return;
+  }
+  const tabEl = target.closest('[data-syn-tab]');
+  if (tabEl) {
+    e.preventDefault();
+    setSynergiesTab(tabEl.getAttribute('data-syn-tab'));
+  }
+}
 function trialNumeral(n) { return TRIAL_NUMERALS[n - 1] || String(n); }
 function upgradeHeaderKicker() {
   if (game.upgradeKind === 'wave') {
@@ -5599,8 +5775,11 @@ function renderUpgradeHeader(lp, weapon, cls) {
   if (upgradePool) {
     const ready = upgradeSynergyReadyNames(lp);
     const synChip = ready.length ? `<span class="up-chip up-chip-synergy">SYNERGY READY: ${escapeHtml(ready.join(' · '))}</span>` : '';
+    const activeCount = activeSynergyListFor(lp).length;
+    const synButton = `<button class="up-chip up-chip-synergies" id="synergiesBtn" type="button" aria-haspopup="dialog" aria-controls="synergiesOverlay" aria-label="Open synergies, ${activeCount} active">` +
+      `<span class="up-chip-syn-spark" aria-hidden="true">${SYNERGY_SPARK_FOUR_SVG}</span><span>SYNERGIES ${activeCount}</span></button>`;
     upgradePool.innerHTML = `<span class="up-chip up-chip-class">${escapeHtml(cls.name)}</span>` +
-      `<span class="up-chip up-chip-weapon">${escapeHtml(weapon.label)}</span>` + synChip;
+      `<span class="up-chip up-chip-weapon">${escapeHtml(weapon.label)}</span>` + synChip + synButton;
   }
   if (upgradeLegendEl) upgradeLegendEl.innerHTML = familyLegendHtml(lp);
   upgradeKicker.textContent = upgradeHeaderKicker();
@@ -5914,6 +6093,7 @@ function renderUpgradeScreen() {
   renderUpgradePicks();
   renderUpgradeBoard(fbRows);
   renderUpgradeHint(!!(lp && lp.upgradePick));
+  if (typeof refreshSynergiesWindow === 'function') refreshSynergiesWindow(lp, weapon);
 }
 
 function guestPickUpgrade(lp, choice, i) {
@@ -6026,6 +6206,7 @@ function resumeAfterWaveUpgrade() {
   else beginBossFight(game.roundIndex);
 }
 function finishWaveUpgrade(keptPick) {
+  if (typeof closeSynergiesWindow === 'function') closeSynergiesWindow();
   saveSoloWavePick(keptPick);
   game.upgradeChoices = [];
   game.upgradeKind = '';
@@ -6036,6 +6217,7 @@ function finishWaveUpgrade(keptPick) {
 }
 function finishUpgradePhase() {
   if (game.state !== 'upgrade') return;
+  if (typeof closeSynergiesWindow === 'function') closeSynergiesWindow();
   const keptPick = applyPickedUpgrades();
   if (game.upgradeKind === 'wave') { finishWaveUpgrade(keptPick); return; }
   saveSoloKeptPick(keptPick);
@@ -9135,6 +9317,7 @@ function hideAllOverlays() {
   try {
     hideSettingsPanel();
     sagaEl.classList.add('hidden');
+    closeSynergiesWindow();
   } catch (err) { /* helper or overlay not present in a stripped test sandbox */ }
   menuEl.classList.add('hidden');
   if (typeof multiplayerEl !== 'undefined') multiplayerEl.classList.add('hidden');
@@ -12088,6 +12271,7 @@ function applySnapshotPlaying(s, prevState) {
 }
 
 function applySnapshotUpgrade(s, prevState) {
+  if (prevState !== 'upgrade' && typeof closeSynergiesWindow === 'function') closeSynergiesWindow();
   if (prevState !== 'upgrade') resetGuestRaidOnStart(prevState);
   showGuestPause(false);
   setTouchVisible(false);
@@ -13244,6 +13428,7 @@ function upgradeArrowStep(code) {
 function isUpgradeTakeKey(code) { return code === 'Enter' || code === 'NumpadEnter' || code === 'Space'; }
 function handleUpgradeChoiceKey(e) {
   if (e.repeat) return;
+  if (globalThis.__ibSynergiesOpen) return;
   const idx = UPGRADE_CHOICE_KEYS[e.code];
   if (idx != null) {
     e.preventDefault();
@@ -13323,6 +13508,7 @@ function handleMultiplayerKey(e, tag) {
 }
 
 function extraModalDialog() {
+  if (typeof synergiesOpen !== 'undefined' && synergiesOpen && synergiesOverlayEl) return synergiesOverlayEl;
   for (const d of [upgradeEl, duelEndEl, endEl]) {
     if (d && !d.classList.contains('hidden')) return d;
   }
@@ -13359,9 +13545,19 @@ function handleModalTabKey(e) {
   if (target) { e.preventDefault(); target.focus(); }
   return true;
 }
-const KEY_GUARDS = [handleModalTabKey, handleSettingsKey, handleSagaKey, handleQuitConfirmKey, handleEndRunConfirmKey, handleMultiplayerKey, handleJoiningKey, handleLeaderboardKey, handleDuelEndKey];
+function handleSynergiesOverlayKey(e) {
+  if (!synergiesOpen) return false;
+  const tag = activeKeyTag(e);
+  if (e.code === 'Escape' || e.key === 'Escape') { e.preventDefault(); closeSynergiesWindow(); return true; }
+  if (e.code === 'Tab' || e.key === 'Tab') return false;
+  if (tag === 'button' && (isEnterKey(e) || e.code === 'Space')) return true;
+  e.preventDefault();
+  return true;
+}
+const KEY_GUARDS = [handleModalTabKey, handleSettingsKey, handleSynergiesOverlayKey, handleSagaKey, handleQuitConfirmKey, handleEndRunConfirmKey, handleMultiplayerKey, handleJoiningKey, handleLeaderboardKey, handleDuelEndKey];
 
 function handleButtonPauseKey(e) {
+  if (typeof synergiesOpen !== 'undefined' && synergiesOpen) return true;
   if (game.state === 'upgrade') { handleUpgradeChoiceKey(e); return true; }
   if (!isPauseKey(e.code)) return false;
   if (game.state === 'playing') {
@@ -13682,7 +13878,14 @@ function selectLobbyCard(card) { pickLobbyClass(card.getAttribute('data-class'))
 function onAgainButtonClick() { if (game.state === 'ended' && !isGuest()) onAgain(); }
 function onEndMenuButtonClick() { if (game.state === 'ended') goToMenu('', ''); }
 
+function onUpgradePoolClick(e) {
+  const btn = e.target && e.target.closest ? e.target.closest('#synergiesBtn') : null;
+  if (!btn) return;
+  e.preventDefault();
+  openSynergiesWindow();
+}
 function onUpgradeOptionsClick(e) {
+  if (typeof synergiesOpen !== 'undefined' && synergiesOpen) return;
   const btn = e.target && e.target.closest ? e.target.closest('.upgrade-card') : null;
   if (!btn || btn.disabled) return;
   if (upgradeInputLocked()) return;
@@ -13710,7 +13913,14 @@ function bindLobbyScreenButtons() {
   shareLinkEl.addEventListener('focus', onShareLinkFocus);
 }
 
+function bindSynergiesWindowEvents() {
+  const pool = document.getElementById('upgradePool');
+  if (pool) pool.addEventListener('click', onUpgradePoolClick);
+  const overlay = document.getElementById('synergiesOverlay');
+  if (overlay) overlay.addEventListener('click', onSynergiesOverlayClick);
+}
 function bindPauseAndEndButtons() {
+  bindSynergiesWindowEvents();
   pauseBtn.addEventListener('click', onPauseButtonClick);
   resumeBtn.addEventListener('click', togglePause);
   if (sagaBtn) sagaBtn.addEventListener('click', openSagaBoard);
