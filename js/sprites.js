@@ -507,11 +507,26 @@
     return true;
   }
 
+  function drawArenaEntrancePlayer(c, classId, idleOffset, x, y, sx, sy) {
+    var id = DATA[classId] ? classId : 'bjorn';
+    if (!ok(id)) return false;
+    var d = DATA[id], a = d.anims.idle;
+    var idx = a.start + (idleOffset % 6);
+    if (idx >= a.start + a.n) idx = a.start;
+    c.save();
+    c.translate(x, y);
+    c.scale(sx, sy);
+    blit(c, id, a, idx, null);
+    c.restore();
+    return true;
+  }
+
   IB.Sprites = {
     data: DATA,
     ready: ok,
     playerReady: function (p) { return ok(playerId(p)); },
     drawPlayer: drawPlayer,
+    drawArenaEntrancePlayer: drawArenaEntrancePlayer,
     drawBoss: drawBoss
   };
 })();

@@ -6,6 +6,10 @@ All notable changes to IRONBLOOD are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- 2026-12-31: F2 `THE TWIN CROWNS` arena spawn entrance. A new arena now starts with a 40-frame (30 fps, 1.333 s) code-drawn entrance: twin gold crowns draw in opposite directions on the 8 px grid, 16 sparks orbit between them, 12 ticks and rising sparks build, frames 13/14 flash both rings, frame 16 strikes with a dithered full-screen flash and thick double-cell bolt plus two afterbolts, the live class sprite lands in a 4-frame squash, and expanding burst rings, sparks and dust run to frame 34 with the bottom `NEW ARENA` plate on its fade timing. The left player plate border flashes accent on frames 16–21. It plays once per fresh arena (new run, boss arena change) and never on later waves or same-arena rematches/restarts; enemy spawns, wave timers and input are held until frame 39 lands; co-op snapshots carry the active frame so guests stay in sync. New `js/entrance.js` and `IB.Sprites.drawArenaEntrancePlayer()` reuse the live backdrop and class sprite; HUD, CRT overlay and fringe stay on top. No gameplay, balance, save, leaderboard or Worker changes. New `tests/arena-entrance.test.cjs` (10 tests); full suite 601 tests pass, complexity guard passes.
+
 ### Removed
 
 - 2026-12-30: round 21 removed the developer menu and its settings panel from the game; today's defaults are baked as normal constants in `js/settings.js` (`IB.Tune`) and boss 50% transformations are always on.

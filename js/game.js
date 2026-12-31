@@ -1021,6 +1021,7 @@ const bossNameEl = document.getElementById('bossName');
 const bossTitleEl = document.getElementById('bossTitle');
 const bossTrialEl = document.getElementById('bossTrial');
 const hudCentreEl = hud.querySelector('.hud-center');
+const hudLeftPlate = hud.querySelector('.hud-left .hud-plate');
 const bossFill = document.getElementById('bossFill');
 const scoreNumEl = document.getElementById('scoreNum');
 const bestNumEl = document.getElementById('bestNum');
@@ -1700,6 +1701,7 @@ const game = {
   cycle: save.cycle,
   practice: null,
   arena: 0, arenaT: 0, arenaNext: 0, fissureFlip: 0, arenaFxT: 0,
+  arenaIntroActive: false, arenaIntroT: 0, arenaIntroLast: -1,
   score: 0, best: Math.max(loadBest(), save.bestScore),
   kills: 0, combo: 0, comboTimer: 0, maxCombo: 0,
   hitstop: 0, shake: 0, redFlash: 0, blockFlash: 0,
@@ -3571,7 +3573,7 @@ function clearPartyHeldInput() {
 // A very short press can start and end between two simulation frames, so the
 // release queues a light tap instead of a charge.
 function queueLocalTap() {
-  if (game.state !== 'playing') return;
+  if (game.state !== 'playing' || arenaEntranceActive()) return;
   if (net.mode === 'guest') { input.tapQueued = Math.min(3, (input.tapQueued || 0) + 1); return; }
   const lp = getLocalPlayer();
   if (!lp || lp.netIsRemote || lp.dead) return;
@@ -4105,6 +4107,7 @@ function dashStaminaGain(p) {
 }
 
 function tryDash() {
+  if (game.state === 'playing' && arenaEntranceActive()) return false;
   if (game.state !== 'playing' || isGuest()) {
     if (isGuest() && game.state === 'playing') net.dashRequest = true;
     return false;
@@ -6069,6 +6072,68 @@ function resetPlayerAtSpawn(p) {
   p.netMove.x = 0; p.netMove.y = 0; p.netAtk = false; p.netPrevAtk = false; p.netBlk = false; p.netDash = false; p.netAim = -Math.PI / 2;
 }
 
+function clearArenaEntrance() {
+  game.arenaIntroActive = false;
+  game.arenaIntroT = 0;
+}
+function arenaEntranceActive() {
+  return !!(game.arenaIntroActive && IB.ArenaEntrance);
+}
+function arenaEntranceFrame() {
+  if (!arenaEntranceActive()) return -1;
+  return IB.ArenaEntrance.frameAt(game.arenaIntroT);
+}
+function beginArenaEntranceForRound(arena) {
+  if (!IB.ArenaEntrance) return false;
+  if (!IB.ArenaEntrance.isNewArena(game.arenaIntroLast, arena)) { clearArenaEntrance(); return false; }
+  game.arenaIntroLast = arena;
+  game.arenaIntroActive = true;
+  game.arenaIntroT = 0;
+  game.shake = 0; game.redFlash = 0; game.blockFlash = 0;
+  resetInput();
+  return true;
+}
+function tickArenaEntrance(dt) {
+  if (!arenaEntranceActive()) return false;
+  game.arenaIntroT += dt;
+  if (game.arenaIntroT < IB.ArenaEntrance.DURATION) return true;
+  clearArenaEntrance();
+  input.mouseDown = false; input.touchAttack = false; input.mouseBlock = false; input.touchBlock = false;
+  input.tapQueued = 0; net.dashRequest = false;
+  return false;
+}
+function advanceGuestArenaEntrance(dt) {
+  if (!game.arenaIntroActive) return;
+  game.arenaIntroT = Math.min(IB.ArenaEntrance.DURATION, game.arenaIntroT + dt);
+}
+function applySnapshotArenaEntrance(s) {
+  if (typeof s.ai === 'undefined') return;
+  var f = Math.max(0, Math.floor(finiteOr(s.aif, 0)));
+  if (!s.ai) { clearArenaEntrance(); return; }
+  if (!game.arenaIntroActive) { game.arenaIntroActive = true; game.arenaIntroT = f / 30; return; }
+  if (Math.abs(game.arenaIntroT - f / 30) > 0.08) game.arenaIntroT = f / 30;
+}
+function syncArenaEntranceHud(active, frame) {
+  if (!hudLeftPlate) return;
+  var flash = active && frame >= 16 && frame <= 21;
+  hudLeftPlate.classList.toggle('arena-strike', flash);
+}
+function arenaEntranceClassId(lp) {
+  if (lp && lp.classId) return lp.classId;
+  return save.class || 'bjorn';
+}
+function drawArenaEntranceOverlay(c, active) {
+  var frame = active ? arenaEntranceFrame() : -1;
+  syncArenaEntranceHud(active, frame);
+  if (!active || !IB.ArenaEntrance) return;
+  if (stageEl) stageEl.classList.remove('boss-card-up');
+  var lp = getLocalPlayer();
+  var ar = ARENAS[game.arena] || ARENAS[0];
+  IB.ArenaEntrance.draw(c, {
+    frame: frame, classId: arenaEntranceClassId(lp),
+    arenaId: game.arena || 0, arenaName: ar.name, player: lp
+  });
+}
 function startRound(index, fromDeath) {
   telegraphs = []; projectiles = []; rings = []; afterimages = []; bursts = []; if (typeof clearPassiveEffects === 'function') clearPassiveEffects();
   if (IB.EnemyArt && IB.EnemyArt.clearDeaths) IB.EnemyArt.clearDeaths();
@@ -6077,6 +6142,7 @@ function startRound(index, fromDeath) {
   game.fightBoard = null;
   game.roundIndex = index;
   game.arena = arenaForBoss(index);
+  beginArenaEntranceForRound(game.arena);
   game.arenaT = 0; game.arenaNext = 3.2; game.fissureFlip = 0;
   for (const p of players) {
     if (fromDeath) {
@@ -6107,7 +6173,7 @@ function startRound(index, fromDeath) {
   game.bannerQueue = []; game.banner = null;
   game.state = 'playing';
   game.combo = 0; game.comboTimer = 0; game.hitstop = 0; game.allDownT = 0;
-  game.shake = Math.max(game.shake, 5);
+  if (!arenaEntranceActive()) game.shake = Math.max(game.shake, 5);
   hudCache.hp = -1; hudCache.boss = -1; hudCache.name = ''; hudCache.party = ''; hudCache.trial = ''; hudCache.cycle = ''; hudCache.boonHint = ''; hudCache.bossName = ''; hudCache.boons = ''; hudCache.diff = '';
   setTouchVisible(true);
   syncHud();
@@ -8419,6 +8485,7 @@ function updateAllDownState(dt) {
 }
 function updateGame(dt) {
   game.time += dt;
+  if (tickArenaEntrance(dt)) return;
   tickGameBanner(dt);
   tickGameScreenFx(dt);
   tickGameAmbient(dt);
@@ -10176,6 +10243,7 @@ function clearRaidVisuals() {
   game.hitstop = 0; game.shake = 0; game.redFlash = 0; game.blockFlash = 0; game.allDownT = 0;
   game.upgradeChoices = []; game.upgradeAt = 0;
   game.arena = 0; game.arenaT = 0; game.arenaNext = 0; game.fissureFlip = 0;
+  clearArenaEntrance();
   game.practice = null; game.cycle = save.cycle;
   game.difficulty = save.difficulty;
   game.stageActive = false; game.stageTotal = 0; game.stageKilled = 0; game.stageClearT = 0; game.pickupT = 0; game.stageWave = 0;
@@ -10934,6 +11002,8 @@ function addSnapshotStateSections(s) {
   if (game.state === 'lobby') s.ro = rosterOf();
   if (game.state === 'ended' && game.endInfo) s.en = game.endInfo;
   if (netFx.length) s.fx = netFx;
+  s.ai = game.arenaIntroActive ? 1 : 0;
+  if (game.arenaIntroActive) s.aif = arenaEntranceFrame();
 }
 /**
  * Build one state snapshot for guests. Empty lists and slow-changing fields
@@ -11492,6 +11562,7 @@ function applySnapshotMeta(s) {
   game.stageClearT = Math.max(0, finiteOr(sg.cl, 0)); game.stageWave = Math.max(0, Math.min(2, Math.floor(finiteOr(sg.wv, 0))));
   game.endInfo = sanitizeEndInfo(s.en);
   game.fightBoard = sanitizeBoard(s.fb);
+  applySnapshotArenaEntrance(s);
 }
 
 /** Rebuild the guest player list, reusing player objects and the dashDir object. */
@@ -12218,6 +12289,10 @@ function guestUpdateAmbientFx(dt) {
   game.blockFlash = Math.max(0, (game.blockFlash || 0) - dt * 2.2);
 }
 function guestLocalUpdate(dt) {
+  if (game.state === 'playing' && arenaEntranceActive()) {
+    advanceGuestArenaEntrance(dt);
+    return;
+  }
   // Keep the host's ground markers running on the same clock between snapshots.
   // Host pause snapshots freeze the whole fight, so local combat timers stop too.
   if (game.state === 'playing') {
@@ -12855,13 +12930,17 @@ function render() {
   ctx.translate(W / 2, H / 2 + cam.y);
   ctx.scale(cam.zoom, cam.zoom);
   ctx.translate(-W / 2, -H / 2);
+  const entranceOn = arenaEntranceActive();
   drawFloorBackdrop(ctx, floorB);
-  drawGroundLayer(ctx);
-  drawFighterLayer(ctx, IB.EnemyArt);
-  drawOverlayLayer(ctx);
+  if (!entranceOn) {
+    drawGroundLayer(ctx);
+    drawFighterLayer(ctx, IB.EnemyArt);
+    drawOverlayLayer(ctx);
+  }
   ctx.restore();
   drawWeatherOverlay(ctx);
   drawArenaTint(ctx);
+  drawArenaEntranceOverlay(ctx, entranceOn);
 }
 
 /* A4: arena tint follows the current arena; switching cross-fades the wash in
@@ -13319,6 +13398,7 @@ function onWindowMouseMove(e) {
 
 function onWindowMouseDown(e) {
   if (game.state !== 'playing' || e.target !== canvas) return;
+  if (arenaEntranceActive()) return;
   if (e.button === 2) {
     // right mouse button: hold to block, release to drop the block
     e.preventDefault();

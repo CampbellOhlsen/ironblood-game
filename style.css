@@ -9357,3 +9357,6 @@ body.glass-on .glass-frame::after {
   #leaderboard .lb-actions { gap: 8px; margin-top: 5px; }
   #leaderboard #lbBackBtn, #leaderboard #lbSummaryBtn { min-height: 40px; font-size: 13px; padding: 5px 12px 3px; }
 }
+
+/* F2 arena spawn entrance: the left player plate border flashes accent on strike frames 16..21. */
+.hud-left .hud-plate.arena-strike { border-color: #c4402f; }

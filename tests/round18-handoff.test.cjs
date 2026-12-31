@@ -205,7 +205,7 @@ test('A4: arena tint draws 18% soft-light, 6% overlay and a darkened 0.72 radial
   assert.equal(stops[2][0], 1);
   assert.equal(stops[2][1], 'rgba(115,62,31,0.34)');
   assert.match(game, /Art\.drawGroundBlood\(c, GROUND_BLOOD, GROUND_BLOOD_STATE, game\.arena\);/);
-  assert.match(game, /drawWeatherOverlay\(ctx\);\n  drawArenaTint\(ctx\);\n\}/);
+  assert.match(game, /drawWeatherOverlay\(ctx\);\n  drawArenaTint\(ctx\);\n  drawArenaEntranceOverlay\(ctx, entranceOn\);\n\}/);
 });
 
 test('A5: soft markers keep alpha 0.62, width 0.55, rim alpha 0.42 and pixel floors use them', () => {

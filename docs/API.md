@@ -732,6 +732,7 @@ Host → guest snapshot built by `buildSnapshot()`:
 | `bn` | banner `{ ty, k, ti, sb, a, d }` or `null` |
 | `fb, ro, en` | leaderboard rows (upgrade phase), lobby roster, end-run info |
 | `fx` | queued guest→host→guest one-shot effects |
+| `ai, aif` | arena spawn entrance active flag (`1`/`0`) and current frame `0..39`; the guest holds local input and draws the same frame until the host clears it |
 
 `snapPlayer` carries the charge state for every screen: `cg` (charging), `cgt`
 (charge time), `chd` (hold delay timer), `crt` (ready-window timer, 0–4 s) and
