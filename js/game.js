@@ -1736,7 +1736,7 @@ const game = {
   allDownT: 0,
   difficulty: save.difficulty,
   stageActive: false, stageTotal: 0, stageKilled: 0, stageClearT: 0, pickupT: 0, stageWave: 0,
-  stageRespawnsLeft: 0, stageScheduledLeft: 0, stageSpawnSeq: 0,
+  stageRespawnsLeft: 0, stageScheduledLeft: 0, stageSpawnSeq: 0, pendingStageWave: 0,
   upgradeChoices: [], upgradeKind: '', upgradeAt: 0,
   damage: emptyBoard(), fightDamage: emptyBoard(), fightBoard: null
 };
@@ -6337,6 +6337,15 @@ function tickArenaEntrance(dt) {
 function releaseArenaEntranceSpawns() {
   if (typeof spawnStageEnemies !== 'function') return;
   if (!game.stageActive || game.stageWave !== 0 || game.stageTotal > 0 || enemies.length) return;
+  // A saved solo run can resume on wave II or III. The first arena entrance
+  // holds the wave spawn (spawnStageEnemies returns while it plays), so start
+  // the queued saved wave now instead of falling back to wave I.
+  if (game.pendingStageWave > 0 && typeof beginStageWave === 'function') {
+    const w = game.pendingStageWave;
+    game.pendingStageWave = 0;
+    beginStageWave(w);
+    return;
+  }
   spawnStageEnemies(game.roundIndex, 0);
 }
 function advanceGuestArenaEntrance(dt) {
@@ -6436,7 +6445,7 @@ function startRound(index, fromDeath) {
   // Every boss is preceded by three longer waves of smaller foes: normal,
   // hard and final. The pickup timer carries across all three waves and
   // resets when the boss arrives, so the extra waves do not change boon pacing.
-  game.stageRespawnsLeft = 0; game.stageScheduledLeft = 0; game.stageSpawnSeq = 0;
+  game.stageRespawnsLeft = 0; game.stageScheduledLeft = 0; game.stageSpawnSeq = 0; game.pendingStageWave = 0;
   game.stageActive = true; game.stageClearT = 0; game.stageKilled = 0; game.stageTotal = 0; game.stageWave = 0;
   spawnStageEnemies(index, 0);
   game.pickupT = rand(10, 16);
@@ -6472,7 +6481,7 @@ function bossIntroCardFor(index, ar, boonOn, boonPct) {
 function beginBossFight(index) {
   if (!game.stageActive) return;
   game.stageActive = false; game.stageClearT = 0;
-  game.stageRespawnsLeft = 0; game.stageScheduledLeft = 0; game.stageSpawnSeq = 0;
+  game.stageRespawnsLeft = 0; game.stageScheduledLeft = 0; game.stageSpawnSeq = 0; game.pendingStageWave = 0;
   enemies = []; pickups = []; telegraphs = []; projectiles = []; rings = []; elementPatches = []; if (typeof clearPassiveEffects === 'function') clearPassiveEffects();
   boss = makeBoss(index, players.length, game.cycle, players, game.difficulty);
   clampObjToArena(boss, bossArenaMargin(boss));
@@ -6533,7 +6542,7 @@ function resetStartRunState(prac) {
   game.practice = prac; game.cycle = save.cycle;
   if (net.mode === 'solo') game.difficulty = save.difficulty;
   game.stageActive = false; game.stageClearT = 0; game.stageTotal = 0; game.stageKilled = 0; game.stageWave = 0;
-  game.stageRespawnsLeft = 0; game.stageScheduledLeft = 0; game.stageSpawnSeq = 0;
+  game.stageRespawnsLeft = 0; game.stageScheduledLeft = 0; game.stageSpawnSeq = 0; game.pendingStageWave = 0;
   game.banner = null; game.bannerQueue = [];
   surgeQueue = []; elementPatches = [];
   particles = []; projectiles = []; telegraphs = []; rings = []; texts = []; afterimages = []; netFx = []; bursts = []; enemies = []; pickups = []; if (typeof clearPassiveEffects === 'function') clearPassiveEffects(); clearBlood();
@@ -6596,7 +6605,12 @@ function resumeSavedStageWave() {
   if (net.mode !== 'solo' || game.practice != null) return;
   const w = Math.max(0, Math.min(3, Math.floor(finiteOr(save.wave, 0))));
   if (w >= 3) beginBossFight(game.roundIndex);
-  else if (w > 0) beginStageWave(w);
+  else if (w > 0) {
+    // The arena entrance blocks the first wave spawn; queue the saved wave
+    // and releaseArenaEntranceSpawns() starts it when the entrance ends.
+    if (typeof arenaEntranceActive === 'function' && arenaEntranceActive()) game.pendingStageWave = w;
+    else beginStageWave(w);
+  }
 }
 function startGame(practiceIndex) {
   if (game.state === 'playing' || game.state === 'paused') return;
@@ -10522,7 +10536,7 @@ function clearRaidVisuals() {
   game.practice = null; game.cycle = save.cycle;
   game.difficulty = save.difficulty;
   game.stageActive = false; game.stageTotal = 0; game.stageKilled = 0; game.stageClearT = 0; game.pickupT = 0; game.stageWave = 0;
-  game.stageRespawnsLeft = 0; game.stageScheduledLeft = 0; game.stageSpawnSeq = 0;
+  game.stageRespawnsLeft = 0; game.stageScheduledLeft = 0; game.stageSpawnSeq = 0; game.pendingStageWave = 0;
   nextEnemyId = 1; nextPickupId = 1;
   pendingJoinCode = null; pendingJoinClass = null; pendingJoinFromModes = false;
   hudCache.diff = ''; hudCache.bossName = ''; hudCache.boons = '';
