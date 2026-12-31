@@ -177,8 +177,11 @@ test('combat, blood and arena helpers keep their numeric rules', () => {
   assert.equal(ctx.bloodKind('player'), 'player');
   assert.equal(ctx.bloodKind('boss'), 'boss');
   assert.equal(ctx.bloodKind('other'), 'foe');
-  assert.equal(ctx.bloodDropCount('foe', 10, false, false), 5);
-  assert.equal(ctx.bloodDropCount('player', 100, true, true), 22);
+  assert.equal(ctx.bloodDropCount('foe', 10, false, false), 3);
+  assert.equal(ctx.bloodDropCount('foe', 30, false, false), 4);
+  assert.equal(ctx.bloodDropCount('foe', 30, true, false), 6);
+  assert.equal(ctx.bloodDropCount('player', 100, true, true), 8);
+  assert.equal(ctx.bloodDropCount('foe', 200, true, true), 9);
   assert.equal(ctx.bossHitTag(true, true, 2), 'CRITICAL CLEAVE!');
   assert.equal(ctx.bossHitTag(false, false, 2), 'MIGHTY BLOW!');
   assert.equal(ctx.bossHitTag(false, true, 0), 'CLEAVE!');

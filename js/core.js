@@ -389,8 +389,10 @@
   const STAGE_WAVES = 3;
   /** Live stage-foe cap before the first boss of a run. */
   const STAGE_LIVE_CAP = 6;
-  /** Live cap before the last (tenth) boss: one extra foe per defeated boss. */
-  const STAGE_LIVE_CAP_MAX = 15;
+  /** Live cap before the last (tenth) boss: two extra foes per defeated boss. */
+  const STAGE_LIVE_CAP_MAX = 24;
+  /** Upper bound for one wave total so even a late four-player final wave ends. */
+  const STAGE_WAVE_TOTAL_MAX = 240;
   /** Bosses in one saga run; each defeated boss raises the pre-boss wave size. */
   const STAGE_BOSS_MAX = 10;
 
@@ -400,12 +402,12 @@
 
   /**
    * Live arena cap for the waves before a boss. Boss 1 uses the base cap of
-   * six; every defeated boss raises the cap by one, up to fifteen before boss 10.
+   * six; every defeated boss raises the cap by two, up to twenty-four before boss 10.
    * @param {number} [bossIndex=0] zero-based boss order in the run (0..9)
    * @returns {number} maximum live stage foes at once
    */
   function stageLiveCap(bossIndex) {
-    return Math.min(STAGE_LIVE_CAP_MAX, STAGE_LIVE_CAP + stageBossIndex(bossIndex));
+    return Math.min(STAGE_LIVE_CAP_MAX, STAGE_LIVE_CAP + stageBossIndex(bossIndex) * 2);
   }
 
   /**
@@ -446,9 +448,9 @@
 
   /**
    * Fixed total enemies for one non-boss wave. The wave/party/cycle base is
-   * capped at 32 so every wave still ends, and every defeated boss adds one
-   * more foe on top of that base. The boss increment stays outside the base
-   * cap so bosses 1 to 10 always progress for every party size and cycle.
+   * capped at 32 so every wave still ends. Every defeated boss multiplies that
+   * base by 1.25 so the count grows exponentially (boss 1 = 12, boss 10 = 89
+   * for a solo normal wave); the final total is bounded at 240.
    * @param {number} cycle cycle number (1-based)
    * @param {number} partySize number of players
    * @param {number} [wave=0] 0 = normal, 1 = hard, 2 = final wave
@@ -461,7 +463,8 @@
     const idx = stageWaveIndex(wave);
     const partyBonus = (nP >= 2 ? 2 : 0) + (nP >= 4 ? 2 : 0);
     const base = Math.min(32, 12 + idx * 4 + stageWaveCycleBonus(cyc) + partyBonus);
-    return base + stageBossIndex(bossIndex);
+    const scaled = Math.round(base * Math.pow(1.25, stageBossIndex(bossIndex)));
+    return Math.min(STAGE_WAVE_TOTAL_MAX, scaled);
   }
 
   function stageRangedCount(count, cyc, nP) {
@@ -470,34 +473,38 @@
 
   /**
    * Replacement cap for one stage wave. Every kill can trigger one planned
-   * replacement until this quota is spent; the quota is higher than the old
-   * six-respawn cap and rises with the wave, party size and later cycles.
+   * replacement until this quota is spent; the quota rises with the wave,
+   * party size, later cycles and the boss index (+2 per defeated boss).
    * @param {number} cycle cycle number (1-based)
    * @param {number} partySize number of players
    * @param {number} [wave=0] 0 = normal, 1 = hard, 2 = final wave
-   * @returns {number} replacement count (capped at 12 per wave)
+   * @param {number} [bossIndex=0] zero-based boss order in the run (0..9)
+   * @returns {number} replacement count (boss 1 capped at 12, later bosses rise)
    */
-  function stageWaveRespawns(cycle, partySize, wave) {
+  function stageWaveRespawns(cycle, partySize, wave, bossIndex) {
     const cyc = stageInputCount(cycle);
     const nP = stageInputCount(partySize);
     const step = stageWaveIndex(wave);
+    const b = stageBossIndex(bossIndex);
     const extra = (step >= 1 ? 1 : 0) + (step >= 2 ? 1 : 0) + (nP >= 2 ? 1 : 0) + (nP >= 4 ? 1 : 0) + (cyc >= 3 ? 1 : 0) + (cyc >= 6 ? 1 : 0);
-    return Math.min(12, 7 + extra);
+    return Math.min(12 + b * 2, 7 + extra + b * 2);
   }
 
   /** Timed reinforcements left after the opening group and the replacement quota. */
   function stageWaveScheduled(cycle, partySize, wave, bossIndex) {
-    return Math.max(0, stageWaveTotal(cycle, partySize, wave, bossIndex) - stageWaveOpening(cycle, partySize, wave, bossIndex) - stageWaveRespawns(cycle, partySize, wave));
+    return Math.max(0, stageWaveTotal(cycle, partySize, wave, bossIndex) - stageWaveOpening(cycle, partySize, wave, bossIndex) - stageWaveRespawns(cycle, partySize, wave, bossIndex));
   }
 
-  /** Seconds between timed reinforcements; later and denser waves arrive faster. */
-  function stageWaveSpawnGap(cycle, partySize, wave) {
+  /** Seconds between timed reinforcements; later waves, bigger parties and later bosses arrive faster. */
+  function stageWaveSpawnGap(cycle, partySize, wave, bossIndex) {
     const cyc = stageInputCount(cycle);
     const nP = stageInputCount(partySize);
     const idx = stageWaveIndex(wave);
+    const b = stageBossIndex(bossIndex);
     const partyPace = Math.min(.6, (nP - 1) * .18);
     const runPace = Math.min(.9, (cyc - 1) * .08);
-    return Math.max(1.4, 3.4 - idx * .35 - runPace - partyPace);
+    const floor = b > 0 ? .9 : 1.4;
+    return Math.max(floor, 3.4 - idx * .35 - runPace - partyPace - b * .28);
   }
 
   /**
@@ -518,10 +525,10 @@
     const idx = stageWaveIndex(wave);
     const b = stageBossIndex(bossIndex);
     const count = stageWaveOpening(cyc, nP, idx, b);
-    const spawnGap = stageWaveSpawnGap(cyc, nP, idx);
+    const spawnGap = stageWaveSpawnGap(cyc, nP, idx, b);
     const shared = {
       wave: idx, boss: b, liveCap: stageLiveCap(b), count, rangedCount: stageRangedCount(count, cyc, nP),
-      total: stageWaveTotal(cyc, nP, idx, b), respawnCap: stageWaveRespawns(cyc, nP, idx),
+      total: stageWaveTotal(cyc, nP, idx, b), respawnCap: stageWaveRespawns(cyc, nP, idx, b),
       scheduled: stageWaveScheduled(cyc, nP, idx, b), spawnGap, firstSpawn: spawnGap * .75
     };
     if (idx === 0) {
@@ -2023,7 +2030,7 @@
   }
 
   return {
-    GYS, NAME_MAX, CHARGE_HOLD_DELAY, CHARGE_READY_WINDOW, CHARGE_WARN_TIME, BOON_SCALE, BOON_POOLS, BOON_STATS, BOON_UPGRADE_STATS, BOON_MERGES, PASSIVE_BOONS, PASSIVE_BOON_IDS, passiveBoonIs, passiveBoonBase, passiveBoonStats, passiveBoonStacks, boonStats, remapBoonId, remapBoonList, BOON_UNSEEN_MULT, SAVE_VERSION, SAVE_UPGRADES_MAX, VOLUME_DEFAULT, MUSIC_VOLUME_DEFAULT, SFX_VOLUME_DEFAULT, GLASS_K, GLASS_K4, GLASS_INSET, GLASS_RADIUS, GLASS_BEZEL, STAGE_WAVES, STAGE_LIVE_CAP, STAGE_LIVE_CAP_MAX, STAGE_BOSS_MAX, stageBossIndex, stageLiveCap, stageWaveIndex, PLAYER_MID_Y, playerMidPoint,
+    GYS, NAME_MAX, CHARGE_HOLD_DELAY, CHARGE_READY_WINDOW, CHARGE_WARN_TIME, BOON_SCALE, BOON_POOLS, BOON_STATS, BOON_UPGRADE_STATS, BOON_MERGES, PASSIVE_BOONS, PASSIVE_BOON_IDS, passiveBoonIs, passiveBoonBase, passiveBoonStats, passiveBoonStacks, boonStats, remapBoonId, remapBoonList, BOON_UNSEEN_MULT, SAVE_VERSION, SAVE_UPGRADES_MAX, VOLUME_DEFAULT, MUSIC_VOLUME_DEFAULT, SFX_VOLUME_DEFAULT, GLASS_K, GLASS_K4, GLASS_INSET, GLASS_RADIUS, GLASS_BEZEL, STAGE_WAVES, STAGE_LIVE_CAP, STAGE_LIVE_CAP_MAX, STAGE_WAVE_TOTAL_MAX, STAGE_BOSS_MAX, stageBossIndex, stageLiveCap, stageWaveIndex, PLAYER_MID_Y, playerMidPoint,
     clamp, lerp, angDiff, formatScore, formatTime, escapeHtml, cleanPlayerName, cleanDiscordId, safeColor, normalizeRoomCode,
     resolvePlayerName, cleanParty, partyFromRun, freshSaga, canChangeClass, canChangeDifficulty, volumePanelKey,
     partyKey, leaderboardRunNote, inputSignature, needsFullSnapshot,

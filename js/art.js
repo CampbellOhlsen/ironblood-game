@@ -4689,7 +4689,7 @@
   const BLOOD_CELL = 3, BLOOD_GW = 427, BLOOD_GH = 240, BLOOD_GY = 0.40;
   const BLOOD_SPLAT_PAL = {
     foe: { edge: '#2b0b0a', dark: '#461210', fill: '#5c1714', mid: '#6f1d18', hi: '#83261f', hot: '#93352b' },
-    player: { edge: '#2b0b0a', dark: '#461210', fill: '#5c1714', mid: '#6f1d18', hi: '#83261f', hot: '#93352b' },
+    player: { edge: '#3a1210', dark: '#5e1c18', fill: '#7d2620', mid: '#94322a', hi: '#ad4035', hot: '#c25344' },
     boss: { edge: '#1f0807', dark: '#34100e', fill: '#461512', mid: '#551a16', hi: '#66211b', hot: '#762b23' }
   };
   let bloodAirCv = null, bloodGroundCv = null;

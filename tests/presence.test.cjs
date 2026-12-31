@@ -1326,15 +1326,15 @@ test('leaderboard worker caps scores from the game balance and rejects or hides 
   // The cap follows cycle, bosses, difficulty and party size.
   const baseC1B1 = T.scoreCapValue(1, 1, 1, 'normal');
   const capC1B1 = T.runScoreCap(1, 1, 1, 'normal');
-  assert.ok(baseC1B1 > 1950000 && baseC1B1 < 2100000, 'cycle 1, one boss, normal base cap is about 2.03 million: ' + baseC1B1);
+  assert.ok(baseC1B1 > 8300000 && baseC1B1 < 8500000, 'cycle 1, one boss, normal base cap is about 8.4 million: ' + baseC1B1);
   assert.ok(capC1B1 >= baseC1B1 * 4, 'crit and double-hit allowance raises the score cap: ' + capC1B1);
   assert.ok(T.runScoreCap(1, 1, 10, 'normal') > T.runScoreCap(1, 1, 1, 'normal'));
   assert.ok(T.runScoreCap(2, 1, 5, 'normal') > T.runScoreCap(1, 1, 5, 'normal'));
   assert.ok(T.runScoreCap(1, 1, 5, 'hard') > T.runScoreCap(1, 1, 5, 'easy'));
   assert.ok(T.runScoreCap(1, 4, 5, 'normal') > T.runScoreCap(1, 2, 5, 'normal'));
   assert.equal(T.runScoreCap(999, 4, 10, 'hard'), 1000000000, 'the cap never exceeds the client clamp');
-  assert.equal(T.scoreCapValue(1, 1, 10, 'normal'), 5653506);
-  assert.equal(T.runScoreCap(1, 1, 10, 'normal'), 118865062);
+  assert.equal(T.scoreCapValue(1, 1, 10, 'normal'), 16233306);
+  assert.equal(T.runScoreCap(1, 1, 10, 'normal'), 387320638);
 
   // A huge score is refused for its cycle and never stored.
   const huge = await post(base({ id: 'cap-huge-1', score: 1e12 }), '198.51.100.11');
@@ -1374,7 +1374,7 @@ test('leaderboard worker caps scores from the game balance and rejects or hides 
   const goodCoop = await post(coop({ id: 'cap-coop-ok', name: 'COOPOK' }), '198.51.100.18');
   assert.equal(goodCoop.status, 200);
   const range = T.coopDamageRange(1, 2, 'normal', 1);
-  assert.ok(range.min > 5500 && range.max < 16200, 'cycle 1 two-player one-boss health range is tight');
+  assert.ok(range.min > 5900 && range.max < 18000, 'cycle 1 two-player one-boss health range is tight');
   const waveBoundary = await post(base({
     id: 'cap-coop-wave', name: 'WAVEBOUND', score: 30000,
     party: [{ name: 'A', cls: 'bjorn', dmg: Math.floor(range.min / 2) }, { name: 'B', cls: 'halvar', dmg: range.min - Math.floor(range.min / 2) }]
@@ -1386,8 +1386,8 @@ test('leaderboard worker caps scores from the game balance and rejects or hides 
   assert.ok(T.scoreCapValue(999, 1, 10, 'normal') > 1000000000);
   assert.equal(T.runRejectError(T.sanitizeRun(base({ cycle: 999, bosses: 10, score: 999999999 }), now), now), 'cycle_too_high');
   assert.equal(T.runRejectError(T.sanitizeRun(base({ cycle: 999, bosses: 10, score: 1000 }), now), now), 'cycle_too_high');
-  assert.equal(T.runRejectError(T.sanitizeRun(base({ cycle: 48, bosses: 10, score: 992000000 }), now), now), '', 'cycle 48 still has a verifiable base cap');
-  assert.equal(T.runRejectError(T.sanitizeRun(base({ cycle: 49, bosses: 10, score: 994679452 }), now), now), 'cycle_too_high', 'cycle 49 reaches the score clamp');
+  assert.equal(T.runRejectError(T.sanitizeRun(base({ cycle: 16, bosses: 10, score: 900000000 }), now), now), '', 'cycle 16 still has a verifiable base cap');
+  assert.equal(T.runRejectError(T.sanitizeRun(base({ cycle: 17, bosses: 10, score: 900000000 }), now), now), 'cycle_too_high', 'cycle 17 reaches the score clamp');
   assert.equal(T.runRejectError(T.sanitizeRun(base({ cycle: 50, bosses: 10, score: 900000000 }), now), now), 'cycle_too_high');
   const maxed = await post(base({ id: 'cap-cycle-max', name: 'MAXED', cycle: 999, bosses: 10, score: 999999999 }), '198.51.100.21');
   assert.equal(maxed.status, 422);
@@ -1534,8 +1534,8 @@ test('leaderboard worker wave balance matches Core.stageWaveSpec for every wave 
   }, { minFull: 0, full: 0 });
   const lateRange = T.coopDamageRange(1, 2, 'normal', 10);
   assert.ok(lateRange.max >= lateParts.full + T.bossBaseMaxHp(9, 1, 2, 'normal', 39), 'late-boss co-op damage range includes the raised wave totals');
-  assert.equal(T.waveSpec(1, 1, 2, 9).total, 29, 'boss 10 final wave total keeps the raised count');
-  assert.equal(T.waveSpec(1, 1, 2, 9).count, 9, 'boss 10 final wave opening is capped by the boss live cap');
+  assert.equal(T.waveSpec(1, 1, 2, 9).total, 149, 'boss 10 final wave total keeps the exponential count');
+  assert.equal(T.waveSpec(1, 1, 2, 9).count, 9, 'boss 10 final wave opening stays small');
   const base = T.scoreCapValue(1, 1, 10, 'normal');
   const limit = T.runScoreCap(1, 1, 10, 'normal');
   assert.ok(limit > base * 3, 'crit and double-hit ceiling allows legal critical damage');

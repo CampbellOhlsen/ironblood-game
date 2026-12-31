@@ -888,7 +888,7 @@ test('new bosses behave: rotation, stage sets, scaling, 10-boss cycle finish and
   const sets = block('const ENEMY_SETS = [', '\n];');
   const bonus = game.match(/const KILL_BONUS = \[[^\]]+\];/)[0];
   const bossCount = game.match(/const BOSS_COUNT = (\d+);/)[1];
-  const tunes = ['BOSS_HP_TUNE', 'BOSS_DMG_TUNE', 'BOSS_SPEED_TUNE']
+  const tunes = ['BOSS_HP_TUNE', 'BOSS_DMG_TUNE', 'BOSS_SPEED_TUNE', 'BOSS_HP_EXP', 'BOSS_DMG_EXP']
     .map(n => game.match(new RegExp('const ' + n + ' = [^;]+;'))[0]).join('\n');
   // One-line scaling functions, evaluated from the real game source with the real Core multipliers.
   const fns = ['bossBaseHp', 'bossDmgMul', 'bossSpeedMul', 'bossCastMul', 'bossExtra']

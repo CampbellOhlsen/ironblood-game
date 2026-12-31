@@ -392,15 +392,16 @@ function waveBoss(value) {
   return Math.max(0, Math.min(9, Math.floor(Number(value) || 0)));
 }
 function waveLiveCap(bossIndex) {
-  return Math.min(15, 6 + waveBoss(bossIndex));
+  return Math.min(24, 6 + waveBoss(bossIndex) * 2);
 }
 function waveSpec(cycle, partySize, wave, bossIndex) {
   const cyc = waveInput(cycle), nP = waveInput(partySize), idx = waveIndex(wave), b = waveBoss(bossIndex);
   const liveCap = waveLiveCap(b);
   const count = Math.min(liveCap, 3 + idx + waveOpenExtra(nP, cyc) + Math.floor(b / 2));
   const ranged = Math.min(count - 1, (nP >= 3 || cyc >= 4) ? 2 : 1);
-  const total = Math.min(32, 12 + idx * 4 + Math.min(10, (cyc - 1) * 2) + wavePartyBonus(nP)) + b;
-  const respawns = Math.min(12, 7 + waveRespawnExtra(idx, nP, cyc));
+  const base = Math.min(32, 12 + idx * 4 + Math.min(10, (cyc - 1) * 2) + wavePartyBonus(nP));
+  const total = Math.min(240, Math.round(base * Math.pow(1.25, b)));
+  const respawns = Math.min(12 + b * 2, 7 + waveRespawnExtra(idx, nP, cyc) + b * 2);
   return { count, ranged, melee: count - ranged, respawns, total, scheduled: Math.max(0, total - count - respawns), hpMul: WAVE_HP_MUL[idx], liveCap, boss: b };
 }
 
@@ -428,11 +429,11 @@ function waveEnemyHp(cycle, partySize, diffId, bossIndex, wave) {
 }
 
 function bossBaseMaxHp(bossIndex, cycle, partySize, diffId, picks) {
-  const base = Math.round(BOSS_HP[bossIndex] * BOSS_HP_TUNE * (1 + 0.5 * (cycle - 1)) * (1 + BOON_HP_SCALE * maxBoonPower(picks)) * diffHpMul(diffId));
+  const base = Math.round(BOSS_HP[bossIndex] * BOSS_HP_TUNE * Math.pow(1.18, bossIndex) * (1 + 0.5 * (cycle - 1)) * (1 + BOON_HP_SCALE * maxBoonPower(picks)) * diffHpMul(diffId));
   return Math.round(base * (1 + 0.65 * (partySize - 1)));
 }
 function bossBaseMinHp(bossIndex, cycle, partySize, diffId, picks) {
-  const base = Math.round(BOSS_HP[bossIndex] * BOSS_HP_TUNE * (1 + 0.5 * (cycle - 1)) * (1 + BOON_HP_SCALE * BOON_POWER_MIN * picks) * diffHpMul(diffId));
+  const base = Math.round(BOSS_HP[bossIndex] * BOSS_HP_TUNE * Math.pow(1.18, bossIndex) * (1 + 0.5 * (cycle - 1)) * (1 + BOON_HP_SCALE * BOON_POWER_MIN * picks) * diffHpMul(diffId));
   return Math.round(base * (1 + 0.65 * (partySize - 1)));
 }
 

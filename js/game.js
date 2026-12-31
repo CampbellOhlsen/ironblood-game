@@ -466,9 +466,10 @@ function boonUpgradeDef(id) {
 function boonExtraPowerFor(p) {
   let power = 0;
   const ups = p && Array.isArray(p.boonUpgrades) ? p.boonUpgrades : [];
+  const goldScale = goldUpgradeScale(ups.length);
   for (const id of ups) {
     const u = boonUpgradeDef(id);
-    power += u && Number.isFinite(u.power) ? u.power : .35;
+    power += (u && Number.isFinite(u.power) ? u.power : .35) * goldScale;
   }
   if (typeof Core.synergyPowerOf === 'function') power += Core.synergyPowerOf(p && p.upgrades);
   return power;
@@ -651,34 +652,41 @@ function emptyStats() {
     elements: {}, flatArmor: 0, knockTakenMul: 1,
     passiveStacks: {}, passiveProjectile: null, passiveZone: null };
 }
+/* Gold boss upgrades grow with the saga: the first keeps its base strength
+   and every extra boss reward held makes each gold upgrade stronger. */
+function goldUpgradeScale(count) {
+  const n = Math.max(0, Math.floor(Number(count) || 0));
+  return n > 1 ? Math.pow(1.16, n - 1) : 1;
+}
 const BOON_UPGRADE_EFFECTS = {
-  whetstone: st => { st.dmg += .5; },
-  fury: st => { st.atkSpd += .45; },
-  boots: st => { st.speed += .30; },
-  reach: st => { st.range += .35; st.arc += .25; },
-  vigor: st => { st.hp += 60; },
-  wind: st => { st.dashCdMul *= .55; },
-  thirst: st => { st.partyHeal = .08; },
-  bane: st => { st.bane += .5; },
-  sweep: st => { st.arc += .35; st.range += .15; },
-  hide: st => { st.hideBlock = true; },
-  parry: st => { st.parry += .2; st.blockStamMul *= .5; },
-  pierce: st => { st.pierce += .4; },
-  stagger: st => { st.stagger += .3; st.staggerBoss += .15; st.bane += .5; },
-  counter: st => { st.counter += .4; st.counterTUp = true; },
-  ruin: st => { st.boonUp.ruin = true; },
-  knockback: st => { st.knockback += .6; st.knockStagger = true; },
-  stoneSkin: st => { st.flatArmor += 2; st.knockTakenMul *= .6 / .7; },
-  faultLine: st => { st.knockback += .10; }
+  whetstone: (st, g) => { st.dmg += .5 * g; },
+  fury: (st, g) => { st.atkSpd += .45 * g; },
+  boots: (st, g) => { st.speed += .30 * g; },
+  reach: (st, g) => { st.range += .35 * g; st.arc += .25 * g; },
+  vigor: (st, g) => { st.hp += 60 * g; },
+  wind: (st, g) => { st.dashCdMul *= Math.pow(.55, g); },
+  thirst: (st, g) => { st.partyHeal = .08 * g; },
+  bane: (st, g) => { st.bane += .5 * g; },
+  sweep: (st, g) => { st.arc += .35 * g; st.range += .15 * g; },
+  hide: (st, g) => { st.hideBlock = true; st.armorN += Math.max(0, g - 1); },
+  parry: (st, g) => { st.parry += .2 * g; st.blockStamMul *= Math.pow(.5, g); },
+  pierce: (st, g) => { st.pierce += .4 * g; },
+  stagger: (st, g) => { st.stagger += .3 * g; st.staggerBoss += .15 * g; st.bane += .5 * g; },
+  counter: (st, g) => { st.counter += .4 * g; st.counterTUp = true; },
+  ruin: (st, g) => { st.boonUp.ruin = true; st.ruinUpBonus = g; },
+  knockback: (st, g) => { st.knockback += .6 * g; st.knockStagger = true; },
+  stoneSkin: (st, g) => { st.flatArmor += 2 * g; st.knockTakenMul *= Math.pow(.6 / .7, g); },
+  faultLine: (st, g) => { st.knockback += .10 * g; }
 };
 function applyBoonUpgradeStats(st, upgraded) {
   if (!Array.isArray(upgraded)) return;
+  const g = goldUpgradeScale(upgraded.length);
   for (const id of upgraded) {
     const def = boonUpgradeDef(id);
     if (!def || !UPGRADE_BY_ID[id] || st.boonUp[id]) continue;
     st.boonUp[id] = true;
     const fx = BOON_UPGRADE_EFFECTS[id];
-    if (fx) fx(st);
+    if (fx) fx(st, g);
   }
 }
 function applyBoonSynergies(st, list) {
@@ -705,7 +713,7 @@ function finalizeBoonStats(st) {
   st.armor = Math.min(.9, 1 - Math.pow(.82, st.armorN));
   st.crit = Math.min(1, .2 * st.critN);
   st.critMult = 2 + .5 * Math.max(0, st.critN - 5);
-  if (st.boonUp.ruin) st.critMult = Math.max(3, st.critMult + 1);
+  if (st.boonUp.ruin) { const g = st.ruinUpBonus || 1; st.critMult = Math.max(2 + g, st.critMult + g); }
   st.parry = Math.min(.6, st.parry);
   st.stagger = Math.min(.9, st.stagger);
 }
@@ -2362,7 +2370,7 @@ function clearStageForWave() {
   if (typeof clearPassiveProjectiles === 'function') clearPassiveProjectiles();
   if (net.mode === 'host') hostSendSnapshot();
 }
-function stageSpawnGapNow() { return Core.stageWaveSpawnGap(game.cycle || 1, players.length || 1, game.stageWave || 0); }
+function stageSpawnGapNow() { return Core.stageWaveSpawnGap(game.cycle || 1, players.length || 1, game.stageWave || 0, game.roundIndex); }
 function stageLiveCapNow() { return Core.stageLiveCap ? Core.stageLiveCap(game.roundIndex) : Core.STAGE_LIVE_CAP; }
 function stageSpawnTick(dt) {
   if (!stageScheduledAllowed()) return;
@@ -2473,6 +2481,8 @@ function updatePickups(dt) {
 /* ---- boss difficulty tuning (boon and cycle scaling stack on top) ---- */
 const BOSS_HP_TUNE = 1.32;
 const BOSS_DMG_TUNE = 1.02;
+const BOSS_HP_EXP = 1.18;   // boss health rises 1.18x per boss already beaten
+const BOSS_DMG_EXP = 1.09;  // boss damage rises 1.09x per boss already beaten
 const BOSS_SPEED_TUNE = 0.95;
 /* ---- 50% transformation balance (always on in phase 2) ----
    One tuning block for the whole phase change. The boss is immune while the
@@ -2491,8 +2501,8 @@ const BOSS_ATTACK_MIN_GAP = 2.1;
 // a hard minimum gap is enforced in every phase, cycle and difficulty.
 const BOSS_TELEPORT_INTERVAL = 8.5;
 const BOSS_TELEPORT_MIN_GAP = 6.0;
-function bossBaseHp(defHp, cyc, scale, diff) { return Math.round(defHp * BOSS_HP_TUNE * cycleHpMul(cyc) * scale.hpMul * ((diff && diff.hpMul) || 1)); }
-function bossDmgMul(index, cyc, scale, diff) { return BOSS_DMG_TUNE * (1 + .075 * index) * cycleDmgMul(cyc) * scale.dmgMul * ((diff && diff.dmgMul) || 1); }
+function bossBaseHp(defHp, cyc, scale, diff, index) { const b = Math.max(0, Math.min(9, Math.floor(Number(index) || 0))); return Math.round(defHp * BOSS_HP_TUNE * Math.pow(BOSS_HP_EXP, b) * cycleHpMul(cyc) * scale.hpMul * ((diff && diff.hpMul) || 1)); }
+function bossDmgMul(index, cyc, scale, diff) { const b = Math.max(0, Math.min(9, Math.floor(Number(index) || 0))); return BOSS_DMG_TUNE * Math.pow(BOSS_DMG_EXP, b) * cycleDmgMul(cyc) * scale.dmgMul * ((diff && diff.dmgMul) || 1); }
 function bossSpeedMul(index, cyc, scale, diff) { return (1 + .032 * index) * cycleSpeedMul(cyc) * scale.speedMul * BOSS_SPEED_TUNE * ((diff && diff.speedMul) || 1); }
 // Attack cast speed: never faster than the base pattern; cycles, boons and
 // Hard shorten casts a little, capped at 1.6x.
@@ -3346,7 +3356,7 @@ function makeBoss(index, partySize, cycle, partyPlayers, difficultyId) {
   const diff = bossDefaultDifficulty(difficultyId);
   // Boons are counted again here, right before the fight starts.
   const scale = boonScaleFor(partyPlayers || players || []);
-  const baseHp = bossBaseHp(def.hp, cyc, scale, diff);
+  const baseHp = bossBaseHp(def.hp, cyc, scale, diff, index);
   const maxHp = scaledBossHp(baseHp, n);
   const speedMul = bossSpeedMul(index, cyc, scale, diff);
   const attackGap = diff.attackGap || BOSS_ATTACK_MIN_GAP;
@@ -3384,7 +3394,7 @@ function rescaleBossForParty(oldN, newN) {
   const scale = boonScaleFor(players);
   const cyc = boss.cycle || 1;
   const diff = difficultyFor(boss.difficulty || game.difficulty);
-  const newBase = bossBaseHp(boss.defHp || 500, cyc, scale, diff);
+  const newBase = bossBaseHp(boss.defHp || 500, cyc, scale, diff, boss.order - 1);
   const newMax = scaledBossHp(newBase, newN);
   const ratio = newMax / Math.max(1, boss.maxHp);
   boss.hp = Math.max(1, Math.min(newMax, Math.round(boss.hp * ratio)));
@@ -3770,13 +3780,13 @@ function guestFxHit(f) {
   const angle = f.a || 0;
   Sound.sfx('enemyHit', { gain: f.h ? .9 : .8 });
   hitSparks(f.x, f.y, angle, !!f.h);
-  spawnBlood(f.x, f.y, angle + Math.PI, { dmg: f.d || 0, crit: !!f.c, heavy: !!f.h, kind: f.k || 'foe' });
+  spawnBlood(f.x, f.y, angle + Math.PI, { dmg: f.d || 0, crit: !!f.c, heavy: !!f.h, kind: f.k || 'foe', ax: f.gx, ay: f.gy });
 }
 function guestFxHurt(f) {
   Sound.sfx('hurt');
   sparkBurst(f.x, f.y, '#ff6a3a', 10, 380);
   shardBurst(f.x, f.y + 6, '#8c2a1c', 4, 260);
-  spawnBlood(f.x, f.y + 2, f.a == null ? 0 : f.a, { dmg: f.d || 0, kind: 'player' });
+  spawnBlood(f.x, f.y + 2, f.a == null ? 0 : f.a, { dmg: f.d || 0, kind: 'player', ax: f.gx, ay: f.gy });
 }
 function guestKillBurst() {
   const col = tuneAuto('fx.deathBurstColor', '');
@@ -3902,7 +3912,7 @@ function spawnDeathBurst(b) {
 const BLOOD_MAX = 96;
 const BLOOD_POOL = [];
 for (let i = 0; i < BLOOD_MAX; i++) {
-  BLOOD_POOL.push({ on: false, x: 0, y: 0, vx: 0, vy: 0, life: 0, maxLife: 1, size: 2, col: '#b3170f', grav: 780, kind: 'foe', big: false, splatR: 20, floorY: 560 });
+  BLOOD_POOL.push({ on: false, x: 0, y: 0, vx: 0, vy: 0, life: 0, maxLife: 1, size: 2, col: '#b3170f', grav: 780, kind: 'foe', big: false, splatR: 20, floor: false, floorX: 0, floorY: 560, landsAng: 0 });
 }
 let bloodNext = 0, bloodAlive = 0;
 /* ---- pixel ground blood (HANDOFF A2): a fixed pool of 80 floor splats,
@@ -3914,7 +3924,7 @@ for (let i = 0; i < GROUND_BLOOD_MAX; i++) {
 }
 const GROUND_BLOOD_STATE = { next: 0, alive: 0, serial: 0, bandSum: 0, rev: 0 };
 const BLOOD_COL = {
-  player: ['#7a1e19', '#8f2e24', '#661813'],
+  player: ['#a5352c', '#bd463a', '#8a2a23'],
   foe: ['#7a1e19', '#8a2820', '#5c1512'],
   boss: ['#5a1714', '#6a1f1a', '#46110f']
 };
@@ -3943,7 +3953,7 @@ function addGroundBlood(x, y, d) {
   const pt = clampPointToArena(x, y, 18);
   s.on = true; s.x = pt.x; s.y = pt.y; s.r = d.splatR; s.ang = d.landsAng != null ? d.landsAng : Math.atan2(d.vy, d.vx);
   s.seed = 1 + ((Math.random() * 997) | 0); s.kind = d.kind || 'foe';
-  s.maxLife = rand(12, 20); s.life = s.maxLife; s.band = 0;
+  s.maxLife = rand(7, 12); s.life = s.maxLife; s.band = 0;
   GROUND_BLOOD_STATE.serial++; GROUND_BLOOD_STATE.rev++;
   return s;
 }
@@ -3963,11 +3973,18 @@ function bloodKind(raw) {
   return 'foe';
 }
 function bloodDropCount(kind, dmg, heavy, crit) {
-  // small taps get a few drops; heavy hits and crits add more; the count is capped
-  let n = kind === 'player' ? 6 + Math.round(Math.min(6, dmg / 14)) : 4 + Math.round(Math.min(10, dmg / 15));
-  if (heavy) n += 5;
-  if (crit) n += 6;
-  return Math.min(22, n);
+  // small hits spray 3 to 5 drops; heavy hits and crits add a few; cap at 10
+  let n = 3 + (dmg >= 22 ? 1 : 0) + (dmg >= 45 ? 1 : 0);
+  if (heavy) n += 2;
+  if (crit) n += 2;
+  if (kind === 'player') n -= 1;
+  return Math.min(10, Math.max(3, n));
+}
+function bloodSplatQuota(big, boss) {
+  // normal hit leaves 0 or 1 splat; heavy/crit 1 or 2; boss 1 to 3
+  if (boss) return 1 + ((Math.random() * 3) | 0);
+  if (big) return 1 + ((Math.random() * 2) | 0);
+  return Math.random() < .5 ? 1 : 0;
 }
 function bloodDropSize(boss, kind, big, bloodSz) {
   const size = boss ? rand(4.4, 8.2) : (kind === 'player' ? rand(3.2, 5.6) : rand(3.6, 6.6));
@@ -3981,10 +3998,10 @@ function bloodSpawnOpts(opts) {
   return { dmg: Math.max(1, o.dmg || 10), heavy: !!o.heavy, crit: !!o.crit, kind: bloodKind(o.kind) };
 }
 function bloodSplatRadius(boss, big, bloodSz) {
-  const base = boss ? rand(40, 58) : (big ? rand(30, 44) : rand(14, 26));
+  const base = boss ? rand(16, 24) : (big ? rand(11, 17) : rand(8, 13));
   return base * Math.max(.5, Math.min(1.25, bloodSz));
 }
-function spawnOneBloodDrop(x, y, dir, o, pal, boss, big, speedK, bloodSz) {
+function spawnOneBloodDrop(x, y, dir, o, pal, boss, big, speedK, bloodSz, floor, ax, ay) {
   const d = BLOOD_POOL[bloodNext]; bloodNext = (bloodNext + 1) % BLOOD_MAX;
   if (!d.on) bloodAlive++;
   const a = dir + rand(-.62, .62);
@@ -4000,7 +4017,8 @@ function spawnOneBloodDrop(x, y, dir, o, pal, boss, big, speedK, bloodSz) {
   d.kind = o.kind; d.big = big;
   d.splatR = bloodSplatRadius(boss, big, bloodSz);
   d.landsAng = a;
-  d.floorY = Math.max(250, Math.min(670, y + rand(44, 82)));
+  d.floor = !!floor;
+  d.floorX = ax; d.floorY = ay;
 }
 function spawnBlood(x, y, dir, opts) {
   if (!save.blood) return 0;
@@ -4011,7 +4029,10 @@ function spawnBlood(x, y, dir, opts) {
   const boss = o.kind === 'boss';
   const speedK = 1 + Math.min(.9, o.dmg / 110);
   const big = o.heavy || o.crit;
-  for (let i = 0; i < n; i++) spawnOneBloodDrop(x, y, dir, o, pal, boss, big, speedK, bloodSz);
+  const quota = bloodSplatQuota(big, boss);
+  const ax = opts && Number.isFinite(opts.ax) ? opts.ax : x;
+  const ay = opts && Number.isFinite(opts.ay) ? opts.ay : y + 52;
+  for (let i = 0; i < n; i++) spawnOneBloodDrop(x, y, dir, o, pal, boss, big, speedK, bloodSz, i < quota, ax, ay);
   return n;
 }
 function updateBloodDrop(d, dt) {
@@ -4019,10 +4040,13 @@ function updateBloodDrop(d, dt) {
   const damp = Math.exp(-.7 * dt);
   d.vx *= damp; d.vy = d.vy * damp + d.grav * dt;
   d.x += d.vx * dt; d.y += d.vy * dt;
-  const fy = d.floorY || 600;
-  const land = d.life <= 0 || (d.vy > 0 && d.y >= fy);
+  const land = d.life <= 0 || (d.floor && d.vy > 0 && d.y >= d.floorY);
   if (!land) return;
-  if (save.blood) addGroundBlood(d.x, d.floorY || d.y, d);
+  if (save.blood && d.floor) {
+    // Only the few floor-marked drops leave a mark, always near the hit's ground point.
+    const ja = rand(0, TAU), jr = rand(6, 16);
+    addGroundBlood(d.floorX + Math.cos(ja) * jr, d.floorY + Math.sin(ja) * jr, d);
+  }
   d.on = false;
   if (bloodAlive > 0) bloodAlive--;
 }
@@ -4223,8 +4247,8 @@ function bossStrikeFx(b, d, ang, heavy, cg, dmg, crit) {
   const hy = b.y - 68 - Math.sin(ang) * 18;
   hitSparks(hx, hy, ang + Math.PI, heavy);
   if (cg >= 2) { sparkBurst(hx, hy, '#ffe6b0', 10, 460); shardBurst(hx, hy, '#ffd27a', 5, 320); }
-  spawnBlood(hx, hy, ang, { dmg, crit, heavy, kind: 'boss' });
-  fx('hit', { x: hx, y: hy, a: ang + Math.PI, h: heavy ? 1 : 0, d: dmg, c: crit ? 1 : 0, k: 'boss' });
+  spawnBlood(hx, hy, ang, { dmg, crit, heavy, kind: 'boss', ax: b.x, ay: b.y });
+  fx('hit', { x: hx, y: hy, a: ang + Math.PI, h: heavy ? 1 : 0, d: dmg, c: crit ? 1 : 0, k: 'boss', gx: b.x, gy: b.y });
   Sound.sfx('enemyHit', { gain: heavy ? (cg >= 2 ? 1 : .9) : 0.8 });
 }
 function bossHitTag(crit, heavy, cg) {
@@ -4270,8 +4294,8 @@ function enemyStrikeFx(e, ang, heavy, cg, dmg, crit) {
   const hx = e.x - Math.cos(ang) * 8, hy = e.y - 52 - Math.sin(ang) * 6;
   hitSparks(hx, hy, ang + Math.PI, heavy);
   if (cg >= 2) { sparkBurst(hx, hy, '#ffe6b0', 8, 400); shardBurst(hx, hy, '#ffd27a', 4, 280); }
-  spawnBlood(hx, hy, ang, { dmg, crit, heavy, kind: 'foe' });
-  fx('hit', { x: hx, y: hy, a: ang + Math.PI, h: heavy ? 1 : 0, d: dmg, c: crit ? 1 : 0, k: 'foe' });
+  spawnBlood(hx, hy, ang, { dmg, crit, heavy, kind: 'foe', ax: e.x, ay: e.y });
+  fx('hit', { x: hx, y: hy, a: ang + Math.PI, h: heavy ? 1 : 0, d: dmg, c: crit ? 1 : 0, k: 'foe', gx: e.x, gy: e.y });
   Sound.sfx('enemyHit', { gain: heavy ? (cg >= 2 ? 1 : .9) : 0.8 });
 }
 function enemyStrikeNumbers(e, pts, heavy, cg, crit) {
@@ -4503,8 +4527,8 @@ function pvpMeleeFx(p, target, heavy, dmg, crit) {
   const hx = target.x - Math.cos(ang) * 8, hy = target.y - 52 - Math.sin(ang) * 6;
   hitSparks(hx, hy, ang + Math.PI, heavy);
   if (crit) { sparkBurst(hx, hy, '#ffe6b0', 8, 400); addFloating(target.x + rand(-10, 10), target.y - 136, 'CRIT!', '#ffe27a', 24); }
-  spawnBlood(hx, hy, ang, { dmg, crit, heavy, kind: 'foe' });
-  fx('hit', { x: hx, y: hy, a: ang + Math.PI, h: heavy ? 1 : 0, d: dmg, c: crit ? 1 : 0, k: 'foe' });
+  spawnBlood(hx, hy, ang, { dmg, crit, heavy, kind: 'foe', ax: target.x, ay: target.y });
+  fx('hit', { x: hx, y: hy, a: ang + Math.PI, h: heavy ? 1 : 0, d: dmg, c: crit ? 1 : 0, k: 'foe', gx: target.x, gy: target.y });
   Sound.sfx('enemyHit', { gain: heavy ? .9 : .8 });
 }
 function pvpAttackAllowed(p) {
@@ -5199,8 +5223,8 @@ function applyUnblockedHit(p, amount, force, sx, sy) {
   sparkBurst(p.x, p.y - 50, '#ff6a3a', 10, 380);
   shardBurst(p.x, p.y - 44, '#8c2a1c', 4, 260);
   const hAng = Math.atan2(dy, dx);
-  spawnBlood(p.x, p.y - 52, hAng, { dmg: amount, kind: 'player' });
-  fx('hurt', { x: p.x, y: p.y - 50, a: hAng, d: amount });
+  spawnBlood(p.x, p.y - 52, hAng, { dmg: amount, kind: 'player', ax: p.x, ay: p.y });
+  fx('hurt', { x: p.x, y: p.y - 50, a: hAng, d: amount, gx: p.x, gy: p.y });
   if (p.isLocal) Sound.sfx('hurt');
   if (p.hp <= 0) killPlayerFromHit(p, false);
 }

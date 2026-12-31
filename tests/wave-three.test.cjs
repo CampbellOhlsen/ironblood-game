@@ -125,7 +125,7 @@ test('third wave spawns safely inside the arena, away from every player and with
     assert.equal(mk.enemies.length, specW.count, 'wave ' + wave + ' group size');
     assert.equal(mk.game.stageWave, wave);
     assert.equal(mk.game.stageTotal, specW.count);
-    assert.equal(mk.game.stageRespawnsLeft, Core.stageWaveRespawns(1, 1, wave));
+    assert.equal(mk.game.stageRespawnsLeft, Core.stageWaveRespawns(1, 1, wave, 1));
     assert.equal(mk.game.stageScheduledLeft, specW.scheduled);
     assert.equal(mk.game.stageSpawnT, specW.firstSpawn);
     assert.ok(calls.every(e => e.wave === wave), 'every foe carries the wave index');

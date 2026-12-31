@@ -138,7 +138,7 @@ test('A2: pixel blood uses 3 px cells, 0.40 floor squash, approved palettes and 
   assert.equal(A.BLOOD_SPLAT_PAL.boss.fill, '#461512');
   assert.equal(A.BLOOD_SPLAT_PAL.boss.mid, '#551a16');
   assert.match(game, /const GROUND_BLOOD_MAX = 80;/);
-  assert.match(game, /s\.maxLife = rand\(12, 20\)/);
+  assert.match(game, /s\.maxLife = rand\(7, 12\)/);
   const calls = [];
   const lc = { globalAlpha: 1, fillStyle: '', fillRect(x, y, w, h) { calls.push({ x, y, w, h, style: this.fillStyle }); } };
   const pal = A.BLOOD_SPLAT_PAL.foe;
