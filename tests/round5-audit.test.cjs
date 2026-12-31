@@ -114,14 +114,14 @@ test('the Worker cap mirrors the live game balance tables', async () => {
   const T = (await import(pathToFileURL(file).href)).__test;
   try {
     assert.equal(Core.STAGE_WAVES, 3);
-    assert.equal(T.runScoreCap(1, 1, 0, 'normal'), 32402214);
-    assert.equal(T.runScoreCap(1, 1, 5, 'normal'), 106599764);
-    assert.equal(T.runScoreCap(1, 1, 9, 'normal'), 117104784);
-    assert.equal(T.runScoreCap(1, 1, 10, 'normal'), 117919475);
-    assert.equal(T.runScoreCap(1, 1, 9, 'easy'), 92691407);
-    assert.equal(T.runScoreCap(1, 1, 9, 'hard'), 148096502);
-    assert.equal(T.runScoreCap(1, 4, 10, 'normal'), 282010246);
-    assert.equal(T.runScoreCap(2, 1, 10, 'normal'), 604591553);
+    assert.equal(T.runScoreCap(1, 1, 0, 'normal'), 32520384);
+    assert.equal(T.runScoreCap(1, 1, 5, 'normal'), 107308784);
+    assert.equal(T.runScoreCap(1, 1, 9, 'normal'), 118049689);
+    assert.equal(T.runScoreCap(1, 1, 10, 'normal'), 118865062);
+    assert.equal(T.runScoreCap(1, 1, 9, 'easy'), 93426182);
+    assert.equal(T.runScoreCap(1, 1, 9, 'hard'), 149307593);
+    assert.equal(T.runScoreCap(1, 4, 10, 'normal'), 284802618);
+    assert.equal(T.runScoreCap(2, 1, 10, 'normal'), 606289300);
     assert.equal(T.runScoreCap(14, 1, 10, 'normal'), 1000000000);
     // The real soak runs stay below the cap for their fields.
     const soak = [[1, 9, 2768720], [2, 8, 5399786], [5, 6, 13764776], [14, 10, 171771892], [17, 7, 139009870]];
@@ -130,7 +130,7 @@ test('the Worker cap mirrors the live game balance tables', async () => {
     const synergyPower = Core.BOON_SYNERGIES.reduce((sum, s) => sum + s.power, 0);
     assert.ok(synergyPower > 3 && synergyPower < 3.5);
     assert.ok(T.BOON_POWER_LIMIT[T.BOON_POWER_LIMIT.length - 1] > 130 && T.BOON_POWER_LIMIT[T.BOON_POWER_LIMIT.length - 1] < 140);
-    assert.ok(T.maxBoonPower(12) >= 3 && T.maxBoonPower(12) < 4.2);
+    assert.ok(T.maxBoonPower(12) >= 3 && T.maxBoonPower(12) < 4.5);
     assert.ok(T.maxBoonPower(39) > T.maxBoonPower(30) && T.maxBoonPower(39) < T.maxBoonPower(60));
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });

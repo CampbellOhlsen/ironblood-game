@@ -12,7 +12,7 @@ which rules apply when you change the code.
 ```
 index.html
   ├─ style.css                 page, HUD and menu styles
-  ├─ Google Fonts              display + body fonts (graceful fallback)
+  │    └─ @font-face           local VT323 display + body font (assets/fonts/VT323-Regular.ttf)
   └─ <script> in load order:
        1. js/vendor/peerjs.min.js                  (co-op/PvP transport, MIT)
        2. js/namefilter.js    window.IBNameFilter  (blocked-name check)
@@ -23,13 +23,15 @@ index.html
        7. js/sprites.js       window.IB.Sprites    (sprite sheets + animator)
        8. js/fxart.js         window.IB.BossFx     (pixel FX strips, shot shadows)
        9. js/bossart.js       window.IB.BossArt    (boss body art)
-      10. js/arenaart.js      window.IB.ArenaArt   (arenas, weather)
-      11. js/enemysprites.js  window.IB.EnemySpritesData (generated data)
-      12. js/enemyart.js      window.IB.EnemyArt   (stage foes, pickups)
-      13. js/audio.js         window.IB.Audio      (Web Audio sound + music)
-      14. js/presence.js      window.IB.Presence   (online count heartbeat + menu badge)
-      15. js/leaderboard.js   window.IB.Leaderboard (shared online leaderboard client)
-      16. js/game.js          simulation, input, UI, co-op, shared board, save
+      10. js/bosstransform.js window.IB.BossTransform (boss 50% transformation art)
+      11. js/arenaart.js      window.IB.ArenaArt   (arenas, weather)
+      12. js/enemysprites.js  window.IB.EnemySpritesData (generated data)
+      13. js/enemyart.js      window.IB.EnemyArt   (stage foes, pickups)
+      14. js/audio.js         window.IB.Audio      (Web Audio sound + music)
+      15. js/presence.js      window.IB.Presence   (online count heartbeat + menu badge)
+      16. js/discord.js       window.IB.Discord    (Discord sign-in client)
+      17. js/leaderboard.js   window.IB.Leaderboard (shared online leaderboard client)
+      18. js/game.js          simulation, input, UI, co-op, shared board, save
 ```
 
 `js/art.js` loads before the art modules it calls at draw time (it reads

@@ -1308,8 +1308,8 @@ test('leaderboard worker caps scores from the game balance and rejects or hides 
   assert.ok(T.runScoreCap(1, 1, 5, 'hard') > T.runScoreCap(1, 1, 5, 'easy'));
   assert.ok(T.runScoreCap(1, 4, 5, 'normal') > T.runScoreCap(1, 2, 5, 'normal'));
   assert.equal(T.runScoreCap(999, 4, 10, 'hard'), 1000000000, 'the cap never exceeds the client clamp');
-  assert.equal(T.scoreCapValue(1, 1, 10, 'normal'), 5593916);
-  assert.equal(T.runScoreCap(1, 1, 10, 'normal'), 117919475);
+  assert.equal(T.scoreCapValue(1, 1, 10, 'normal'), 5653506);
+  assert.equal(T.runScoreCap(1, 1, 10, 'normal'), 118865062);
 
   // A huge score is refused for its cycle and never stored.
   const huge = await post(base({ id: 'cap-huge-1', score: 1e12 }), '198.51.100.11');
@@ -1349,7 +1349,7 @@ test('leaderboard worker caps scores from the game balance and rejects or hides 
   const goodCoop = await post(coop({ id: 'cap-coop-ok', name: 'COOPOK' }), '198.51.100.18');
   assert.equal(goodCoop.status, 200);
   const range = T.coopDamageRange(1, 2, 'normal', 1);
-  assert.ok(range.min > 5500 && range.max < 16000, 'cycle 1 two-player one-boss health range is tight');
+  assert.ok(range.min > 5500 && range.max < 16200, 'cycle 1 two-player one-boss health range is tight');
   const waveBoundary = await post(base({
     id: 'cap-coop-wave', name: 'WAVEBOUND', score: 30000,
     party: [{ name: 'A', cls: 'bjorn', dmg: Math.floor(range.min / 2) }, { name: 'B', cls: 'halvar', dmg: range.min - Math.floor(range.min / 2) }]

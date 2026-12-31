@@ -172,7 +172,7 @@ test('ten-boss saga: arena five, two new lords, stages, counts and cycle trigger
   // New bosses come after The Ironblood and the cycle finishes after boss 10.
   assert.ok(game.indexOf("key: 'ironblood'") < game.indexOf("key: 'hrimgrim'") && game.indexOf("key: 'hrimgrim'") < game.indexOf("key: 'nidhogg'"));
   assert.match(game, /game\.roundIndex >= BOSSES\.length - 1/);
-  assert.match(game, /if \(prac == null && save\.highestBoss >= BOSS_COUNT\) \{ save\.cycle\++; save\.highestBoss = 0; writeSave\(\); \}/);
+  assert.match(game, /if \(prac == null && save\.highestBoss >= BOSS_COUNT\) \{\s*save\.cycle\+\+; save\.highestBoss = 0; save\.wave = 0; save\.surges = \[\];\s*writeSave\(\);\s*\}/);
   assert.match(game, /const beaten = coopHost \? 0 : Math\.min\(save\.highestBoss, BOSS_COUNT\);/);
   assert.match(game, /<span class="lb-bosses">\$\{Math\.max\(0, Math\.floor\(finiteOr\(r\.bosses, 0\)\)\)\} \/ \$\{BOSS_COUNT\}<\/span>/);
   assert.match(game, /ALL \$\{BOSS_COUNT\} LORDS BROKEN/);
@@ -724,7 +724,7 @@ test('PvP 1v1 duel uses the shared room flow with two fighters and a separate re
   assert.ok(!/resetSagaProgress/.test(join[1]), 'a PvP guest keeps the solo saga; a PvE guest resets when the raid starts');
   assert.match(game, /const lockedSolo = hasRunInProgress\(\);\n\s*if \(!net\.pvp && !lockedSolo\) resetSagaProgress\(\);/);
   // Extra joiners are refused, and a PvP room in progress refuses new joins.
-  assert.match(game, /function refuseHostJoin\(conn\) \{\n\s*if \(net\.pvp && game\.state !== 'lobby'\) \{ safeSend\(conn, \{ t: 'busy', pv: 1 \}\); closeConnSoon\(conn, 160\); return true; \}/);
+  assert.match(game, /function refuseHostJoin\(conn\) \{\n\s*if \(conn && conn\._ibRejected\) return true;\n\s*if \(net\.pvp && game\.state !== 'lobby'\) \{ safeSend\(conn, \{ t: 'busy', pv: 1 \}\); closeConnSoon\(conn, 160\); return true; \}/);
   assert.match(game, /if \(players\.length >= maxPlayers\(\)\) \{ rejectFullConn\(conn\); return true; \}/);
   assert.match(game, /safeSend\(conn, \{ t: 'full', pv: net\.pvp \? 1 : 0, md: net\.modeId \|\| 'pve' \}\);/);
   assert.match(game, /if \(!data\.pv\) return 'That warband is full \(4 Vikings max\)\.';/);
@@ -818,7 +818,7 @@ test('PvP duels are host-authoritative, use class combat on the floor plane and 
   const leaveReset = game.match(/function shouldResetSagaOnLeave\(wasHost, wasGuest, wasPvp, coopUnstarted\)\s*\{([\s\S]*?)\n\}/);
   assert.ok(leaveReset, 'shouldResetSagaOnLeave found');
   assert.match(leaveReset[1], /return \(wasHost \|\| wasGuest\) && !wasPvp && !coopUnstarted;/);
-  assert.match(go[1], /if \(shouldResetSagaOnLeave\(wasHost, wasGuest, wasPvp, coopUnstarted\)\) resetSagaProgress\(\);/);
+  assert.match(go[1], /if \(shouldResetSagaOnLeave\(wasHost, wasGuest, wasPvp, coopUnstarted\) \|\| saveCleared\) resetSagaProgress\(\);/);
   assert.match(game, /net\.pvp = false; net\.lastHostSeenAt = 0;/);
   assert.match(game, /if \(net\.mode !== 'guest' && game\.practice == null && !net\.pvp\) resetSagaProgress\(\);/);
 });
@@ -953,7 +953,7 @@ test('new bosses behave: rotation, stage sets, scaling, 10-boss cycle finish and
   assert.equal(d.bossExtra(10, 9), 5, 'extra projectiles cap at 5');
   // The cycle finishes on boss 10 (roundIndex 9) and New Cycle resets progress for a fresh saga.
   assert.match(game, /if \(game\.practice != null \|\| game\.roundIndex >= BOSSES\.length - 1\) \{\s*endGame\(true\);/);
-  assert.match(game, /if \(prac == null && save\.highestBoss >= BOSS_COUNT\) \{ save\.cycle\+\+; save\.highestBoss = 0; writeSave\(\); \}/);
+  assert.match(game, /if \(prac == null && save\.highestBoss >= BOSS_COUNT\) \{\s*save\.cycle\+\+; save\.highestBoss = 0; save\.wave = 0; save\.surges = \[\];\s*writeSave\(\);\s*\}/);
   assert.match(game, /if \(save\.highestBoss >= BOSS_COUNT\) \{\s*menuProgressEl\.textContent = `ALL \$\{BOSS_COUNT\} BOSSES SLAIN/);
   // Leaderboard records: cleanRun keeps 10 cleared bosses and clamps anything above the 10-boss cycle.
   const cleanRunSrc = game.slice(game.indexOf('function cleanRunScore(raw) {'), game.indexOf('\nfunction loadRuns() {'));
@@ -1212,7 +1212,7 @@ test('every title and pause button has a clear inline icon and dynamic labels ke
 test('a saved solo run locks the Viking picker until death, Saga Complete or an explicit end', () => {
   const html = read('index.html'), css = read('style.css'), game = read('js/game.js'), core = read('js/core.js');
   // Save flag: false by default, copied from the save, set at run start, and cleared on every run end.
-  assert.match(game, /cycle: 1, upgrades: \[\], highestBoss: 0, runActive: false,/);
+  assert.match(game, /cycle: 1, upgrades: \[\], highestBoss: 0, wave: 0, runActive: false,/);
   assert.match(game, /out\.runActive = s\.runActive;/);
   const fresh = game.match(/function applyFreshSaga\(\)\s*\{([\s\S]*?)\n\}/);
   assert.ok(fresh, 'applyFreshSaga found');
@@ -1225,7 +1225,7 @@ test('a saved solo run locks the Viking picker until death, Saga Complete or an 
   assert.ok(end, 'endGame found');
   const sagaWin = game.match(/function completeSoloSagaWin\(victory, practice\)\s*\{([\s\S]*?)\n\}/);
   assert.ok(sagaWin, 'completeSoloSagaWin found');
-  assert.match(sagaWin[1], /if \(!victory \|\| practice \|\| net\.mode !== 'solo'\) return;\n\s*\/\/ Saga Complete ends the run: the cycle is conquered and the Viking unlocks\.\n\s*save\.highestBoss = BOSS_COUNT;\n\s*save\.runActive = false;\n\s*writeSave\(\);/);
+  assert.match(sagaWin[1], /if \(!victory \|\| practice \|\| net\.mode !== 'solo'\) return;\n\s*if \(saveCleared\) \{ applyFreshSaga\(\); return; \}\n\s*\/\/ Saga Complete ends the run: the cycle is conquered and the Viking unlocks\.\n\s*save\.highestBoss = BOSS_COUNT;\n\s*save\.runActive = false;\n\s*writeSave\(\);/);
   assert.match(end[1], /completeSoloSagaWin\(victory, practice\);/);
   assert.match(end[1], /if \(!victory && !practice && net\.mode !== 'guest'\) resetSagaProgress\(\);/);
   const quit = game.match(/function confirmQuitRun\(\)\s*\{([\s\S]*?)\n\}/);

@@ -282,22 +282,38 @@ const ENEMY_SET_HP = [1.00, 1.00, 0.95, 1.08, 1.06, 1.06, 1.04, 1.16, 1.20, 1.26
 const DIFF_HP_MUL = { easy: 0.78, normal: 1, hard: 1.28 };
 const WAVE_HP_MUL = [1, 1.24, 1.46];
 // Boon, boon-upgrade and synergy power values from js/game.js and js/core.js.
-const BOON_POWER = { whetstone: .25, fury: .20, boots: .08, reach: .10, vigor: .13, wind: .10, thirst: .20, ruin: .20, hide: .15, bane: .14, sweep: .14, parry: .12, pierce: .15, stagger: .16, counter: .14 };
-const BOON_UPGRADE_POWER = { whetstone: .36, fury: .36, boots: .30, reach: .30, vigor: .34, wind: .30, thirst: .36, ruin: .38, hide: .36, bane: .30, sweep: .28, parry: .28, pierce: .30, stagger: .30, counter: .30 };
+const BOON_POWER = {
+  whetstone: .25, fury: .20, boots: .08, reach: .10, vigor: .13, wind: .10, thirst: .20, ruin: .20, hide: .15, bane: .14, sweep: .14, parry: .12, pierce: .15, stagger: .16, counter: .14, knockback: .14,
+  skaldsEdge: .12, whirlingSteel: .12, gungnirsShade: .12, spearGrove: .12, dancingAxe: .12, emberAxeRing: .12, fenrirsFang: .12, stompShockwave: .12,
+  cinderEdge: .14, ashenHeart: .14, rimeTouch: .14, wintersGrip: .14, stormCall: .14, thunderhead: .14, stoneSkin: .14, faultLine: .14, tidecall: .14, undercurrent: .14
+};
+const BOON_UPGRADE_POWER = {
+  whetstone: .36, fury: .36, boots: .30, reach: .30, vigor: .34, wind: .30, thirst: .36, ruin: .38, hide: .36, bane: .30, sweep: .28, parry: .28, pierce: .30, stagger: .30, counter: .30, knockback: .30,
+  skaldsEdge: 0, whirlingSteel: 0, gungnirsShade: 0, spearGrove: 0, dancingAxe: 0, emberAxeRing: 0, fenrirsFang: 0, stompShockwave: 0,
+  cinderEdge: .22, ashenHeart: .22, rimeTouch: .22, wintersGrip: .22, stormCall: .22, thunderhead: .22, stoneSkin: .22, faultLine: .22, tidecall: .22, undercurrent: .22
+};
 const BOON_SYNERGIES = [
   { req: [['whetstone', 2], ['fury', 2]], power: .30 },
   { req: [['thirst', 2], ['fury', 2]], power: .25 },
-  { req: [['hide', 2], ['parry', 2]], power: .25 },
+  { req: [['parry', 4]], power: .25 },
   { req: [['ruin', 2], ['bane', 2]], power: .30 },
-  { req: [['reach', 3], ['sweep', 3]], power: .25 },
-  { req: [['stagger', 2], ['bane', 2]], power: .25 },
+  { req: [['sweep', 6]], power: .25 },
+  { req: [['stagger', 4]], power: .25 },
   { req: [['boots', 2], ['wind', 2]], power: .25 },
-  { req: [['counter', 2], ['parry', 2]], power: .25 },
+  { req: [['counter', 4]], power: .25 },
   { req: [['pierce', 3], ['reach', 3]], power: .25 },
   { req: [['vigor', 3], ['hide', 3]], power: .35 },
   { req: [['whetstone', 2], ['fury', 2], ['ruin', 2]], power: .30 },
   { req: [['vigor', 2], ['hide', 2], ['thirst', 2]], power: .25 }
 ];
+// Ten elemental pair combos add .15 each when all five elements are present.
+// Their picks replace spare .25-power picks, so the gain over the baseline is
+// .12 for three elements, .46 for four and .95 for all five.
+const ELEMENT_COMBO_GAINS = { 3: .12, 4: .46, 5: .95 };
+function elementComboGain(spare) {
+  if (spare >= 5) return ELEMENT_COMBO_GAINS[5];
+  return ELEMENT_COMBO_GAINS[spare] || 0;
+}
 
 /** Counts and synergy power for one subset of active synergies. */
 function powerSubset(mask) {
@@ -340,7 +356,8 @@ function fillPowerLimit(limit, plan) {
   for (const g of plan.gains) { pref += g; cum.push(pref); }
   for (let b = plan.cost; b <= POWER_PICKS_MAX; b++) {
     const spare = b - plan.cost;
-    const value = plan.fixed + BOON_POWER_MAX * spare + cum[Math.min(spare, plan.gains.length)];
+    const extra = Math.max(cum[Math.min(spare, plan.gains.length)], elementComboGain(spare));
+    const value = plan.fixed + BOON_POWER_MAX * spare + extra;
     limit[b] = Math.max(limit[b], value);
   }
 }
@@ -1307,7 +1324,7 @@ export const __test = {
   originAllowed, oauthOriginAllowed, cleanupInterval, readBodyLimited, parsePresenceBody, parseRunBody, sanitizeRun, rowToRun,
   rowHasDiscordLink, purgeUnsignedRuns, PURGE_UNSIGNED_RUNS_SQL, LIST_SIGNED_RUNS_SQL, COUNT_SIGNED_RUNS_SQL,
   runScoreCap, scoreCapValue, minKillScore, runRejectError, runTimeFits, coopDamageRange, waveSpec, waveEnemyHp, bossBaseMaxHp,
-  maxBoonPower, BOON_POWER_LIMIT, accountBestIds, accountNewestIds, boardVisibleEntries, listRuns,
+  maxBoonPower, BOON_POWER_LIMIT, BOON_POWER, BOON_UPGRADE_POWER, BOON_SYNERGIES, ELEMENT_COMBO_GAINS, accountBestIds, accountNewestIds, boardVisibleEntries, listRuns,
   ACCOUNT_RUNS_MAX, LEADERBOARD_SCAN_MAX, SCORE_CAP_MARGIN, MIN_RUN_AT_MS, KILL_BONUS,
   existingRunFor, sameRunUpdate, runOwnedByOther, consumeNameSlot,
   declaredTooLarge, countRuns, clientIp, leaderboardLimitError, cleanupRateTables,

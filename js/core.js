@@ -1790,6 +1790,9 @@
   function parseSaveHighestBoss(raw, bossCount) {
     return clamp(parseInt(raw, 10) || 0, 0, bossCount);
   }
+  function parseSaveWave(raw) {
+    return clamp(parseInt(raw, 10) || 0, 0, 3);
+  }
   function parseSaveRunActive(s, highestBoss, bossCount, cycle) {
     const legacyActive = highestBoss < bossCount && (highestBoss > 0 || cycle > 1);
     if (typeof s.runActive === 'boolean') return s.runActive && highestBoss < bossCount;
@@ -1814,9 +1817,11 @@
     const boonsPicked = cleanBoonList(s.boonsPicked, o.validIds, SAVE_UPGRADES_MAX);
     const cycle = parseSaveCycle(s.cycle);
     const highestBoss = parseSaveHighestBoss(s.highestBoss, o.bossCount);
+    const wave = parseSaveWave(s.wave);
     const out = {
       cycle,
       highestBoss,
+      wave,
       runActive: parseSaveRunActive(s, highestBoss, o.bossCount, cycle),
       upgrades,
       name: nameInfo.nameRejected ? '' : nameInfo.oldName,

@@ -124,6 +124,7 @@ test('F4 is a normal key: onKeyDown neither opens a panel nor calls preventDefau
     isModifiedKey: () => false,
     activeKeyTag: () => null,
     isTextFieldTag: () => false,
+    handleRangeKey: () => false,
     handleTextFieldKey() {},
     KEY_GUARDS: [() => { calls.guarded++; return false; }],
     handleButtonPauseKey: () => false,

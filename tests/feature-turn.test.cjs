@@ -674,7 +674,8 @@ test('all twelve named synergies activate at their listed stack counts and add b
 test('combat helpers apply Grindstone Fury, Whetstone, Giant Feller, Kingsbane and Doomgrinder', () => {
   const crit = { on: false };
   const ctx = load(['meleeSynergyFlags', 'bossCritModifiers', 'enemyMeleeRoll'], {
-    rollMeleeCrit: dmg => ({ dmg: Math.round(dmg), crit: crit.on }), addFloating() {}
+    rollMeleeCrit: dmg => ({ dmg: Math.round(dmg), crit: crit.on }), addFloating() {},
+    elementHitMul: () => 1
   });
   const stGrind = { syn: { grindstoneFury: true }, boonUp: {} };
   let p = { meleeHits: 4 };
@@ -714,6 +715,11 @@ test('combat helpers apply Grindstone Fury, Whetstone, Giant Feller, Kingsbane a
   p = { meleeHits: 0 };
   res = ctx.enemyMeleeRoll(p, { staggerT: 0 }, { damage: 100 }, stGiant);
   assert.equal(res.dmg, 100);
+  crit.on = false;
+  p = { meleeHits: 0 };
+  res = ctx.enemyMeleeRoll(p, { staggerT: 0.3 }, { damage: 100 }, stGiant);
+  assert.equal(res.dmg, 120, 'Giant Feller works on normal hits too, not only crits');
+  crit.on = true;
 
   const stDoom = { syn: { doomgrinder: true }, boonUp: {} };
   p = { meleeHits: 0 };
@@ -847,6 +853,7 @@ test('Windrider makes a dash damage foes and the boss once per dash', () => {
   const wr = load(['shieldWallCanHitBoss', 'dashPassEnemies', 'dashPassBoss', 'dashPassThrough'], {
     enemies, boss, GYS: 0.55, recordPlayerDamage: (p, d) => hits.push(d), addFloating() {},
     killEnemy() {}, killBoss() {}, checkPhase() {}, dashPassDamage: () => 30,
+    spawnEnemyImmune: e => !!e.spawnImmune,
     bossTfImmune: () => false, bossTransformDamage: (b, d) => Math.max(1, Math.round(d))
   });
   const p = { x: 100, y: 100, netIsRemote: false, stats: { syn: { windrider: true } }, dashHitIds: {} };
@@ -860,8 +867,12 @@ test('Windrider makes a dash damage foes and the boss once per dash', () => {
   wr.dashPassThrough(p);
   assert.equal(enemies[0].hp, 40, 'a new dash hits again');
   wr.dashPassThrough({ x: 100, y: 100, netIsRemote: false, stats: { syn: {} }, dashHitIds: {} });
+  assert.equal(enemies[0].hp, 40, 'no synergy does not dash-hit');
   wr.dashPassThrough({ x: 100, y: 100, netIsRemote: true, stats: { syn: { windrider: true } }, dashHitIds: {} });
-  assert.equal(enemies[0].hp, 40, 'no synergy or remote player does not dash-hit');
+  assert.equal(enemies[0].hp, 10, 'a remote Windrider guest dash hits foes on the host too');
+  enemies.push({ id: 2, x: 100, y: 100, hp: 100, spawnImmune: true });
+  wr.dashPassThrough({ x: 100, y: 100, stats: { syn: { windrider: true } }, dashHitIds: {} });
+  assert.equal(enemies[1].hp, 100, 'spawning-immune foes take no dash pass damage');
   assert.match(game, /if \(typeof dashPassThrough === 'function'\) dashPassThrough\(p\);/);
 });
 

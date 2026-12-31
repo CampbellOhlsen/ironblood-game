@@ -237,7 +237,7 @@ test('round 17: co-op host silence covers 7s of unacknowledged guest input', () 
   s.net.lastHostSeenAt = 19000;
   s.game.state = 'upgrade';
   s.guestNetTick(20000);
-  assert.deepEqual(calls, [], 'non-playing screens do not time out');
+  assert.deepEqual(calls, [], 'a fresh host in the upgrade screen does not time out from old input frames');
   assert.equal(s.net.inputUnackedSince, 0, 'leaving play clears the unacked clock');
   s.game.state = 'playing';
   s.net.lastHostSeenAt = 19990;

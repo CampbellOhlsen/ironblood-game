@@ -759,7 +759,7 @@ test('save versions: old saves migrate, valid versions pass, and future or inval
 test('parseSave fills defaults for an empty object and rejects an array save', () => {
   const out = C.parseSave('{}', SAVE_OPTS);
   assert.deepEqual(out, {
-    cycle: 1, highestBoss: 0, runActive: false, upgrades: [], name: '', nameRejected: false, discordId: '',
+    cycle: 1, highestBoss: 0, wave: 0, runActive: false, upgrades: [], name: '', nameRejected: false, discordId: '',
     class: 'bjorn', difficulty: 'normal', blood: true, crt: true, fringe: true, glass: true, bloom: true, bestScore: 0,
     musicVol: 70, sfxVol: 85, boonsSeen: [], boonsPicked: []
   });

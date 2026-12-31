@@ -445,7 +445,7 @@ test('rune gold upgrades change Fault Line / Stone Skin stats and upgraded rune 
     recordElementHit() {}, igniteFx() {}
   };
   vm.createContext(burnCtx);
-  vm.runInContext(['hasRuneUp', 'burnDpsFor', 'applyBurnExact'].map(n => functionSource(n)).join('\n'), burnCtx);
+  vm.runInContext(['hasRuneUp', 'burnDpsFor', 'setBurnPower', 'applyBurnExact'].map(n => functionSource(n)).join('\n'), burnCtx);
   const plainTarget = {};
   burnCtx.applyBurnExact({ stats: { boonUp: {} } }, plainTarget, 1, 3);
   assert.equal(plainTarget.burnDps, 3, 'base Cinder Edge burns for 3 dmg/s');
