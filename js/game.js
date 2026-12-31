@@ -2159,6 +2159,8 @@ function enemyStartMelee(e, tgt) {
   const off = floorOffset(ang, reach);
   const pt = clampPointToArena(e.x + off.x, e.y + off.y, 28);
   e.attackTg = addGroundHit(pt.x, pt.y, e.meleeR, e.windup, e.dmg, e.color || '#ff8a3d', { force: .65, fx: 'explosion', src: STAGE_FOE_SRC });
+  const startSlow = typeof enemyActionSlow === 'function' ? enemyActionSlow(e) : 1;
+  if (startSlow < 1) e.attackTg.delay = e.attackTg.t + e.windup / Math.max(.05, startSlow);
 }
 function enemyStartShot(e, tgt) {
   e.state = 'wind'; e.stateT = 0; e.moving = false;
@@ -2282,6 +2284,10 @@ function separateEnemy(e, dt) {
   }
 }
 
+function syncEnemyAttackDelay(e, frame) {
+  if (!e.attackTg || e.attackTg.dead || e.state !== 'wind') return;
+  e.attackTg.delay = e.attackTg.t + Math.max(0, e.windup - e.stateT) / Math.max(.05, frame.slow);
+}
 function updateEnemy(e, dt) {
   const frame = typeof enemyElementFrame === 'function' ? enemyElementFrame(e, dt) : { dead: false, stopped: false, slow: 1, cdSlow: 1 };
   if (frame.dead) { killEnemy(e); return; }
@@ -2289,6 +2295,7 @@ function updateEnemy(e, dt) {
   if (advanceEnemySpawn(e, dt)) return;
   stepPushVelocity(e, dt, 30);
   dt *= Math.max(.05, tuneNum('speed.enemy', 1)) * frame.slow;
+  syncEnemyAttackDelay(e, frame);
   if (frame.stopped) { e.moving = false; return; }
   if (e.staggerT > 0) { e.staggerT -= dt; e.moving = false; return; }
   e.stateT += dt;
@@ -2569,7 +2576,7 @@ function elementHitMul(st, target) {
 }
 
 function recordElementHit(p, target) {
-  if (!p || !target || targetIsBoss(target)) return;
+  if (!p || !target) return;
   if (!target.elHitters) target.elHitters = {};
   const k = p.netId == null ? 'local' : String(p.netId);
   target.elHitters[k] = { p: p, t: game.time };
@@ -2655,13 +2662,15 @@ function tickEnemyBurn(e, dt) {
   if (!e || !(e.burnT > 0) || e.hp <= 0) return false;
   const stacks = Math.min(BURN_MAX, e.burnStacks || 1);
   const step = Math.min(dt, e.burnT);
+  const dps = e.burnDps || BURN_DPS;
   e.burnT -= dt;
   if (e.burnT <= 0) { e.burnT = 0; e.burnStacks = 0; }
-  const raw = stacks * (e.burnDps || BURN_DPS) * step * quagmireDamageMul(e);
+  const raw = stacks * dps * step * quagmireDamageMul(e);
   const hp0 = e.hp;
   e.hp = Math.max(0, e.hp - raw);
   recordPlayerDamage(e.burnOwner, Math.min(raw, hp0));
   scaldingMistHeal(e.burnOwner, raw);
+  if (e.burnT <= 0) { e.burnDps = 0; e.burnOwner = null; }
   burnTickFx(e, raw);
   return e.hp <= 0;
 }
@@ -2670,18 +2679,24 @@ function bossBurnTickRaw(b, dt) {
   if (bossTfImmune(b)) return 0;
   const stacks = Math.min(BURN_MAX, b.burnStacks || 1);
   const step = Math.min(dt, b.burnT);
+  const dps = b.burnDps || BURN_DPS;
   b.burnT -= dt;
   if (b.burnT <= 0) { b.burnT = 0; b.burnStacks = 0; }
-  return stacks * (b.burnDps || BURN_DPS) * step * quagmireDamageMul(b);
+  return stacks * dps * step * quagmireDamageMul(b);
 }
 function tickBossBurn(b, dt) {
   if (!b || !(b.burnT > 0) || b.hp <= 0) return false;
+  const owner = b.burnOwner;
   const dmg = bossFractionalDamage(b, bossBurnTickRaw(b, dt));
-  if (dmg <= 0) return false;
+  if (dmg <= 0) {
+    if (!(b.burnT > 0)) { b.burnDps = 0; b.burnOwner = null; }
+    return false;
+  }
   const hp0 = b.hp;
   b.hp = Math.max(0, b.hp - dmg);
-  recordPlayerDamage(b.burnOwner, Math.min(dmg, hp0));
-  scaldingMistHeal(b.burnOwner, dmg);
+  recordPlayerDamage(owner, Math.min(dmg, hp0));
+  scaldingMistHeal(owner, dmg);
+  if (!(b.burnT > 0)) { b.burnDps = 0; b.burnOwner = null; }
   burnTickFx(b, dmg);
   if (b.hp <= 0) return true;
   checkPhase(b);
@@ -2863,6 +2878,8 @@ function applyFreeze(p, target, isBoss) {
   if (!isBoss) {
     if (target.attackTg) target.attackTg.dead = true;
     target.attackTg = null; target.state = 'idle'; target.stateT = 0; target.moving = false;
+  } else {
+    globalThis.cancelBossTelegraphs?.();
   }
   sparkBurst(target.x, target.y - (isBoss ? 82 : 48), '#8fd8ff', 10, 260);
   addFloating(target.x, target.y - (isBoss ? 190 : 120), 'FROZEN', '#8fd8ff', 22, 800, .65);
@@ -2921,7 +2938,15 @@ function staggerSurgeFoe(en, dur) {
   if (!en.boss) { staggerFoe(en.t, dur); return; }
   // Bosses have no stagger state: a short action stop is their stagger.
   en.t.freezeT = Math.max(en.t.freezeT || 0, dur);
+  globalThis.cancelBossTelegraphs?.();
   addFloating(en.t.x, en.t.y - 190, 'STAGGERED', '#9fb56b', 22, 800, .65);
+}
+function cancelBossTelegraphs() {
+  const key = boss && boss.key;
+  if (!key) return;
+  for (const tg of telegraphs) {
+    if (tg && tg.style === key) tg.dead = true;
+  }
 }
 function surgeFreezeFoe(p, e, dur) {
   e.freezeT = Math.max(e.freezeT || 0, dur);
@@ -4209,7 +4234,7 @@ function applyEnemyStagger(e, st, cg) {
     e.staggerT = Math.max(e.staggerT || 0, .7); e.state = 'idle'; e.stateT = 0; e.cd = Math.max(e.cd || 0, .5);
   }
   if (e.hp > 0 && st.stagger > 0 && Math.random() < st.stagger) {
-    e.staggerT = .6; e.state = 'idle'; e.stateT = 0; e.cd = Math.max(e.cd || 0, .45);
+    e.staggerT = Math.max(e.staggerT, .6); e.state = 'idle'; e.stateT = 0; e.cd = Math.max(e.cd || 0, .45);
     addFloating(e.x + rand(-8, 8), e.y - 132, 'STAGGER', '#ffe27a', 22);
   }
 }
@@ -5181,7 +5206,7 @@ function shieldWallReady(p, src) {
 function nearestReflectEnemy(sx, sy) {
   let enemy = null, best = 99999;
   for (const e of enemies) {
-    if (!e) continue;
+    if (!e || spawnEnemyImmune(e)) continue;
     const d = Math.hypot(e.x - sx, (e.y - sy) / GYS);
     if (d < best) { best = d; enemy = e; }
   }
@@ -5191,6 +5216,7 @@ function shieldWallCanHitBoss() {
   return !!(boss && boss.state !== 'dying' && boss.state !== 'intro' && !bossTfImmune(boss));
 }
 function reflectEnemyHit(p, enemy, dmg) {
+  dmg = Math.max(1, Math.round(dmg * elementHitMul(p && p.stats, enemy)));
   addFloating(enemy.x, enemy.y - 126, `SHIELD WALL -${dmg}`, '#9fd8ff', 26);
   const dealt = Math.min(dmg, enemy.hp);
   enemy.hp = Math.max(0, enemy.hp - dmg);
@@ -5198,6 +5224,7 @@ function reflectEnemyHit(p, enemy, dmg) {
   if (enemy.hp <= 0) killEnemy(enemy);
 }
 function reflectBossHit(p, dmg) {
+  dmg = Math.max(1, Math.round(dmg * elementHitMul(p && p.stats, boss)));
   const finalDmg = bossTransformDamage(boss, dmg);
   if (finalDmg <= 0) { checkPhase(boss); return; }
   addFloating(boss.x, Math.max(200, boss.y - 150), `SHIELD WALL -${finalDmg}`, '#9fd8ff', 28);
@@ -5272,11 +5299,12 @@ function killBoss() {
   const b = boss;
   if (!b || b.state === 'dying') return;
   b.hp = 0; b.state = 'dying'; b.dieT = 0; b.deathFx = 0; b.finisher = false;
+  globalThis.undercurrentKillHeal?.(b);
   Sound.sfx('bossDeath');
   b.events = []; b.pendingRage = false; b.act = null; b.breathT = 0; b.chargeDir = null; b.followUp = null; b.forceAct = null; b.dashLine = null; b.dashDist = 0;
   if (b.dashTg) { b.dashTg.dead = true; b.dashTg = null; }
   const mult = comboMult();
-  const bonus = Math.round((KILL_BONUS[game.roundIndex] || 1500) * mult);
+  const bonus = Math.round(KILL_BONUS[game.roundIndex] * mult);
   game.score += bonus;
   game.kills = Math.min(BOSSES.length, game.kills + 1);
   game.shake = Math.max(game.shake, 26);
@@ -5376,6 +5404,7 @@ function beginUpgradePhase() {
   game.upgradeChoices = firstPlayer ? firstPlayer.upgradeChoices : [];
   upgradeSelIndex = -1;
   upgradeRenderKey = '';
+  elementPatches = [];
   resetInput();
   setTouchVisible(false);
   renderUpgradeScreen();
@@ -6061,7 +6090,7 @@ function beginBossFight(index) {
   if (!game.stageActive) return;
   game.stageActive = false; game.stageClearT = 0;
   game.stageRespawnsLeft = 0; game.stageScheduledLeft = 0; game.stageSpawnT = 0; game.stageSpawnSeq = 0;
-  enemies = []; pickups = []; telegraphs = []; projectiles = []; rings = []; if (typeof clearPassiveEffects === 'function') clearPassiveEffects();
+  enemies = []; pickups = []; telegraphs = []; projectiles = []; rings = []; elementPatches = []; if (typeof clearPassiveEffects === 'function') clearPassiveEffects();
   boss = makeBoss(index, players.length, game.cycle, players, game.difficulty);
   clampObjToArena(boss, bossArenaMargin(boss));
   Sound.sfx('bossSpawn');
@@ -8098,7 +8127,7 @@ function dashPassEnemies(p, base) {
     const key = 'e' + (e.id != null ? e.id : i);
     if (p.dashHitIds[key] || Math.hypot(e.x - p.x, (e.y - p.y) / GYS) > 46) continue;
     p.dashHitIds[key] = 1;
-    const dmg = Math.max(1, base);
+    const dmg = Math.max(1, Math.round(base * elementHitMul(p.stats, e)));
     const dealt = Math.min(dmg, e.hp);
     e.hp = Math.max(0, e.hp - dmg);
     recordPlayerDamage(p, dealt);
@@ -8110,7 +8139,8 @@ function dashPassBoss(p, base) {
   if (!p.dashHitIds) p.dashHitIds = {};
   if (!boss || p.dashHitIds.boss || !shieldWallCanHitBoss()) return;
   if (Math.hypot(boss.x - p.x, (boss.y - p.y) / GYS) >= boss.radius + 28) return;
-  const dmg = bossTransformDamage(boss, Math.max(1, base));
+  const boosted = Math.max(1, Math.round(base * elementHitMul(p && p.stats, boss)));
+  const dmg = bossTransformDamage(boss, boosted);
   if (dmg <= 0) { checkPhase(boss); return; }
   p.dashHitIds.boss = 1;
   const dealt = Math.min(dmg, boss.hp);
@@ -12742,6 +12772,7 @@ function drawWeatherOverlay(c) {
   weatherOpts.redFlash = Math.min(1.25, game.redFlash * flashK);
   weatherOpts.blockFlash = Math.min(1, (game.blockFlash || 0) * flashK);
   weatherOpts.arena = game.arena;
+  weatherOpts.reducedMotion = reducedMotion();
   Art.drawWeather(c, game.time, weatherOpts);
 }
 function render() {
@@ -13550,6 +13581,14 @@ const joyState = { id: null, baseX: 0, baseY: 0, r: 48, zone: null, knob: null }
 
 function joyMove(e) {
   if (e.pointerId !== joyState.id) return;
+  const zone = joyState.zone;
+  if (zone && typeof zone.getBoundingClientRect === 'function') {
+    const rect = zone.getBoundingClientRect();
+    if (rect.width > 0 && rect.height > 0) {
+      joyState.baseX = rect.left + rect.width / 2; joyState.baseY = rect.top + rect.height / 2;
+      joyState.r = Math.max(24, Math.min(rect.width, rect.height) * .32);
+    }
+  }
   let dx = e.clientX - joyState.baseX, dy = e.clientY - joyState.baseY;
   const l = Math.hypot(dx, dy) || 1;
   if (l > joyState.r) { dx = dx / l * joyState.r; dy = dy / l * joyState.r; }
@@ -14027,7 +14066,10 @@ function handleSettingsKey(e) {
   if (e.code === 'Escape' || e.key === 'Escape') { e.preventDefault(); closeSettingsPanel(); return true; }
   if (e.code === 'Tab' || e.key === 'Tab') return false;
   const tag = activeKeyTag(e);
-  if (tag === 'button' || tag === 'input') return false;
+  if (tag === 'button' || tag === 'input') {
+    if (isPauseKey(e.code)) { e.preventDefault(); return true; }
+    return false;
+  }
   e.preventDefault();
   return true;
 }

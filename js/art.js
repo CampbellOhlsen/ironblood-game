@@ -711,7 +711,7 @@
 
   function drawWeatherWashes(c, t, opts) {
     // low health / damage wash
-    const lowPulse = opts.lowHp ? (.14 + .1 * Math.sin(t * 6.5)) : 0;
+    const lowPulse = opts.lowHp ? (opts.reducedMotion ? .14 : (.14 + .1 * Math.sin(t * 6.5))) : 0;
     const red = Math.max(lowPulse, opts.redFlash || 0);
     if (red > 0.005) {
       c.save();
@@ -787,11 +787,12 @@
     opts = opts || {};
     drawWeatherWashes(c, t, opts);
     const arena = opts.arena | 0;
+    const wt = opts.reducedMotion ? 0 : t;
     if (arena > 0 && IB.ArenaArt && IB.ArenaArt.drawWeather) {
-      IB.ArenaArt.drawWeather(c, arena, t, opts);
+      IB.ArenaArt.drawWeather(c, arena, wt, opts);
     } else {
-      drawWeatherRain(c, t);
-      drawWeatherEmbers(c, t);
+      drawWeatherRain(c, wt);
+      drawWeatherEmbers(c, wt);
     }
     drawWeatherOverlay(c, arena);
   }

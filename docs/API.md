@@ -724,7 +724,7 @@ Host → guest snapshot built by `buildSnapshot()`:
 | `st, t, ri, sc, be, nb, ki, co, ct, mc, rt` | state, time, round index, score, best, new-best flag, kills, combo, combo timer, max combo, run time |
 | `shake, rf, bf` | screen shake, red flash, block flash |
 | `cy, ar, pr, df` | cycle, arena, practice index (`-1` = none), difficulty id |
-| `sg` | stage block `{ a: active, tot, kil, cl: clear timer, wv: wave (0 normal, 1 hard wave) }`; `wv` drives foe stats, while the pre-boss wave HUD/popups are hidden on every screen |
+| `sg` | stage block `{ a: active, tot, kil, cl: clear timer, wv: wave (0 normal, 1 hard, 2 final) }`; `wv` drives foe stats, while the pre-boss wave HUD/popups are hidden on every screen |
 | `fo, pk, ps` | stage foes (`snapEnemy`), pickups (`snapPickup`), players (`snapPlayer`, including `sq` last accepted input sequence) |
 | `b` | boss (`snapBoss`) or `null`; includes `tf` (transformation toggle 1/0) and `im` (immune during the 50% transformation window 1/0) |
 | `tg, rg, pj` | telegraphs (`snapTelegraph`), rings (`snapRing`), projectiles (`snapProjectile`) |

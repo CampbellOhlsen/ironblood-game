@@ -137,6 +137,7 @@ test('molten patch damage uses boss phase rules and immunity', () => {
 
 test('Shield Wall and Windrider boss hits use phase rules and reject immunity', () => {
   const env = bossDamageEnv();
+  env.elementHitMul = () => 1;
   const ctx = load(['bossFractionalDamage', 'bossTransformDamage', 'shieldWallCanHitBoss', 'reflectBossHit', 'dashPassBoss'], env);
   ctx.boss = makeBoss({ phase: 2 });
   assert.equal(ctx.shieldWallCanHitBoss(), true);
