@@ -218,7 +218,7 @@ test('stale guest input and snapshot sequence numbers are ignored while legacy m
     syncHud() { sandbox.huds++; },
     __code: []
   };
-  for (const name of ['inputSeqStale', 'moveNum', 'hostHandleInput', 'guestInputUrgent', 'guestInputDue', 'guestSendInput', 'guestHandleSnap']) loadFunction(name, sandbox);
+  for (const name of ['inputSeqStale', 'moveNum', 'hostHandleInput', 'guestInputUrgent', 'guestInputDue', 'guestSendInput', 'guestAnswerAwayIfHidden', 'guestHandleSnap']) loadFunction(name, sandbox);
   vm.createContext(sandbox);
   vm.runInContext(sandbox.__code.join('\n'), sandbox);
 

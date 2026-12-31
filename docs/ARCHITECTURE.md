@@ -280,7 +280,16 @@ PvP deltas on this model:
   not end the duel; resuming the host calls `refreshHostPeerSeen()` to restart
   both peers' seen clocks. A co-op guest gets the same 7 s protection during
   play through `isCoopHostSilent()`/`handleCoopHostLost()`, returning to the
-  menu with `The host connection was lost.`. `registerHostConn()` replaces a
+  menu with `The host connection was lost.`; on return to visible the guest
+  resets its silent clocks and sends a normal packet that clears the host's
+  away flag. A hidden guest (`document.visibilityState === 'hidden'`) tells the
+  host it is away with `c: 1` from the visibility change, blur, `guestHandleSnap`
+  (including entering play while already hidden) and every snapshot received
+  while hidden; the host keeps `entry.guestHidden` guests in the party in every
+  state and still removes a closed link at once through `onHostConnClosed()`.
+  `checkSilentCoopGuests()` only kicks a visible guest after 30 s of active
+  play with no traffic of any kind; lobby, upgrade, pause, entrance and away
+  time refresh or skip the silence clock. `registerHostConn()` replaces a
   closing stale link from the same peer via `replaceStaleConn()`. Guest pause
   classes and the quit label are cleared by `showGuestPause(false)` and
   `hideAllOverlays()`. `#duelEnd` buttons and Enter/Escape call `duelRematch()`

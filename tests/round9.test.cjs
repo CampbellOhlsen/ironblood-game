@@ -314,7 +314,7 @@ test('round 9: duplicate/out-of-order packets are dropped and a same-peer reconn
   assert.equal(p.netInputSeq, 3);
 
   const snapCalls = [];
-  const snapCtx = loadFns(['guestHandleSnap'], {
+  const snapCtx = loadFns(['guestAnswerAwayIfHidden', 'guestHandleSnap'], {
     net: { welcome: true, lastSnapSeq: 0 },
     game: { state: 'playing' },
     applySnapshot(s) { snapCalls.push(s); },

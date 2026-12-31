@@ -88,7 +88,7 @@ test('round 17: rescaling a boss for a smaller party also rescales projectile sp
   assert.equal(s.boss.projMul, 1.6, 'projectile speed stays capped');
 });
 
-test('round 17: host drops a silent co-op guest after 7s but keeps a hidden guest', () => {
+test('round 17: host drops a silent co-op guest after 30s of active play but keeps a hidden guest', () => {
   const calls = [];
   const mkConn = (peer) => ({ peer, close() { calls.push('close:' + peer); } });
   const connA = mkConn('a'), connB = mkConn('b'), connC = mkConn('c');
@@ -99,53 +99,82 @@ test('round 17: host drops a silent co-op guest after 7s but keeps a hidden gues
       ['c', { conn: connC, player: { name: 'SIGNE' }, lastSeen: 1000, guestHidden: true }]
     ]) },
     game: { state: 'playing' },
+    entrance: false,
+    arenaEntranceActive() { return env.entrance; },
     closeConnQuietly(conn) { calls.push('close:' + conn.peer); },
     onHostConnClosed(conn) { calls.push('remove:' + conn.peer); env.net.conns.delete(conn.peer); }
   };
-  const s = loadFns(['checkSilentCoopGuests'], env);
+  const s = loadFns(['coopEntranceClock', 'dropSilentCoopGuest', 'checkSilentCoopGuests'], env);
 
-  s.checkSilentCoopGuests(8000);
-  assert.deepEqual(calls, [], 'exactly 7 s is not silence');
-  s.checkSilentCoopGuests(8001);
+  s.checkSilentCoopGuests(31000);
+  assert.deepEqual(calls, [], 'exactly 30 s is not silence');
+  s.checkSilentCoopGuests(31001);
   assert.deepEqual(calls, ['close:a', 'remove:a'], 'the first silent guest is closed and removed');
   assert.equal(s.net.conns.has('b'), true, 'only one silent guest is dropped per tick');
   assert.equal(s.net.conns.has('c'), true, 'a hidden guest is kept');
   calls.length = 0;
-  s.checkSilentCoopGuests(8002);
+  s.checkSilentCoopGuests(31002);
   assert.deepEqual(calls, ['close:b', 'remove:b']);
   assert.equal(s.net.conns.has('c'), true, 'the hidden guest still stays after other drops');
 
   s.net.conns.get('c').lastSeen = 20000;
-  s.checkSilentCoopGuests(20000);
-  assert.deepEqual(calls, ['close:b', 'remove:b'], 'a fresh hidden guest is never kicked');
+  s.checkSilentCoopGuests(60000);
+  assert.deepEqual(calls, ['close:b', 'remove:b'], 'a hidden guest is never kicked');
   s.net.conns.get('c').guestHidden = false;
   s.net.conns.get('c').lastSeen = 1000;
-  s.checkSilentCoopGuests(20000);
+  s.checkSilentCoopGuests(40000);
   assert.deepEqual(calls, ['close:b', 'remove:b', 'close:c', 'remove:c'], 'waking into silence still times out');
 
+  // Entrance time never counts as silence: the clock is refreshed each tick.
   const d = { conn: mkConn('d'), player: { name: 'RIVAL' }, lastSeen: 1000 };
   s.net.conns.set('d', d);
+  env.entrance = true;
+  s.checkSilentCoopGuests(90000);
+  assert.equal(d.lastSeen, 90000, 'entrance refreshes the guest clock');
+  assert.equal(s.net.conns.has('d'), true, 'no kick during the arena entrance');
+  env.entrance = false;
+  s.checkSilentCoopGuests(90001);
+  assert.equal(s.net.conns.has('d'), true, 'the refreshed clock protects the guest after entrance');
+  calls.length = 0;
   s.game.state = 'paused';
-  s.checkSilentCoopGuests(30000);
+  s.checkSilentCoopGuests(130000);
+  s.game.state = 'upgrade';
+  s.checkSilentCoopGuests(130000);
+  s.game.state = 'lobby';
+  s.checkSilentCoopGuests(130000);
+  assert.equal(s.net.conns.has('d'), true, 'paused, upgrade and lobby use their own rules');
   s.game.state = 'playing';
   s.net.pvp = true;
-  s.checkSilentCoopGuests(30000);
-  assert.equal(s.net.conns.has('d'), true, 'paused or PvP rooms use their own rules');
+  s.checkSilentCoopGuests(130000);
+  assert.equal(s.net.conns.has('d'), true, 'PvP rooms use their own rules');
 
   const tickCalls = [];
   const tickEnv = {
     SNAP_MS: 50, net: { mode: 'host', pvp: false, conns: new Map([['x', {}]]), lastSnapAt: 5000 },
     game: { state: 'playing', upgradeAt: 0 }, detailDocHidden() { return false; },
+    arenaEntranceActive() { return false; },
+    refreshHostPeerSeen() { tickCalls.push('refresh'); },
     checkSilentCoopGuests(now) { tickCalls.push('coop:' + now); },
     checkSilentPvpRivals(now) { tickCalls.push('pvp:' + now); },
     hostSendSnapshot() { tickCalls.push('snap'); }
   };
-  const tick = loadFns(['hostNetTick'], tickEnv);
+  const tick = loadFns(['coopGuestClockIdle', 'hostNetTick'], tickEnv);
   tick.hostNetTick(5020);
-  assert.deepEqual(tickCalls, ['coop:5020'], 'co-op host tick runs the guest timeout');
-  tickEnv.net.pvp = true; tickCalls.length = 0;
+  assert.deepEqual(tickCalls, ['coop:5020'], 'co-op host tick runs the guest timeout only in active play');
+  tickCalls.length = 0;
+  tickEnv.game.state = 'upgrade';
   tick.hostNetTick(5030);
-  assert.deepEqual(tickCalls, ['pvp:5030'], 'PvP host tick keeps its rival timeout');
+  assert.deepEqual(tickCalls, ['refresh'], 'upgrade time refreshes the guest clock');
+  tickCalls.length = 0;
+  tickEnv.game.state = 'lobby';
+  tick.hostNetTick(5040);
+  assert.deepEqual(tickCalls, ['refresh'], 'lobby time refreshes the guest clock');
+  tickCalls.length = 0;
+  tickEnv.game.state = 'playing';
+  tickEnv.net.pvp = true;
+  tickEnv.net.lastSnapAt = 5040;
+  tick.hostNetTick(5050);
+  assert.deepEqual(tickCalls, ['pvp:5050'], 'PvP host tick keeps its rival timeout');
 });
 
 test('round 17: guest input acks advance only for sent sequence numbers', () => {
@@ -330,7 +359,7 @@ test('round 17: welcome and snapshots carry ack support, input seq and hidden-gu
   assert.deepEqual(calls, ['cancel', 'move', 'move']);
 
   const wakeNet = { mode: 'guest', welcome: true, lastHostSeenAt: 1, inputUnackedSince: 555, hiddenAt: 0 };
-  const wake = loadFns(['noteVisibleWake'], { net: wakeNet, game: { state: 'playing' }, holdUpgradeLock() {}, performance: { now: () => 9000 } });
+  const wake = loadFns(['noteVisibleWake'], { net: wakeNet, game: { state: 'playing' }, holdUpgradeLock() {}, performance: { now: () => 9000 }, guestSendInput() {} });
   wake.noteVisibleWake();
   assert.equal(wakeNet.lastHostSeenAt, 9000);
   assert.equal(wakeNet.inputUnackedSince, 0, 'waking gives the guest a fresh 7 s ack window');

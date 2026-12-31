@@ -11619,6 +11619,9 @@ function guestHandleSnap(data) {
   }
   applySnapshot(data.s);
   if (game.state === 'playing' || game.state === 'paused') syncHud();
+  // A hidden guest (including one that enters play while already hidden) keeps
+  // answering snapshots with a neutral cancel packet so the host knows it is away.
+  guestAnswerAwayIfHidden();
 }
 const GUEST_DATA_HANDLERS = {
   full: guestHandleFull,
@@ -12602,24 +12605,44 @@ function checkSilentPvpRivals(now) {
     }
   }
 }
-function checkSilentCoopGuests(now) {
-  // A co-op guest that stops sending input for 7 s is gone even if the socket hangs.
-  // Hidden guests sent a cancel packet, so a sleeping tab is not kicked.
-  if (net.pvp || game.state !== 'playing') return;
+/** True during the arena entrance; entrance time refreshes every guest clock. */
+function coopEntranceClock(now) {
+  if (!arenaEntranceActive()) return false;
+  for (const e of net.conns.values()) e.lastSeen = now;
+  return true;
+}
+/** Close and remove the first visible guest silent for over 30 s of active play. */
+function dropSilentCoopGuest(now) {
   for (const e of net.conns.values()) {
     if (!e.player || !e.conn || e.guestHidden) continue;
-    if (now - (e.lastSeen || now) > 7000) {
+    // 30 s: a co-op guest must be silent with no traffic of any kind for this
+    // long in active play before the host treats a still-open link as dead.
+    if (now - (e.lastSeen || now) > 30000) {
       const deadConn = e.conn;
       closeConnQuietly(deadConn);
       onHostConnClosed(deadConn);
-      break;
+      return;
     }
   }
+}
+function checkSilentCoopGuests(now) {
+  // Only active play counts. Lobby, upgrade, pause, entrance and away time
+  // never count as silence. A closed link is removed at once by onHostConnClosed.
+  if (net.pvp || game.state !== 'playing') return;
+  if (coopEntranceClock(now)) return;
+  dropSilentCoopGuest(now);
+}
+/** True when the host is outside active play; that time never counts as silence. */
+function coopGuestClockIdle() {
+  return game.state !== 'playing' || arenaEntranceActive();
 }
 function hostNetTick(now) {
   if (game.state === 'upgrade' && !detailDocHidden() && now - game.upgradeAt > 30000) hostAutoPick();
   if (net.pvp) checkSilentPvpRivals(now);
-  else if (net.conns.size > 0 && game.state === 'playing') checkSilentCoopGuests(now);
+  else if (net.conns.size > 0) {
+    if (coopGuestClockIdle()) refreshHostPeerSeen();
+    else checkSilentCoopGuests(now);
+  }
   if (net.conns.size > 0 && now - net.lastSnapAt >= SNAP_MS) hostSendSnapshot();
 }
 function isPvpHostSilent(now) {
@@ -12656,7 +12679,7 @@ function guestNetTick(now) {
   if (isPvpHostSilent(now)) { handlePvpHostLost(); return; }
   if (isCoopHostSilent(now)) { handleCoopHostLost(); return; }
   if (game.state !== 'playing') net.inputUnackedSince = 0;
-  if (game.state === 'playing') guestSendInput(false);
+  if (game.state === 'playing') guestSendInput(false, typeof detailDocHidden === 'function' && detailDocHidden());
 }
 
 /* ---- YOUR SAGA: read-only build overview in the pause menu ---- */
@@ -13622,10 +13645,24 @@ function pauseOnFocusLoss() {
   if (game.state !== 'playing' || net.mode === 'guest') return;
   pauseHostGame();
 }
+function guestIsAway() {
+  return net.mode === 'guest' && detailDocHidden();
+}
+/** Hidden guest tells the host it is away with a neutral cancel packet. */
+function guestSendAway() {
+  if (!guestIsAway() || !net.welcome) return;
+  guestSendInput(true, true);
+}
+/** Answer one snapshot with a cancel packet only while the guest tab is hidden. */
+function guestAnswerAwayIfHidden() {
+  if (typeof detailDocHidden !== 'function' || !detailDocHidden()) return;
+  guestSendAway();
+}
 function flushGuestNeutralInput() {
   // A hidden guest stops sending frames at once; send one neutral packet now
   // so the host does not keep walking or charging the guest while it sleeps.
-  if (net.mode === 'guest' && game.state === 'playing' && typeof guestSendInput === 'function') guestSendInput(true, true);
+  // This works in every guest state, including when a raid starts while hidden.
+  if (net.mode === 'guest' && net.welcome && typeof guestSendInput === 'function') guestSendInput(true, true);
 }
 function onWindowBlur() {
   resetInput();
@@ -13639,6 +13676,8 @@ function noteVisibleWake() {
   if (net.mode === 'guest' && net.welcome) {
     net.lastHostSeenAt = now;
     net.inputUnackedSince = 0;
+    // Clear the host's away flag as soon as the tab is visible again.
+    guestSendInput(true, false);
   }
   // Hidden time must not count toward the host's 30 s upgrade auto-pick.
   if (net.hiddenAt) {
