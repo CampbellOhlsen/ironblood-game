@@ -8811,6 +8811,12 @@ function showEndRunConfirm(on) {
   }
 }
 /** End the saved run from the main menu: clear progress, keep records. */
+function focusAfterEndRun() {
+  const card = classCardsEl && classCardsEl.querySelector ? classCardsEl.querySelector('.class-card.on') : null;
+  const cardShown = !!(card && !card.disabled && card.getBoundingClientRect && card.getBoundingClientRect().width > 0);
+  const target = cardShown ? card : soloModeBtn;
+  if (target) { try { target.focus(); } catch (err) { /* ignore */ } }
+}
 function confirmEndRun() {
   if (game.state !== 'menu' || !hasRunInProgress()) { showEndRunConfirm(false); return; }
   showEndRunConfirm(false);
@@ -8820,10 +8826,7 @@ function confirmEndRun() {
     refreshBestLabels();
     syncSecondaryClassPickers();
     setMenuStatus('Current run ended. Pick a Viking and start fresh.', 'ok');
-    try {
-      const card = classCardsEl && classCardsEl.querySelector('.class-card.on');
-      if (card && !card.disabled) card.focus();
-    } catch (err) { /* ignore */ }
+    if (typeof focusAfterEndRun === 'function') focusAfterEndRun();
   };
   if (typeof withSoloRunLock === 'function') withSoloRunLock(finish);
   else finish();

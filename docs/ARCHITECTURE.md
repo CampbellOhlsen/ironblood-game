@@ -611,7 +611,7 @@ free of browser globals so Node can test them with no dependencies.
 Everything that needs a DOM, canvas, audio context or RTCPeerConnection is
 verified in the browser.
 
-Latest full suite: 559 tests pass, 0 fail, with the per-file counts in
+Latest full suite: 560 tests pass, 0 fail, with the per-file counts in
 [README.md](../README.md#testing); `js/core.js` coverage is 96.66 % lines,
 98.80 % branches and 91.36 % functions (`npm run test:coverage`, 81 core
 tests). The full-suite instrumentation covers only the loaded modules

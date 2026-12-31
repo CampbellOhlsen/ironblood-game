@@ -227,6 +227,19 @@ test('audit r3: presence writes are capped per IP', async () => {
   }
 });
 
+test('audit r3: ending a saved run returns focus to the home mode cards when the setup picker is hidden', () => {
+  const card = { disabled: false, focused: 0, getBoundingClientRect: () => ({ width: 0 }), focus() { this.focused++; } };
+  const solo = { focused: 0, focus() { this.focused++; } };
+  const ctx = loadFns(['focusAfterEndRun'], { classCardsEl: { querySelector: () => card }, soloModeBtn: solo });
+  ctx.focusAfterEndRun();
+  assert.equal(card.focused, 0, 'hidden setup class card is not focused');
+  assert.equal(solo.focused, 1, 'focus moves to the visible solo mode card');
+  card.getBoundingClientRect = () => ({ width: 120 });
+  ctx.focusAfterEndRun();
+  assert.equal(card.focused, 1, 'visible class picker keeps focus when it is shown');
+  assert.match(functionSource('confirmEndRun'), /if \(typeof focusAfterEndRun === 'function'\) focusAfterEndRun\(\);/);
+});
+
 test('audit r3: PvP round reset clears effect leftovers and caches stay bounded', () => {
   const pvp = functionSource('resetPvpRoundState');
   assert.match(pvp, /elementPatches = \[\]; surgeQueue = \[\];/);
