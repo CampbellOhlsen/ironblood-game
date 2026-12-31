@@ -774,8 +774,8 @@ body.touch .touch-ui:not(.hidden) { display: block; }
 .rotate-inner { max-width: 300px; }
 .rotate-sigil { font-family: var(--serif); font-size: 64px; color: var(--ember); text-shadow: 0 4px 0 #000; animation: rotateWiggle 2s ease-in-out infinite; }
 @keyframes rotateWiggle { 0%, 100% { transform: rotate(-12deg); } 50% { transform: rotate(78deg); } }
-.rotate-title { font-family: var(--display); font-size: 28px; line-height: 1.15; color: var(--bone); margin-top: 10px; text-shadow: 3px 4px 0 #130c0c; }
-.rotate-sub { font-family: var(--serif); font-size: 13px; letter-spacing: .08em; color: var(--bone-dim); margin-top: 12px; }
+.rotate-title { font-family: var(--display); font-size: 28px; line-height: 1.15; color: #efe2c6; margin-top: 10px; text-shadow: 3px 4px 0 #130c0c; }
+.rotate-sub { font-family: var(--serif); font-size: 13px; letter-spacing: .08em; color: #efe2c6; margin-top: 12px; }
 
 @media (orientation: portrait) and (pointer: coarse) {
   body.touch .rotate-hint { display: flex; }
@@ -5550,6 +5550,31 @@ body.touch #pause .pause-keys.touch-keys > div {
   white-space: nowrap;
 }
 body.touch #pause .press-hint { display: none; }
+@media (pointer: coarse) {
+  #pause .pause-keys.desktop-keys { display: none; }
+  #pause .pause-keys.touch-keys {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 4px 10px;
+    width: 100%;
+    align-items: stretch;
+  }
+  #pause .pause-keys.touch-keys > div {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    flex-wrap: wrap;
+    gap: 4px;
+    min-height: 40px;
+    margin: 0;
+    padding: 2px 6px;
+    background: #060404;
+    border: 2px solid #46372d;
+    box-shadow: 2px 2px 0 #000;
+    text-align: left;
+  }
+  #pause .press-hint { display: none; }
+}
 #pause .pause-card { overflow-x: hidden; }
 
 /* ---------- pixel rotate screen (same tokens as the menu) ---------- */
@@ -5567,6 +5592,7 @@ body.touch #pause .press-hint { display: none; }
   border-radius: 0;
   box-shadow: 8px 8px 0 #000;
   color: #efe2c6;
+  font-family: "VT323", "Courier New", monospace;
   text-align: center;
 }
 .rotate-sigil {
@@ -5601,14 +5627,24 @@ body.touch #pause .press-hint { display: none; }
   margin-left: -5px;
   background: #d9c49b;
 }
-.rotate-title {
+.rotate-kicker {
   margin-top: 12px;
+  font-family: "VT323", "Courier New", monospace;
+  font-weight: 400;
+  font-size: 18px;
+  line-height: 1.1;
+  letter-spacing: .16em;
+  color: #d9c49b;
+  text-transform: uppercase;
+}
+.rotate-title {
+  margin-top: 6px;
   font-family: "VT323", "Courier New", monospace;
   font-weight: 700;
   font-size: 32px;
   line-height: 1.05;
   letter-spacing: .12em;
-  color: #d9c49b;
+  color: #efe2c6;
   text-shadow: 3px 3px 0 #000;
   text-transform: uppercase;
 }
@@ -5619,7 +5655,7 @@ body.touch #pause .press-hint { display: none; }
   font-size: 18px;
   line-height: 1.2;
   letter-spacing: .08em;
-  color: #d9c49b;
+  color: #efe2c6;
 }
 
 /* ---------- phone landscape (844x390) and narrow viewports ---------- */

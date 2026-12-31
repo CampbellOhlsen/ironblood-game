@@ -1223,7 +1223,7 @@ function refreshPresence() {
   if (IB.Presence && typeof IB.Presence.refreshNow === 'function') IB.Presence.refreshNow();
 }
 
-const isTouch = (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) || (navigator.maxTouchPoints || 0) > 0;
+const isTouch = (window.matchMedia && (window.matchMedia('(pointer: coarse)').matches || window.matchMedia('(any-pointer: coarse)').matches || window.matchMedia('(hover: none)').matches)) || (navigator.maxTouchPoints || 0) > 0 || ('ontouchstart' in window);
 if (isTouch) document.body.classList.add('touch');
 
 /* ------------------------------------------------------------
@@ -9784,6 +9784,18 @@ function setTouchVisible(on) {
   touchUI.classList.toggle('hidden', !show);
   touchUI.setAttribute('aria-hidden', show ? 'false' : 'true');
 }
+function touchControlsWanted() {
+  if (!isTouch || game.state !== 'playing') return false;
+  if (settingsPanelOpen() || controlsIntroOpen()) return false;
+  if (!pauseEl.classList.contains('hidden') || !sagaEl.classList.contains('hidden')) return false;
+  return true;
+}
+function syncTouchControlsVisibility() {
+  if (!isTouch) return;
+  const show = touchControlsWanted();
+  if (show === !touchUI.classList.contains('hidden')) return;
+  setTouchVisible(show);
+}
 
 /* Keep two open tabs from overwriting each other's saved name, Viking, difficulty,
    volume or saga progress. Storage events come from the other tab only. */
@@ -14613,6 +14625,7 @@ function frame(now) {
   if (game.state === 'upgrade') tickUpgradeLock(now);
 
   updateFrameSimulation(dt);
+  syncTouchControlsVisibility();
 
   Sound.syncState(game.state);
   syncFxWarmPlan();
@@ -14906,6 +14919,8 @@ function hideSettingsPanel() {
 }
 function openSettingsPanel() {
   if (!settingsOverlay || settingsPanelOpen()) return;
+  const allowed = { menu: 1, playing: 1, paused: 1 };
+  if (!allowed[game.state]) return;
   if (game.state === 'playing') {
     if (isGuest()) openGuestLocalPause(pauseEl.querySelector('.pause-card'));
     else pauseHostGame();
@@ -14920,7 +14935,7 @@ function openSettingsPanel() {
   reflectGlassWarp();
   reflectBloom();
   syncSettingsSoundPanel();
-  if (settingsCloseBtn) { try { settingsCloseBtn.focus(); } catch (err) { /* ignore */ } }
+  try { settingsCloseBtn.focus(); } catch (err) { /* ignore */ }
 }
 function syncSettingsSoundPanel() {
   if (typeof Sound === 'undefined' || !Sound || typeof Sound.syncState !== 'function') return;

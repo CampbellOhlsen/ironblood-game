@@ -300,10 +300,12 @@ test('rotate screen uses the pixel menu colours, fonts and square panel', () => 
   const block = sliceBetween(css, '/* ---------- pixel rotate screen', '/* ---------- phone landscape');
   assert.match(block, /\.rotate-hint \{\s*background: #060404;/);
   assert.match(block, /\.rotate-inner \{[^}]*background: #130c0c;[^}]*border: 3px solid #46372d;[^}]*border-radius: 0;[^}]*box-shadow: 8px 8px 0 #000;[^}]*color: #efe2c6;/s);
-  assert.match(block, /\.rotate-title \{[^}]*font-family: "VT323", "Courier New", monospace;[^}]*font-weight: 700;[^}]*letter-spacing: \.12em;[^}]*color: #d9c49b;/s);
-  assert.match(block, /\.rotate-sub \{[^}]*font-family: "VT323", "Courier New", monospace;[^}]*letter-spacing: \.08em;[^}]*color: #d9c49b;/s);
+  assert.match(block, /\.rotate-kicker \{[^}]*font-family: "VT323", "Courier New", monospace;[^}]*color: #d9c49b;/s);
+  assert.match(block, /\.rotate-title \{[^}]*font-family: "VT323", "Courier New", monospace;[^}]*font-weight: 700;[^}]*letter-spacing: \.12em;[^}]*color: #efe2c6;/s);
+  assert.match(block, /\.rotate-sub \{[^}]*font-family: "VT323", "Courier New", monospace;[^}]*letter-spacing: \.08em;[^}]*color: #efe2c6;/s);
   assert.match(block, /\.rotate-sigil \{[^}]*border: 3px solid #efe2c6;[^}]*border-radius: 0;/s);
   const hintHtml = sliceBetween(html, '<div class="rotate-hint" aria-hidden="true">', '</div>\n  </main>');
+  assert.ok(hintHtml.includes('rotate-kicker'), 'kicker line present');
   assert.ok(hintHtml.includes('TURN YOUR PHONE SIDEWAYS'), 'current heading copy kept');
   assert.ok(hintHtml.includes('The raid needs a wider shield wall.'), 'current caption copy kept');
   assert.ok(hintHtml.includes('ᛉ'), 'rune glyph still in markup');
