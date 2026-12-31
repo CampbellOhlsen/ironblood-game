@@ -721,6 +721,15 @@ paused and ended frames, caps a playing frame at five steps, and syncs the HUD
 on playing, paused and ended frames; `joyStart`/`joyMove`/`joyEnd` keep the
 first joystick pointer as the only owner (stray moves, a second pointer down
 and moves after release are ignored).
+Round-14 helpers: `STALL_FRAME_S = 0.5` and `noteLongFrameStall(rawDt, now)` run
+first in `frame(now)`: a host stall over 0.5 s refreshes peer silence clocks
+through `refreshHostPeerSeen(now)` (which now accepts an optional clock value)
+and adds the gap to `game.upgradeAt` while the picker is open; a stalled guest
+resets `lastHostSeenAt`, `inputUnackedSince` and `pickerBeatAt`; an open picker
+holds its lock clock. `noteVisibleWake()` resyncs `lastFrame` after shifting
+hidden time so the same gap is not counted twice. `paintSharedBoard()` calls
+`renderVictoryLedger(sharedBoardRows(), true)` when the open board is the
+victory ledger.
 Round-3 helpers: `soloRunLockAvailable()`, `soloRunLockNeeded()`, `showSoloRunLockBusy()`, `beginHeldSoloRun(resolve, start)`, `modalDialogEl()`, `modalFocusableItems(dialog)`, `modalTabTarget(dialog, active, items, backwards)` and `handleModalTabKey(e)` (the first `KEY_GUARDS` entry; it traps Tab and Shift+Tab inside `controlsIntro`, `quitConfirm` and `endRunConfirm`). `js/discord.js` adds `REDEEM_TIMEOUT_MS` (8000), `redeemRequestInit()`, `redeemResponseOk()`, `redeemPayloadOk()` and `redeemWithTimeout()`. Worker and Discord username cleaning strip the same bidi/zero-width ranges as `Core.cleanPlayerName`.
 Each has a one-line JSDoc block. The 2026-12-28 audit round 2 split the
 remaining high-decision functions into named internal helpers (for example

@@ -801,6 +801,10 @@ source-only Worker OAuth).
 
 - **Pause/end frame contract (`js/game.js`):** `hostFrameSimulation(dt)` only accumulates fixed-step time while `game.state === 'playing'`; paused, menu, upgrade and ended frames reset `acc = 0` and skip `updateGame`, so resuming or starting a run cannot run five catch-up steps into boss timers, burn/chill timers or status effects. Playing frames keep the five-step cap, and playing/paused/ended frames still call `syncHud()`. `tests/audit-round13.test.cjs` (3 tests) covers this contract plus touch joystick pointer ownership (the joystick only accepts moves from the owning pointer and ignores a second pointer down).
 
+## Audit round 14
+
+- **Long-frame stall contract (`js/game.js`):** `frame(now)` computes the raw frame gap and calls `noteLongFrameStall(rawDt, now)` before `netTick()` and `tickUpgradeLock(now)`. A gap over `STALL_FRAME_S` (0.5 s) pauses the 1 s picker lock, refreshes host peer silence clocks (`refreshHostPeerSeen(now)`), shifts the host 30 s picker deadline by the stall time, and resets a stalled guest's host-silence, input-ack and picker keepalive clocks. Hidden time stays counted once: `noteVisibleWake()` adds hidden time to `game.upgradeAt` and resyncs `lastFrame` to wake time. Fixed-step play still clamps frame dt to 0.1 s and caps catch-up at five 1/60 s steps, so a stall cannot skip boss phases, wave transition timers or the arena entrance. `paintSharedBoard()` repaints an open victory ledger from the merged rows when the shared board refresh lands. `tests/audit-round14.test.cjs` (5 tests) covers these rules.
+
 ## Pixel mockup pass (2026-12-31)
 
 - **Shared grid helpers (`js/art.js`, `IB.Draw`):** `floorSquash()` returns the one floor-plane axis (GYS 0.62); `floorPoint`, `floorEllipse`, `bayer4`, `snapPx` and `pixelateEffect` (quarter-scale offscreen surface, 5 alpha levels through a 4x4 Bayer matrix, smoothing off) back every ground marker, telegraph, ring, zone/rune ring, shadow, aura, breath cone, projectile and element patch. Zone and rune rings keep the explicit 0.40 squash; pickups keep the spec 13x5 2 px shadow.

@@ -1589,6 +1589,8 @@ function paintSharedBoard() {
     const top = lbScrollEl ? lbScrollEl.scrollTop : 0;
     renderRunBoard(game.boardHighlight, lbRenderedRows);
     if (lbScrollEl) lbScrollEl.scrollTop = top;
+    // The victory ledger note depends on the merged rows, so refresh it too.
+    if (game.boardOpen === 'victory' && typeof renderVictoryLedger === 'function') renderVictoryLedger(sharedBoardRows(), true);
   }
   updateLeaderboardSync();
 }
@@ -13115,12 +13117,12 @@ function pauseHostGame() {
   if (net.mode === 'host') hostSendSnapshot();
   try { resumeBtn.focus(); } catch (err) { /* ignore */ }
 }
-function refreshHostPeerSeen() {
+function refreshHostPeerSeen(now) {
   // A paused duel stops guest input; restart the rival silence clock on resume
   // so the first check does not kick a rival who was only paused with the host.
   if (net.mode !== 'host') return;
-  const now = performance.now();
-  for (const e of net.conns.values()) e.lastSeen = now;
+  const at = typeof now === 'number' ? now : performance.now();
+  for (const e of net.conns.values()) e.lastSeen = at;
 }
 function resumeHostGame() {
   game.state = 'playing';
@@ -13814,6 +13816,9 @@ function noteVisibleWake() {
   if (net.hiddenAt) {
     if (game.state === 'upgrade' && net.mode === 'host') game.upgradeAt += now - net.hiddenAt;
     net.hiddenAt = 0;
+    // Hidden time is already shifted here, so the next frame must not treat
+    // the same gap as a second stall and shift the deadline twice.
+    if (typeof lastFrame === 'number') lastFrame = now;
   }
   // B2: hidden time does not count toward the picker lock.
   if (game.state === 'upgrade') holdUpgradeLock(now);
@@ -14314,6 +14319,22 @@ function bindEvents() {
 let lastFrame = performance.now();
 let acc = 0;
 let discordPendingSignIn = false;
+// A frame gap this long is a stall (debugger, device sleep, frozen tab), not
+// play time: keep picker deadlines, lock time and peer silence clocks fair.
+const STALL_FRAME_S = 0.5;
+function noteLongFrameStall(rawDt, now) {
+  if (!(rawDt > STALL_FRAME_S)) return false;
+  if (net.mode === 'host') {
+    refreshHostPeerSeen(now);
+    if (game.state === 'upgrade') game.upgradeAt += rawDt * 1000;
+  } else if (net.mode === 'guest' && net.welcome) {
+    net.lastHostSeenAt = now;
+    net.inputUnackedSince = 0;
+    net.pickerBeatAt = now;
+  }
+  if (game.state === 'upgrade' && typeof holdUpgradeLock === 'function') holdUpgradeLock(now);
+  return true;
+}
 
 function guestFrameSimulation(dt) {
   if (game.state === 'playing' || game.state === 'paused') {
@@ -14346,6 +14367,7 @@ function frame(now) {
   requestAnimationFrame(frame);
   let dt = (now - lastFrame) / 1000;
   lastFrame = now;
+  if (typeof noteLongFrameStall === 'function') noteLongFrameStall(dt, now);
   if (dt > .1) dt = .1;
   if (dt < 0) dt = 0;
 
