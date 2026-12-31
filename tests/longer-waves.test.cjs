@@ -121,7 +121,7 @@ test('a full new wave spends every opening foe, timed reinforcement and replacem
   };
   vm.createContext(ctx);
   const region = sliceBetween(game, 'function stageEnemySpot(i) {', 'function updateStage(dt) {');
-  vm.runInContext('var enemies = [], projectiles = [];\n' + region + '\nglobalThis.__wave = { spawnStageEnemies, spawnStageReplacement, maybeRespawnStageFoe, stageSpawnTick, spawnStageScheduledFoe, get enemies() { return enemies; }, set enemies(v) { enemies = v; } };', ctx);
+  vm.runInContext('var enemies = [], projectiles = [];\n' + region + '\nglobalThis.__wave = { spawnStageEnemies, stageSpawnTick, spawnStageScheduledFoe, get enemies() { return enemies; }, set enemies(v) { enemies = v; } };', ctx);
   const mk = ctx.__wave;
   ctx.planStageSpawns = (count) => Array.from({ length: count }, (_, i) => ({ x: 300 + i * 40, y: 400 }));
   mk.enemies = [];

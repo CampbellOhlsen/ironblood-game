@@ -427,7 +427,7 @@ test('knockback cancels a regular enemy windup and swing and drops its pending a
 
 test('enemy windup stores its ground telegraphed hit and passive knockback also cancels regular attacks', () => {
   const start = functionSource('enemyStartMelee', game);
-  assert.match(start, /e\.attackTg = addGroundHit\(pt\.x, pt\.y, e\.meleeR \/ 0\.85, e\.windup, e\.dmg, e\.color \|\| '#ff8a3d', \{ force: \.65, fx: 'explosion', src: STAGE_FOE_SRC \}\);/);
+  assert.match(start, /e\.attackTg = addGroundHit\(pt\.x, pt\.y, e\.meleeR \/ FIGHTER_SCALE, e\.windup, e\.dmg, e\.color \|\| '#ff8a3d', \{ force: \.65, fx: 'explosion', src: STAGE_FOE_SRC \}\);/);
   const wind = functionSource('handleEnemyWind', game);
   assert.match(wind, /e\.attackTg = null;\n  e\.state = 'recover'; e\.stateT = 0;/);
   assert.match(game, /attackTg: null,/);
@@ -442,7 +442,7 @@ test('enemy windup stores its ground telegraphed hit and passive knockback also 
   // Host-side simulation: co-op hosts and PvP hosts run this same shared helper. PvP has no stage foes.
   assert.match(functionSource('doMeleeHit', game), /if \(net\.pvp\) \{ pvpMeleeHit\(p, a\); return; \}\n  const heavy = !!a\.heavy \|\| a\.type === 2;\n  const st = p\.stats \|\| emptyStats\(\);\n  applyMeleeToBoss\(p, a, st, heavy\);\n  if \(trySkewerMelee\(p, a, st, heavy\)\) return;\n  \/\/ Stage foes use the same weapon hit area\.\n  for \(let ei = enemies\.length - 1; ei >= 0; ei--\) \{\n    const e = enemies\[ei\];\n    if \(e\) applyMeleeToEnemy\(p, e, a, st, heavy\);/);
   assert.match(functionSource('applyMeleeToEnemy', game), /hitEnemyWithMelee\(p, e, a, st, heavy\);/);
-  assert.match(functionSource('maybeRespawnStageFoe', game), /if \(typeof net !== 'undefined' && net\.pvp\) return;?/);
+  assert.doesNotMatch(game, /function maybeRespawnStageFoe/, 'dead kill-trigger helper removed');
 
   const ctx = loadFns([
     'passiveKnockback', 'applyKnockbackStagger', 'isBossKnockbackTarget', 'cancelEnemyAttackOnKnockback',
@@ -600,7 +600,7 @@ test('the live wave planner fits the raised opening and live cap and the game us
   // Every wave spec call passes the current boss index.
   assert.match(functionSource('stageScheduledSpec', game), /Core\.stageWaveSpec\(game\.cycle \|\| 1, players\.length \|\| 1, stageWaveIdNow\(\), game\.roundIndex\)/);
   assert.match(functionSource('spawnStageEnemies', game), /Core\.stageWaveSpec\(game\.cycle \|\| 1, players\.length \|\| 1, wv, index\)/);
-  assert.match(functionSource('spawnStageReplacement', game), /Core\.stageWaveSpec\(game\.cycle \|\| 1, players\.length \|\| 1, wv, index\)/);
+  assert.doesNotMatch(game, /function spawnStageReplacement/, 'legacy kill-trigger spawner removed');
   assert.match(functionSource('enemyStatsFor', game), /Core\.stageWaveSpec\(cyc, party, wave, index\)/);
 });
 

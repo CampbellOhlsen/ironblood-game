@@ -47,7 +47,7 @@ function functionSource(name, src) {
 }
 
 function boonCtx() {
-  const ctx = { console, Math, Core, window: {}, escapeHtml: Core.escapeHtml,
+  const ctx = { FIGHTER_SCALE: 0.85, console, Math, Core, window: {}, escapeHtml: Core.escapeHtml,
     CLASS_BY_ID: { halvar: {}, astrid: {}, sigrun: {}, bjorn: {} } };
   vm.createContext(ctx);
   const start = game.indexOf('const WEAPONS = {');
@@ -229,7 +229,7 @@ test('passive boss upgrades add one stack, stay repeatable and follow the stack 
   const upBy = {};
   for (const id of Core.PASSIVE_BOON_IDS) upBy[id] = { passive: true };
   upBy.whetstone = {}; upBy.fury = {};
-  const ctx = { console, Math, Core, UPGRADE_BY_ID: upBy };
+  const ctx = { FIGHTER_SCALE: 0.85, console, Math, Core, UPGRADE_BY_ID: upBy };
   vm.createContext(ctx);
   vm.runInContext(functionSource('bossUpgradeOfferable') + '\n' + functionSource('bossUpgradeChoicesFor'), ctx);
   const holder = { classId: 'halvar', upgrades: ['skaldsEdge', 'skaldsEdge', 'whetstone'], boonUpgrades: ['whetstone'] };
@@ -271,7 +271,7 @@ test('passive icons are 32 x 32 PNGs in the boon icon style; passive sounds reus
 });
 
 test('passive simulation keeps fixed pools, scaled hitbox, 0.40 zone squash, knockback, pierce and the draw order', () => {
-  assert.match(game, /const PASSIVE_PROJ_MAX = 32, PASSIVE_ZONE_MAX = 8, PASSIVE_HIT_R = 16 \* 0\.85, PASSIVE_DRAW_LIFT = 52 \* 0\.85, PASSIVE_ZONE_GY = 0\.40;/);
+  assert.match(game, /const PASSIVE_PROJ_MAX = 32, PASSIVE_ZONE_MAX = 8, PASSIVE_HIT_R = 16 \* FIGHTER_SCALE, PASSIVE_DRAW_LIFT = 52 \* FIGHTER_SCALE, PASSIVE_ZONE_GY = 0\.40;/);
   assert.match(core, /PASSIVE_BOONS/);
   // Projectile spawns in front of the player and homes; Gungnir gets one extra pierce; hits die otherwise.
   assert.match(game, /function passiveSpawnPoint\(p, ang\)[\s\S]*?\* 26/);
@@ -349,7 +349,7 @@ test('chromatic aberration is cut to 0.075% with zero centre, reduced motion hal
   for (const id of ['ibFringeMap', 'ibFringeRed', 'ibFringeBlue', 'ibFringeFilter']) els[id] = mk();
   const body = { classList: { set: {}, add(c) { this.set[c] = 1; }, contains(c) { return !!this.set[c]; } } };
   let calm = false;
-  const c2 = {
+  const c2 = { FIGHTER_SCALE: 0.85,
     Math, console,
     window: { innerWidth: 1280, innerHeight: 720, matchMedia() { return { matches: calm, addEventListener() {} }; } },
     document: { body, createElement() { return fakeCanvas; }, getElementById(id) { return els[id] || null; } }
@@ -408,7 +408,7 @@ test('glass warp keeps its strength but encodes the full 8-bit range at 640x360 
     els[id] = { attrs: {}, setAttribute(k, v) { this.attrs[k] = String(v); }, setAttributeNS(ns, k, v) { this.attrs[k] = String(v); } };
   }
   const body = { classList: { set: {}, add(c) { this.set[c] = 1; }, contains(c) { return !!this.set[c]; } } };
-  const ctx = {
+  const ctx = { FIGHTER_SCALE: 0.85,
     console, Math, Core,
     document: { body, createElement() { return fakeCanvas; }, getElementById(id) { return els[id] || null; } },
     window: { innerWidth: 1280, innerHeight: 720 }

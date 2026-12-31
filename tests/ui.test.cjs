@@ -1026,7 +1026,7 @@ test('enemy orbs use the real Pixel Art Spells strips with the same colours, hit
   const fire = game.match(/function enemyFireShot\(e\) \{([\s\S]*?)\n\}/);
   assert.ok(fire, 'enemyFireShot found');
   assert.match(fire[1], /kind: 'ember', fx: e\.shotFx \|\| 'spell_orb'/);
-  assert.match(fire[1], /r: 9 \* 0\.85, damage: e\.dmg/);
+  assert.match(fire[1], /r: 9 \* FIGHTER_SCALE, damage: e\.dmg/);
   assert.match(fire[1], /color: e\.color \|\| '#ffd38a', dark: e\.dark \|\| '#5a4028'/);
   assert.equal(/noSprite/.test(fire[1]), false, 'no plain-circle fallback flag');
   assert.equal(/noSprite\s*:/.test(game), false, 'no plain-circle projectiles left');

@@ -4504,3 +4504,11 @@ Round 20 applied the three approved mockups (muted blood, VT323 everywhere, pixe
 ### Audit round 2
 
 Re-ran the focused suites (`tests/round20.test.cjs`, `tests/round5-audit.test.cjs`, `tests/presence.test.cjs`, `tests/complexity.test.cjs`) 44/44 and confirmed the three code fixes plus corrected docs. Result: **NOTHING LEFT TO IMPROVE** for round-20 code. Remaining items are release mechanics (commit, Pages + Worker deploy, live-hash check, Discord post) and external human/two-device validation. `npm test` 492/492 pass and complexity guard pass after the fixes.
+
+
+## Part AO — Audit round 7 (2026-12-31)
+
+- **Dead code removed:** `maybeRespawnStageFoe`, `spawnStageReplacement`, `stageRespawnKind` and the unused `cancelBossTelegraphs` helper are gone from `js/game.js`. Kills only increment the wave kill count; the single `stageSpawnTick` timer feeds scheduled reinforcements and then the replacement quota at the wave gap. `killBoss` already clears projectiles, telegraphs and rings on death.
+- **Named scale constant:** every scaling `0.85` in `js/game.js` is now the named `FIGHTER_SCALE = Core.FIGHTER_SCALE` (0.85); draw modules read `IB.Core.FIGHTER_SCALE` with the same fallback. The only remaining raw `0.85` is the unrelated alpha-step threshold.
+- **Resources and guards:** stage spawns stay bounded by the live cap, quota and host/PvP/guest guard; particle, text, burst, afterimage, element patch, netFx and blood pools keep their existing fixed caps; Discord auth timers and listeners are cleared by `discordCleanup`; stage spawn timer idle ticks are covered by a perf guard.
+- **Docs and tests:** README, AGENTS.md, `docs/API.md` and `docs/ARCHITECTURE.md` now describe the scale, timed replacement table, boss attack rule, entrance timing and synergies consistently. `tests/round7-audit.test.cjs` (5 tests) adds regressions; full suite 663 tests pass, complexity guard passes, `js/core.js` coverage 92.26 % lines / 97.95 % branches.

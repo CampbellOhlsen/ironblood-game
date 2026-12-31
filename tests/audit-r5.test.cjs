@@ -51,7 +51,7 @@ function functionSource(name, src) {
 }
 
 function loadFns(names, extra) {
-  const ctx = Object.assign({ console, Number, Math, String }, extra || {});
+  const ctx = Object.assign({ console, Number, Math, String, FIGHTER_SCALE: 0.85 }, extra || {});
   vm.createContext(ctx);
   vm.runInContext(names.map(n => functionSource(n)).join(LF), ctx);
   return ctx;
@@ -176,16 +176,12 @@ test('round 5: slowed enemies stretch their melee marker to the full windup', ()
   assert.match(functionSource('updateEnemy'), /syncEnemyAttackDelay\(e, frame\)/);
 });
 
-test('round 5: bosses keep pending ground markers against freeze and stagger; death-only cancel helper stays', () => {
-  const boss = { key: 'hrimgrim', freezeT: 0 };
-  const telegraphs = [{ style: 'hrimgrim', dead: false }, { style: 'foe', dead: false }, { style: 'hrimgrim', dead: false }];
-  const ctx = loadFns(['cancelBossTelegraphs'], { boss, telegraphs });
-  ctx.cancelBossTelegraphs();
-  assert.equal(telegraphs[0].dead, true);
-  assert.equal(telegraphs[1].dead, false, 'stage foe and arena markers are untouched');
-  assert.equal(telegraphs[2].dead, true);
-  assert.doesNotMatch(functionSource('applyFreeze'), /cancelBossTelegraphs/, 'regular hits never cancel boss markers');
-  assert.doesNotMatch(functionSource('staggerSurgeFoe'), /cancelBossTelegraphs/, 'surge stagger never cancels boss markers');
+test('round 5: bosses keep pending ground markers against freeze and stagger; death clears markers', () => {
+  assert.doesNotMatch(source, /cancelBossTelegraphs/, 'dead telegraph-cancel helper removed');
+  const kill = functionSource('killBoss');
+  assert.match(kill, /projectiles = \[\]; telegraphs = \[\]; rings = \[\];/, 'boss death clears its pending markers');
+  assert.doesNotMatch(functionSource('applyFreeze'), /cancelBossTelegraphs|telegraphs\s*=\s*\[\]/, 'regular hits never cancel boss markers');
+  assert.doesNotMatch(functionSource('staggerSurgeFoe'), /cancelBossTelegraphs|telegraphs\s*=\s*\[\]/, 'surge stagger never cancels boss markers');
 });
 
 test('round 5: element patches clear when the upgrade picker or boss fight starts', () => {

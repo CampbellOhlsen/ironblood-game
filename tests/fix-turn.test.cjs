@@ -52,7 +52,7 @@ function functionSource(name, src) {
 }
 
 function load(names, extra) {
-  const ctx = Object.assign({ console, Math }, extra || {});
+  const ctx = Object.assign({ console, Math, FIGHTER_SCALE: 0.85 }, extra || {});
   vm.createContext(ctx);
   vm.runInContext(names.map(n => functionSource(n)).join('\n'), ctx);
   return ctx;
@@ -67,10 +67,9 @@ function sliceBetween(text, start, end) {
 }
 
 test('A: regular hits never freeze, stagger or cancel a running boss attack; damage and flash stay', () => {
-  // No boss attack path cancels telegraphs any more: the helper is defined once
-  // and never called by hits, status effects or surges.
-  const cancelCalls = (game.match(/cancelBossTelegraphs/g) || []).length;
-  assert.equal(cancelCalls, 1, 'cancelBossTelegraphs is never called by hits or surges');
+  // No boss attack path cancels telegraphs any more: the dead helper is gone.
+  // Hits, status effects and surges.
+  assert.doesNotMatch(game, /cancelBossTelegraphs/, 'dead telegraph-cancel helper removed');
   assert.match(functionSource('bossElementFrame', game), /stop: false/);
   assert.match(functionSource('updateBoss', game), /const step = BOSS_STATE_STEPS\[b\.state\];/);
   assert.doesNotMatch(functionSource('updateBoss', game), /cancelBossTelegraphs|b\.state = 'idle'/);
@@ -143,7 +142,7 @@ function waveHarness(opts) {
   };
   const players = o.players || [{ name: 'HOST', x: 640, y: 600 }];
   const ended = { count: 0 };
-  const ctx = {
+  const ctx = { FIGHTER_SCALE: 0.85,
     console, Core, game: g, players, ended,
     net: { mode: o.netMode || 'solo', pvp: !!o.pvp, guest: false },
     ARENA, IB: { ENV: { stormstones: [] } },
@@ -162,7 +161,7 @@ function waveHarness(opts) {
   const region = sliceBetween(game, 'function stageEnemySpot(i) {', 'function updateStage(dt) {');
   const update = sliceBetween(game, 'function updateStage(dt) {', '/* Start one pre-boss wave');
   vm.runInContext('var enemies = [], projectiles = [], telegraphs = [], rings = [];\n' + region + '\n' + update +
-    '\nglobalThis.__w = { spawnStageEnemies, spawnStageReplacement, maybeRespawnStageFoe, spawnStageScheduledFoe, stageSpawnTick, stageWavePending, updateStage, stageSpawnGapNow, get enemies() { return enemies; }, set enemies(v) { enemies = v; } };', ctx);
+    '\nglobalThis.__w = { spawnStageEnemies, spawnStageScheduledFoe, stageSpawnTick, stageWavePending, updateStage, stageSpawnGapNow, get enemies() { return enemies; }, set enemies(v) { enemies = v; } };', ctx);
   return { ctx, g, players, ended, w: ctx.__w };
 }
 
@@ -232,34 +231,34 @@ test('C: one shared 0.85 scale covers sprites, hit radii, reach, projectiles, sl
 
   // Core game numbers: bodies, enemy radii, weapon reach, projectiles,
   // slams/breath/rings/telegraphs/patches and passive zone.
-  assert.match(functionSource('createPlayer', game), /r: 20 \* 0\.85,/);
+  assert.match(functionSource('createPlayer', game), /r: 20 \* FIGHTER_SCALE,/);
   const stats = functionSource('enemyStatsFor', game);
-  assert.match(stats, /r: base\.r \* 0\.85, meleeR: opt\.meleeR \* 0\.85/);
-  assert.match(stats, /rangeMin: opt\.rangeMin \* 0\.85, rangeMax: opt\.rangeMax \* 0\.85/);
-  assert.match(stats, /shotRange: opt\.shotRange \* 0\.85/);
+  assert.match(stats, /r: base\.r \* FIGHTER_SCALE, meleeR: opt\.meleeR \* FIGHTER_SCALE/);
+  assert.match(stats, /rangeMin: opt\.rangeMin \* FIGHTER_SCALE, rangeMax: opt\.rangeMax \* FIGHTER_SCALE/);
+  assert.match(stats, /shotRange: opt\.shotRange \* FIGHTER_SCALE/);
   const shape = functionSource('attackShapeRange', game);
-  assert.match(shape, /out\.range = cfg\.range \* st\.range \* area \* 0\.85;/);
-  assert.match(shape, /out\.width = cfg\.width \* st\.arc \* area \* 0\.85;/);
-  assert.match(functionSource('attackStats', game), /lunge: cfg\.lunge \* 0\.85/);
-  assert.match(functionSource('makeEmber', game), /r: 12 \* 0\.85/);
-  assert.match(functionSource('enemyFireShot', game), /r: 9 \* 0\.85/);
+  assert.match(shape, /out\.range = cfg\.range \* st\.range \* area \* FIGHTER_SCALE;/);
+  assert.match(shape, /out\.width = cfg\.width \* st\.arc \* area \* FIGHTER_SCALE;/);
+  assert.match(functionSource('attackStats', game), /lunge: cfg\.lunge \* FIGHTER_SCALE/);
+  assert.match(functionSource('makeEmber', game), /r: 12 \* FIGHTER_SCALE/);
+  assert.match(functionSource('enemyFireShot', game), /r: 9 \* FIGHTER_SCALE/);
   assert.match(functionSource('makeBoss', game), /\['radius', 'auraR', 'shadowR', 'flashR', 'flashY', 'top', 'mouthY'\]/);
-  assert.match(functionSource('makeBoss', game), /sizeDef\[k\] = sizeDef\[k\] \* 0\.85/);
-  assert.match(functionSource('makeBoss', game), /breathLen: 440 \* 0\.85, breathHalf: \.36 \* 0\.85/);
-  assert.match(functionSource('makeBoss', game), /dashHitR: 84 \* 0\.85/);
+  assert.match(functionSource('makeBoss', game), /sizeDef\[k\] = sizeDef\[k\] \* FIGHTER_SCALE/);
+  assert.match(functionSource('makeBoss', game), /breathLen: 440 \* FIGHTER_SCALE, breathHalf: \.36 \* FIGHTER_SCALE/);
+  assert.match(functionSource('makeBoss', game), /dashHitR: 84 \* FIGHTER_SCALE/);
   assert.match(functionSource('fafnirBreathStart', game), /len = \(b\.phase === 2 \? 500 : 440\)/);
-  assert.match(functionSource('fafnirBreathStart', game), /b\.breathHalf = half \* 0\.85; b\.breathLen = len \* 0\.85/);
-  assert.match(functionSource('vargrBreath', game), /b\.breathHalf = half \* 0\.85; b\.breathLen = len \* 0\.85/);
+  assert.match(functionSource('fafnirBreathStart', game), /b\.breathHalf = half \* FIGHTER_SCALE; b\.breathLen = len \* FIGHTER_SCALE/);
+  assert.match(functionSource('vargrBreath', game), /b\.breathHalf = half \* FIGHTER_SCALE; b\.breathLen = len \* FIGHTER_SCALE/);
   const telegraph = functionSource('addTelegraph', game);
-  assert.match(telegraph, /if \(tg\.shape === 'circle'\) tg\.r \*= 0\.85;/);
-  assert.match(telegraph, /tg\.length \*= 0\.85; tg\.half \*= 0\.85;/);
+  assert.match(telegraph, /if \(tg\.shape === 'circle'\) tg\.r \*= FIGHTER_SCALE;/);
+  assert.match(telegraph, /tg\.length \*= FIGHTER_SCALE; tg\.half \*= FIGHTER_SCALE;/);
   const ring = functionSource('addRing', game);
-  assert.match(ring, /thickness: thickness \* 0\.85/);
-  assert.match(ring, /maxR: \(maxR \|\| 360\) \* 0\.85, bound: \(bound \|\| 0\) \* 0\.85/);
-  assert.match(functionSource('addElementPatch', game), /r: r \* 0\.85/);
-  assert.match(functionSource('applyPassiveBoons', game), /if \(ps\.radius\) ps\.radius \*= 0\.85;/);
-  assert.match(functionSource('applyPassiveBoons', game), /if \(ps\.range\) ps\.range \*= 0\.85;/);
-  assert.match(game, /PASSIVE_HIT_R = 16 \* 0\.85, PASSIVE_DRAW_LIFT = 52 \* 0\.85/);
-  assert.match(functionSource('collectPickup', game), />= 46 \* 0\.85/);
-  assert.match(functionSource('enemyStartMelee', game), /floorDist\(e\.x, e\.y, tgt\.x, tgt\.y\), 54 \* 0\.85/);
+  assert.match(ring, /thickness: thickness \* FIGHTER_SCALE/);
+  assert.match(ring, /maxR: \(maxR \|\| 360\) \* FIGHTER_SCALE, bound: \(bound \|\| 0\) \* FIGHTER_SCALE/);
+  assert.match(functionSource('addElementPatch', game), /r: r \* FIGHTER_SCALE/);
+  assert.match(functionSource('applyPassiveBoons', game), /if \(ps\.radius\) ps\.radius \*= FIGHTER_SCALE;/);
+  assert.match(functionSource('applyPassiveBoons', game), /if \(ps\.range\) ps\.range \*= FIGHTER_SCALE;/);
+  assert.match(game, /PASSIVE_HIT_R = 16 \* FIGHTER_SCALE, PASSIVE_DRAW_LIFT = 52 \* FIGHTER_SCALE/);
+  assert.match(functionSource('collectPickup', game), />= 46 \* FIGHTER_SCALE/);
+  assert.match(functionSource('enemyStartMelee', game), /floorDist\(e\.x, e\.y, tgt\.x, tgt\.y\), 54 \* FIGHTER_SCALE/);
 });

@@ -44,7 +44,7 @@ function functionSource(name, src) {
 }
 
 function load(names, extra) {
-  const ctx = Object.assign({ console, Math }, extra || {});
+  const ctx = Object.assign({ console, Math, FIGHTER_SCALE: 0.85 }, extra || {});
   vm.createContext(ctx);
   vm.runInContext(names.map(n => functionSource(n)).join('\n'), ctx);
   return ctx;
@@ -81,7 +81,7 @@ function boons() {
     globalThis.__api = { WEAPONS, UPGRADES, UPGRADE_BY_ID, UPGRADE_IDS, BOON_UPGRADES, UPGRADE_CHOICE_IDS,
       isBoonUpgradeChoice, boonUpgradeDef, boonExtraPowerFor, statsFor, applyUpgrade, applyBoonUpgrade,
       boonName, boonDesc };`;
-  boonCtx = { console, Math, Core, window: {}, escapeHtml: Core.escapeHtml };
+  boonCtx = { FIGHTER_SCALE: 0.85, console, Math, Core, window: {}, escapeHtml: Core.escapeHtml };
   vm.createContext(boonCtx);
   vm.runInContext(code, boonCtx);
   boonCtx.api = vm.runInContext('globalThis.__api', boonCtx);
@@ -132,7 +132,7 @@ test('menu asks for mode first, then class and difficulty for solo and multiplay
     menuEl: fakeEl(), menuSetupKickerEl: fakeEl(), menuSetupTitleEl: fakeEl(), startBtnLabel: fakeEl(),
     save, game: { state: 'menu' }, BOSS_COUNT: 10, setMenuStatus() {}
   };
-  const ctx = { console, Math };
+  const ctx = { FIGHTER_SCALE: 0.85, console, Math };
   vm.createContext(ctx);
   vm.runInContext('var menuMode = "";\n' + [
     'setModeBtn', 'menuModeHintText', 'menuPressHintText', 'replayBoxVisible', 'menuSetupCopy', 'applyMenuSetupCopy',
@@ -328,33 +328,7 @@ test('enemy waves carry extra respawns with a cap and safe placement', () => {
   const reject = /WAVE (\d+) CLEAR/;
   assert.ok(!reject.test(html + css + game), 'no legacy wave-clear copy');
 
-  // Replacement uses the shared spawn planner with live enemy blockers.
-  const calls = [];
-  const enemies = [];
-  const g = { cycle: 1, roundIndex: 0, stageWave: 0, stageRespawnsLeft: 2, stageTotal: 3 };
-  const ctx = load(['spawnStageReplacement'], {
-    Core, game: g, players: [{ x: 100, y: 100 }], enemies, ARENA: { cx: 640, cy: 350 },
-    planStageSpawns: (count, ranged, blockers) => {
-      calls.push({ count, ranged, blockers });
-      return [{ x: 900, y: 300 }];
-    },
-    createEnemy: (kind, x, y, index, _none, wv) => ({ kind, x, y, index, wv }),
-    rand: () => 0.5, addFloating() {}
-  });
-  enemies.push({ x: 300, y: 400, r: 22 });
-  const e = ctx.spawnStageReplacement(0, 0, 'ranged');
-  assert.equal(calls.length, 1);
-  assert.equal(calls[0].count, 1);
-  assert.equal(calls[0].ranged, 1, 'ranged replacements keep their kind for the planner');
-  assert.equal(calls[0].blockers.length, 1);
-  assert.equal(calls[0].blockers[0].x, 300);
-  assert.equal(e.x, 900); assert.equal(e.y, 300); assert.equal(e.kind, 'ranged');
-  assert.equal(enemies.length, 2);
-  assert.equal(g.stageRespawnsLeft, 1);
-  assert.equal(g.stageTotal, 4);
-  ctx.spawnStageReplacement(0, 0, 'melee');
-  assert.equal(calls[1].ranged, 0);
-  assert.equal(g.stageRespawnsLeft, 0);
+  assert.doesNotMatch(game, /function spawnStageReplacement|function maybeRespawnStageFoe/, 'kill-trigger spawn helpers removed');
 
   // Initial group and respawn budget come from Core wave rules.
   const mk = load(['spawnStageEnemies'], {
@@ -393,27 +367,8 @@ test('enemy waves carry extra respawns with a cap and safe placement', () => {
   assert.ok(e2 < 1, 'spawn inside the arena');
   for (const o of obstacles) assert.ok(Math.hypot(pt.x - o.x, pt.y - o.y) > o.r + 22, 'spawn does not overlap blockers');
 
-  // Replacement triggers only during a live wave with budget left.
-  const spawns = [];
-  const mr = load(['stageRespawnKind', 'stageWaveIdNow', 'maybeRespawnStageFoe'], {
-    Core,
-    game: { state: 'playing', stageActive: true, stageRespawnsLeft: 2, roundIndex: 1, stageWave: 2 },
-    net: { pvp: false }, spawnStageReplacement: (index, wv, kind) => spawns.push([index, wv, kind])
-  });
-  mr.maybeRespawnStageFoe({ kind: 'ranged' });
-  assert.deepEqual(spawns, [[1, 2, 'ranged']]);
-  mr.game.stageRespawnsLeft = 0;
-  mr.maybeRespawnStageFoe({ kind: 'melee' });
-  mr.game.state = 'upgrade'; mr.game.stageActive = true; mr.game.stageRespawnsLeft = 2;
-  mr.maybeRespawnStageFoe({ kind: 'melee' });
-  mr.game.state = 'playing'; mr.game.stageActive = false;
-  mr.maybeRespawnStageFoe({ kind: 'melee' });
-  mr.game.stageActive = true; mr.net.pvp = true;
-  mr.maybeRespawnStageFoe({ kind: 'melee' });
-  mr.net.pvp = false;
-  mr.maybeRespawnStageFoe(null);
-  assert.equal(spawns.length, 1, 'no replacement after the cap or outside a live wave');
   assert.ok(!/maybeRespawnStageFoe\(e\)/.test(functionSource('killEnemy', game)), 'kills no longer spawn an instant replacement');
+  assert.match(functionSource('killEnemy', game), /game\.stageKilled = Math\.min/, 'kills feed the wave timer quota');
 });
 
 test('wave clear opens a boon choice and resumes into the next wave or the boss after three waves', () => {

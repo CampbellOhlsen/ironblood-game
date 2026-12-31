@@ -77,3 +77,10 @@ tools/post_discord.sh --game "GAME NAME" \
 - If something only the owner can do (sign in, pay, approve), say exactly what and why.
 
 End by confirming the file is at the project root and that it applies to all games in this project.
+
+## IRONBLOOD code facts
+- Shared fighter scale: `Core.FIGHTER_SCALE = 0.85`; `js/game.js` uses the named `FIGHTER_SCALE` constant, and `art.js`/`sprites.js`/`enemyart.js` read `IB.Core.FIGHTER_SCALE` (fallback 0.85).
+- Stage waves: `Core.stageWaveSpec` / `stageWaveRespawns` / `stageWaveSpawnGap` define totals, caps and gaps; opening, timed and replacement spawns all share one host timer and gap, with replacements spent after the scheduled pool. Kills do not spawn an instant foe.
+- Boss stagger rule: regular hits never cancel, stagger or freeze a running boss attack; damage and hit flash still land. Regular foes cancel on knockback; only boss death clears pending boss projectiles, telegraphs and rings.
+- Entrance timing: stage foes about 0.55 s, bosses about 1.35 s, immune and harmless during spawn-in; host snapshot `ai`/`aif` keeps co-op in sync.
+- All 12 named synergies and their stack counts are listed in `README.md` and `docs/API.md`; keep those lists, the wave table in `docs/API.md` and these facts in sync with the code.

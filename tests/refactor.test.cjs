@@ -125,7 +125,7 @@ test('the six legacy functions and every extracted helper stay under 10 decision
 
 test('guest snapshot entity lists reuse objects and trail points and stay steady across count changes', () => {
   const region = sliceBetween(game, 'const snapPickupBufs = [[], []];', '/** Lobby roster echo and one-shot guest effects from a snapshot. */');
-  const ctx = {
+  const ctx = { FIGHTER_SCALE: 0.85,
     Core, PICKUP_HEAL: 22, PICKUP_LIFE: 14,
     snapList: (v) => (Array.isArray(v) ? v : [])
   };
@@ -225,7 +225,7 @@ test('class attacks keep each weapon shape, damage, timing, charge tier and coun
   const statsSrc = sliceBetween(game, 'function emptyStats()', 'function statsFor(list, classId)');
   const weaponSrc = sliceBetween(game, 'const ATTACKS = {', 'const ARENAS = [') + '\n' + sliceBetween(game, 'const WEAPONS = {', 'const UPGRADES = [');
   const attackSrc = sliceBetween(game, 'function attackChainFor(p) {', 'function applyUpgrade(p, id) {');
-  const ctx = {
+  const ctx = { FIGHTER_SCALE: 0.85,
     Core: { CHARGE_HOLD_DELAY: Core.CHARGE_HOLD_DELAY, CHARGE_READY_WINDOW: Core.CHARGE_READY_WINDOW, CHARGE_WARN_TIME: Core.CHARGE_WARN_TIME },
     clamp: Core.clamp,
     tuneNum: (k, d) => d,
@@ -288,7 +288,7 @@ test('host player simulation keeps charging, releases, stamina, block, attacks, 
   const calls = { start: [], melee: [], float: [], sparks: [], ghost: 0, dust: 0, aim: 0, aimDash: 0 };
   let held = false, blockHeld = false, onIceFlag = false, inMudFlag = false;
   const moveDir = { x: 0, y: 0 };
-  const ctx = {
+  const ctx = { FIGHTER_SCALE: 0.85,
     Core,
     clamp: Core.clamp,
     game: { time: 5 },
@@ -435,7 +435,7 @@ test('boss state machine keeps intro, idle, cast, recover, rage phase, breath an
   const region = sliceBetween(game, 'function tickBossTimers(b, dt) {', '/* ------------------------------------------------------------\n   UPDATE');
   const calls = { erupt: 0, burst: 0, finish: 0, smoke: 0, shard: 0, dust: 0, breath: 0, rage: 0, idle: 0, choose: 0, ground: [], face: 0, dash: 0 };
   let nearest = { x: 200, y: 220 };
-  const ctx = {
+  const ctx = { FIGHTER_SCALE: 0.85,
     BOSS_ATTACK_MIN_GAP: 2.1, BOSS_SPAWN_T: 1.35, game: { shake: 0 },
     tuneNum: (k, d) => d,
     nearestAlive() { return nearest; },
@@ -523,7 +523,7 @@ test('enemy waves keep spawn order, hard-wave set, timers, melee/ranged states, 
   const region = sliceBetween(game, 'function stageEnemySpot(i) {', 'function updateStage(dt) {');
   const calls = { erupt: 0, melee: [], shot: 0, ground: [], fire: 0, burst: 0, created: [] };
   let nearest = { x: 200, y: 300 };
-  const ctx = {
+  const ctx = { FIGHTER_SCALE: 0.85,
     Core,
     clamp: Core.clamp,
     tuneNum: (k, d) => d,
@@ -641,7 +641,7 @@ test('enemy waves keep spawn order, hard-wave set, timers, melee/ranged states, 
 
 test('upgrade buying, co-op sync and refusals keep the same boon rules', () => {
   const region = sliceBetween(game, 'function guestPickUpgrade(lp, choice, i) {', '/* ------------------------------------------------------------\n   ROUND FLOW');
-  const ctx = {
+  const ctx = { FIGHTER_SCALE: 0.85,
     Core,
     game: { state: 'upgrade', roundIndex: 0, practice: null, upgradeChoices: [] },
     players: [], net: { mode: 'solo', conn: { open: true } }, save: { upgrades: [], highestBoss: 0 },
@@ -753,7 +753,7 @@ test('keyboard repeat and playing action guards keep their preventDefault rules'
   const region = sliceBetween(game, 'function isDashKey(code) {', 'function handlePlayingKey(e) {');
   const calls = { dash: 0, pause: 0 };
   let guest = false;
-  const ctx = {
+  const ctx = { FIGHTER_SCALE: 0.85,
     game: { state: 'playing' },
     isGuest() { return guest; },
     isPauseKey(code) { return code === 'KeyP' || code === 'Escape'; },

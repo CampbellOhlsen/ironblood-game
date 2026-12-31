@@ -44,7 +44,7 @@ const BLOCK_END = 'function enemyMeleeRoll(p, e, a, st) {';
 const sliceGame = () => game.slice(game.indexOf(BLOCK_START), game.indexOf(BLOCK_END));
 
 function loadBase() {
-  const ctx = {
+  const ctx = { FIGHTER_SCALE: 0.85,
     Core, Math, console,
     GYS: .62, BLOCK_CUT: .75, BLOCK_HEAVY_DMG: 22,
     KNOCKBACK_DECAY: 9.5, KNOCKBACK_BOSS_CAP: 46, KNOCKBACK_BOSS_RESIST: .18,
@@ -202,7 +202,7 @@ test('element icons decode byte-for-byte with the right PNG dimensions', () => {
 });
 
 function pickerCtx() {
-  const ctx = { console, Math, Core, window: {}, escapeHtml: Core.escapeHtml };
+  const ctx = { FIGHTER_SCALE: 0.85, console, Math, Core, window: {}, escapeHtml: Core.escapeHtml };
   vm.createContext(ctx);
   const start = game.indexOf('const WEAPONS = {'), end = game.indexOf('const sameIdList');
   vm.runInContext(game.slice(start, end), ctx);

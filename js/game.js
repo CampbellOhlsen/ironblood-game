@@ -10,6 +10,7 @@ const W = IB.W, H = IB.H, TAU = IB.TAU, GYS = IB.GYS, ARENA = IB.ARENA;
 const Art = IB.Art;
 const Sound = IB.Audio;
 const Core = IB.Core;
+const FIGHTER_SCALE = Core.FIGHTER_SCALE;
 const STEP = 1 / 60;
 const SNAP_MS = 50, INPUT_MS = 50, MAX_PLAYERS = 4, FULL_SNAP_MS = 1000;
 
@@ -737,8 +738,8 @@ function applyPassiveBoons(st, list, upgraded) {
     const n = Core.passiveBoonStacks(src, upgraded, id);
     if (n <= 0) continue;
     const ps = Core.passiveBoonStats(id, n);
-    if (ps.radius) ps.radius *= 0.85;
-    if (ps.range) ps.range *= 0.85;
+    if (ps.radius) ps.radius *= FIGHTER_SCALE;
+    if (ps.range) ps.range *= FIGHTER_SCALE;
     ps.id = id;
     st.passiveStacks[id] = ps;
     if (ps.type === 'zone') st.passiveZone = ps;
@@ -773,8 +774,8 @@ function attackDamageFor(cfg, p, st) {
 }
 function attackShapeRange(out, cfg, st, shape) {
   const area = st.syn && st.syn.whirlwindArea ? st.syn.whirlwindArea : 1;
-  out.range = cfg.range * st.range * area * 0.85;
-  if (shape === 'line') out.width = cfg.width * st.arc * area * 0.85;
+  out.range = cfg.range * st.range * area * FIGHTER_SCALE;
+  if (shape === 'line') out.width = cfg.width * st.arc * area * FIGHTER_SCALE;
   else out.arc = Math.min(3.05, cfg.arc * st.arc * area);
 }
 function attackSpeedMulFor(p, st) {
@@ -796,7 +797,7 @@ function attackStats(p, type) {
     hitAt: cfg.hitAt / spd * wu,
     damage: attackDamageFor(cfg, p, st),
     range: 0, arc: 0, width: 0,
-    heavy: !!cfg.heavy, lunge: cfg.lunge * 0.85, slow: cfg.slow
+    heavy: !!cfg.heavy, lunge: cfg.lunge * FIGHTER_SCALE, slow: cfg.slow
   };
   // LONG REACH stretches the thrust and widens it a little.
   attackShapeRange(out, cfg, st, shape);
@@ -1793,7 +1794,7 @@ let passiveProjectiles = [];
 let passiveZones = [];
 const passiveProjPool = [];
 let passiveTickActive = false, passiveClearPending = false;
-const PASSIVE_PROJ_MAX = 32, PASSIVE_ZONE_MAX = 8, PASSIVE_HIT_R = 16 * 0.85, PASSIVE_DRAW_LIFT = 52 * 0.85, PASSIVE_ZONE_GY = 0.40;
+const PASSIVE_PROJ_MAX = 32, PASSIVE_ZONE_MAX = 8, PASSIVE_HIT_R = 16 * FIGHTER_SCALE, PASSIVE_DRAW_LIFT = 52 * FIGHTER_SCALE, PASSIVE_ZONE_GY = 0.40;
 const PASSIVE_PROJ_SPEED = { skaldsEdge: 560, gungnirsShade: 610, dancingAxe: 500, fenrirsFang: 590 };
 let telegraphs = [];
 let rings = [];
@@ -2007,7 +2008,7 @@ function createPlayer(netId, slot, isLocal, classId) {
     meleeHits: 0, elemHits: 0, firedSurges: [], doomT: 0, hideBlockCd: 0, bulwarkUsed: false, dashHitIds: {},
     boonsSeen: [], boonsPicked: [],
     x: SPAWN_POINTS[slot][0], y: SPAWN_POINTS[slot][1], knockX: 0, knockY: 0,
-    hp: 100 + (statsFor([], cls.id).hp || 0), maxHp: 100 + (statsFor([], cls.id).hp || 0), r: 20 * 0.85,
+    hp: 100 + (statsFor([], cls.id).hp || 0), maxHp: 100 + (statsFor([], cls.id).hp || 0), r: 20 * FIGHTER_SCALE,
     aimAngle: -Math.PI / 2, aimX: 0, aimY: -1, faceX: 1, faceAng: 0,
     walkT: 0, moving: false, slideX: 0, slideY: 0,
     attack: null, comboIndex: 0, lastAttackEnd: -10, queued: false,
@@ -2059,9 +2060,9 @@ function enemyStatsFor(kind, index, cycle, partySize, difficultyId, wave) {
   const opt = enemyOptionalStats(base);
   return {
     hp: Math.max(1, Math.round(base.hp * sc.hp)), dmg: Math.max(1, Math.round(base.dmg * sc.dmg)),
-    speed: base.speed * sc.speed, r: base.r * 0.85, meleeR: opt.meleeR * 0.85,
+    speed: base.speed * sc.speed, r: base.r * FIGHTER_SCALE, meleeR: opt.meleeR * FIGHTER_SCALE,
     windup: base.windup * pace * spec.windupMul, recover: base.recover * pace * spec.recoverMul,
-    rangeMin: opt.rangeMin * 0.85, rangeMax: opt.rangeMax * 0.85, projSpeed: opt.projSpeed, shotRange: opt.shotRange * 0.85
+    rangeMin: opt.rangeMin * FIGHTER_SCALE, rangeMax: opt.rangeMax * FIGHTER_SCALE, projSpeed: opt.projSpeed, shotRange: opt.shotRange * FIGHTER_SCALE
   };
 }
 function enemyVisualParts(kind, setIndex, wave) {
@@ -2156,20 +2157,6 @@ function spawnStageEnemies(index, wave) {
   game.stageSpawnT = spec.firstSpawn;
   game.stageSpawnSeq = 0;
 }
-function spawnStageReplacement(index, wv, kind) {
-  const blockers = enemies.filter(Boolean).map(o => ({ x: o.x, y: o.y, r: o.r || 22 }));
-  const pts = planStageSpawns(1, kind === 'ranged' ? 1 : 0, blockers);
-  const spot = pts[0] || { x: ARENA.cx, y: ARENA.cy };
-  const spec = Core.stageWaveSpec(game.cycle || 1, players.length || 1, wv, index);
-  const e = createEnemy(kind, spot.x, spot.y, index, null, wv);
-  e.spawnT = -.35; e.cd = rand(.4, .9); e.gapMul = spec.gapMul;
-  enemies.push(e);
-  game.stageRespawnsLeft = Math.max(0, (game.stageRespawnsLeft || 0) - 1);
-  game.stageTotal += 1;
-  addFloating(spot.x, Math.max(200, spot.y - 124), 'REINFORCEMENT', '#ffb066', 22, 800, .8);
-  return e;
-}
-function stageRespawnKind(e) { return e && e.kind === 'ranged' ? 'ranged' : 'melee'; }
 function stageWaveIdNow() { return Core.stageWaveIndex(game.stageWave); }
 function stageSpawnBlockers() { return enemies.filter(Boolean).map(o => ({ x: o.x, y: o.y, r: o.r || 22 })); }
 function stageScheduledKind() { const seq = game.stageSpawnSeq || 0; return seq % 3 === 0 ? 'ranged' : 'melee'; }
@@ -2201,11 +2188,6 @@ function stageSpawnAllowed() {
   if (stageSpawnQuotaLeft() <= 0) return false;
   return !(typeof net !== 'undefined' && (net.pvp || net.mode === 'guest'));
 }
-function maybeRespawnStageFoe(e) {
-  if (!e || game.state !== 'playing' || !game.stageActive || (game.stageRespawnsLeft || 0) <= 0) return;
-  if (typeof net !== 'undefined' && net.pvp) return;
-  spawnStageReplacement(game.roundIndex, stageWaveIdNow(), stageRespawnKind(e));
-}
 function enemyStartMelee(e, tgt) {
   e.state = 'wind'; e.stateT = 0; e.moving = false;
   e.cd = e.windup + e.recover + rand(.16, .4) * (e.gapMul || 1);
@@ -2213,10 +2195,10 @@ function enemyStartMelee(e, tgt) {
   e.faceX = dx < 0 ? -1 : 1;
   // Aim on the floor plane, then step to the reach point along the same axis.
   const ang = floorAim(e.x, e.y, tgt.x, tgt.y);
-  const reach = Math.min(floorDist(e.x, e.y, tgt.x, tgt.y), 54 * 0.85);
+  const reach = Math.min(floorDist(e.x, e.y, tgt.x, tgt.y), 54 * FIGHTER_SCALE);
   const off = floorOffset(ang, reach);
   const pt = clampPointToArena(e.x + off.x, e.y + off.y, 28);
-  e.attackTg = addGroundHit(pt.x, pt.y, e.meleeR / 0.85, e.windup, e.dmg, e.color || '#ff8a3d', { force: .65, fx: 'explosion', src: STAGE_FOE_SRC });
+  e.attackTg = addGroundHit(pt.x, pt.y, e.meleeR / FIGHTER_SCALE, e.windup, e.dmg, e.color || '#ff8a3d', { force: .65, fx: 'explosion', src: STAGE_FOE_SRC });
   const startSlow = typeof enemyActionSlow === 'function' ? enemyActionSlow(e) : 1;
   if (startSlow < 1) e.attackTg.delay = e.attackTg.t + e.windup / Math.max(.05, startSlow);
 }
@@ -2231,10 +2213,10 @@ function enemyFireShot(e) {
   if (!tgt) return;
   // Ranged foes shoot from their feet along the floor-plane aim angle.
   const ox = e.x, oy = e.y;
-  const ang = floorAim(ox, oy, tgt.x, tgt.y), off = floorOffset(ang, 18 * 0.85);
+  const ang = floorAim(ox, oy, tgt.x, tgt.y), off = floorOffset(ang, 18 * FIGHTER_SCALE);
   projectiles.push({
     kind: 'ember', fx: e.shotFx || 'spell_orb', x: ox + off.x, y: oy + off.y, ang,
-    vx: Math.cos(ang) * e.projSpeed, vy: Math.sin(ang) * e.projSpeed * GYS, r: 9 * 0.85, damage: e.dmg,
+    vx: Math.cos(ang) * e.projSpeed, vy: Math.sin(ang) * e.projSpeed * GYS, r: 9 * FIGHTER_SCALE, damage: e.dmg,
     color: e.color || '#ffd38a', dark: e.dark || '#5a4028', life: 4.2, age: 0, trail: [], seed: rand(0, 6), src: STAGE_FOE_SRC
   });
   emberBurst(ox, oy, e.color || '#e8e0b0', 5, 160);
@@ -2450,7 +2432,7 @@ function spawnPickupWave() {
 }
 function collectPickup(k, p) {
   if (p.dead || p.hp >= p.maxHp) return false;
-  if (Math.hypot(p.x - k.x, p.y - k.y) >= 46 * 0.85) return false;
+  if (Math.hypot(p.x - k.x, p.y - k.y) >= 46 * FIGHTER_SCALE) return false;
   const heal = Math.min(k.heal, p.maxHp - p.hp);
   if (heal <= 0) return false;
   p.hp += heal;
@@ -2997,13 +2979,6 @@ function staggerSurgeFoe(en, dur) {
   if (en.boss) return;
   staggerFoe(en.t, dur);
 }
-function cancelBossTelegraphs() {
-  const key = boss && boss.key;
-  if (!key) return;
-  for (const tg of telegraphs) {
-    if (tg && tg.style === key) tg.dead = true;
-  }
-}
 function surgeFreezeFoe(p, e, dur) {
   e.freezeT = Math.max(e.freezeT || 0, dur);
   if (e.attackTg) e.attackTg.dead = true;
@@ -3208,7 +3183,7 @@ function updatePendingSurges(dt) {
 }
 
 function addElementPatch(kind, x, y, r, dur, owner, dps) {
-  elementPatches.push({ kind: kind, x: x, y: y, r: r * 0.85, t: dur, dur: dur, owner: owner, dps: dps || 0 });
+  elementPatches.push({ kind: kind, x: x, y: y, r: r * FIGHTER_SCALE, t: dur, dur: dur, owner: owner, dps: dps || 0 });
   if (elementPatches.length > 18) elementPatches.shift();
 }
 function patchEnemyCandidates(x, y, r, out) {
@@ -3382,7 +3357,7 @@ function makeBoss(index, partySize, cycle, partyPlayers, difficultyId) {
   const attackGap = diff.attackGap || BOSS_ATTACK_MIN_GAP;
   const sizeDef = Object.assign({}, def);
   for (const k of ['radius', 'auraR', 'shadowR', 'flashR', 'flashY', 'top', 'mouthY']) {
-    if (typeof sizeDef[k] === 'number' && isFinite(sizeDef[k])) sizeDef[k] = sizeDef[k] * 0.85;
+    if (typeof sizeDef[k] === 'number' && isFinite(sizeDef[k])) sizeDef[k] = sizeDef[k] * FIGHTER_SCALE;
   }
   return Object.assign({}, sizeDef, {
     baseHp, defHp: def.hp, partySize: n, order: index + 1, cycle: cyc, boonScale: scale,
@@ -3404,9 +3379,9 @@ function makeBoss(index, partySize, cycle, partyPlayers, difficultyId) {
     sinceTeleport: BOSS_TELEPORT_MIN_GAP, teleportCd: 0, teleportCount: 0, lastTeleportAt: -999, teleportLog: [],
     dashLine: null, dashDist: 0, dashTg: null,
     flashT: 0, dieT: 0, deathFx: 0, finisher: false, pendingRage: false, followUp: null, forceAct: null,
-    breathT: 0, breathDir: 0, breathLen: 440 * 0.85, breathHalf: .36 * 0.85, fireAcc: 0,
+    breathT: 0, breathDir: 0, breathLen: 440 * FIGHTER_SCALE, breathHalf: .36 * FIGHTER_SCALE, fireAcc: 0,
     faceX: 1, moveT: 0, chargeDir: null, chargeHitIds: {}, dashT: 0, dashDur: 0, dashSpeed: 0, trailT: 0,
-    dashHitR: 84 * 0.85, dashDmg: 26, dashCol: '#8b7862',
+    dashHitR: 84 * FIGHTER_SCALE, dashDmg: 26, dashCol: '#8b7862',
     slamTarget: null, blockT: -10, rageChain: 0, pushX: 0, pushY: 0
   });
 }
@@ -4633,8 +4608,8 @@ function addTelegraph(tg) {
   tg.delay = Math.max(.05, tg.delay);
   // One shared fighter scale: every ground marker and its hit test use the
   // same scaled geometry. Line attacks scale their own len/width at source.
-  if (tg.shape === 'circle') tg.r *= 0.85;
-  else if (tg.shape === 'cone') { tg.length *= 0.85; tg.half *= 0.85; }
+  if (tg.shape === 'circle') tg.r *= FIGHTER_SCALE;
+  else if (tg.shape === 'cone') { tg.length *= FIGHTER_SCALE; tg.half *= FIGHTER_SCALE; }
   if (!tg.fx) tg.fx = tg.shape === 'circle' ? 'explosion' : 'wind';
   // Marker style = the boss that owns the attack, so every marker of one boss
   // looks the same on every screen. Stage foes and arena hazards use 'foe'.
@@ -4674,14 +4649,14 @@ function addGroundHit(x, y, r, delay, dmg, color, opts) {
 function makeEmber(x, y, ang, speed, dmg, color, dark, fx) {
   // ang is a floor-plane azimuth: velocity follows the squashed floor axes.
   return {
-    kind: 'ember', fx: fx || 'fireball', x, y, ang, vx: Math.cos(ang) * speed, vy: Math.sin(ang) * speed * GYS, r: 12 * 0.85,
+    kind: 'ember', fx: fx || 'fireball', x, y, ang, vx: Math.cos(ang) * speed, vy: Math.sin(ang) * speed * GYS, r: 12 * FIGHTER_SCALE,
     damage: dmg, color: color || '#ff8a3a', dark: dark || '#8a2a12', life: 4.8, age: 0, trail: [], seed: rand(0, 6)
   };
 }
 
 function addRing(x, y, speed, thickness, damage, color, maxR, bound, style) {
   const st = style || ((boss && boss.key) ? boss.key : 'foe');
-  rings.push({ x, y, r: 14 * 0.85, speed, thickness: thickness * 0.85, damage, color, maxR: (maxR || 360) * 0.85, bound: (bound || 0) * 0.85, hitIds: {}, age: 0, style: st });
+  rings.push({ x, y, r: 14 * FIGHTER_SCALE, speed, thickness: thickness * FIGHTER_SCALE, damage, color, maxR: (maxR || 360) * FIGHTER_SCALE, bound: (bound || 0) * FIGHTER_SCALE, hitIds: {}, age: 0, style: st });
 }
 // Expanding shockwave rings must stay inside the ground marker that released
 // them: the ring stops at (marker radius - half its thickness) and damage is
@@ -4967,7 +4942,7 @@ function passiveTargetId(t) { return t === boss ? 'boss' : String(t.id); }
 function passiveSpawnPoint(p, ang) {
   // Floor-plane spawn in front of the player; the renderer lifts the 32 px
   // sprite to weapon height so it reads as leaving the hand.
-  return { x: p.x + Math.cos(ang) * 26 * 0.85, y: p.y + Math.sin(ang) * 26 * 0.85 * GYS };
+  return { x: p.x + Math.cos(ang) * 26 * FIGHTER_SCALE, y: p.y + Math.sin(ang) * 26 * FIGHTER_SCALE * GYS };
 }
 function passiveFireSound(p, ps) {
   if (!p.isLocal) return;
@@ -5034,7 +5009,7 @@ function passiveProjectileRetarget(pr, owner) {
 }
 function passiveProjectileHitTest(pr, target) {
   if (!target || target.hp <= 0) return false;
-  const tr = target === boss ? Math.max(26 * 0.85, (target.radius || 40 * 0.85) * .5) : (target.r || 20 * 0.85);
+  const tr = target === boss ? Math.max(26 * FIGHTER_SCALE, (target.radius || 40 * FIGHTER_SCALE) * .5) : (target.r || 20 * FIGHTER_SCALE);
   return passiveFloorDist(pr.x, pr.y, target.x, target.y) <= PASSIVE_HIT_R + tr;
 }
 function passiveProjectileOwnerValid(owner) {
@@ -6852,8 +6827,8 @@ function skarnCharge(b) {
         const dir = { x: Math.cos(ang), y: Math.sin(ang) };
         b.chargeDir = dir;
         b.faceX = dir.x < 0 ? -1 : 1;
-        b.dashHitR = 84 * 0.85; b.dashDmg = 26; b.dashCol = '#8b7862';
-        const len = 760 * 0.85, width = 84 * 0.85;
+        b.dashHitR = 84 * FIGHTER_SCALE; b.dashDmg = 26; b.dashCol = '#8b7862';
+        const len = 760 * FIGHTER_SCALE, width = 84 * FIGHTER_SCALE;
         b.dashLine = { x: b.x, y: b.y, dir: { x: dir.x, y: dir.y }, length: len, width };
         b.dashDist = 0;
         // The line stays lit until the dash finishes: (.8-.08) is the cast time
@@ -7078,7 +7053,7 @@ function fafnirBreathHit(b, tg, mouth, dir, half, len) {
   for (const p of players) {
     if (!p.dead && coneHits(tg, p)) hurtPlayer(p, bd(b, 26), mouth.x, mouth.y, 1.0);
   }
-  b.breathT = .56; b.breathDir = dir; b.breathHalf = half * 0.85; b.breathLen = len * 0.85; b.fireAcc = 0;
+  b.breathT = .56; b.breathDir = dir; b.breathHalf = half * FIGHTER_SCALE; b.breathLen = len * FIGHTER_SCALE; b.fireAcc = 0;
   emberBurst(mouth.x + Math.cos(dir) * 46, mouth.y + Math.sin(dir) * 34 * GYS, FAF.hot, 24, 560, .9, dir);
   smokePuff(mouth.x + Math.cos(dir) * 60, mouth.y + Math.sin(dir) * 40 * GYS, FAF.smoke, 6, 42);
   game.shake = Math.max(game.shake, 13);
@@ -7090,7 +7065,7 @@ function fafnirBreathStart(b) {
   const mouth = { x: b.x, y: b.y };
   const dir = floorAim(b.x, b.y, tgt.x, tgt.y);
   const half = b.phase === 2 ? .42 : .36, len = (b.phase === 2 ? 500 : 440) + (b.extra || 0) * 12;
-  b.breathDir = dir; b.breathHalf = half * 0.85; b.breathLen = len * 0.85;
+  b.breathDir = dir; b.breathHalf = half * FIGHTER_SCALE; b.breathLen = len * FIGHTER_SCALE;
   const tg = {
     shape: 'cone', x: mouth.x, y: mouth.y, dir, half, length: len, delay: .95, color: FAF.color, fx: 'wind',
     onHit: () => fafnirBreathHit(b, tg, mouth, dir, half, len)
@@ -7260,9 +7235,9 @@ function vargrPounce(b) {
       b.chargeDir = dir; b.faceX = dir.x < 0 ? -1 : 1;
       b.dashSpeed = (b.phase === 2 ? 1120 : 1020) * Math.min(1.25, b.projMul || 1);
       const d = floorDist(b.x, b.y, tgt.x, tgt.y);
-      const len = Math.min(760, d + 170) * 0.85, width = 78 * 0.85;
+      const len = Math.min(760, d + 170) * FIGHTER_SCALE, width = 78 * FIGHTER_SCALE;
       b.dashDur = Math.min(.85, len / b.dashSpeed + .08);
-      b.dashHitR = 72 * 0.85; b.dashDmg = 22; b.dashCol = '#c8d8e8';
+      b.dashHitR = 72 * FIGHTER_SCALE; b.dashDmg = 22; b.dashCol = '#c8d8e8';
       b.dashLine = { x: b.x, y: b.y, dir: { x: dir.x, y: dir.y }, length: len, width };
       b.dashDist = 0;
       const cm = b.castMul || 1;
@@ -7325,7 +7300,7 @@ function vargrBreath(b) {
       const mouth = { x: b.x, y: b.y };
       const dir = floorAim(b.x, b.y, tgt.x, tgt.y);
       const half = b.phase === 2 ? .4 : .33, len = (b.phase === 2 ? 470 : 410) + (b.extra || 0) * 14;
-      b.breathDir = dir; b.breathHalf = half * 0.85; b.breathLen = len * 0.85;
+      b.breathDir = dir; b.breathHalf = half * FIGHTER_SCALE; b.breathLen = len * FIGHTER_SCALE;
       const tg = {
         shape: 'cone', x: mouth.x, y: mouth.y, dir, half, length: len, delay: .9, color: '#9fe6ff', fx: 'wind',
         onHit: () => {
@@ -7333,7 +7308,7 @@ function vargrBreath(b) {
           for (const p of players) {
             if (!p.dead && coneHits(tg, p)) hurtPlayer(p, bd(b, 22), mouth.x, mouth.y, 1.0);
           }
-          b.breathT = .6; b.breathDir = dir; b.breathHalf = half * 0.85; b.breathLen = len * 0.85; b.fireAcc = 0;
+          b.breathT = .6; b.breathDir = dir; b.breathHalf = half * FIGHTER_SCALE; b.breathLen = len * FIGHTER_SCALE; b.fireAcc = 0;
           emberBurst(mouth.x + Math.cos(dir) * 60, mouth.y + Math.sin(dir) * 44 * GYS, '#bfeaff', 26, 520, .9, dir);
           smokePuff(mouth.x + Math.cos(dir) * 72, mouth.y + Math.sin(dir) * 48 * GYS, '#9fe6ff', 6, 40);
           game.shake = Math.max(game.shake, 12);
@@ -7489,7 +7464,7 @@ function ranTrident(b) {
       const x1 = b.x, y1 = b.y;
       const dir = floorAim(x1, y1, tgt.x, tgt.y);
       b.faceX = Math.cos(dir) < 0 ? -1 : 1;
-      const len = 420 * 0.85, width = 64 * 0.85, ux = Math.cos(dir), uy = Math.sin(dir);
+      const len = 420 * FIGHTER_SCALE, width = 64 * FIGHTER_SCALE, ux = Math.cos(dir), uy = Math.sin(dir);
       const tg = {
         shape: 'line', x: x1, y: y1, dir: { x: ux, y: uy }, length: len, width, delay: .76, color: '#7fe8ff', fx: 'wind',
         onHit: () => {
@@ -7572,7 +7547,7 @@ function ranMaelstrom(b) {
       addFloating(mx, Math.max(210, my - 110), 'MAELSTROM', '#9fe8ff', 30, 800, 1.0);
       const tg = addTelegraph({
         shape: 'circle', x: mx, y: my, r, delay: 1.45, color: '#4fd0ff', fx: 'tornado',
-        pull: { x: mx, y: my, r: (r + 120) * 0.85, force: 240 },
+        pull: { x: mx, y: my, r: (r + 120) * FIGHTER_SCALE, force: 240 },
         onHit: () => {
           if (b.state === 'dying') return;
           for (const p of players) {
@@ -7599,8 +7574,8 @@ function eirvigDive(b) {
       const dir = { x: Math.cos(ang), y: Math.sin(ang) };
       b.chargeDir = dir; b.faceX = dir.x < 0 ? -1 : 1;
       b.dashSpeed = (b.phase === 2 ? 1120 : 1040) * Math.min(1.25, b.projMul || 1);
-      const len = 780 * 0.85, width = 76 * 0.85;
-      b.dashDur = .8; b.dashHitR = 74 * 0.85; b.dashDmg = 24; b.dashCol = '#c88a7a';
+      const len = 780 * FIGHTER_SCALE, width = 76 * FIGHTER_SCALE;
+      b.dashDur = .8; b.dashHitR = 74 * FIGHTER_SCALE; b.dashDmg = 24; b.dashCol = '#c88a7a';
       b.dashLine = { x: b.x, y: b.y, dir: { x: dir.x, y: dir.y }, length: len, width };
       b.dashDist = 0;
       const cm = b.castMul || 1;
@@ -7767,8 +7742,8 @@ function ironCharge(b) {
       const dir = { x: Math.cos(ang), y: Math.sin(ang) };
       b.chargeDir = dir; b.faceX = dir.x < 0 ? -1 : 1;
       b.dashSpeed = (b.phase === 2 ? 1060 : 980) * Math.min(1.25, b.projMul || 1);
-      const len = 800 * 0.85, width = 100 * 0.85;
-      b.dashDur = .82; b.dashHitR = 92 * 0.85; b.dashDmg = 30; b.dashCol = '#b08a7a';
+      const len = 800 * FIGHTER_SCALE, width = 100 * FIGHTER_SCALE;
+      b.dashDur = .82; b.dashHitR = 92 * FIGHTER_SCALE; b.dashDmg = 30; b.dashCol = '#b08a7a';
       b.dashLine = { x: b.x, y: b.y, dir: { x: dir.x, y: dir.y }, length: len, width };
       b.dashDist = 0;
       const cm = b.castMul || 1;
@@ -7905,7 +7880,7 @@ function hrimgrimStormlineStart(b) {
   if (!tgt) return;
   const ang = floorAim(b.x, b.y, tgt.x, tgt.y);
   b.faceX = Math.cos(ang) < 0 ? -1 : 1;
-  const len = (620 + (b.extra || 0) * 20) * 0.85, width = 86 * 0.85, ux = Math.cos(ang), uy = Math.sin(ang);
+  const len = (620 + (b.extra || 0) * 20) * FIGHTER_SCALE, width = 86 * FIGHTER_SCALE, ux = Math.cos(ang), uy = Math.sin(ang);
   const tg = {
     shape: 'line', x: b.x, y: b.y, dir: { x: ux, y: uy }, length: len, width, delay: .76, color: '#f2c94c', fx: 'wind',
     onHit: () => hrimgrimStormlineHit(b, ux, uy, len, width)

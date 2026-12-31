@@ -1,7 +1,7 @@
 'use strict';
 
 // Round 10 longer non-boss waves: fixed totals, staged timed reinforcements,
-// kill-triggered replacements with a higher cap, run ramp, live cap, safe
+// timed replacements using the shared wave gap with a higher cap, run ramp, live cap, safe
 // placement and unchanged boss/difficulty/class scaling.
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -52,7 +52,7 @@ function harness(opts) {
   const region = sliceBetween(game, 'function stageEnemySpot(i) {', 'function updateStage(dt) {');
   const update = sliceBetween(game, 'function updateStage(dt) {', '/* Start one pre-boss wave');
   vm.runInContext('var enemies = [], projectiles = [], telegraphs = [], rings = [];\n' + region + '\n' + update +
-    '\nglobalThis.__w = { spawnStageEnemies, spawnStageReplacement, maybeRespawnStageFoe, spawnStageScheduledFoe, stageSpawnTick, stageWavePending, updateStage, get enemies() { return enemies; }, set enemies(v) { enemies = v; } };', ctx);
+    '\nglobalThis.__w = { spawnStageEnemies, spawnStageScheduledFoe, stageSpawnTick, stageSpawnGapNow, stageWavePending, updateStage, get enemies() { return enemies; }, set enemies(v) { enemies = v; } };', ctx);
   return { ctx, g, players, ended, w: ctx.__w };
 }
 
@@ -115,7 +115,7 @@ test('non-boss waves have a higher fixed total that ramps across waves and the r
   assert.equal(Core.stageWaveRespawns(6, 4, 1), 12, 'cap reached before the final wave with a full party');
 });
 
-test('kills trigger replacement spawns up to the higher cap, then stop', () => {
+test('replacement quota is fed by the shared wave timer up to the higher cap, then stops', () => {
   const { g, w } = harness({ cycle: 1 });
   w.spawnStageEnemies(0, 0);
   const spec = Core.stageWaveSpec(1, 1, 0);
@@ -125,38 +125,39 @@ test('kills trigger replacement spawns up to the higher cap, then stop', () => {
   assert.equal(g.stageTotal, spec.count);
   assert.equal(w.enemies.length, spec.count);
 
+  // Isolate the replacement pool from timed reinforcements.
+  g.stageScheduledLeft = 0;
+  w.enemies = [];
+  g.stageSpawnT = 0;
   let replacements = 0;
   let guard = 0;
-  while (w.enemies.length && guard++ < 100) {
-    const dead = w.enemies.shift();
-    const before = w.enemies.length;
-    const left = g.stageRespawnsLeft;
-    w.maybeRespawnStageFoe(dead);
-    if (g.stageRespawnsLeft < left) {
-      replacements++;
-      assert.equal(w.enemies.length, before + 1, 'a kill spawns one replacement while quota remains');
+  while (g.stageRespawnsLeft > 0 && guard++ < 5000) {
+    w.stageSpawnTick(0.05);
+    if (w.enemies.length) {
+      replacements += w.enemies.length;
       assert.ok(w.enemies.length <= Core.STAGE_LIVE_CAP, 'live cap holds');
+      w.enemies = [];
     }
   }
   assert.equal(replacements, 7, 'every replacement in the raised cap is used');
   assert.equal(g.stageRespawnsLeft, 0);
   assert.equal(g.stageTotal, spec.count + spec.respawnCap);
   assert.equal(w.enemies.length, 0, 'wave stops spawning after the replacement quota is spent');
-  const before = w.enemies.length;
-  w.maybeRespawnStageFoe({ kind: 'melee' });
-  assert.equal(w.enemies.length, before, 'no replacement after the cap');
+  w.stageSpawnTick(10);
+  assert.equal(w.enemies.length, 0, 'no replacement after the cap');
   assert.equal(g.stageTotal, spec.count + spec.respawnCap);
 
   // A later wave uses its larger replacement cap (9 for solo cycle 1 final wave).
   w.spawnStageEnemies(0, 2);
   assert.equal(g.stageRespawnsLeft, 9);
+  g.stageScheduledLeft = 0;
+  w.enemies = [];
+  g.stageSpawnT = 0;
   let wave2Reps = 0;
   guard = 0;
-  while (w.enemies.length && guard++ < 100) {
-    const dead = w.enemies.shift();
-    const left = g.stageRespawnsLeft;
-    w.maybeRespawnStageFoe(dead);
-    if (g.stageRespawnsLeft < left) wave2Reps++;
+  while (g.stageRespawnsLeft > 0 && guard++ < 5000) {
+    w.stageSpawnTick(0.05);
+    if (w.enemies.length) { wave2Reps += w.enemies.length; w.enemies = []; }
   }
   assert.equal(wave2Reps, 9, 'final wave replacement cap ramps up');
   assert.equal(g.stageTotal, Core.stageWaveSpec(1, 1, 2).count + 9);
