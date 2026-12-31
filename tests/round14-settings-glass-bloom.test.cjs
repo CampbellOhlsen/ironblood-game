@@ -130,7 +130,7 @@ test('settings panel open and close work from menu, pause, X, scrim and Escape',
     syncSettingsSoundPanel() {}, activeKeyTag() { return 'body'; }
   };
   vm.createContext(ctx);
-  const names = ['settingsPanelOpen', 'hideSettingsPanel', 'openSettingsPanel', 'syncSettingsSoundPanel', 'closeSettingsPanel', 'handleSettingsKey', 'onSettingsScrimClick', 'bindSettingsPanel'];
+  const names = ['settingsPanelOpen', 'hideSettingsPanel', 'openSettingsPanel', 'syncSettingsSoundPanel', 'settingsCloseFocusTarget', 'closeSettingsPanel', 'handleSettingsKey', 'onSettingsScrimClick', 'bindSettingsPanel'];
   vm.runInContext(names.map(n => functionSource(n)).join('\n'), ctx);
   ctx.bindSettingsPanel();
   btn.handlers.click[0]({ preventDefault() {} });

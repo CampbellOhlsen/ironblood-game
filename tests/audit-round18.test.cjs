@@ -181,9 +181,10 @@ test('audit round 18: a late old submit cannot clear or overwrite a newer pendin
   vm.createContext(env);
   vm.runInContext(
     'let pendingEndRun = null;\n' +
+    'let endRunSubmitInFlight = null;\n' +
     'function setPendingEndRun(run) { pendingEndRun = run; writeStoredPendingRun(run); }\n' +
     'function getPendingEndRun() { return pendingEndRun; }\n' +
-    ['pendingRunMatches', 'finishSharedSubmit', 'submitRemoteRun'].map(functionSource).join('\n'),
+    ['pendingRunMatches', 'finishSharedSubmit', 'endRunBoardKey', 'beginEndRunSubmit', 'clearEndRunSubmit', 'endRunSubmitFailed', 'submitRemoteRun'].map(functionSource).join('\n'),
     env
   );
   env.setPendingEndRun = env.setPendingEndRun.bind(env);

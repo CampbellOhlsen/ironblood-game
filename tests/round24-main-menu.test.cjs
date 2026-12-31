@@ -232,7 +232,7 @@ test('header and HUD settings buttons share state and focus returns to the trigg
     syncSettingsSoundPanel() {}
   };
   vm.createContext(ctx);
-  const names = ['settingsPanelOpen', 'updateSettingsAria', 'rememberSettingsTrigger', 'hideSettingsPanel', 'openSettingsPanel', 'syncSettingsSoundPanel', 'closeSettingsPanel', 'onSettingsScrimClick', 'bindSettingsPanel'];
+  const names = ['settingsPanelOpen', 'updateSettingsAria', 'rememberSettingsTrigger', 'hideSettingsPanel', 'openSettingsPanel', 'syncSettingsSoundPanel', 'settingsCloseFocusTarget', 'closeSettingsPanel', 'onSettingsScrimClick', 'bindSettingsPanel'];
   vm.runInContext(names.map(functionSource).join('\n'), ctx);
   ctx.bindSettingsPanel();
   assert.match(functionSource('bindSettingsPanel'), /if \(settingsBtn\) settingsBtn\.addEventListener\('click', openSettingsPanel\);/);

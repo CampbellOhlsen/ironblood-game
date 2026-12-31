@@ -133,7 +133,7 @@ test('the settings panel opens from the menu, from pause, and pauses a live run 
     activeKeyTag() { return 'body'; }
   };
   vm.createContext(ctx);
-  const names = ['settingsPanelOpen', 'updateSettingsAria', 'hideSettingsPanel', 'openSettingsPanel', 'syncSettingsSoundPanel', 'closeSettingsPanel', 'handleSettingsKey', 'onSettingsScrimClick'];
+  const names = ['settingsPanelOpen', 'updateSettingsAria', 'hideSettingsPanel', 'openSettingsPanel', 'syncSettingsSoundPanel', 'settingsCloseFocusTarget', 'closeSettingsPanel', 'handleSettingsKey', 'onSettingsScrimClick'];
   vm.runInContext(names.map(n => functionSource(n)).join('\n'), ctx);
 
   // Open from the main menu.

@@ -123,7 +123,7 @@ test('audit r2: leaving mid-raid clears surge queue and passive projectiles for 
     releasePassiveProj: pr => released.push(pr),
     refreshLobbyStatus() {}
   };
-  const ctx = loadFns(['passiveProjectileOwnerValid', 'clearPlayerAttachedEffects', 'removePlayerFromRaid'], env);
+  const ctx = loadFns(['passiveProjectileOwnerValid', 'clearPlayerAttachedEffects', 'removePlayerBoardRows', 'removePlayerFromRaid'], env);
   assert.equal(ctx.passiveProjectileOwnerValid(p), true);
   ctx.removePlayerFromRaid(p);
   assert.equal(ctx.surgeQueue.length, 1, 'only surviving player surge stays queued');

@@ -1542,6 +1542,7 @@ let sharedBoardState = 'idle';
 let sharedFetchSeq = 0;
 let endRunSignInPrompt = false;
 let pendingEndRun = readStoredPendingRun();
+let endRunSubmitInFlight = null;
 let discordSessionRefused = false;
 function isLocalBoardMode() {
   return !!(IB.Leaderboard && typeof IB.Leaderboard.isLocalMode === 'function' && IB.Leaderboard.isLocalMode());
@@ -1693,7 +1694,32 @@ function leaderboardSignInNotice() {
 function pendingRunMatches(run) {
   return !pendingEndRun || !run || pendingEndRun.id === run.id;
 }
+function endRunBoardKey(run) {
+  return run && run.id ? String(run.id) : '';
+}
+function beginEndRunSubmit(run) {
+  const rid = endRunBoardKey(run);
+  if (rid && endRunSubmitInFlight === rid) return false;
+  if (rid) endRunSubmitInFlight = rid;
+  return true;
+}
+function clearEndRunSubmit(run) {
+  const rid = endRunBoardKey(run);
+  if (rid && endRunSubmitInFlight === rid) endRunSubmitInFlight = null;
+}
+function endRunSubmitPending(run) {
+  const rid = endRunBoardKey(run);
+  return !!rid && endRunSubmitInFlight === rid;
+}
+function endRunSubmitFailed(run, err) {
+  clearEndRunSubmit(run);
+  if (!pendingRunMatches(run)) return;
+  if (err && err.code === 'discord_sign_in_required') { pendingEndRun = run; writeStoredPendingRun(run); showEndSignInPrompt(true); return; }
+  setPendingEndRun(run);
+  if (typeof flashGameNotice === 'function') flashGameNotice('SHARED LEDGER UNAVAILABLE — THIS RUN IS SAVED ON THIS DEVICE.');
+}
 function finishSharedSubmit(saved, run) {
+  clearEndRunSubmit(run);
   endRunSignInPrompt = false;
   if (pendingRunMatches(run)) setPendingEndRun(null);
   addSharedRun(saved || run);
@@ -1705,16 +1731,13 @@ function finishSharedSubmit(saved, run) {
 function submitRemoteRun(run, api) {
   // Write the run to the pending slot before the request starts, so a reload
   // while the post is in flight still retries the same run id on boot.
+  if (!beginEndRunSubmit(run)) return false;
   setPendingEndRun(run);
   let pending;
-  try { pending = api.submitRun(run, { token: readDiscordToken() }); } catch (err) { pendingEndRun = run; writeStoredPendingRun(run); return; }
-  if (!pending || typeof pending.then !== 'function') { pendingEndRun = run; writeStoredPendingRun(run); return; }
-  pending.then(function (saved) { finishSharedSubmit(saved, run); }).catch(function (err) {
-    if (!pendingRunMatches(run)) return;
-    if (err && err.code === 'discord_sign_in_required') { pendingEndRun = run; writeStoredPendingRun(run); showEndSignInPrompt(true); return; }
-    setPendingEndRun(run);
-    if (typeof flashGameNotice === 'function') flashGameNotice('SHARED LEDGER UNAVAILABLE — THIS RUN IS SAVED ON THIS DEVICE.');
-  });
+  try { pending = api.submitRun(run, { token: readDiscordToken() }); } catch (err) { endRunSubmitFailed(run, err); return false; }
+  if (!pending || typeof pending.then !== 'function') { endRunSubmitFailed(run, null); return false; }
+  pending.then(function (saved) { finishSharedSubmit(saved, run); }).catch(function (err) { endRunSubmitFailed(run, err); });
+  return true;
 }
 function submitSharedRun(run) {
   const api = IB.Leaderboard;
@@ -1727,6 +1750,9 @@ function submitPendingEndRun() {
   const run = pendingEndRun;
   if (!run) return false;
   // A retry posts the same run id; the Worker upserts, so it cannot duplicate.
+  // Never start a second retry while that same run is already in flight
+  // (the victory board opens right after endGame starts the first post).
+  if (endRunSubmitPending(run)) return false;
   const api = IB.Leaderboard;
   if (!api || typeof api.submitRun !== 'function' || isLocalBoardMode()) return false;
   if (!save.discordId || !readDiscordToken()) return false;
@@ -11413,10 +11439,19 @@ function clearPlayerAttachedEffects(p) {
     passiveProjectiles.splice(i, 1);
   }
 }
+function removePlayerBoardRows(p) {
+  // A guest who leaves during the raid must not leave a stale player row on
+  // the damage board, the current fight board, or the next guest's fight board.
+  const key = String(p.netId);
+  for (const board of [game.damage, game.fightDamage, game.fightBoard]) {
+    if (board && board.players && Object.prototype.hasOwnProperty.call(board.players, key)) delete board.players[key];
+  }
+}
 function removePlayerFromRaid(p) {
   const idx = players.indexOf(p);
   if (idx < 0) return;
   const oldN = players.length;
+  removePlayerBoardRows(p);
   players.splice(idx, 1);
   clearPlayerAttachedEffects(p);
   if (game.state === 'lobby') {
@@ -14921,11 +14956,11 @@ function openSettingsPanel() {
   if (!settingsOverlay || settingsPanelOpen()) return;
   const allowed = { menu: 1, playing: 1, paused: 1 };
   if (!allowed[game.state]) return;
+  if (typeof rememberSettingsTrigger === 'function') rememberSettingsTrigger();
   if (game.state === 'playing') {
     if (isGuest()) openGuestLocalPause(pauseEl.querySelector('.pause-card'));
     else pauseHostGame();
   }
-  if (typeof rememberSettingsTrigger === 'function') rememberSettingsTrigger();
   settingsOverlay.classList.remove('hidden');
   document.body.classList.add('settings-open');
   if (typeof updateSettingsAria === 'function') updateSettingsAria(true);
@@ -14941,11 +14976,18 @@ function syncSettingsSoundPanel() {
   if (typeof Sound === 'undefined' || !Sound || typeof Sound.syncState !== 'function') return;
   Sound.syncState(game.state);
 }
+function settingsCloseFocusTarget(trigger) {
+  // Settings opened during play pauses the game; the pause card is now on top,
+  // so return focus to its Resume control instead of the covered HUD trigger.
+  const pauseVisible = typeof pauseEl !== 'undefined' && pauseEl && pauseEl.classList && !pauseEl.classList.contains('hidden');
+  if (pauseVisible) return typeof resumeBtn !== 'undefined' ? resumeBtn : null;
+  return trigger && typeof trigger.focus === 'function' ? trigger : settingsBtn;
+}
 function closeSettingsPanel() {
   if (!settingsPanelOpen()) return;
   const trigger = settingsOverlay && settingsOverlay._settingsTrigger;
   hideSettingsPanel();
-  const target = trigger && typeof trigger.focus === 'function' ? trigger : settingsBtn;
+  const target = settingsCloseFocusTarget(trigger);
   if (target) { try { target.focus(); } catch (err) { /* ignore */ } }
 }
 function handleSettingsKey(e) {

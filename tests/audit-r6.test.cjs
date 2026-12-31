@@ -95,7 +95,7 @@ const flush = () => new Promise((resolve) => setImmediate(resolve));
 test('round 6: a guest leaving while the host is paused rescales the boss for the remaining party', () => {
   const calls = [];
   const p = { name: 'GUEST', x: 0, y: 0 };
-  const ctx = loadFns(['removePlayerFromRaid'], {
+  const ctx = loadFns(['removePlayerBoardRows', 'removePlayerFromRaid'], {
     players: [{ name: 'HOST' }, p],
     game: { state: 'paused', allDownT: 0 },
     clearPlayerAttachedEffects() {},

@@ -419,6 +419,7 @@ test('round 7: title warning, play notice and connectivity wiring are present', 
   assert.match(game, /window\.addEventListener\('offline', onBrowserOffline\)/);
   assert.match(game, /window\.addEventListener\('online', onBrowserOnline\)/);
   assert.match(functionSource('onHostOpenTimeout'), /hostOpenFailed\(\)/);
-  assert.match(functionSource('submitRemoteRun'), /THIS RUN IS SAVED ON THIS DEVICE/);
+  assert.match(functionSource('endRunSubmitFailed'), /THIS RUN IS SAVED ON THIS DEVICE/);
+  assert.match(functionSource('submitRemoteRun'), /endRunSubmitFailed\(/);
   assert.match(functionSource('submitSharedRun'), /isLocalBoardMode\(\)/);
 });

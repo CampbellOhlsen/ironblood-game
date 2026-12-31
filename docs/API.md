@@ -991,6 +991,13 @@ and leaves Syldr's reference overlay and tint intact. `js/art.js` draws
 - **Measured before/after:** paired 600-frame heavy-load benchmark (software headless Chromium, 15-on-screen cap, late-wave foes, many boons, blood/sparks, elements, phase-2 boss): average frame 14.683 -> 10.737 ms, p95 24.2 -> 20.0 ms, p99 32.3 -> 31.5 ms, render 14.258 -> 10.267 ms, JS heap max 188.59 -> 64.70 MB, average heap 99.04 -> 33.18 MB, zero page errors.
 - **Tests:** `tests/audit-round19.test.cjs` (7 tests) covers pixel parity/fresh `pixelateRGBA` buffer, rect-sized reads and cached buffer reuse, `elementPresence` out reuse, element frame and passive list scratch reuse, patch target scratch, batched particle fill equivalence and cached font. Existing particle/blood/element/save caps and security tests are unchanged; no new save, score, innerHTML or URL path was added.
 
+## Audit round 20 co-op and desktop
+
+- **Departed guest rows (`js/game.js`):** `removePlayerFromRaid()` removes the departed player's row from `game.damage.players`, `game.fightDamage.players` and `game.fightBoard.players`; `leaderboardRows()` then totals and shares only live players and enemies.
+- **Shared post in-flight guard (`js/game.js`):** `endRunSubmitInFlight` stores the run id of the active POST. A duplicate `submitRemoteRun(run)` or `submitPendingEndRun()` for that same run returns without a second request; success and failure both clear the marker. Failed runs stay queued in `ironblood.pending-run.v1`.
+- **Settings panel focus (`js/game.js`):** opening settings during play remembers the trigger before pausing, and closing it focuses the visible pause card's `resumeBtn`; from the menu it focuses the saved trigger or `settingsBtn`.
+- **Tests:** `tests/audit-round20-coop.test.cjs` (stale board rows), `tests/audit-round20-leaderboard.test.cjs` (no double post while in flight, retry after failure) and `tests/audit-round20-desktop.test.cjs` (pause Resume focus, menu trigger focus, trigger remembered before pause).
+
 ## Round 20 phone fixes
 
 - **Touch controls (`js/game.js`):** `setTouchVisible(on)` still owns the `hidden` class and `aria-hidden`; `touchControlsWanted()` returns true only when `isTouch` and `game.state === 'playing'` with the pause, saga, settings and controls overlays closed. `syncTouchControlsVisibility()` runs each frame in `frame()` and toggles only on change. Wave/boss transitions (`beginStageWave`, `beginBossFight`, `startRound`) still call `setTouchVisible(true)`, and the per-frame sync restores controls after the picker closes or pause ends even if a transition call is missed.
