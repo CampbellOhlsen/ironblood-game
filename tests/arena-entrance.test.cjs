@@ -656,7 +656,12 @@ test('TRY AGAIN after death keeps the marker and does not replay the entrance', 
   assert.equal(sb.arenaEntranceActive(), false);
   assert.equal(sb.game.entranceMarkerRetry, false, 'retry flag is consumed');
   assert.match(functionSource(gameSource, 'onAgain'), /game\.entranceMarkerRetry = true;\s*withSoloRunLock\(\(\) => startGame\(\)\);/);
-  assert.match(functionSource(gameSource, 'startGame'), /resetArenaEntranceForFreshRun\(consumeArenaEntranceMarkerRetry\(\)\);/);
+  const startGameSrc = functionSource(gameSource, 'startGame');
+  assert.match(startGameSrc, /const retryEntrance = consumeArenaEntranceMarkerRetry\(\);/);
+  assert.match(startGameSrc, /resetArenaEntranceForFreshRun\(retryEntrance\);/);
+  const consumeAt = startGameSrc.indexOf('consumeArenaEntranceMarkerRetry()');
+  const resetAt = startGameSrc.indexOf('resetStartRunState(prac)');
+  assert.ok(consumeAt > 0 && resetAt > consumeAt, 'retry flag is consumed before resetStartRunState clears game.endInfo');
 });
 
 test('a wave start at the same arena never starts the entrance', () => {

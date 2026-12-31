@@ -6383,13 +6383,14 @@ function startGame(practiceIndex) {
   if (net.pvp) { startPvpMatch(); return; }
   refreshPresence();
   const coopHost = net.mode === 'host';
+  const retryEntrance = consumeArenaEntranceMarkerRetry();
   prepareCoopHostRun(coopHost);
   const beaten = coopHost ? 0 : Math.min(save.highestBoss, BOSS_COUNT);
   const prac = resolvePracticeIndex(coopHost, practiceIndex, beaten);
   sagaForRunStart(prac);
   resetStartRunState(prac);
   initStartPlayers(coopHost);
-  resetArenaEntranceForFreshRun(consumeArenaEntranceMarkerRetry());
+  resetArenaEntranceForFreshRun(retryEntrance);
   finishStartGame(prac, coopHost);
 }
 
