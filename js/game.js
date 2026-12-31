@@ -1368,6 +1368,7 @@ delete save.nameRejected;
 /** Reset the saved saga (cycle 1, no boons, no boss beaten) and its HUD cache. */
 function applyFreshSaga() {
   const fresh = freshSaga();
+  if (typeof clearPendingPick === 'function') clearPendingPick();
   save.cycle = fresh.cycle;
   save.upgrades = fresh.upgrades;
   save.boonUpgrades = [];
@@ -1696,6 +1697,9 @@ function finishSharedSubmit(saved, run) {
   if (typeof syncSignInPrompts === 'function') syncSignInPrompts();
 }
 function submitRemoteRun(run, api) {
+  // Write the run to the pending slot before the request starts, so a reload
+  // while the post is in flight still retries the same run id on boot.
+  setPendingEndRun(run);
   let pending;
   try { pending = api.submitRun(run, { token: readDiscordToken() }); } catch (err) { pendingEndRun = run; writeStoredPendingRun(run); return; }
   if (!pending || typeof pending.then !== 'function') { pendingEndRun = run; writeStoredPendingRun(run); return; }
@@ -3411,6 +3415,7 @@ function rescaleBossForParty(oldN, newN) {
   const ratio = newMax / Math.max(1, boss.maxHp);
   boss.hp = Math.max(1, Math.min(newMax, Math.round(boss.hp * ratio)));
   boss.maxHp = newMax; boss.baseHp = newBase; boss.partySize = newN; boss.boonScale = scale;
+  if (typeof checkPhase === 'function') checkPhase(boss);
   boss.dmgMul = bossDmgMul(boss.order - 1, cyc, scale, diff);
   const speedMul = bossSpeedMul(boss.order - 1, cyc, scale, diff);
   boss.speedMul = speedMul; boss.pace = 1 / Math.min(2.1, speedMul * 1.12);
@@ -5490,8 +5495,8 @@ function beginUpgradePhase() {
       markBoonOffered(p, p.upgradeChoices);
     }
   }
-  const firstPlayer = players[0];
-  game.upgradeChoices = firstPlayer ? firstPlayer.upgradeChoices : [];
+  const [firstPlayer = { upgradeChoices: [] }] = players;
+  game.upgradeChoices = firstPlayer.upgradeChoices;
   upgradeSelIndex = -1;
   upgradeRenderKey = '';
   elementPatches = [];
@@ -5500,6 +5505,7 @@ function beginUpgradePhase() {
   renderUpgradeScreen();
   upgradeEl.classList.remove('hidden');
   globalThis.focusUpgradeDialog?.();
+  if (typeof rememberSoloPicker === 'function') rememberSoloPicker();
   // B2: the picker opens greyed and locked for 1.0 s once it is fully shown.
   const shownAt = performance.now();
   game.upgradeAt = shownAt;
@@ -6205,7 +6211,7 @@ function saveSoloBossUpgrade(base) {
   if (!UPGRADE_BY_ID[base]) return;
   save.wave = 0;
   if (Core.passiveBoonIs(base)) {
-    if (!pushSavedUpgrade(base)) return;
+    pushSavedUpgrade(base);
     save.highestBoss = Math.min(BOSS_COUNT, Math.max(save.highestBoss, game.roundIndex + 1));
     writeSave();
     return;
@@ -6233,9 +6239,145 @@ function saveSoloKeptPick(keptPick) {
 function saveSoloWavePick(keptPick) {
   keptPick = remapUpgradeChoiceFor(localPickerFor(), keptPick);
   if (!keptPick || game.practice != null || net.mode !== 'solo' || !UPGRADE_BY_ID[keptPick]) return;
-  if (!pushSavedUpgrade(keptPick)) return;
+  pushSavedUpgrade(keptPick);
   save.wave = Core.stageWaveIndex(game.stageWave) + 1;
   writeSave();
+}
+/* A solo picker is a saved checkpoint: the cleared wave or boss must not replay
+   on reload, and the offered cards plus the run totals stay exact. */
+const PENDING_PICK_KEY = 'ironblood.pending-pick.v1';
+const PENDING_PICK_CHOICES_MAX = 3;
+function clearPendingPick() {
+  try { if (typeof localStorage !== 'undefined') localStorage.removeItem(PENDING_PICK_KEY); } catch (err) { /* storage blocked */ }
+}
+function cleanPendingPickChoice(kind, raw) {
+  if (typeof raw !== 'string' || raw.length > 64) return '';
+  if (kind === 'boss') {
+    if (raw.indexOf('up:') !== 0) return '';
+    return UPGRADE_BY_ID[raw.slice(3)] ? raw : '';
+  }
+  if (kind !== 'wave' || raw.indexOf('up:') === 0) return '';
+  return UPGRADE_BY_ID[raw] ? raw : '';
+}
+function cleanPendingPickChoices(kind, raw) {
+  if (!Array.isArray(raw)) return [];
+  const out = [];
+  const limit = Math.min(raw.length, 12);
+  for (let i = 0; i < limit && out.length < PENDING_PICK_CHOICES_MAX; i++) {
+    const id = cleanPendingPickChoice(kind, raw[i]);
+    if (id && out.indexOf(id) === -1) out.push(id);
+  }
+  return out;
+}
+function pendingPickNumber(v, lo, hi) {
+  const n = Number(v);
+  if (!Number.isFinite(n)) return null;
+  return Math.max(lo, Math.min(hi, Math.round(n)));
+}
+const PENDING_PICK_NUMBERS = [['round', 0, BOSS_COUNT - 1], ['wave', 0, Core.STAGE_WAVES], ['cycle', 1, 999], ['score', 0, 1e9], ['kills', 0, BOSS_COUNT], ['runTime', 0, 864000], ['maxCombo', 0, 1000000]];
+function pendingPickNumbers(data) {
+  const out = {};
+  for (let i = 0; i < PENDING_PICK_NUMBERS.length; i++) {
+    const s = PENDING_PICK_NUMBERS[i];
+    const n = pendingPickNumber(data[s[0]], s[1], s[2]);
+    if (n == null) return null;
+    out[s[0]] = n;
+  }
+  return out;
+}
+function pendingPickObject(data) {
+  return !!(data && typeof data === 'object' && !Array.isArray(data));
+}
+function pendingPickKind(data) {
+  if (data.kind === 'wave') return 'wave';
+  if (data.kind === 'boss') return 'boss';
+  return '';
+}
+function pendingPickMatchesSave(kind, nums) {
+  if (!save) return false;
+  if (save.highestBoss >= BOSS_COUNT) return false;
+  if (save.highestBoss !== nums.round || save.cycle !== nums.cycle) return false;
+  if (kind === 'boss') return nums.wave === Core.STAGE_WAVES;
+  return nums.wave === save.wave;
+}
+function normalizePendingPick(data) {
+  if (!pendingPickObject(data)) return null;
+  const kind = pendingPickKind(data);
+  if (!kind) return null;
+  const choices = cleanPendingPickChoices(kind, data.choices);
+  if (!choices.length) return null;
+  const nums = pendingPickNumbers(data);
+  if (!nums) return null;
+  if (!pendingPickMatchesSave(kind, nums)) return null;
+  return { kind: kind, round: nums.round, wave: nums.wave, choices: choices, cycle: nums.cycle, score: nums.score, kills: nums.kills, runTime: nums.runTime, maxCombo: nums.maxCombo };
+}
+function storePendingPick(pending) {
+  try {
+    if (typeof localStorage === 'undefined') return false;
+    localStorage.setItem(PENDING_PICK_KEY, JSON.stringify(pending));
+    return true;
+  } catch (err) { return false; }
+}
+function rememberSoloPicker() {
+  if (net.mode !== 'solo' || game.practice != null || game.state !== 'upgrade') return false;
+  const lp = localPickerFor();
+  if (!lp) return false;
+  const waveKind = game.upgradeKind === 'wave';
+  const pending = normalizePendingPick({
+    kind: waveKind ? 'wave' : 'boss', round: game.roundIndex,
+    wave: waveKind ? Core.stageWaveIndex(game.stageWave) : Core.STAGE_WAVES,
+    choices: lp.upgradeChoices, cycle: save.cycle,
+    score: game.score, kills: game.kills, runTime: game.runTime, maxCombo: game.maxCombo
+  });
+  if (!pending) return false;
+  return storePendingPick(pending);
+}
+function readPendingPick() {
+  if (net.mode !== 'solo' || game.practice != null) return null;
+  let raw = null;
+  try { if (typeof localStorage !== 'undefined') raw = localStorage.getItem(PENDING_PICK_KEY); } catch (err) { return null; }
+  if (!raw) return null;
+  let data = null;
+  try { data = JSON.parse(raw); } catch (err) { data = null; }
+  const pending = normalizePendingPick(data);
+  if (!pending) { clearPendingPick(); return null; }
+  return pending;
+}
+function resumeSoloPendingPick() {
+  if (net.mode !== 'solo' || game.practice != null) return false;
+  const pending = readPendingPick();
+  const lp = localPickerFor();
+  if (!pending || !lp) return false;
+  game.roundIndex = pending.round;
+  game.arena = arenaForBoss(pending.round);
+  game.arenaIntroLast = game.arena;
+  game.cycle = save.cycle;
+  game.difficulty = save.difficulty;
+  game.score = pending.score; game.kills = pending.kills; game.runTime = pending.runTime; game.maxCombo = pending.maxCombo;
+  game.combo = 0; game.comboTimer = 0; game.allDownT = 0;
+  game.upgradeKind = pending.kind;
+  game.state = 'upgrade';
+  game.banner = null; game.bannerQueue = [];
+  game.stageActive = pending.kind === 'wave';
+  game.stageWave = pending.kind === 'wave' ? pending.wave : 0;
+  game.stageClearT = 0; game.stageTotal = 0; game.stageKilled = 0;
+  game.stageRespawnsLeft = 0; game.stageScheduledLeft = 0; game.stageSpawnSeq = 0; game.pendingStageWave = 0;
+  enemies = []; pickups = []; boss = null; projectiles = []; telegraphs = []; rings = []; elementPatches = [];
+  if (typeof clearPassiveEffects === 'function') clearPassiveEffects();
+  for (const p of players) { p.upgradePick = null; p.upgradeChoices = []; }
+  lp.upgradeChoices = pending.choices.slice();
+  game.upgradeChoices = lp.upgradeChoices;
+  upgradeSelIndex = -1; upgradeRenderKey = ''; elementPatches = [];
+  resetInput(); setTouchVisible(false);
+  renderUpgradeScreen();
+  upgradeEl.classList.remove('hidden');
+  globalThis.focusUpgradeDialog?.();
+  const shownAt = performance.now();
+  game.upgradeAt = shownAt;
+  beginUpgradeLock(shownAt);
+  hudCache.hp = -1; hudCache.boss = -1; hudCache.boonHint = ''; hudCache.bossName = ''; hudCache.trial = '';
+  syncHud();
+  return true;
 }
 function resumeAfterWaveUpgrade() {
   game.state = 'playing';
@@ -6246,6 +6388,7 @@ function resumeAfterWaveUpgrade() {
 }
 function finishWaveUpgrade(keptPick) {
   if (typeof closeSynergiesWindow === 'function') closeSynergiesWindow();
+  if (net.mode === 'solo' && game.practice == null && typeof clearPendingPick === 'function') clearPendingPick();
   saveSoloWavePick(keptPick);
   game.upgradeChoices = [];
   game.upgradeKind = '';
@@ -6262,6 +6405,7 @@ function finishUpgradePhase() {
   if (typeof closeSynergiesWindow === 'function') closeSynergiesWindow();
   const keptPick = applyPickedUpgrades();
   if (game.upgradeKind === 'wave') { finishWaveUpgrade(keptPick); return; }
+  if (net.mode === 'solo' && game.practice == null && typeof clearPendingPick === 'function') clearPendingPick();
   saveSoloKeptPick(keptPick);
   game.upgradeChoices = [];
   upgradeRenderKey = '';
@@ -6540,6 +6684,7 @@ function resetStartRunState(prac) {
   game.runTime = 0; game.time = 0; game.hitstop = 0; game.shake = 0; game.redFlash = 0; game.blockFlash = 0;
   game.allDownT = 0; game.endInfo = null;
   endRunSignInPrompt = false;
+  if (typeof setPendingEndRun === 'function') setPendingEndRun(null);
   saveCleared = false;
   game.practice = prac; game.cycle = save.cycle;
   if (net.mode === 'solo') game.difficulty = save.difficulty;
@@ -6599,6 +6744,7 @@ function finishStartGame(prac, coopHost) {
   hud.setAttribute('aria-hidden', 'false');
   hud.classList.toggle('guest', false);
   setTouchVisible(true);
+  if (net.mode === 'solo' && prac == null && typeof resumeSoloPendingPick === 'function' && resumeSoloPendingPick()) return;
   startRound(runStartIndex(prac, coopHost), false);
   resumeSavedStageWave();
   if (net.mode === 'host') hostSendSnapshot();
@@ -6718,6 +6864,7 @@ function buildEndInfo(victory, practice, copy) {
 }
 function enterEndState(victory) {
   game.state = 'ended';
+  if (typeof clearPendingPick === 'function' && net.mode === 'solo' && game.practice == null) clearPendingPick();
   // A death during the opening arena entrance must drop the queued saved wave
   // and the entrance overlay so the end screen and the next run start clean.
   game.pendingStageWave = 0;
@@ -14884,6 +15031,7 @@ function prewarmCaches() {
 }
 function boot() {
   refreshSharedBoard();
+  if (typeof submitPendingEndRun === 'function') submitPendingEndRun();
   exposePostFx();
   sizeCanvas();
   if (Art.build) Art.build();

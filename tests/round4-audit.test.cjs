@@ -119,27 +119,29 @@ test('carried boon list stops at the 500 cap used by save loading', () => {
   };
   vm.createContext(box);
   vm.runInContext(functionSource('pushSavedUpgrade') + '\n' + functionSource('localPickerFor') + '\n' + functionSource('remapUpgradeChoiceFor') + '\n' + functionSource('saveSoloBossUpgrade') + '\n' + functionSource('saveSoloKeptPick') + '\n' + functionSource('saveSoloWavePick'), box);
+  box.game.stageWave = 2;
   box.saveSoloWavePick('vigor');
   assert.equal(box.save.upgrades.length, 500, 'wave pick at the cap does not grow the save');
-  assert.equal(box.writeSaves, 0, 'no save write when nothing changed');
+  assert.equal(box.save.wave, 3, 'wave progress still advances at the cap');
+  assert.equal(box.writeSaves, 1);
   box.saveSoloKeptPick('vigor');
   assert.equal(box.save.upgrades.length, 500, 'boss pick at the cap does not grow the save');
   assert.equal(box.save.highestBoss, 4, 'boss progress still advances at the cap');
-  assert.equal(box.writeSaves, 1);
+  assert.equal(box.writeSaves, 2);
   box.saveSoloKeptPick('up:whetstone');
   assert.deepEqual(JSON.parse(JSON.stringify(box.save.boonUpgrades)), ['whetstone']);
   assert.equal(box.save.upgrades.length, 500);
-  assert.equal(box.writeSaves, 2);
+  assert.equal(box.writeSaves, 3);
 
   box.save.upgrades = new Array(499).fill('fury');
   box.saveSoloWavePick('vigor');
   assert.equal(box.save.upgrades.length, 500, 'the 500th boon is still stored');
   assert.equal(box.save.upgrades[499], 'vigor');
-  assert.equal(box.writeSaves, 3);
+  assert.equal(box.writeSaves, 4);
   box.save.upgrades = new Array(499).fill('fury');
   box.saveSoloKeptPick('vigor');
   assert.equal(box.save.upgrades.length, 500, 'the 500th boss boon is still stored');
-  assert.equal(box.writeSaves, 4);
+  assert.equal(box.writeSaves, 5);
 
   const opts = { upgradeIds: ['fury'], difficultyIds: ['normal'], classIds: ['bjorn'], bossCount: 10, nameMax: 14 };
   const raw = JSON.stringify({ version: Core.SAVE_VERSION, cycle: 1, highestBoss: 0, bestScore: 0,
