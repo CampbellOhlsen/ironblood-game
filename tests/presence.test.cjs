@@ -247,9 +247,10 @@ test('presence client collapses overlapping refreshes and ignores a reply that l
 
 function makeFakeD1() {
   const rows = new Map();
+  const ips = new Map();
   const log = [];
   const db = {
-    rows, log,
+    rows, ips, log,
     prepare(sql) {
       log.push(sql);
       let args = [];
@@ -257,6 +258,30 @@ function makeFakeD1() {
         bind(...values) { args = values; return stmt; },
         async run() {
           if (/^CREATE (TABLE|INDEX)/.test(sql)) return {};
+          if (/^INSERT INTO leaderboard_ips \(ip, window_start, count\) VALUES \(\?, \?, 1\) ON CONFLICT\(ip\) DO UPDATE SET count = leaderboard_ips\.count \+ 1 WHERE /.test(sql)) {
+            const ip = args[0], now = args[1], floor = args[2], top = args[3], limit = args[4];
+            const cur = ips.get(ip);
+            if (!cur) { ips.set(ip, { window_start: now, count: 1 }); return { meta: { changes: 1 } }; }
+            const live = Number.isInteger(cur.window_start) && Number.isInteger(cur.count) && cur.window_start >= floor && cur.window_start <= top && cur.count >= 0 && cur.count < limit;
+            if (!live) return { meta: { changes: 0 } };
+            cur.count += 1;
+            return { meta: { changes: 1 } };
+          }
+          if (/^INSERT INTO leaderboard_ips \(ip, window_start, count\) VALUES \(\?, \?, 1\) ON CONFLICT\(ip\) DO UPDATE SET window_start = excluded\.window_start, count = 1 WHERE /.test(sql)) {
+            const ip = args[0], now = args[1], floor = args[2], top = args[3];
+            const cur = ips.get(ip);
+            if (!cur) { ips.set(ip, { window_start: now, count: 1 }); return { meta: { changes: 1 } }; }
+            const malformed = !Number.isInteger(cur.window_start) || !Number.isInteger(cur.count);
+            const reset = malformed || cur.window_start < floor || cur.window_start > top || cur.count < 0;
+            if (!reset) return { meta: { changes: 0 } };
+            ips.set(ip, { window_start: now, count: 1 });
+            return { meta: { changes: 1 } };
+          }
+          if (/^DELETE FROM leaderboard_ips WHERE window_start < \?/.test(sql)) {
+            for (const [ip, rec] of ips) if (rec.window_start < args[0]) ips.delete(ip);
+            return {};
+          }
+          if (/^DELETE FROM leaderboard_names WHERE last_at < \?/.test(sql)) return {};
           if (/^INSERT INTO presence \(id, last_seen\) VALUES \(\?, \?\) ON CONFLICT/.test(sql)) {
             assert.equal(/ON CONFLICT\(id\) DO UPDATE SET last_seen = excluded\.last_seen/.test(sql), true);
             rows.set(args[0], args[1]);
@@ -385,15 +410,15 @@ test('presence worker validates origins, cleanup intervals and body shape', asyn
   const T = mod.__test;
   assert.ok(T && typeof T.originAllowed === 'function' && typeof T.cleanupInterval === 'function');
   for (const origin of [
-    'https://ironblood-game.github.io', 'https://game.github.io', 'https://team-1.github.io',
+    'https://campbellohlsen.github.io',
     'https://pv-test.freebuff.site', 'https://a.b.freebuff.site',
     'http://localhost:3000', 'http://127.0.0.1:5173'
   ]) assert.equal(T.originAllowed(origin), true, origin);
   for (const origin of [
     '', null, undefined, 42, 'http://game.github.io', 'https://github.io', 'https://a.b.github.io',
     'https://freebuff.site', 'https://evil-example.freebuff.site.evil', 'https://evil.example',
-    'http://localhost.evil.com', 'https://game.github.io/path', 'https://game.github.io:443',
-    'https://GAME.github.io', 'ftp://localhost:3000'
+    'http://localhost.evil.com', 'https://campbellohlsen.github.io/path', 'https://campbellohlsen.github.io:443',
+    'https://GAME.github.io', 'https://ironblood-game.github.io', 'https://team-1.github.io', 'https://a.b.github.io', 'ftp://localhost:3000'
   ]) assert.equal(T.originAllowed(origin), false, String(origin));
   assert.equal(T.cleanupInterval({}), 30000);
   for (const bad of [0, -1, 'nope', '0', NaN, Infinity, null]) {
@@ -430,7 +455,7 @@ test('presence worker isolates schema/cleanup per database and hardens request e
   const env = { PRESENCE_DB: db, PRESENCE_CLEANUP_MS: 60000 };
   const call = async (method, route, body, origin, extraHeaders) => {
     const headers = Object.assign({ 'content-type': 'text/plain;charset=UTF-8' }, extraHeaders || {});
-    const originValue = origin === undefined ? 'https://game.github.io' : origin;
+    const originValue = origin === undefined ? 'https://campbellohlsen.github.io' : origin;
     if (originValue !== null) headers.origin = originValue;
     const init = { method, headers };
     if (body !== undefined) init.body = typeof body === 'string' ? body : JSON.stringify(body);
@@ -483,7 +508,7 @@ test('presence worker isolates schema/cleanup per database and hardens request e
   assert.equal(wideBody.status, 413, 'a body over 256 UTF-8 bytes is refused even when code units fit');
   assert.equal(wideBody.data.error, 'too_large');
   const insertsBeforeBadBodies = db.log.filter((sql) => /^INSERT/.test(sql)).length;
-  assert.equal(insertsBeforeBadBodies, 6);
+  assert.equal(insertsBeforeBadBodies, 12, 'six presence writes plus six per-IP quota rows');
 
   // Health/root methods are GET only; unknown methods and paths do not touch the database.
   assert.equal((await call('GET', '/')).status, 200);
@@ -496,7 +521,7 @@ test('presence worker isolates schema/cleanup per database and hardens request e
   // A declared oversized body is rejected before reading the stream.
   const big = {
     method: 'POST', url: 'https://presence.test/presence',
-    headers: new Headers({ origin: 'https://game.github.io', 'content-length': '300' }),
+    headers: new Headers({ origin: 'https://campbellohlsen.github.io', 'content-length': '300' }),
     async text() { throw new Error('body must not be read'); }
   };
   const bigRes = await worker.fetch(big, env);
@@ -506,7 +531,7 @@ test('presence worker isolates schema/cleanup per database and hardens request e
   // A body stream failure returns bad_body rather than a 503.
   const brokenBody = {
     method: 'POST', url: 'https://presence.test/presence',
-    headers: new Headers({ origin: 'https://game.github.io' }),
+    headers: new Headers({ origin: 'https://campbellohlsen.github.io' }),
     async text() { throw new Error('stream broke'); }
   };
   const bodyRes = await worker.fetch(brokenBody, env);
@@ -522,7 +547,7 @@ test('presence worker isolates schema/cleanup per database and hardens request e
     }
   };
   const wf = await worker.fetch(new Request('https://presence.test/presence', {
-    method: 'POST', headers: { origin: 'https://game.github.io' }, body: JSON.stringify({ id: 'write-fail-id' })
+    method: 'POST', headers: { origin: 'https://campbellohlsen.github.io' }, body: JSON.stringify({ id: 'write-fail-id' })
   }), { PRESENCE_DB: writeFail });
   assert.equal(wf.status, 503);
   assert.equal((await wf.json()).error, 'unavailable');
@@ -1079,7 +1104,7 @@ test('worker streams request bodies with a hard byte cap and cancels oversized u
   let pulls = 0, cancelled = 0, released = 0;
   const endless = {
     method: 'POST', url: 'https://presence.test/presence',
-    headers: new Headers({ origin: 'https://game.github.io' }),
+    headers: new Headers({ origin: 'https://campbellohlsen.github.io' }),
     body: {
       getReader() {
         return {

@@ -21,6 +21,8 @@ const CLEANUP_IDS_MAX = 500;
 const CLEANUP_CHUNK = 100;
 const RUN_ID_RE = /^[A-Za-z0-9-]{4,48}$/;
 const IP_LIMIT = 10;
+const PRESENCE_IP_LIMIT = 240;
+const OAUTH_START_LIMIT = 20;
 const IP_WINDOW_MS = 600000;
 const NAME_COOLDOWN_MS = 30000;
 const RATE_CLEANUP_MS = 60000;
@@ -47,7 +49,7 @@ const PURGE_UNSIGNED_RUNS_SQL = "DELETE FROM runs WHERE discord_id IS NULL OR TR
 const LIST_SIGNED_RUNS_SQL = "SELECT id, name, cls, cycle, diff, score, bosses, party, at, discord_id FROM runs WHERE discord_id IS NOT NULL AND TRIM(discord_id) <> '' ORDER BY score DESC, at DESC, id ASC LIMIT ?";
 const COUNT_SIGNED_RUNS_SQL = "SELECT COUNT(*) AS n FROM runs WHERE discord_id IS NOT NULL AND TRIM(discord_id) <> ''";
 const ALLOWED_ORIGINS = [
-  /^https:\/\/[a-z0-9-]+\.github\.io$/,
+  /^https:\/\/campbellohlsen\.github\.io$/,
   /^https:\/\/[a-z0-9-]+(\.[a-z0-9-]+)*\.freebuff\.site$/,
   /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/
 ];
@@ -703,16 +705,17 @@ function nameCooldownKey(name) {
  * resets only an expired, out-of-range or malformed row (never a live row at
  * the limit). `meta.changes` tells us whether this request won the slot.
  */
-async function consumeIpQuota(env, ip, now) {
+async function consumeIpQuota(env, ip, now, limit) {
   const db = env.PRESENCE_DB;
   const floor = now - IP_WINDOW_MS;
+  const cap = Number.isFinite(limit) ? limit : IP_LIMIT;
   const inc = await db.prepare(
     'INSERT INTO leaderboard_ips (ip, window_start, count) VALUES (?, ?, 1) ' +
     'ON CONFLICT(ip) DO UPDATE SET count = leaderboard_ips.count + 1 ' +
     'WHERE typeof(leaderboard_ips.window_start) = \'integer\' AND typeof(leaderboard_ips.count) = \'integer\' ' +
     'AND leaderboard_ips.window_start >= ? AND leaderboard_ips.window_start <= ? ' +
     'AND leaderboard_ips.count >= 0 AND leaderboard_ips.count < ?'
-  ).bind(ip, now, floor, now, IP_LIMIT).run();
+  ).bind(ip, now, floor, now, cap).run();
   if (inc && inc.meta && inc.meta.changes > 0) return true;
   const reset = await db.prepare(
     'INSERT INTO leaderboard_ips (ip, window_start, count) VALUES (?, ?, 1) ' +
@@ -767,7 +770,7 @@ async function cleanupRateTables(env, now) {
 
 /** Consume one IP slot and reserve the name; null means allowed. */
 async function leaderboardLimitError(request, env, run, now, existing, discordId) {
-  if (!(await consumeIpQuota(env, clientIp(request), now))) return { error: 'rate_limited', status: 429 };
+  if (!(await consumeIpQuota(env, clientIp(request), now, IP_LIMIT))) return { error: 'rate_limited', status: 429 };
   const row = existing === undefined ? await existingRunFor(env, run.id) : existing;
   const key = nameCooldownKey(run.name);
   if (!(await consumeNameSlot(env, key, now, sameRunUpdate(row, run, discordId)))) {
@@ -977,6 +980,8 @@ async function handleDiscordStart(request, env) {
   const nonce = url.searchParams.get('nonce') || '';
   if (!oauthOriginAllowed(origin) || !DISCORD_NONCE_RE.test(nonce)) return json({ error: 'bad_request' }, 400);
   const now = Date.now();
+  await cleanupRateTables(env, now);
+  if (!(await consumeIpQuota(env, 'oauth:' + clientIp(request), now, OAUTH_START_LIMIT))) return json({ error: 'rate_limited' }, 429);
   await purgeExpiredOAuth(env, now);
   const state = randomToken(32);
   const verifier = randomToken(48);
@@ -1293,6 +1298,15 @@ async function handleLeaderboardCleanup(request, env) {
   return json({ ok: true, deleted, count: await countRuns(env) });
 }
 
+async function writePresence(env, id, leave, now) {
+  if (leave) {
+    await env.PRESENCE_DB.prepare('DELETE FROM presence WHERE id = ?').bind(id).run();
+    return;
+  }
+  await env.PRESENCE_DB.prepare(
+    'INSERT INTO presence (id, last_seen) VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET last_seen = excluded.last_seen'
+  ).bind(id, now).run();
+}
 async function handlePresence(request, env) {
   const now = Date.now();
   if (request.method === 'GET') {
@@ -1309,14 +1323,9 @@ async function handlePresence(request, env) {
   const parsed = parsePresenceBody(read.raw);
   if (parsed.error) return json({ error: parsed.error }, parsed.status);
   const { data, id } = parsed;
-
-  if (data.leave === true) {
-    await env.PRESENCE_DB.prepare('DELETE FROM presence WHERE id = ?').bind(id).run();
-  } else {
-    await env.PRESENCE_DB.prepare(
-      'INSERT INTO presence (id, last_seen) VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET last_seen = excluded.last_seen'
-    ).bind(id, now).run();
-  }
+  await cleanupRateTables(env, now);
+  if (!(await consumeIpQuota(env, 'presence:' + clientIp(request), now, PRESENCE_IP_LIMIT))) return json({ error: 'rate_limited' }, 429);
+  await writePresence(env, id, data.leave === true, now);
   return json({ count: await liveCount(env, now), ttlMs: TTL_MS });
 }
 
@@ -1330,7 +1339,7 @@ export const __test = {
   declaredTooLarge, countRuns, clientIp, leaderboardLimitError, cleanupRateTables,
   constantTimeEqual, cleanupAuthorized, cleanupIdsList, parseCleanupBody, deleteRunsByIds, handleLeaderboardCleanup,
   LEADERBOARD_MAX, RUN_BODY_MAX, CLEANUP_BODY_MAX, CLEANUP_IDS_MAX, CLEANUP_CHUNK,
-  IP_LIMIT, IP_WINDOW_MS, NAME_COOLDOWN_MS, RATE_CLEANUP_MS,
+  IP_LIMIT, PRESENCE_IP_LIMIT, OAUTH_START_LIMIT, IP_WINDOW_MS, NAME_COOLDOWN_MS, RATE_CLEANUP_MS,
   discordConfigured, discordRedirectUri, pkceChallenge, popupResultPage, authErrorPage, cleanPopupPayload, cleanPopupNonce, cleanPopupCode, cleanRunName, parseDiscordSessionBody,
   cleanDiscordUsername, handleDiscordStart, handleDiscordCallback, handleDiscordSession,
   signDiscordSession, verifyDiscordSession, bearerToken,

@@ -311,6 +311,7 @@
     if (!g) {
       g = c.createRadialGradient(0, 0, 1, 0, 0, vr * 2.5);
       g.addColorStop(0, rgba(col, .4)); g.addColorStop(1, rgba(col, 0));
+      if (cache.size >= 64) cache.delete(cache.keys().next().value);
       cache.set(key, g);
     }
     return g;

@@ -1725,7 +1725,7 @@
   }
   function saveFieldsDamaged(s) {
     const specs = [
-      ['cycle', 'number'], ['highestBoss', 'number'], ['bestScore', 'number'],
+      ['cycle', 'number'], ['highestBoss', 'number'], ['wave', 'number'], ['bestScore', 'number'],
       ['musicVol', 'number'], ['sfxVol', 'number'],
       ['upgrades', 'array'], ['boonsSeen', 'array'], ['boonsPicked', 'array'], ['surges', 'array'],
       ['class', 'string'], ['difficulty', 'string'], ['name', 'string'], ['discordId', 'string'],

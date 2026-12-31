@@ -499,7 +499,7 @@
           <button class="btn btn-secondary" id="sagaBtn" type="button"><svg class="btn-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 4h14v16H5zM8 8h8M8 12h8M8 16h5"/></svg><span class="btn-label">YOUR SAGA</span></button>
           <button class="btn btn-secondary" id="quitBtn" type="button"><svg class="btn-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M10 4H5v16h5M14 8l4 4-4 4M8 12h10"/></svg><span class="btn-label" id="quitBtnLabel">QUIT RUN</span></button>
         </div>
-        <div class="quit-confirm hidden" id="quitConfirm" role="alertdialog" aria-label="Quit run confirmation">
+        <div class="quit-confirm hidden" id="quitConfirm" role="alertdialog" aria-modal="true" aria-label="Quit run confirmation">
           <div class="quit-title">ABANDON THE SAGA?</div>
           <div class="quit-text">You will return to the main menu and this run ends. Progress resets: cycle 1, boons cleared. Your name, class and difficulty stay.</div>
           <div class="quit-actions">
@@ -512,12 +512,12 @@
     </section>
 
     <!-- Round 23: read-only YOUR SAGA board (pause -> Your Saga). -->
-    <section class="screen hidden" id="saga" aria-label="Your Saga">
+    <section class="screen hidden" id="saga" role="dialog" aria-modal="true" aria-labelledby="sagaTitle" aria-label="Your Saga">
       <div class="saga-wrap">
         <header class="saga-head">
           <div class="saga-head-left">
             <div class="saga-kicker">PAUSE · YOUR SAGA</div>
-            <h2 class="saga-title">YOUR SAGA</h2>
+            <h2 class="saga-title" id="sagaTitle">YOUR SAGA</h2>
             <div class="saga-sub" id="sagaSub"></div>
           </div>
           <div class="saga-head-right" id="sagaChips"></div>

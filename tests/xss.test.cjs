@@ -77,6 +77,8 @@ function makeOAuthDb() {
       bind(...values) { return stmt(sql, values); },
       async run() {
         if (/^(?:CREATE (?:TABLE|INDEX)|ALTER TABLE)/.test(sql)) return {};
+        if (/^INSERT INTO leaderboard_ips /.test(sql)) return { meta: { changes: 1 } };
+        if (/^DELETE FROM leaderboard_(ips|names) /.test(sql)) return { meta: { changes: 0 } };
         if (sql === "DELETE FROM runs WHERE discord_id IS NULL OR TRIM(discord_id) = ''") return { meta: { changes: 0 } };
         if (sql === 'DELETE FROM discord_oauth_states WHERE expires_at < ?') {
           let changes = 0;

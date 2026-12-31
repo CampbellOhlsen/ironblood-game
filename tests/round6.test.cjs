@@ -309,7 +309,7 @@ test('round 6: keyboard, focus, screen-reader and reduced-motion fixes are wired
   assert.match(css, /@media \(prefers-reduced-motion: reduce\)\s*\{\s*\*, \*::before, \*::after\s*\{[^}]*animation: none !important/);
 
   assert.match(functionSource('blockHeldLocal'), /input\.keys\.has\('KeyB'\)/);
-  assert.equal((game.match(/bindRadioGroupArrows\((classCardsEl|diffButtonsEl|joinClassCardsEl|lobbyClassCardsEl),/g) || []).length, 4);
+  assert.equal((game.match(/bindRadioGroupArrows\((modeCardsEl|classCardsEl|diffButtonsEl|joinClassCardsEl|lobbyClassCardsEl),/g) || []).length, 5);
   assert.match(functionSource('handleButtonPauseKey'), /isPauseKey\(e\.code\)/);
   assert.match(functionSource('pauseHostGame'), /resumeBtn\.focus\(\)/);
   assert.match(functionSource('openGuestLocalPause'), /resumeBtn\.focus\(\)/);

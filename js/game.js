@@ -1451,7 +1451,7 @@ function loadRuns() {
     const raw = localStorage.getItem(RUNS_KEY);
     if (raw) {
       const arr = JSON.parse(raw);
-      if (Array.isArray(arr)) out = arr.map(cleanRun).filter(Boolean);
+      if (Array.isArray(arr)) out = arr.slice(0, RUNS_MAX * 8).map(cleanRun).filter(Boolean);
     }
   } catch (e) { out = []; }
   return sortRuns(out).slice(0, RUNS_MAX);
@@ -8961,11 +8961,17 @@ function markControlsSeen() {
 }
 function hideControlsIntro(mark) {
   if (!controlsIntroEl) return;
+  const back = controlsIntroEl._ibReturnFocus;
+  const active = typeof document !== 'undefined' ? document.activeElement : null;
+  const inside = !!(active && controlsIntroEl.contains(active));
   controlsIntroEl.classList.add('hidden');
+  controlsIntroEl._ibReturnFocus = null;
   if (mark) markControlsSeen();
+  if (inside && back) { try { back.focus(); } catch (err) { /* ignore */ } }
 }
 function showControlsIntroIfNeeded() {
   if (!controlsIntroEl || save.controlsShown) return false;
+  controlsIntroEl._ibReturnFocus = (typeof soloModeBtn !== 'undefined' && soloModeBtn) ? soloModeBtn : null;
   controlsIntroEl.classList.remove('hidden');
   if (controlsDismissBtn) { try { controlsDismissBtn.focus(); } catch (err) { /* ignore */ } }
   return true;
@@ -8973,6 +8979,7 @@ function showControlsIntroIfNeeded() {
 function onControlsDismissClick() { hideControlsIntro(true); }
 function openHowToFight() {
   if (!controlsIntroEl) return;
+  controlsIntroEl._ibReturnFocus = (typeof howToFightBtn !== 'undefined' && howToFightBtn) ? howToFightBtn : null;
   controlsIntroEl.classList.remove('hidden');
   if (controlsDismissBtn) { try { controlsDismissBtn.focus(); } catch (err) { /* ignore */ } }
 }
@@ -8984,6 +8991,11 @@ function onMenuBackClick() {
   setMenuStatus('', '');
   focusEl(soloModeBtn);
 }
+function focusMenuSetupStart() {
+  const target = classCardsEl && classCardsEl.querySelector ? classCardsEl.querySelector('.class-card.on:not([disabled])') : null;
+  const fallback = target || menuBackBtn;
+  if (fallback) { try { fallback.focus(); } catch (err) { /* ignore */ } }
+}
 function onMenuModeClick(e) {
   const card = e.target && e.target.closest ? e.target.closest('[data-menu-mode]') : null;
   if (!card || game.state !== 'menu') return;
@@ -8992,6 +9004,11 @@ function onMenuModeClick(e) {
   menuMode = mode;
   syncMenuModeUi();
   setMenuStatus('', '');
+  if (typeof focusMenuSetupStart === 'function') focusMenuSetupStart();
+}
+function selectMenuModeCard(card) {
+  if (!card) return;
+  onMenuModeClick({ target: { closest: () => card } });
 }
 function setModeBtn(el, on) {
   if (!el) return;
@@ -9921,7 +9938,7 @@ function resetPvpRoundState() {
   game.stageActive = false; game.stageTotal = 0; game.stageKilled = 0; game.stageClearT = 0; game.stageWave = 0;
   game.stageRespawnsLeft = 0; game.stageScheduledLeft = 0; game.stageSpawnT = 0; game.stageSpawnSeq = 0;
   game.banner = null; game.bannerQueue = [];
-  enemies = []; boss = null; pickups = []; particles = []; projectiles = []; telegraphs = []; rings = []; texts = []; afterimages = []; netFx = []; bursts = []; clearBlood();
+  enemies = []; boss = null; pickups = []; particles = []; projectiles = []; telegraphs = []; rings = []; texts = []; afterimages = []; netFx = []; bursts = []; elementPatches = []; surgeQueue = []; if (typeof clearPassiveEffects === 'function') clearPassiveEffects(); clearBlood();
   game.damage = emptyBoard(); game.fightDamage = emptyBoard(); game.fightBoard = null;
 }
 function pvpSpawnSpot(p, i) {
@@ -12368,10 +12385,16 @@ function restoreAfterSaga() {
   const card = pauseEl.querySelector('.pause-card');
   if (card && (card.classList.contains('guest') || card.classList.contains('local-pause'))) closeGuestLocalPause(card);
 }
+function focusPauseAfterSaga() {
+  if (game.state !== 'paused' || !pauseEl || pauseEl.classList.contains('hidden')) return;
+  const target = quitBtn && !quitBtn.classList.contains('hidden') ? quitBtn : (sagaBtn || resumeBtn);
+  if (target) { try { target.focus(); } catch (err) { /* ignore */ } }
+}
 function closeSagaBoard() {
   if (sagaEl) sagaEl.classList.add('hidden');
   releasePauseFocus();
   restoreAfterSaga();
+  focusPauseAfterSaga();
 }
 function handleSagaKey(e) {
   if (!sagaBoardOpen()) return false;
@@ -12819,8 +12842,10 @@ function onGlassClickCapture(e) {
   e.preventDefault(); e.stopPropagation();
   target.click();
 }
+function clearGlassTouchTargets() { glassTouchTargets.clear(); }
 function bindGlassHitRouting() {
   document.addEventListener('click', onGlassClickCapture, true);
+  window.addEventListener('blur', clearGlassTouchTargets);
   const types = ['pointerdown', 'pointermove', 'pointerup', 'pointercancel'];
   for (const type of types) document.addEventListener(type, onGlassPointerCapture, true);
 }
@@ -13224,6 +13249,7 @@ function bindMenuOverlayButtons() {
 }
 function bindMenuSetupControls() {
   if (diffButtonsEl) diffButtonsEl.addEventListener('click', onDiffButtonsClick);
+  bindRadioGroupArrows(modeCardsEl, selectMenuModeCard);
   bindRadioGroupArrows(classCardsEl, selectClassCard);
   bindRadioGroupArrows(diffButtonsEl, selectDiffCard);
   if (practiceChipsEl) practiceChipsEl.addEventListener('click', onPracticeChipsClick);

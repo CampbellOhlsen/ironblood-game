@@ -116,15 +116,22 @@
      LIGHT + MATERIAL HELPERS — shared shading for every model
      ============================================================ */
   // Mix a hex colour toward warm white (k > 0) or deep shadow (k < 0).
+  const toneCache = new Map();
   function tone(hex, k) {
     if (!hex || hex[0] !== '#') return hex;
+    const key = hex + '|' + k;
+    const hit = toneCache.get(key);
+    if (hit !== undefined) return hit;
     let h = hex.slice(1);
     if (h.length === 3) h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2];
     const n = parseInt(h, 16);
     const r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255;
     const t = k < 0 ? [10, 7, 6] : [255, 244, 224];
     const a = Math.min(1, Math.abs(k));
-    return `rgb(${Math.round(r + (t[0] - r) * a)},${Math.round(g + (t[1] - g) * a)},${Math.round(b + (t[2] - b) * a)})`;
+    const out = `rgb(${Math.round(r + (t[0] - r) * a)},${Math.round(g + (t[1] - g) * a)},${Math.round(b + (t[2] - b) * a)})`;
+    if (toneCache.size >= 512) toneCache.clear();
+    toneCache.set(key, out);
+    return out;
   }
   // Linear material gradient: lit at (x0,y0), shaded toward (x1,y1).
   function lgrad(c, x0, y0, x1, y1, hex, hi, lo) {

@@ -8057,7 +8057,7 @@ body.glass-on .glass-frame::after {
   #saga .saga-bond-eff { font-size: 9px; }
   #saga .saga-bond-next { font-size: 8px; }
   #saga .saga-res-foot { font-size: 8px; }
-  #saga .saga-close { font-size: 10px; padding: 1px 6px; letter-spacing: .12em; }
+  #saga .saga-close { display: inline-flex; align-items: center; justify-content: center; min-width: 40px; min-height: 40px; font-size: 10px; padding: 1px 6px; letter-spacing: .12em; }
 }
 
 /* ============================================================

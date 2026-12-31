@@ -151,14 +151,17 @@ https://ironblood-presence-qga9kt.freebuff.site/auth/discord/callback
 | Worker secret | `LEADERBOARD_ADMIN_TOKEN` | long random admin secret for cleanup |
 | Game config | `CLIENT_ID` in `js/discord.js` | `1587314860222324758` |
 
-**Production status (2026-12-30, round 20):** `presence/worker.js` (58,222
-bytes, SHA-256
-`68507bae663dd35d405ee05b492bbb899b3cf399f7b1009f0a823c8d2f1d35b6`),
-`presence/schema.sql` (1,482 bytes, SHA-256
+**Production status (2026-12-31, round 3 audit):** the local
+`presence/worker.js` source (59,973 bytes, SHA-256
+`036c47c8cd71c011cfe84b916bab0bf8cb94fb5a110d4f0d8f1f2d0b20fd8ed1`) adds the
+exact GitHub Pages origin allowlist and per-IP limits for OAuth starts and
+presence writes; production still runs the earlier 56,237-byte build, SHA-256
+`a6ccda2bdd0f397b3593e3d58730804e3d82b9e62dd34bd08fa038641057d7e0`, until the
+owner redeploys the Worker. `presence/schema.sql` (1,482 bytes, SHA-256
 `11719bb89f5c32219630a4b728a7019c440fd486eea8340ccc2e124a2cb4e06f`) and
 `presence/manifest.json` (153 bytes, SHA-256
 `fe16b247f5c4312c34f4d4acf85fbb2629332a7bf76d7a8bba38b50b1375607d`) are
-deployed to the **production** environment and published. The production D1
+published with the production environment. The production D1
 database `PRESENCE_DB` holds the signed runs; the known audit/soak rows were
 removed with `presence/cleanup-round8.json` and unsigned rows were purged
 during schema setup. `GET /leaderboard` returns the signed runs (limit 500).
@@ -169,7 +172,7 @@ for an unlisted origin on `/auth/discord/session`, returns 400 `invalid_code`
 for an unknown code from the game origin, and refuses unverified leaderboard
 posts with 401 `discord_sign_in_required`.
 
-The audit round 2 Worker mirrors `Core.stageWaveSpec` exactly (opening,
+The audit round 3 Worker mirrors `Core.stageWaveSpec` exactly (opening,
 fixed totals, replacement quota, timed reinforcements, ranged count, spawn
 gap and wave multipliers) for score caps and co-op party damage ranges.
 Round 20 extends the mirror with the boss index: `waveBoss` clamps 0..9,
