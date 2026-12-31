@@ -797,6 +797,10 @@ source-only Worker OAuth).
 
 - **Queue reset contract (`js/game.js`):** `enterEndState()` clears `game.pendingStageWave` and the arena entrance (`arenaIntroActive`, `arenaIntroT`) so a death during the entrance cannot leave a queued save wave or overlay behind; `resetPvpRoundState()` clears the same fields when a duel round starts. `tests/audit-round12.test.cjs` (4 tests) covers these resets, single-use saved wave resume, fresh/boss/co-op/practice starts, and pause/quit behavior.
 
+## Audit round 13
+
+- **Pause/end frame contract (`js/game.js`):** `hostFrameSimulation(dt)` only accumulates fixed-step time while `game.state === 'playing'`; paused, menu, upgrade and ended frames reset `acc = 0` and skip `updateGame`, so resuming or starting a run cannot run five catch-up steps into boss timers, burn/chill timers or status effects. Playing frames keep the five-step cap, and playing/paused/ended frames still call `syncHud()`. `tests/audit-round13.test.cjs` (3 tests) covers this contract plus touch joystick pointer ownership (the joystick only accepts moves from the owning pointer and ignores a second pointer down).
+
 ## Pixel mockup pass (2026-12-31)
 
 - **Shared grid helpers (`js/art.js`, `IB.Draw`):** `floorSquash()` returns the one floor-plane axis (GYS 0.62); `floorPoint`, `floorEllipse`, `bayer4`, `snapPx` and `pixelateEffect` (quarter-scale offscreen surface, 5 alpha levels through a 4x4 Bayer matrix, smoothing off) back every ground marker, telegraph, ring, zone/rune ring, shadow, aura, breath cone, projectile and element patch. Zone and rune rings keep the explicit 0.40 squash; pickups keep the spec 13x5 2 px shadow.

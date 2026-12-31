@@ -14322,13 +14322,20 @@ function guestFrameSimulation(dt) {
   }
 }
 function hostFrameSimulation(dt) {
-  acc += dt;
-  let steps = 0;
-  while (acc >= STEP && steps < 5) {
-    acc -= STEP; steps++;
-    if (game.state === 'playing') updateGame(STEP);
+  // Paused, menu, upgrade and end screens do not simulate. Drop any leftover
+  // time so resuming or starting a run cannot burst catch-up steps into the
+  // boss timers and status effects.
+  if (game.state !== 'playing') {
+    acc = 0;
+  } else {
+    acc += dt;
+    let steps = 0;
+    while (acc >= STEP && steps < 5) {
+      acc -= STEP; steps++;
+      updateGame(STEP);
+    }
+    if (steps === 5) acc = 0;
   }
-  if (steps === 5) acc = 0;
   if (game.state === 'playing' || game.state === 'paused' || game.state === 'ended') syncHud();
 }
 function updateFrameSimulation(dt) {

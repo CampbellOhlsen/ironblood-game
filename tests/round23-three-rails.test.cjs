@@ -310,7 +310,7 @@ test('Combo Surge bursts use the approved table values, banner and modest flash/
   assert.match(earth, /dealElementDamage\(p, en\.t, en\.boss, 15\)/);
   assert.match(earth, /pushFoeFromPoint\(p, en\.t, 140\)/);
   assert.match(earth, /staggerSurgeFoe\(en, \.8\)/);
-  assert.doesNotMatch(earth, /if \(!en\.boss\)/, 'Earthshock staggers bosses as well as regular foes');
+  assert.doesNotMatch(earth, /\bstaggerFoe\(/, 'Earthshock staggers through staggerSurgeFoe so bosses stay immune');
   const tempest = sec('tempest', 'quagmire');
   assert.match(tempest, /livingStormFoes\(p\.x, p\.y\)\.slice\(0, 6\)/);
   assert.match(tempest, /dealElementDamage\(p, en\.t, en\.boss, 18\)/);

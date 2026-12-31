@@ -715,6 +715,12 @@ Round-10 helpers: `clearPlayerHeldInput()`, `clearPartyHeldInput()`,
 `flushPendingNameSave()` and `onPageShow()`; `guestSendInput()` accepts the
 `cancel` flag and `hostHandleInput()` clears a cancelled guest without
 attacking.
+Round-13 helpers: `hostFrameSimulation(dt)` runs fixed 1/60 s host steps only
+while `game.state === 'playing'`, resets its accumulator on menu, upgrade,
+paused and ended frames, caps a playing frame at five steps, and syncs the HUD
+on playing, paused and ended frames; `joyStart`/`joyMove`/`joyEnd` keep the
+first joystick pointer as the only owner (stray moves, a second pointer down
+and moves after release are ignored).
 Round-3 helpers: `soloRunLockAvailable()`, `soloRunLockNeeded()`, `showSoloRunLockBusy()`, `beginHeldSoloRun(resolve, start)`, `modalDialogEl()`, `modalFocusableItems(dialog)`, `modalTabTarget(dialog, active, items, backwards)` and `handleModalTabKey(e)` (the first `KEY_GUARDS` entry; it traps Tab and Shift+Tab inside `controlsIntro`, `quitConfirm` and `endRunConfirm`). `js/discord.js` adds `REDEEM_TIMEOUT_MS` (8000), `redeemRequestInit()`, `redeemResponseOk()`, `redeemPayloadOk()` and `redeemWithTimeout()`. Worker and Discord username cleaning strip the same bidi/zero-width ranges as `Core.cleanPlayerName`.
 Each has a one-line JSDoc block. The 2026-12-28 audit round 2 split the
 remaining high-decision functions into named internal helpers (for example
