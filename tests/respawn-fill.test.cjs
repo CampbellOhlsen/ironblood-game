@@ -70,41 +70,42 @@ function checkSafe(enemies, players, arena, label) {
   }
 }
 
-test('respawn fill: cap 10 with 10 left spawns all 10 at once; one kill keeps 10 alive', () => {
+test('respawn fill: cap 8 with 8 left spawns all 8 at once; one kill keeps 8 alive', () => {
   const { g, w } = fillHarness();
   const cap = Core.stageLiveCap(2);
-  assert.equal(cap, 10, 'boss 3 live cap is 10');
+  assert.equal(cap, 8, 'boss 3 live cap is 8');
   g.stageScheduledLeft = 0;
-  g.stageRespawnsLeft = 10;
+  g.stageRespawnsLeft = cap;
   w.enemies = [];
   w.stageSpawnTick(0.016);
-  assert.equal(w.enemies.length, 10, 'all 10 free slots fill on the same tick');
-  assert.equal(g.stageRespawnsLeft, 0, 'the 10 reserve enemies are spent');
+  assert.equal(w.enemies.length, cap, 'all 8 free slots fill on the same tick');
+  assert.equal(g.stageRespawnsLeft, 0, 'the 8 reserve enemies are spent');
 
-  // Now 10 alive with reserve left: one kill puts one replacement on the field.
-  g.stageRespawnsLeft = 10;
+  // Now 8 alive with reserve left: one kill puts one replacement on the field.
+  g.stageRespawnsLeft = cap;
   const before = w.enemies.length;
   w.enemies.shift(); // one kill
-  assert.equal(w.enemies.length, 9, 'one kill leaves 9 alive');
+  assert.equal(w.enemies.length, cap - 1, 'one kill leaves 7 alive');
   w.stageSpawnTick(0.016);
-  assert.equal(w.enemies.length, 10, 'one kill refills to 10 on the next tick');
-  assert.equal(w.enemies.length, before, '10 alive stays 10 alive');
-  assert.equal(g.stageRespawnsLeft, 9, 'exactly one replacement is spent');
+  assert.equal(w.enemies.length, cap, 'one kill refills to 8 on the next tick');
+  assert.equal(w.enemies.length, before, '8 alive stays 8 alive');
+  assert.equal(g.stageRespawnsLeft, cap - 1, 'exactly one replacement is spent');
 });
 
 test('respawn fill: a burst of 3 kills refills all 3 slots at once', () => {
   const { g, w } = fillHarness();
+  const cap = Core.stageLiveCap(2);
   g.stageScheduledLeft = 0;
-  g.stageRespawnsLeft = 10;
+  g.stageRespawnsLeft = cap;
   w.enemies = [];
   w.stageSpawnTick(0.016);
-  assert.equal(w.enemies.length, 10);
-  g.stageRespawnsLeft = 10; // reserve still available
+  assert.equal(w.enemies.length, cap);
+  g.stageRespawnsLeft = cap; // reserve still available
   w.enemies.splice(0, 3); // three kills at once
-  assert.equal(w.enemies.length, 7);
+  assert.equal(w.enemies.length, cap - 3);
   w.updateStage(0.016);
-  assert.equal(w.enemies.length, 10, 'all three free slots refill in one tick');
-  assert.equal(g.stageRespawnsLeft, 7, 'three replacements spent');
+  assert.equal(w.enemies.length, cap, 'all three free slots refill in one tick');
+  assert.equal(g.stageRespawnsLeft, cap - 3, 'three replacements spent');
 });
 
 test('respawn fill: wave starts full to the live cap and keeps every free slot filled', () => {
@@ -112,15 +113,16 @@ test('respawn fill: wave starts full to the live cap and keeps every free slot f
   w.spawnStageEnemies(2, 0);
   const spec = Core.stageWaveSpec(1, 1, 0, 2);
   assert.equal(w.enemies.length, spec.count, 'opening group spawns first');
-  assert.ok(w.enemies.length < 10);
+  const cap = Core.stageLiveCap(2);
+  assert.ok(w.enemies.length < cap);
   w.updateStage(0.016);
-  assert.equal(w.enemies.length, 10, 'wave start fills straight to the live cap');
-  assert.equal(g.stageTotal, spec.count + (10 - spec.count), 'only spawned reserve counts');
+  assert.equal(w.enemies.length, cap, 'wave start fills straight to the live cap');
+  assert.equal(g.stageTotal, spec.count + (cap - spec.count), 'only spawned reserve counts');
   checkSafe(w.enemies, players, ARENA, 'start fill');
   // Kill 3 and refill: safety still holds for every new foe.
   w.enemies.splice(0, 3);
   w.updateStage(0.016);
-  assert.equal(w.enemies.length, 10, 'multi-kill refills to the cap');
+  assert.equal(w.enemies.length, cap, 'multi-kill refills to the cap');
   checkSafe(w.enemies, players, ARENA, 'after multi-kill');
   // A guest and PvP mode never fill.
   for (const blocked of [{ netMode: 'guest' }, { pvp: true }]) {
@@ -137,7 +139,7 @@ test('respawn fill: wave clears only when reserve is spent and no enemies are al
   const { g, w, ended } = fillHarness();
   const cap = Core.stageLiveCap(2);
   g.stageScheduledLeft = 0;
-  g.stageRespawnsLeft = 12;
+  g.stageRespawnsLeft = cap + 2;
   w.enemies = [];
   w.stageSpawnTick(0.016);
   assert.equal(w.enemies.length, cap, 'arena full');

@@ -99,7 +99,7 @@ test('non-boss waves have a higher fixed total that ramps across waves and the r
       for (let wave = 0; wave <= 2; wave++) {
         const spec = Core.stageWaveSpec(cycle, party, wave);
         assert.ok(spec.count >= 3 && spec.count <= 6);
-        assert.ok(spec.respawnCap >= 7 && spec.respawnCap <= 12, 'replacement cap is capped at 12');
+        assert.ok(spec.respawnCap >= 7 && spec.respawnCap <= spec.total - spec.count, 'replacement cap fits the wave total');
         assert.ok(spec.scheduled >= 0);
         assert.equal(spec.total, spec.count + spec.respawnCap + spec.scheduled);
         assert.ok(spec.total <= 32, 'fixed total stops at 32');
@@ -111,7 +111,7 @@ test('non-boss waves have a higher fixed total that ramps across waves and the r
   assert.ok(Core.stageWaveTotal(1, 1, 0) < Core.stageWaveTotal(4, 1, 0), 'cycle ramp adds enemies');
   assert.ok(Core.stageWaveTotal(4, 1, 0) < Core.stageWaveTotal(7, 1, 0), 'later cycles keep ramping');
   assert.equal(Core.stageWaveTotal(9, 4, 2), 32, 'late four-player final wave hits the total cap');
-  assert.equal(Core.stageWaveRespawns(9, 4, 2), 12, 'late four-player final wave hits the replacement cap');
+  assert.equal(Core.stageWaveRespawns(9, 4, 2), 13, 'late four-player final wave hits the replacement cap');
   assert.equal(Core.stageWaveRespawns(6, 4, 1), 12, 'cap reached before the final wave with a full party');
 });
 

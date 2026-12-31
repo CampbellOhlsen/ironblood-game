@@ -177,8 +177,8 @@ fixed totals, replacement quota, timed reinforcements, ranged count, spawn
 gap and wave multipliers) for score caps and co-op party damage ranges.
 Round 20 extends the mirror with the boss index: `waveBoss` clamps 0..9,
 `waveLiveCap` is `min(15, 6 + boss)`, the opening adds `floor(boss/2)` under
-the live cap, and the total adds `boss` outside the 32 base cap (so every boss strictly raises each wave total); preview and
-production were redeployed and published on 2026-12-30.
+the live cap, the total is `min(32, base + boss)` (one extra enemy per defeated boss, capped at 32) and replacements are `min(total − opening, 7 + extra + boss)`; preview and
+production were redeployed and published on 2026-12-30. Round 22 synced the local Worker source to these rules (production Worker was not redeployed).
 `scoreCapValue` is the crit-free base cap (checked against the 1e9 clamp for
 `cycle_too_high`); `runScoreCap` applies the critical/double-hit ceiling
 `critCapMul(picks) = 1.5 × (3 + 0.5 × max(0, picks − 5))` before the 1%

@@ -190,13 +190,13 @@ test('blood drop counts are reduced and the player blood palette is lighter than
   assert.ok(avg(Array.from(ap).slice(1)) > avg(Array.from(af).slice(1)), 'player splat marks are lighter than enemy marks');
 });
 
-test('exponential wave totals: 1.25x per boss, caps hold, co-op and cycle scaling work, every wave ends', () => {
+test('linear wave totals: +1 foe per boss, 32 cap holds, co-op and cycle scaling work, every wave ends', () => {
   assert.equal(Core.stageWaveTotal(1, 1, 0, 0), 12, 'boss 1 normal wave total');
-  assert.equal(Core.stageWaveTotal(1, 1, 0, 9), 89, 'boss 10 normal wave total');
+  assert.equal(Core.stageWaveTotal(1, 1, 0, 9), 21, 'boss 10 normal wave total');
   for (let wave = 0; wave <= 2; wave++) {
     const base = Math.min(32, 12 + wave * 4);
     for (let b = 0; b < 10; b++) {
-      assert.equal(Core.stageWaveSpec(1, 1, wave, b).total, Math.round(base * Math.pow(1.25, b)), 'solo cycle 1 exponential total');
+      assert.equal(Core.stageWaveSpec(1, 1, wave, b).total, Math.min(32, base + b), 'solo cycle 1 linear total');
     }
   }
   // The spread stays: wave 0 < wave 1 < wave 2 at every boss and party size.
@@ -207,9 +207,9 @@ test('exponential wave totals: 1.25x per boss, caps hold, co-op and cycle scalin
       assert.ok(t[1] - t[0] >= 1 && t[2] - t[1] >= 1);
     }
   }
-  // Live cap 6 -> 24, opening stays small, replacements rise with the boss.
-  assert.equal(Core.STAGE_LIVE_CAP_MAX, 24);
-  assert.deepEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map(b => Core.stageLiveCap(b)), [6, 8, 10, 12, 14, 16, 18, 20, 22, 24]);
+  // Live cap 6 -> 15, opening stays small, replacements rise with the boss.
+  assert.equal(Core.STAGE_LIVE_CAP_MAX, 15);
+  assert.deepEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map(b => Core.stageLiveCap(b)), [6, 7, 8, 9, 10, 11, 12, 13, 14, 15]);
   let prevGap = Infinity, prevResp = 0;
   for (let b = 0; b < 10; b++) {
     const s = Core.stageWaveSpec(1, 1, 0, b);
@@ -229,14 +229,14 @@ test('exponential wave totals: 1.25x per boss, caps hold, co-op and cycle scalin
     assert.ok(s4.liveCap === s1.liveCap && s4.count <= s4.liveCap);
   }
   assert.ok(Core.stageWaveSpec(2, 1, 0, 9).total > Core.stageWaveSpec(1, 1, 0, 9).total, 'later cycle raises totals');
-  assert.ok(Core.stageWaveSpec(1, 1, 0, 9).total <= 240, 'sane upper bound');
+  assert.ok(Core.stageWaveSpec(1, 1, 0, 9).total <= 32, 'sane upper bound');
   // Every wave ends: total = opening + replacements + scheduled, all bounded.
   for (let cyc = 1; cyc <= 30; cyc++) {
     for (let party = 1; party <= 4; party++) {
       for (let wave = 0; wave <= 2; wave++) {
         for (let b = 0; b < 10; b++) {
           const s = Core.stageWaveSpec(cyc, party, wave, b);
-          assert.ok(s.total <= 240 && s.count >= 3 && s.count <= s.liveCap);
+          assert.ok(s.total <= 32 && s.count >= 3 && s.count <= s.liveCap);
           assert.ok(s.respawnCap >= 0 && s.scheduled >= 0 && s.spawnGap >= .9);
           assert.equal(s.total, s.count + s.respawnCap + s.scheduled, 'wave parts add up');
           assert.ok(s.respawnCap <= Core.stageWaveRespawns(cyc, party, wave, b));
@@ -245,7 +245,7 @@ test('exponential wave totals: 1.25x per boss, caps hold, co-op and cycle scalin
       }
     }
   }
-  for (let b = 1; b < 10; b++) assert.ok(Core.stageWaveRespawns(1, 1, 0, b) > Core.stageWaveRespawns(1, 1, 0, b - 1), 'replacement quota grows');
+  for (let b = 1; b < 10; b++) assert.ok(Core.stageWaveRespawns(1, 1, 0, b) >= Core.stageWaveRespawns(1, 1, 0, b - 1), 'replacement quota never falls');
 });
 
 test('boss health and damage rise exponentially, cycle and party scaling stay on top, and gold upgrades grow', () => {

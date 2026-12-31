@@ -392,7 +392,7 @@ function waveBoss(value) {
   return Math.max(0, Math.min(9, Math.floor(Number(value) || 0)));
 }
 function waveLiveCap(bossIndex) {
-  return Math.min(24, 6 + waveBoss(bossIndex) * 2);
+  return Math.min(15, 6 + waveBoss(bossIndex));
 }
 function waveSpec(cycle, partySize, wave, bossIndex) {
   const cyc = waveInput(cycle), nP = waveInput(partySize), idx = waveIndex(wave), b = waveBoss(bossIndex);
@@ -400,8 +400,8 @@ function waveSpec(cycle, partySize, wave, bossIndex) {
   const count = Math.min(liveCap, 3 + idx + waveOpenExtra(nP, cyc) + Math.floor(b / 2));
   const ranged = Math.min(count - 1, (nP >= 3 || cyc >= 4) ? 2 : 1);
   const base = Math.min(32, 12 + idx * 4 + Math.min(10, (cyc - 1) * 2) + wavePartyBonus(nP));
-  const total = Math.min(240, Math.round(base * Math.pow(1.25, b)));
-  const respawns = Math.min(12 + b * 2, 7 + waveRespawnExtra(idx, nP, cyc) + b * 2);
+  const total = Math.min(32, base + b);
+  const respawns = Math.max(0, Math.min(total - count, 7 + waveRespawnExtra(idx, nP, cyc) + b));
   return { count, ranged, melee: count - ranged, respawns, total, scheduled: Math.max(0, total - count - respawns), hpMul: WAVE_HP_MUL[idx], liveCap, boss: b };
 }
 

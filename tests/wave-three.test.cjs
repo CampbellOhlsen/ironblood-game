@@ -56,7 +56,7 @@ test('three waves scale fairly for party size and later cycles with a capped res
         assert.equal(spec.wave, wave);
         assert.ok(spec.count >= 3 && spec.count <= 6, 'opening group capped at six spots');
         assert.ok(spec.rangedCount >= 1 && spec.rangedCount <= spec.count - 1);
-        assert.ok(respawns >= 7 && respawns <= 12, 'respawns capped at twelve');
+        assert.ok(respawns >= 7 && respawns <= spec.total - spec.count, 'respawns fit the wave total');
         assert.equal(spec.total, spec.count + respawns + spec.scheduled, 'fixed wave total');
         assert.ok(spec.total > spec.count && spec.total <= 32, 'finite wave total');
       }
@@ -82,7 +82,7 @@ test('three waves scale fairly for party size and later cycles with a capped res
   assert.equal(cyc3.hpMul, cyc1.hpMul, 'wave multipliers stay tied to the wave index');
   assert.ok(Core.stageWaveRespawns(3, 1, 0) > Core.stageWaveRespawns(1, 1, 0), 'later cycles add a replacement when below the cap');
   assert.ok(Core.stageWaveRespawns(6, 1, 1) > Core.stageWaveRespawns(3, 1, 1), 'the middle wave also gains a replacement later');
-  assert.equal(Core.stageWaveRespawns(9, 4, 2), 12, 'the final wave hits the twelve-respawn cap');
+  assert.equal(Core.stageWaveRespawns(9, 4, 2), 13, 'the final wave hits the replacement cap');
   for (let wave = 0; wave <= 2; wave++) {
     assert.ok(Core.stageWaveSpec(4, 4, wave).count <= 6);
     assert.ok(Core.stageWaveSpec(9, 4, wave).total <= 32);

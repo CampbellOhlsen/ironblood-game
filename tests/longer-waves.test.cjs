@@ -93,7 +93,7 @@ test('every solo wave uses a higher fixed total, staged arrivals and a higher re
         const respawns = Core.stageWaveRespawns(cycle, party, wave);
         assert.ok(spec.total > oldCount(cycle, party, wave) + oldRespawns(cycle, party, wave), 'fixed total beats older tuning');
         assert.ok(spec.count >= 3 && spec.count <= 6);
-        assert.ok(respawns >= 7 && respawns <= 12);
+        assert.ok(respawns >= 7 && respawns <= 13);
         assert.ok(spec.total >= spec.count + respawns && spec.total <= 32, 'wave ends under the fixed total cap');
         assert.equal(spec.total, spec.count + respawns + spec.scheduled);
         assert.equal(spec.respawnCap, respawns);
@@ -103,7 +103,7 @@ test('every solo wave uses a higher fixed total, staged arrivals and a higher re
   // Full party and late cycle sit on the new caps.
   assert.equal(Core.stageWaveSpec(9, 4, 2).total, 32);
   assert.equal(Core.stageWaveSpec(9, 4, 2).count, 6);
-  assert.equal(Core.stageWaveRespawns(9, 4, 2), 12);
+  assert.equal(Core.stageWaveRespawns(9, 4, 2), 13);
 });
 
 test('a full new wave spends every opening foe, timed reinforcement and replacement then ends, for all three waves', () => {

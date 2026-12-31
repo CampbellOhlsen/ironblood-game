@@ -309,15 +309,15 @@ test('enemy waves carry extra respawns with a cap and safe placement', () => {
     for (let party = 1; party <= 4; party++) {
       for (let wave = 0; wave <= 2; wave++) {
         const n = Core.stageWaveRespawns(cycle, party, wave);
-        assert.ok(n >= 7 && n <= 12, 'respawns capped at 12');
         const spec = Core.stageWaveSpec(cycle, party, wave);
+        assert.ok(n >= 7 && n <= spec.total - spec.count, 'respawns fit the wave total');
         assert.ok(spec.count <= 6 && spec.total <= 32, 'wave always ends under a finite cap');
         assert.equal(spec.total, spec.count + n + spec.scheduled);
       }
     }
   }
   assert.equal(Core.stageWaveRespawns(6, 4, 1), 12, 'highest bonuses hit the cap');
-  assert.equal(Core.stageWaveRespawns(9, 4, 2), 12, 'final wave respawns hit the same cap');
+  assert.equal(Core.stageWaveRespawns(9, 4, 2), 13, 'final wave respawns hit the replacement cap');
   let previous = 0;
   for (let wave = 0; wave <= 2; wave++) {
     const count = Core.stageWaveSpec(4, 2, wave).count;

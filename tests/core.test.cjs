@@ -1480,3 +1480,16 @@ test('round-3 edge branches: wraps, missing keys, fallbacks and cold FX plans st
     assert.ok(pool.common.indexOf(commonOnly[0]) !== -1);
   } finally { pool.own = originalOwn; }
 });
+
+test('round 22: clampToArenaFloor returns a point strictly inside the ellipse', () => {
+  const ARENA = { cx: 640, cy: 462, rx: 560, ry: 224 };
+  const at = C.clampToArenaFloor(ARENA.cx + ARENA.rx, ARENA.cy, 22, ARENA);
+  assert.equal(at.hit, true);
+  assert.ok(C.inArenaFloor(at.x, at.y, 22, ARENA));
+  const corner = C.clampToArenaFloor(ARENA.cx + ARENA.rx - 22, ARENA.cy + ARENA.ry - 22, 22, ARENA);
+  assert.equal(corner.hit, true);
+  assert.ok(C.inArenaFloor(corner.x, corner.y, 22, ARENA));
+  const inside = C.clampToArenaFloor(640, 462, 22, ARENA);
+  assert.equal(inside.hit, false);
+  assert.equal(inside.x, 640);
+});

@@ -389,10 +389,10 @@
   const STAGE_WAVES = 3;
   /** Live stage-foe cap before the first boss of a run. */
   const STAGE_LIVE_CAP = 6;
-  /** Live cap before the last (tenth) boss: two extra foes per defeated boss. */
-  const STAGE_LIVE_CAP_MAX = 24;
-  /** Upper bound for one wave total so even a late four-player final wave ends. */
-  const STAGE_WAVE_TOTAL_MAX = 240;
+  /** Hard live cap on screen at once: one extra foe per defeated boss, up to fifteen. */
+  const STAGE_LIVE_CAP_MAX = 15;
+  /** Hard cap for one wave total: one extra foe per defeated boss, capped at 32. */
+  const STAGE_WAVE_TOTAL_MAX = 32;
   /** Bosses in one saga run; each defeated boss raises the pre-boss wave size. */
   const STAGE_BOSS_MAX = 10;
 
@@ -402,12 +402,12 @@
 
   /**
    * Live arena cap for the waves before a boss. Boss 1 uses the base cap of
-   * six; every defeated boss raises the cap by two, up to twenty-four before boss 10.
+   * six; every defeated boss raises the cap by one, up to fifteen before boss 10.
    * @param {number} [bossIndex=0] zero-based boss order in the run (0..9)
    * @returns {number} maximum live stage foes at once
    */
   function stageLiveCap(bossIndex) {
-    return Math.min(STAGE_LIVE_CAP_MAX, STAGE_LIVE_CAP + stageBossIndex(bossIndex) * 2);
+    return Math.min(STAGE_LIVE_CAP_MAX, STAGE_LIVE_CAP + stageBossIndex(bossIndex));
   }
 
   /**
@@ -448,9 +448,9 @@
 
   /**
    * Fixed total enemies for one non-boss wave. The wave/party/cycle base is
-   * capped at 32 so every wave still ends. Every defeated boss multiplies that
-   * base by 1.25 so the count grows exponentially (boss 1 = 12, boss 10 = 89
-   * for a solo normal wave); the final total is bounded at 240.
+   * capped at 32, and every defeated boss adds exactly one enemy on top
+   * (boss 1 = 12..20, boss 10 = 21..29 for a solo first-cycle wave).
+   * The final total is capped at 32 so every wave still ends.
    * @param {number} cycle cycle number (1-based)
    * @param {number} partySize number of players
    * @param {number} [wave=0] 0 = normal, 1 = hard, 2 = final wave
@@ -463,8 +463,7 @@
     const idx = stageWaveIndex(wave);
     const partyBonus = (nP >= 2 ? 2 : 0) + (nP >= 4 ? 2 : 0);
     const base = Math.min(32, 12 + idx * 4 + stageWaveCycleBonus(cyc) + partyBonus);
-    const scaled = Math.round(base * Math.pow(1.25, stageBossIndex(bossIndex)));
-    return Math.min(STAGE_WAVE_TOTAL_MAX, scaled);
+    return Math.min(STAGE_WAVE_TOTAL_MAX, base + stageBossIndex(bossIndex));
   }
 
   function stageRangedCount(count, cyc, nP) {
@@ -474,12 +473,14 @@
   /**
    * Replacement cap for one stage wave. Every kill can trigger one planned
    * replacement until this quota is spent; the quota rises with the wave,
-   * party size, later cycles and the boss index (+2 per defeated boss).
+   * party size, later cycles and the boss index (+1 per defeated boss). It
+   * never exceeds the wave total minus its opening group, so a wave can
+   * never spawn past its planned total.
    * @param {number} cycle cycle number (1-based)
    * @param {number} partySize number of players
    * @param {number} [wave=0] 0 = normal, 1 = hard, 2 = final wave
    * @param {number} [bossIndex=0] zero-based boss order in the run (0..9)
-   * @returns {number} replacement count (boss 1 capped at 12, later bosses rise)
+   * @returns {number} replacement count
    */
   function stageWaveRespawns(cycle, partySize, wave, bossIndex) {
     const cyc = stageInputCount(cycle);
@@ -487,7 +488,8 @@
     const step = stageWaveIndex(wave);
     const b = stageBossIndex(bossIndex);
     const extra = (step >= 1 ? 1 : 0) + (step >= 2 ? 1 : 0) + (nP >= 2 ? 1 : 0) + (nP >= 4 ? 1 : 0) + (cyc >= 3 ? 1 : 0) + (cyc >= 6 ? 1 : 0);
-    return Math.min(12 + b * 2, 7 + extra + b * 2);
+    const room = stageWaveTotal(cyc, nP, step, b) - stageWaveOpening(cyc, nP, step, b);
+    return Math.min(room, 7 + extra + b);
   }
 
   /** Timed reinforcements left after the opening group and the replacement quota. */
@@ -1440,7 +1442,12 @@
     const rx = Math.max(1, a.rx - pad), ry = Math.max(1, a.ry - pad * .72);
     const nx = ((Number(x) || 0) - a.cx) / rx, ny = ((Number(y) || 0) - a.cy) / ry;
     const l = Math.hypot(nx, ny);
-    if (l > 1) return { x: a.cx + nx / l * rx, y: a.cy + ny / l * ry, hit: true };
+    if (l > 1) {
+      // Pull a hair inside (1e-9 of the radius) so rounding cannot leave the
+      // clamped point a few ulps outside inArenaFloor on the next frame.
+      const k = (1 - 1e-9) / l;
+      return { x: a.cx + nx * k * rx, y: a.cy + ny * k * ry, hit: true };
+    }
     return { x: Number(x) || 0, y: Number(y) || 0, hit: false };
   }
 

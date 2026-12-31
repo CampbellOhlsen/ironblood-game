@@ -1236,7 +1236,8 @@ function loadBest() {
   } catch (e) { return 0; }
 }
 function saveBest(v) {
-  try { localStorage.setItem('ironblood.best', String(v)); return true; } catch (e) { noteSaveFailure(); return false; }
+  const n = Math.max(0, Math.min(1e9, Math.floor(Number(v) || 0)));
+  try { localStorage.setItem('ironblood.best', String(n)); return true; } catch (e) { noteSaveFailure(); return false; }
 }
 
 /* ---- saga save: cycle, highest boss beaten, stacked boons ---- */
@@ -8350,7 +8351,11 @@ function bossArenaMargin(b) {
   return 58;
 }
 function idleBossSpeed(b) {
-  return b.speed * BOSS_SPEED_TUNE * (b.diffMoveMul || 1) * (b.phase === 2 ? 1.22 : 1) * (bossTfActive(b) ? BOSS_TRANSFORM_SPEED_MUL : 1) * (b.moveMul || 1);
+  // b.speedMul already holds the boss-order, cycle, boon and difficulty speed
+  // scaling (including BOSS_SPEED_TUNE). Use it so those steps really reach
+  // chase movement; the fallback keeps bare test bosses working.
+  const speedMul = b.speedMul || BOSS_SPEED_TUNE * (b.diffMoveMul || 1);
+  return b.speed * speedMul * (b.phase === 2 ? 1.22 : 1) * (bossTfActive(b) ? BOSS_TRANSFORM_SPEED_MUL : 1) * (b.moveMul || 1);
 }
 function regularBossMove(b, dt, dx, dy, d) {
   b.moveT += dt;
@@ -12234,7 +12239,13 @@ function applySnapPlayerIdentity(p, o, cls, pal, myId) {
 }
 function snapFallback(v, fb) { return v == null ? fb : v; }
 function applySnapPlayerMotion(p, o) {
-  p.x = clamp(finiteOr(o.x, snapFallback(p.x, 0)), 0, W); p.y = clamp(finiteOr(o.y, snapFallback(p.y, 0)), 0, H);
+  const sx = finiteOr(o.x, snapFallback(p.x, 0)), sy = finiteOr(o.y, snapFallback(p.y, 0));
+  // Keep synced players on the arena floor ellipse, never a host-sent corner
+  // outside it (the fallback keeps bare test contexts working).
+  if (Core && typeof Core.clampToArenaFloor === 'function' && typeof ARENA !== 'undefined') {
+    const pt = Core.clampToArenaFloor(sx, sy, 22, ARENA);
+    p.x = pt.x; p.y = pt.y;
+  } else { p.x = clamp(sx, 0, W); p.y = clamp(sy, 0, H); }
   p.knockX = finiteOr(o.kx, 0); p.knockY = finiteOr(o.ky, 0);
   p.hp = finiteOr(o.hp, p.hp); p.maxHp = Math.max(1, finiteOr(o.mhp, snapFallback(p.maxHp, 1)));
   p.aimAngle = finiteOr(o.aa, snapFallback(p.aimAngle, 0)); p.aimX = finiteOr(o.ax, snapFallback(p.aimX, 1)); p.aimY = finiteOr(o.ay, snapFallback(p.aimY, 0));
@@ -12908,8 +12919,8 @@ function guestMoveLocal(lp, dt) {
   if (!guestCanMoveLocal(lp)) return;
   const mv = getMoveInput();
   const sp = PLAYER_SPEED * Math.max(.05, tuneNum('speed.player', 1)) * (lp.stats ? lp.stats.speed : 1) * (lp.attack ? (lp.attack.slow != null ? lp.attack.slow : (lp.attack.type === 2 ? .22 : .48)) : 1);
-  lp.x = clamp(lp.x + mv.x * sp * dt, ARENA.cx - ARENA.rx + 22, ARENA.cx + ARENA.rx - 22);
-  lp.y = clamp(lp.y + mv.y * sp * dt, ARENA.cy - ARENA.ry + 22, ARENA.cy + ARENA.ry - 22);
+  const floorPt = Core.clampToArenaFloor(lp.x + mv.x * sp * dt, lp.y + mv.y * sp * dt, 22, ARENA);
+  lp.x = floorPt.x; lp.y = floorPt.y;
   lp.moving = Math.hypot(mv.x, mv.y) > .12;
   if (lp.moving) {
     lp.walkT += dt;

@@ -487,7 +487,7 @@ test('enemy windup stores its ground telegraphed hit and passive knockback also 
    ------------------------------------------------------------ */
 test('every boss raises each wave total and the live cap through ten bosses while boss 1 stays fair', () => {
   assert.equal(Core.STAGE_LIVE_CAP, 6);
-  assert.equal(Core.STAGE_LIVE_CAP_MAX, 24);
+  assert.equal(Core.STAGE_LIVE_CAP_MAX, 15);
   assert.equal(Core.STAGE_BOSS_MAX, 10);
   assert.equal(Core.stageBossIndex(-3), 0);
   assert.equal(Core.stageBossIndex(9), 9);
@@ -508,7 +508,7 @@ test('every boss raises each wave total and the live cap through ten bosses whil
   let prevCap = 0;
   for (let b = 0; b < 10; b++) {
     const cap = Core.stageLiveCap(b);
-    assert.equal(cap, Math.min(24, 6 + 2 * b), 'boss ' + (b + 1) + ' live cap');
+    assert.equal(cap, Math.min(15, 6 + b), 'boss ' + (b + 1) + ' live cap');
     assert.ok(cap > prevCap, 'live cap rises at boss ' + (b + 1));
     assert.ok(cap <= Core.STAGE_LIVE_CAP_MAX);
     prevCap = cap;
@@ -526,17 +526,17 @@ test('every boss raises each wave total and the live cap through ten bosses whil
       }
       assert.ok(spec.count >= 3 && spec.count <= cap, 'opening fits inside the live cap');
       assert.ok(spec.rangedCount >= 1 && spec.rangedCount <= spec.count - 1);
-      assert.ok(spec.respawnCap >= 7 && spec.respawnCap <= 12 + b * 2);
+      assert.ok(spec.respawnCap >= 7 && spec.respawnCap <= Math.min(spec.total - spec.count, 7 + wave + b));
       assert.equal(spec.scheduled, spec.total - spec.count - spec.respawnCap);
       assert.ok(spec.scheduled >= 0);
       assert.equal(spec.total, spec.count + spec.respawnCap + spec.scheduled);
     }
   }
   // Solo wave totals progress clearly from boss 1 to boss 10.
-  assert.deepEqual(Array.from({ length: 10 }, (_, b) => Core.stageWaveSpec(1, 1, 0, b).total), [12, 15, 19, 23, 29, 37, 46, 57, 72, 89]);
-  assert.deepEqual(Array.from({ length: 10 }, (_, b) => Core.stageWaveSpec(1, 1, 2, b).total), [20, 25, 31, 39, 49, 61, 76, 95, 119, 149]);
-  assert.deepEqual(Array.from({ length: 10 }, (_, b) => Core.stageWaveSpec(1, 4, 2, b).total), [24, 30, 38, 47, 59, 73, 92, 114, 143, 179]);
-  assert.deepEqual(Array.from({ length: 10 }, (_, b) => Core.stageLiveCap(b)), [6, 8, 10, 12, 14, 16, 18, 20, 22, 24]);
+  assert.deepEqual(Array.from({ length: 10 }, (_, b) => Core.stageWaveSpec(1, 1, 0, b).total), [12, 13, 14, 15, 16, 17, 18, 19, 20, 21]);
+  assert.deepEqual(Array.from({ length: 10 }, (_, b) => Core.stageWaveSpec(1, 1, 2, b).total), [20, 21, 22, 23, 24, 25, 26, 27, 28, 29]);
+  assert.deepEqual(Array.from({ length: 10 }, (_, b) => Core.stageWaveSpec(1, 4, 2, b).total), [24, 25, 26, 27, 28, 29, 30, 31, 32, 32]);
+  assert.deepEqual(Array.from({ length: 10 }, (_, b) => Core.stageLiveCap(b)), [6, 7, 8, 9, 10, 11, 12, 13, 14, 15]);
 
   // Party scaling is unchanged at boss 1 (+2 total for 2-3 Vikings, +4 for 4,
   // +1/+2 opening before the live cap, +1/+2 replacements). The base total
@@ -548,10 +548,10 @@ test('every boss raises each wave total and the live cap through ten bosses whil
         const partyBonus = (party >= 2 ? 2 : 0) + (party >= 4 ? 2 : 0);
         const extra = (party >= 2 ? 1 : 0) + (party >= 4 ? 1 : 0);
         const respExtra = (party >= 2 ? 1 : 0) + (party >= 4 ? 1 : 0);
-        assert.equal(spec.total, Math.round(Math.min(32, 12 + wave * 4 + partyBonus) * Math.pow(1.25, b)), 'total formula at boss ' + (b + 1));
-        assert.equal(spec.count, Math.min(Math.min(24, 6 + 2 * b), 3 + wave + extra + Math.floor(b / 2)), 'opening formula at boss ' + (b + 1));
-        assert.equal(spec.respawnCap, Math.min(12 + 2 * b, 7 + wave + respExtra + 2 * b), 'replacement quota formula');
-        assert.ok(spec.total <= 240, 'sane total upper bound');
+        assert.equal(spec.total, Math.min(32, Math.min(32, 12 + wave * 4 + partyBonus) + b), 'total formula at boss ' + (b + 1));
+        assert.equal(spec.count, Math.min(Math.min(15, 6 + b), 3 + wave + extra + Math.floor(b / 2)), 'opening formula at boss ' + (b + 1));
+        assert.equal(spec.respawnCap, Math.min(spec.total - spec.count, 7 + wave + respExtra + b), 'replacement quota formula');
+        assert.ok(spec.total <= 32, 'sane total upper bound');
       }
       const s1 = Core.stageWaveSpec(1, 1, wave, b);
       const s2 = Core.stageWaveSpec(1, 2, wave, b);
@@ -566,14 +566,15 @@ test('every boss raises each wave total and the live cap through ten bosses whil
   // Boss 1 party totals are exactly the old live values.
   assert.deepEqual([1, 2, 3, 4].map(party => Core.stageWaveSpec(1, party, 2, 0).total), [20, 22, 22, 24]);
   assert.deepEqual([1, 2, 3, 4].map(party => Core.stageWaveSpec(1, party, 0, 0).total), [12, 14, 14, 16]);
-  // Every boss strictly raises each wave's total for every party size and cycle.
+  // Each boss adds exactly one foe to every later wave until the cap of 32.
   for (let cyc = 1; cyc <= 12; cyc++) {
     for (let party = 1; party <= 4; party++) {
       for (let wave = 0; wave < 3; wave++) {
+        const first = Core.stageWaveSpec(cyc, party, wave, 0).total;
         for (let b = 1; b < 10; b++) {
           const now = Core.stageWaveSpec(cyc, party, wave, b).total;
-          const prev = Core.stageWaveSpec(cyc, party, wave, b - 1).total;
-          assert.ok(now > prev, 'boss ' + (b + 1) + ' raises the total (cycle ' + cyc + ', party ' + party + ', wave ' + wave + ')');
+          assert.equal(now, Math.min(32, first + b), 'boss ' + (b + 1) + ' adds one foe (cycle ' + cyc + ', party ' + party + ', wave ' + wave + ')');
+          assert.ok(now >= Core.stageWaveSpec(cyc, party, wave, b - 1).total);
         }
       }
     }
