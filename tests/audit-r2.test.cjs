@@ -135,25 +135,29 @@ test('audit r2: leaving mid-raid clears surge queue and passive projectiles for 
   ctx.removePlayerFromRaid(p);
 });
 
-test('audit r2: host silence covers lobby and upgrade snapshots but ack timeout only during play', () => {
+test('audit r2: host silence covers lobby snapshots, picker time never times out, ack timeout only during play', () => {
   const ctx = loadFns(['isPvpHostSilent', 'isCoopHostSilent'], {
     net: { pvp: false, lastHostSeenAt: 1000, inputUnackedSince: 1000 }, game: { state: 'playing' }
   });
   assert.equal(ctx.isCoopHostSilent(8000), false, 'exactly 7 s is not silence');
   assert.equal(ctx.isCoopHostSilent(8001), true, 'playing ack stall ends the raid');
   ctx.game.state = 'upgrade';
-  assert.equal(ctx.isCoopHostSilent(8002), true, 'upgrade snapshot loss ends the raid');
+  assert.equal(ctx.isCoopHostSilent(8002), false, 'picker time never counts as host silence');
+  assert.equal(ctx.isCoopHostSilent(40000), false, 'a long picker never drops the guest');
   ctx.game.state = 'lobby';
   assert.equal(ctx.isCoopHostSilent(8002), true, 'lobby snapshot loss ends the join');
   ctx.net.lastHostSeenAt = 7950;
   assert.equal(ctx.isCoopHostSilent(8002), false);
   ctx.net.lastHostSeenAt = 100;
   ctx.net.inputUnackedSince = 100;
-  assert.equal(ctx.isCoopHostSilent(7999), true, 'snapshot silence still applies outside play');
+  assert.equal(ctx.isCoopHostSilent(7999), true, 'snapshot silence still applies in the lobby');
   ctx.net.lastHostSeenAt = 7999;
   assert.equal(ctx.isCoopHostSilent(8000), false, 'fresh lobby snapshots ignore an old play input clock');
   ctx.game.state = 'upgrade';
   assert.equal(ctx.isCoopHostSilent(8000), false, 'upgrade does not send input frames');
+  ctx.net.lastHostSeenAt = 100;
+  ctx.net.inputUnackedSince = 100;
+  assert.equal(ctx.isCoopHostSilent(40000), false, 'stale clocks never time out on the picker');
 });
 
 test('audit r2: rejected connections cannot join or replace a guest during the close delay', () => {

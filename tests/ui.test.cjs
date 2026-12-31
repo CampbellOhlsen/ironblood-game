@@ -790,7 +790,7 @@ test('PvP duels are host-authoritative, use class combat on the floor plane and 
   assert.match(rematch[1], /if \(game\.endInfo && game\.endInfo\.abandoned\) return;/);
   assert.match(rematch[1], /if \(players\.length < pvpRequiredPlayers\(\) \|\| !hasOpenGuest\(\)\) return;/);
   assert.match(rematch[1], /startPvpMatch\(\);/);
-  assert.match(game, /const HOST_HANDLERS = \{\n\s*in: hostHandleInput, pick: hostHandlePick, name: hostHandleName, class: hostHandleClass, bye: hostHandleBye, rematch: hostHandleRematch\n\};/);
+  assert.match(game, /const HOST_HANDLERS = \{\n\s*in: hostHandleInput, pick: hostHandlePick, alive: hostHandleAlive, name: hostHandleName, class: hostHandleClass, bye: hostHandleBye, rematch: hostHandleRematch\n\};/);
   assert.match(game, /function duelRematch\(\) \{[\s\S]*?if \(net\.mode === 'guest' && guestCanSend\(\)\) sendGuest\(\{ t: 'rematch' \}\);/);
   // Drops: guest leaving ends in an OPPONENT LEFT screen; host leaving shows THE HOST LEFT.
   const left = game.match(/function onPvpGuestLeftMatch\(p\)\s*\{([\s\S]*?)\n\}/);

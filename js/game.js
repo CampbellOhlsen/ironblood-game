@@ -1750,7 +1750,7 @@ const net = {
   structSig: '', lastFullSnapAt: 0, lastInputSig: '', lastInputSentAt: 0,
   snapSeq: 0, lastSnapSeq: 0, inputSeq: 0,
   ackSupported: false, lastAckedInputSeq: 0, lastInputSentSeq: 0, inputUnackedSince: 0,
-  pvp: false, modeId: 'pve', lastHostSeenAt: 0, hostRunLocked: false
+  pvp: false, modeId: 'pve', lastHostSeenAt: 0, hostRunLocked: false, pickerBeatAt: 0
 };
 let lastJoinCode = null;
 let lastJoinClass = null;
@@ -6257,6 +6257,9 @@ function finishWaveUpgrade(keptPick) {
 }
 function finishUpgradePhase() {
   if (game.state !== 'upgrade') return;
+  // Picker time never counts as guest silence: start the host's 30 s guest
+  // clock fresh when the picker closes (manual pick or auto-pick).
+  if (typeof refreshHostPeerSeen === 'function') refreshHostPeerSeen();
   if (typeof closeSynergiesWindow === 'function') closeSynergiesWindow();
   const keptPick = applyPickedUpgrades();
   if (game.upgradeKind === 'wave') { finishWaveUpgrade(keptPick); return; }
@@ -10541,7 +10544,7 @@ function resetNetToSolo() {
   net.structSig = ''; net.lastFullSnapAt = 0; net.lastInputSig = ''; net.lastInputSentAt = 0;
   net.snapSeq = 0; net.lastSnapSeq = 0; net.inputSeq = 0;
   net.ackSupported = false; net.lastAckedInputSeq = 0; net.lastInputSentSeq = 0; net.inputUnackedSince = 0;
-  net.pvp = false; net.lastHostSeenAt = 0; net.hiddenAt = 0;
+  net.pvp = false; net.lastHostSeenAt = 0; net.hiddenAt = 0; net.pickerBeatAt = 0;
   net.modeId = 'pve'; net.hostRunLocked = false;
   nextNetId = 1;
 }
@@ -10945,6 +10948,8 @@ function hostHandleInput(conn, p, data) {
 function hostHandlePick(conn, p, data) {
   hostSetPick(p, Number(data.i) | 0);
 }
+/** Keepalive from a guest on the picker: refreshes entry.lastSeen without gameplay input. */
+function hostHandleAlive(conn, p, data) {}
 function hostHandleName(conn, p, data) {
   if (typeof data.name !== 'string') return;
   const res = resolveRoomName(data.name, defaultPlayerName(p.slot, p.classId));
@@ -11000,7 +11005,7 @@ function allowNetMessage(conn, limit) {
 
 /** Post-join guest message handlers, keyed by message type. */
 const HOST_HANDLERS = {
-  in: hostHandleInput, pick: hostHandlePick, name: hostHandleName, class: hostHandleClass, bye: hostHandleBye, rematch: hostHandleRematch
+  in: hostHandleInput, pick: hostHandlePick, alive: hostHandleAlive, name: hostHandleName, class: hostHandleClass, bye: hostHandleBye, rematch: hostHandleRematch
 };
 
 function guestMessageHandler(type) {
@@ -11470,7 +11475,7 @@ function resetGuestRoomNet(code, pickedCls) {
   resetInput();
   // The host's welcome says whether this is PvE or PvP. A PvE guest
   // starts clean (reset happens on welcome); a PvP guest keeps the solo saga.
-  net.pvp = false; net.lastHostSeenAt = 0;
+  net.pvp = false; net.lastHostSeenAt = 0; net.pickerBeatAt = 0;
   net.modeId = 'pve';
   net.snapSeq = 0; net.lastSnapSeq = 0; net.inputSeq = 0;
   net.ackSupported = false; net.lastAckedInputSeq = 0; net.lastInputSentSeq = 0; net.inputUnackedSince = 0;
@@ -12720,10 +12725,11 @@ function isPvpHostSilent(now) {
   return !!(net.pvp && (game.state === 'playing' || game.state === 'lobby' || game.state === 'upgrade') && now - net.lastHostSeenAt > 7000);
 }
 function isCoopHostSilent(now) {
-  // Lost after 7 s without snapshots in any live screen, or 7 s with no input
-  // acknowledgment during play. Lobby and upgrade do not send input frames.
+  // Lost after 7 s without snapshots in live play or lobby, or 7 s with no
+  // input acknowledgment during play. Picker time (boon or boss upgrade) is
+  // never silence, so a slow host (even hidden on the picker) cannot drop a guest.
   if (net.pvp) return false;
-  if (game.state !== 'playing' && game.state !== 'lobby' && game.state !== 'upgrade') return false;
+  if (game.state !== 'playing' && game.state !== 'lobby') return false;
   if (now - net.lastHostSeenAt > 7000) return true;
   return !!(game.state === 'playing' && net.inputUnackedSince && now - net.inputUnackedSince > 7000);
 }
@@ -12741,12 +12747,21 @@ function handlePvpHostLost() {
 function handleCoopHostLost() {
   goToMenu('The host connection was lost.', 'err');
 }
+function guestPickerKeepalive(now) {
+  // A guest on the picker sends no input frames; tell the host it is present
+  // every 2 s so a host that is playing never counts picker time as silence.
+  if (game.state !== 'upgrade') return;
+  if (now - (net.pickerBeatAt || 0) < 2000) return;
+  net.pickerBeatAt = now;
+  if (guestCanSend()) sendGuest({ t: 'alive' });
+}
 function guestNetTick(now) {
   if (!net.welcome) return;
   if (!net.lastHostSeenAt) net.lastHostSeenAt = now;
   // Snapshots arrive every 50 ms; a 7 s silence in a live fight means the host is gone.
   if (isPvpHostSilent(now)) { handlePvpHostLost(); return; }
   if (isCoopHostSilent(now)) { handleCoopHostLost(); return; }
+  if (typeof guestPickerKeepalive === 'function') guestPickerKeepalive(now);
   if (game.state !== 'playing') net.inputUnackedSince = 0;
   if (game.state === 'playing') guestSendInput(false, typeof detailDocHidden === 'function' && detailDocHidden());
 }
