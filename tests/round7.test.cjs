@@ -290,9 +290,10 @@ test('round 7: dead PeerJS broker fails with a clear message and silent hangs ti
   const statuses = [];
   const lobbyStartBtn = { disabled: false };
   const ctx = loadFns(
-    ['clearHostOpenTimer', 'retryHostRoomCode', 'retryHostSignalling', 'isRetryableHostError', 'hostOpenFailed', 'failHostPeer', 'onHostPeerError', 'onHostOpenTimeout', 'onHostPeerOpen', 'onHostPeerDisconnected', 'onHostPeerErrorEvent', 'connectAsHost'],
+    ['clearHostOpenTimer', 'retryHostRoomCode', 'retryHostSignalling', 'isRetryableHostError', 'hostOpenFailed', 'failHostPeer', 'onHostPeerError', 'onHostOpenTimeout', 'onHostPeerOpen', 'onHostPeerDisconnected', 'onHostPeerErrorEvent', 'cloneIceServer', 'netPeerOptions', 'connectAsHost'],
     {
       Peer: FakePeer, lobbyStartBtn,
+      NET_STUN_SERVERS: [{ urls: 'stun:stun.l.google.com:19302' }],
       BROKER_FAIL_NOTE: 'Could not reach the online service. Check your connection and leave to try again.',
       makeRoomCode: () => 'NEW123', hostPeerId: (c) => 'ironblood-' + String(c).toLowerCase(),
       disposePeer(peer) { if (!peer) return; try { peer.removeAllListeners(); } catch (e) {} try { peer.destroy(); } catch (e) {} },
@@ -362,8 +363,8 @@ test('round 7: dead PeerJS broker fails with a clear message and silent hangs ti
 test('round 7: guest dead-broker errors exit to the menu with the failure message', () => {
   let connectFails = 0;
   const menu = [];
-  const ctx = loadFns(['isRetryableHostError', 'onGuestPeerError'], {
-    BROKER_FAIL_NOTE: 'Could not reach the online service. Check your connection and leave to try again.',
+  const ctx = loadFns(['isRetryableHostError', 'guestJoinFailed', 'onGuestPeerError'], {
+    JOIN_BLOCKED_NOTE: 'Could not join the room: the network blocked the connection. Turn off your VPN or try another network, then press RETRY JOIN.',
     net: { mode: 'guest', welcome: false },
     handleGuestConnectFail() { connectFails++; },
     goToMenu(msg, kind) { menu.push([msg, kind]); }
@@ -375,7 +376,7 @@ test('round 7: guest dead-broker errors exit to the menu with the failure messag
     ctx.onGuestPeerError({ type });
   }
   assert.equal(menu.length, 4);
-  assert.ok(menu.every((m) => m[0] === ctx.BROKER_FAIL_NOTE && m[1] === 'err'));
+  assert.ok(menu.every((m) => m[0] === ctx.JOIN_BLOCKED_NOTE && m[1] === 'err'));
   ctx.net.welcome = true;
   ctx.onGuestPeerError({ type: 'network' });
   assert.equal(menu.length, 4, 'a welcomed guest is not kicked by a signalling error');

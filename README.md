@@ -111,7 +111,7 @@ js/arenaart.js        arena backgrounds and weather (IB.ArenaArt)
 js/entrance.js        K set class arena spawn entrances (H3 Halvar, A2 Astrið, S1 Sigrún, B1 Björn; IB.ArenaEntrance)
 js/vendor/peerjs.min.js  online co-op transport (MIT)
 assets/               sprites, FX strips, class portraits, axe boon icons (assets/icons/boons/axe/), Discord logo (discord-logo.svg), approved crest source (ironblood-crest-option1.png), crest logo set (logo-1024/512/192/64/32.png), VT323 pixel font (fonts/VT323-Regular.ttf), audio
-tests/                Node tests (core, leaderboard, leaderboard-state, readyflash, presence, discord, perf, ui, refactor, settings, art-splits, arena-entrance, boss-arena-splits, boss-overlay drawing, game-splits, small-splits, sprite-fx-splits, round-3/6/7/8/9/10 regressions, Rune Rail boon UI, upgrade selection, synergies window, CRT/fringe overlay, menu-restyle, wave-three, wave-pacing, orb-arena, xss, complexity)
+tests/                Node tests (core, leaderboard, leaderboard-state, readyflash, presence, discord, perf, ui, refactor, settings, art-splits, arena-entrance, boss-arena-splits, boss-overlay drawing, game-splits, small-splits, sprite-fx-splits, round-3/6/7/8/9/10 regressions, co-op join fix, VPN join fix, Rune Rail boon UI, upgrade selection, synergies window, CRT/fringe overlay, menu-restyle, wave-three, wave-pacing, orb-arena, xss, complexity)
 presence/             tiny Cloudflare Worker + D1 service for the online player count and shared leaderboard
 tools/                asset build scripts (including make_sigrun_axes.py and make_axe_boon_icons.py), browser-perf.js, post_discord.sh
 assets/sprites/candidates/  three Sigrún axe candidate sheets (previews; the double-bit sheet is live in sigrun.png)
@@ -128,7 +128,7 @@ render.yaml           Render Blueprint (static site named "ironblood")
 The test suite uses Node's built-in runner (Node 20+) and needs no install:
 
 ```sh
-npm test                # 671 tests: unit, edge, integration, leaderboard, ready flash, presence, Discord sign-in, spawn safety, boss phase-2 balance, boss overlay drawing, feature turn, UI wiring/security, refactor, settings, split helpers, multiplayer modes, round-3/6/7/8/9/10/13/15/16/17/18 regressions, round-6 Saga Plates/fullscreen, difficulty lock, Rune Rail boon UI, boon selection, synergies window, crest logo set, wave pacing, complexity and perf budgets
+npm test                # 677 tests: unit, edge, integration, leaderboard, ready flash, presence, Discord sign-in, spawn safety, boss phase-2 balance, boss overlay drawing, feature turn, UI wiring/security, refactor, settings, split helpers, multiplayer modes, co-op join fix, VPN/TURN join fix, round-3/6/7/8/9/10/13/15/16/17/18 regressions, round-6 Saga Plates/fullscreen, difficulty lock, Rune Rail boon UI, boon selection, synergies window, crest logo set, wave pacing, complexity and perf budgets
 npm run test:coverage   # line/branch coverage for js/core.js
 ```
 

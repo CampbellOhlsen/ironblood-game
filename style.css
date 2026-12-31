@@ -900,6 +900,11 @@ body.touch .touch-ui:not(.hidden) { display: block; }
 .btn-mini:hover, .btn-mini:focus-visible { background:linear-gradient(180deg, #130c0c, #130c0c 60%, #130c0c 100%); filter:brightness(1.08); transform:rotate(-.7deg) translateY(-1px); outline:none; }
 .btn-mini:active { transform:rotate(-.7deg) translateY(2px) scale(.97); }
 
+.join-retry {
+  position: relative;
+  z-index: 2;
+  margin-top: calc(var(--s) * .25);
+}
 .menu-status {
   position: relative;
   z-index: 2;

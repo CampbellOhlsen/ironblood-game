@@ -1072,6 +1072,7 @@ const modeStatusEl = document.getElementById('modeStatus');
 const mode1v1Btn = document.getElementById('mode1v1Btn');
 const multiBackBtn = document.getElementById('multiBackBtn');
 const menuStatusEl = document.getElementById('menuStatus');
+const joinRetryBtn = document.getElementById('joinRetryBtn');
 const saveWarningEl = document.getElementById('saveWarning');
 const saveWarningTitleEl = document.getElementById('saveWarningTitle');
 const saveWarningTextEl = document.getElementById('saveWarningText');
@@ -1241,6 +1242,19 @@ const FUTURE_SAVE_KEY = 'ironblood.save.future';
 const SAVE_FAIL_NOTE = 'SAVE UNAVAILABLE — STORAGE IS FULL OR BLOCKED. PROGRESS IS NOT SAVED ON THIS DEVICE.';
 const OFFLINE_NOTE = 'OFFLINE — NO CONNECTION. PROGRESS SAVES ON THIS DEVICE.';
 const BROKER_FAIL_NOTE = 'Could not reach the online service. Check your connection and leave to try again.';
+const JOIN_BLOCKED_NOTE = 'Could not join the room: the network blocked the connection. Turn off your VPN or try another network, then press RETRY JOIN.';
+/* ---- WebRTC network config: STUN first for direct play, then TURN relays ----
+   TURN entries are fetched at runtime from a browser-safe credential endpoint
+   (Metered global relay: UDP/TCP 80, UDP 443, TLS 443). No static TURN
+   username or credential is stored in this repo. */
+const NET_STUN_SERVERS = [
+  { urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] },
+  { urls: 'stun:stun.cloudflare.com:3478' }
+];
+const NET_TURN_CREDENTIALS_URL = 'https://asctestingserver.metered.live/api/v1/turn/credentials?apiKey=b97a551b5d5bb985efaed053f5a17e7b548a';
+let netIceServers = NET_STUN_SERVERS.slice();
+let netIceLoaded = false;
+let netIcePromise = null;
 let saveWriteFailed = false;
 let saveDamaged = false;
 let saveFuture = false;
@@ -1738,6 +1752,8 @@ const net = {
   ackSupported: false, lastAckedInputSeq: 0, lastInputSentSeq: 0, inputUnackedSince: 0,
   pvp: false, modeId: 'pve', lastHostSeenAt: 0, hostRunLocked: false
 };
+let lastJoinCode = null;
+let lastJoinClass = null;
 /* PvP room modes reuse the same host-authoritative netcode. 1v1 is the
    original two-player duel; 2v2 and ffa (1v1v1v1) add two more fighters. */
 const PVP_MODES = {
@@ -8804,6 +8820,7 @@ function setMenuStatus(msg, kind) {
   if (saveWriteFailed && !msg) { msg = SAVE_FAIL_NOTE; kind = 'err'; }
   menuStatusEl.textContent = msg || '';
   menuStatusEl.style.color = kind === 'err' ? '#efe2c6' : (kind === 'ok' ? '#d9c49b' : '');
+  if (typeof joinRetryBtn !== 'undefined' && joinRetryBtn) joinRetryBtn.classList.toggle('hidden', msg !== JOIN_BLOCKED_NOTE);
 }
 function setModeStatus(msg, kind) {
   if (!modeStatusEl) return;
@@ -10667,6 +10684,41 @@ function hostOpenFailed() {
   if (lobbyStartBtn) lobbyStartBtn.disabled = true;
   setLobbyStatus(BROKER_FAIL_NOTE, 'err');
 }
+function cloneIceServer(s) {
+  const out = { urls: Array.isArray(s.urls) ? s.urls.slice() : s.urls };
+  if (s.username) out.username = s.username;
+  if (s.credential) out.credential = s.credential;
+  return out;
+}
+function isTurnIceServer(s) {
+  if (!s || !s.urls) return false;
+  const urls = Array.isArray(s.urls) ? s.urls : [s.urls];
+  return urls.some((u) => /^turns?:/i.test(String(u)));
+}
+function mergeNetIceServers(list) {
+  const merged = NET_STUN_SERVERS.map(cloneIceServer);
+  const source = Array.isArray(list) ? list : [];
+  for (const s of source) if (isTurnIceServer(s)) merged.push(cloneIceServer(s));
+  return merged;
+}
+function netTurnCredentialsUrl() {
+  return (typeof window !== 'undefined' && window.IRONBLOOD_TURN_CREDENTIALS_URL) || NET_TURN_CREDENTIALS_URL;
+}
+function loadNetIceServers() {
+  if (netIcePromise) return netIcePromise;
+  if (typeof fetch !== 'function') { netIceLoaded = true; return Promise.resolve(netIceServers); }
+  netIcePromise = fetch(netTurnCredentialsUrl(), { cache: 'no-store' })
+    .then((r) => r.ok ? r.json() : [])
+    .then((list) => { netIceServers = mergeNetIceServers(list); netIceLoaded = true; return netIceServers; })
+    .catch(() => { netIceLoaded = true; return netIceServers; });
+  return netIcePromise;
+}
+function netPeerOptions(relayOnly) {
+  const list = (typeof netIceServers !== 'undefined' && netIceServers && netIceServers.length) ? netIceServers : NET_STUN_SERVERS;
+  const config = { iceServers: list.map(cloneIceServer) };
+  if (relayOnly || (typeof window !== 'undefined' && window.IRONBLOOD_FORCE_RELAY === true)) config.iceTransportPolicy = 'relay';
+  return { debug: 0, config };
+}
 function failHostPeer(peer, type) {
   if (net.peer !== peer || net.mode !== 'host' || game.state !== 'lobby') return;
   clearHostOpenTimer();
@@ -10719,7 +10771,7 @@ function onHostPeerErrorEvent(peer, err) {
 function connectAsHost() {
   if (net.mode !== 'host' || !net.code) return;
   let peer;
-  try { peer = new Peer(hostPeerId(net.code), { debug: 0 }); } catch (err) { onHostPeerError({ type: 'network' }); return; }
+  try { peer = new Peer(hostPeerId(net.code), netPeerOptions()); } catch (err) { onHostPeerError({ type: 'network' }); return; }
   net.peer = peer;
   net.status = 'opening';
   peer.on('open', () => onHostPeerOpen(peer));
@@ -11417,6 +11469,7 @@ function resetGuestRoomNet(code, pickedCls) {
   net.mode = 'guest'; net.code = code; net.myId = 0; net.hostId = hostPeerId(code);
   net.welcome = false; net.status = 'connecting'; net.joinAttempts = 0; net.conn = null; net.conns = new Map();
   net.pickClass = pickedCls.id;
+  lastJoinCode = code; lastJoinClass = pickedCls.id;
   clearRaidVisuals();
   hideAllOverlays();
   menuEl.classList.remove('hidden');
@@ -11436,19 +11489,27 @@ function onGuestPeerDisconnectedEvent(peer) {
   if (net.peer !== peer || net.welcome || peer.destroyed) return;
   try { peer.reconnect(); } catch (err) { /* ignore */ }
 }
+function guestJoinFailed() {
+  goToMenu(JOIN_BLOCKED_NOTE, 'err');
+}
+function retryGuestJoin() {
+  if (game.state === 'connecting') return;
+  if (!lastJoinCode || !lastJoinClass) return;
+  joinRoom(lastJoinCode, lastJoinClass);
+}
 function openGuestPeer(code) {
   try {
-    const peer = new Peer({ debug: 0 });
+    const peer = new Peer(netPeerOptions());
     net.peer = peer;
     peer.on('open', () => onGuestPeerOpenEvent(peer));
     peer.on('error', (err) => onGuestPeerErrorEvent(peer, err));
     peer.on('disconnected', () => onGuestPeerDisconnectedEvent(peer));
   } catch (err) {
-    goToMenu('Could not start the connection. Try again.', 'err');
+    guestJoinFailed();
     return false;
   }
   net.timeoutTimer = setTimeout(() => {
-    if (net.mode === 'guest' && !net.welcome) goToMenu('Could not reach that room. Check the code and try again.', 'err');
+    if (net.mode === 'guest' && !net.welcome) guestJoinFailed();
   }, 12000);
   return true;
 }
@@ -11498,7 +11559,7 @@ function connectGuestToHost() {
 
 function handleGuestConnectFail() {
   if (net.mode !== 'guest' || net.welcome) return;
-  if (net.joinAttempts >= 8) { goToMenu('Could not reach that room. Check the code and try again.', 'err'); return; }
+  if (net.joinAttempts >= 8) { guestJoinFailed(); return; }
   if (net.retryTimer) return;
   net.retryTimer = setTimeout(() => {
     net.retryTimer = null;
@@ -11510,7 +11571,7 @@ function onGuestPeerError(err) {
   if (net.mode !== 'guest' || net.welcome) return;
   const type = err && err.type;
   if (type === 'peer-unavailable') { handleGuestConnectFail(); return; }
-  if (isRetryableHostError(type)) goToMenu(BROKER_FAIL_NOTE, 'err');
+  if (isRetryableHostError(type)) guestJoinFailed();
 }
 
 function onGuestConnClosed(conn) {
@@ -13786,6 +13847,7 @@ function bindMenuOverlayButtons() {
   bindMenuEvent(multiplayerEl, 'click', onMultiplayerModeClick);
   bindMenuEvent(multiBackBtn, 'click', closeMultiplayer);
   bindMenuEvent(modeJoinBtn, 'click', () => openJoinPick(modeJoinCodeEl.value, true));
+  bindMenuEvent(joinRetryBtn, 'click', retryGuestJoin);
   bindMenuEvent(modeJoinCodeEl, 'input', onModeJoinCodeInput);
   bindMenuEvent(leaderboardBtn, 'click', openLeaderboardFromMenu);
   bindMenuEvent(howToFightBtn, 'click', openHowToFight);
@@ -14712,5 +14774,6 @@ function boot() {
   }
 }
 
+loadNetIceServers();
 boot();
 
