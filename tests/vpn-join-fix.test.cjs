@@ -108,7 +108,7 @@ function relayEnv(extra) {
 test('vpn join fix: Peer config puts STUN first and adds Metered TURN entries including TCP/TLS 443', async () => {
   const fetched = [];
   const ctx = loadFns([
-    'cloneIceServer', 'isTurnIceServer', 'mergeNetIceServers', 'netTurnCredentialsUrl', 'loadNetIceServers', 'netPeerOptions'
+    'cloneIceServer', 'isTurnIceServer', 'turnPriority', 'mergeNetIceServers', 'netTurnCredentialsUrl', 'loadNetIceServers', 'netPeerOptions'
   ], {
     NET_STUN_SERVERS: STUN_SERVERS,
     NET_TURN_CREDENTIALS_URL: 'https://asctestingserver.metered.live/api/v1/turn/credentials?apiKey=test',
@@ -130,6 +130,7 @@ test('vpn join fix: Peer config puts STUN first and adds Metered TURN entries in
   assert.ok(urls.includes('turn:global.relay.metered.ca:443'), 'UDP 443 TURN entry present');
   assert.ok(urls.includes('turns:global.relay.metered.ca:443?transport=tcp'), 'TLS 443 TCP TURN entry present');
   assert.equal(loaded.filter((s) => String(s.urls).includes('global.relay.metered.ca')).length, 4, 'all TURN relays kept');
+  assert.match(String(loaded[2].urls), /^turns:global\.relay\.metered\.ca:443\?transport=tcp$/, 'TLS 443 TCP relay is tried first');
   assert.equal(loaded.some((s) => s.urls === 'stun:stun.relay.metered.ca:80'), false, 'fetched STUN is not duplicated');
   assert.equal(loaded.find((s) => String(s.urls).includes('443?transport=tcp')).username, 'test-user', 'credential stays with relay');
   const direct = ctx.netPeerOptions();

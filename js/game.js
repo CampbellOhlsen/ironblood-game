@@ -10695,11 +10695,19 @@ function isTurnIceServer(s) {
   const urls = Array.isArray(s.urls) ? s.urls : [s.urls];
   return urls.some((u) => /^turns?:/i.test(String(u)));
 }
+function turnPriority(s) {
+  const text = Array.isArray(s.urls) ? s.urls.join(' ') : String(s.urls);
+  if (/^turns:/i.test(text) && /:443(\?|$)/.test(text)) return 0;
+  if (/:80\?transport=tcp/i.test(text)) return 1;
+  return 2;
+}
 function mergeNetIceServers(list) {
   const merged = NET_STUN_SERVERS.map(cloneIceServer);
   const source = Array.isArray(list) ? list : [];
-  for (const s of source) if (isTurnIceServer(s)) merged.push(cloneIceServer(s));
-  return merged;
+  const turns = [];
+  for (const s of source) if (isTurnIceServer(s)) turns.push(cloneIceServer(s));
+  turns.sort((a, b) => turnPriority(a) - turnPriority(b));
+  return merged.concat(turns);
 }
 function netTurnCredentialsUrl() {
   return (typeof window !== 'undefined' && window.IRONBLOOD_TURN_CREDENTIALS_URL) || NET_TURN_CREDENTIALS_URL;
