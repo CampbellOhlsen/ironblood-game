@@ -177,7 +177,7 @@ test('attack arc and aim outline draw at the feet while ground markers stay at t
   assert.match(art, /const PLAYER_MID_Y = \(IB\.Core && IB\.Core\.PLAYER_MID_Y\) \|\| 64;/);
   const atk = art.match(/function drawPlayerAttack\(c, p\)\s*\{([\s\S]*?)\n  \}/);
   assert.ok(atk, 'drawPlayerAttack found');
-  assert.match(atk[1], /\/\/ Attack arc and aim outline sit on the floor at the feet, matching the sprite base\.\n\s*c\.translate\(p\.x, p\.y\);\n\s*c\.scale\(1, GYS\);/);
+  assert.match(atk[1], /pixelateEffect\(c, p\.x, p\.y, \{ x: -320, y: -260, w: 640, h: 400 \}, function \(sc\) \{[\s\S]*?sc\.scale\(1, floorSquash\(\)\);/);
   // Vector fallback hand/slash centre matches the sprite middle.
   assert.match(art, /const HAND_CY = -64;/);
   // Boss and stage-foe ground markers keep their feet anchors and floor squash

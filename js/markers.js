@@ -8,8 +8,10 @@
 (function () {
   'use strict';
   const IB = (window.IB = window.IB || {});
-  const TAU = Math.PI * 2, GYS = IB.GYS || .62;
+  const TAU = Math.PI * 2;
   const D = IB.Draw || {};
+  // Shared floor-plane squash helper (same ellipse axis as the arena floor).
+  const GYS = D.floorSquash ? D.floorSquash() : (IB.GYS || .62);
   const clamp = D.clamp, tuneColor = D.tuneColor, tuneAuto = D.tuneAuto, mixHex = D.mixHex;
   const BOSS_PAL = IB.BOSS_PAL;
   const SYL = BOSS_PAL.syldr, FAF = BOSS_PAL.fafnir;

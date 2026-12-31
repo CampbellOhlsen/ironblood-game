@@ -122,7 +122,7 @@ test('VT323 is the only font in CSS, HTML, canvas and the font folder', () => {
     assert.ok(css.includes('  ' + v + ': ' + stack + ';'), v + ' resolves to VT323');
   }
   const families = [...css.matchAll(/font-family:\s*([^;}]+)/g)].map(m => m[1].trim());
-  const allowed = new Set(['"VT323"', stack, 'inherit', 'var(--display)', 'var(--serif)', 'var(--cond)']);
+  const allowed = new Set(['"VT323"', '"VT323",monospace', stack, 'inherit', 'var(--display)', 'var(--serif)', 'var(--cond)']);
   for (const f of families) assert.ok(allowed.has(f), 'unexpected font-family: ' + f);
   assert.match(css, /@font-face \{\n  font-family: "VT323";\n  src: url\("assets\/fonts\/VT323-Regular\.ttf"\) format\("truetype"\);/);
   assert.equal(/fonts\.googleapis\.com|fonts\.gstatic\.com|family=Metal|family=Cinzel|family=Barlow/.test(html), false);
@@ -324,19 +324,18 @@ test('the pixel card is used only for BOSS intro banners; timing, fade, slide an
 /* ------------------------------------------------------------
    4. THINNER DOOMSPIRE CRACKS
    ------------------------------------------------------------ */
-test('Doomspire fissures use thinner lines and outlines with the same shapes and count', () => {
+test('Doomspire fissures are stepped 4 px block cracks on the same ENV polylines', () => {
   const fx = functionSource('doomFissureFx', arenaArt);
   assert.match(fx, /for \(let f = 0; f < ENV\.fissures\.length; f\+\+\)/);
   assert.match(fx, /for \(let i = 0; i < pts\.length - 1; i\+\+\)/);
   assert.match(fx, /for \(let k = 0; k < 5; k\+\+\)/);
-  assert.match(fx, /c\.strokeStyle = '#060303'; c\.lineWidth = 8; strokeSub\(\);/);
-  assert.match(fx, /c\.lineWidth = 26; strokeSub\(\);/);
-  assert.match(fx, /c\.lineWidth = 3\.4; strokeSub\(\);/);
-  assert.match(fx, /c\.lineWidth = 1\.4; strokeSub\(\);/);
-  assert.match(fx, /c\.lineWidth = 1\.5;/);
-  assert.match(fx, /for \(let i = 2; i < sub\.length; i \+= 4\)/);
+  assert.match(fx, /gpStepChain\(c, sub, '#060303'/);
+  assert.match(fx, /gpStepChain\(c, sub, '#ff7a24'/);
+  assert.match(fx, /gpStepChain\(c, sub, '#ffd678'/);
   assert.match(fx, /for \(let i = 0; i < 8; i\+\+\)/);
-  assert.equal(/lineWidth = (?:15|6|2\.2|2\.4)\b/.test(fx), false, 'old thicker widths removed');
+  assert.match(fx, /gpDot\(/);
+  assert.equal(/createRadialGradient|createLinearGradient|\.stroke\(|\.arc\(|\.ellipse\(|lineWidth/.test(fx), false, 'no smooth strokes, arcs or gradients remain in the live fissure art');
+  assert.match(arenaArt, /const GP = 4,/);
 });
 
 /* ------------------------------------------------------------
@@ -610,9 +609,11 @@ test('the live wave planner fits the raised opening and live cap and the game us
    ------------------------------------------------------------ */
 test('player attack arc and floor aim outline originate at the feet while enemy and boss markers stay put', () => {
   const atk = functionSource('drawPlayerAttack', art);
-  assert.match(atk, /\/\/ Attack arc and aim outline sit on the floor at the feet, matching the sprite base\.\n    c\.translate\(p\.x, p\.y\);\n    c\.scale\(1, GYS\);/);
+  assert.match(atk, /pixelateEffect\(c, p\.x, p\.y, \{ x: -320, y: -260, w: 640, h: 400 \}, function \(sc\) \{\n      sc\.save\(\);\n      sc\.scale\(1, floorSquash\(\)\);/);
   assert.equal(/PLAYER_MID_Y/.test(atk), false, 'player attack visuals no longer lift to sprite middle');
   assert.equal(/rotate\(/.test(atk), false);
+  assert.match(art, /function floorSquash\(sq\) \{ return typeof sq === 'number' && isFinite\(sq\) \? sq : GYS; \}/);
+  assert.match(markers, /D\.floorSquash \? D\.floorSquash\(\) : \(IB\.GYS \|\| \.62\)/);
   const play = functionSource('drawPlayer', art);
   assert.match(art, /const PLAYER_MID_Y = \(IB\.Core && IB\.Core\.PLAYER_MID_Y\) \|\| 64;/);
   assert.match(core, /const PLAYER_MID_Y = 64;/);

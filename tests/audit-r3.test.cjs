@@ -244,7 +244,10 @@ test('audit r3: PvP round reset clears effect leftovers and caches stay bounded'
   const pvp = functionSource('resetPvpRoundState');
   assert.match(pvp, /elementPatches = \[\]; surgeQueue = \[\];/);
   assert.match(pvp, /clearPassiveEffects\(\)/);
-  assert.match(fxart, /if \(cache\.size >= 64\) cache\.delete\(cache\.keys\(\)\.next\(\)\.value\);/);
+  // The old glow-gradient cache is replaced by metered block/smoke caches.
+  assert.match(fxart, /if \(Object\.keys\(offPlan\)\.length > 64\) delete offPlan\[Object\.keys\(offPlan\)\[0\]\];/);
+  assert.match(art, /if \(smokeSpriteCache\.size >= 64\) smokeSpriteCache\.clear\(\);/);
+  assert.match(art, /if \(fxPixelSurfaces\.size >= 8\) return null;/);
   assert.match(art, /const toneCache = new Map\(\);/);
   assert.match(art, /if \(toneCache\.size >= 512\) toneCache\.clear\(\);/);
   assert.match(functionSource('bindGlassHitRouting'), /window\.addEventListener\('blur', clearGlassTouchTargets\);/);

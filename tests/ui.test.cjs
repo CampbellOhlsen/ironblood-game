@@ -151,7 +151,8 @@ test('charged attacks wait for the hold delay and the model shows charging and r
   // Projectiles fly above the floor on the screen travel angle (no floor squash on the sprite), with a ground shadow.
   assert.match(fx, /const ang = \(vx \|\| vy\) \? Math\.atan2\(vy, vx\) : Math\.atan2\(Math\.sin\(p\.ang \|\| 0\) \* GYS, Math\.cos\(p\.ang \|\| 0\)\);/);
   assert.match(fx, /const spec = IB\.Core && IB\.Core\.projectileShadowSpec/);
-  assert.match(fx, /drawProjectileShadow\(c, p\.x, p\.y, spec\.radius \* shadowMul, spec\.alpha\);/);
+  assert.match(fx, /const pixelLook = IB\.Draw && IB\.Draw\.pixelateEffect;/);
+  assert.match(fx, /pixelLook\(c, sx, sy, \{ x: -96, y: -112, w: 192, h: 224 \}, look/);
   assert.match(fx, /let shadowStamp = null;/);
   assert.match(fx, /c\.drawImage\(stamp, -radius, -radius, radius \* 2, radius \* 2\);/);
   assert.match(fx, /lightning:   \{ src: 'assets\/fx\/lightning\.png'/);
@@ -549,7 +550,7 @@ test('player attacks, aim, dash, lunge, block and weapon pose use the floor plan
   // Art draws attacks and the block arc squashed on the floor plane.
   const atk = art.match(/function drawPlayerAttack\(c, p\)\s*\{([\s\S]*?)\n  \}/);
   assert.ok(atk, 'drawPlayerAttack found');
-  assert.match(atk[1], /c\.translate\(p\.x, p\.y\);\n\s*c\.scale\(1, GYS\);/);
+  assert.match(atk[1], /pixelateEffect\(c, p\.x, p\.y, \{ x: -320, y: -260, w: 640, h: 400 \}, function \(sc\) \{[\s\S]*?sc\.scale\(1, floorSquash\(\)\);/);
   assert.match(art, /const PLAYER_MID_Y = \(IB\.Core && IB\.Core\.PLAYER_MID_Y\) \|\| 64;/);
   const blockArt = read('js/markers.js');
   const blk = blockArt.match(/function drawBlockArc\(c, p, aim, geo, pal\)\s*\{([\s\S]*?)\n  \}/);
@@ -1049,12 +1050,15 @@ test('airborne projectile rendering lifts sprites along the height axis with a s
   assert.match(core, /function projectileShadowSpec\(radius, age, seed\)/);
   assert.match(fx, /function drawProjectileShadow\(c, x, y, radius, alpha\)/);
   assert.match(fx, /function projectileShadowStamp\(\)/);
-  assert.match(fx, /const glowGrads = new WeakMap\(\);/);
+  assert.match(fx, /function projectileGlow\(c, col, vr, gx, gy\)/);
+  assert.equal(/createRadialGradient/.test(fx), false, 'no smooth radial gradient glow remains in boss fx');
   const draw = fx.slice(fx.indexOf('function drawProjectile(c, p) {'), fx.indexOf('function drawRing(c, r, t) {'));
-  assert.match(draw, /const spec = IB\.Core && IB\.Core\.projectileShadowSpec/);
-  assert.match(draw, /drawProjectileShadow\(c, p\.x, p\.y, spec\.radius \* shadowMul, spec\.alpha\);/);
-  assert.match(draw, /c\.fillStyle = projectileGlow\(c, col, vr\);/);
-  assert.match(draw, /c\.translate\(p\.x, p\.y - flight\.lift\);/);
+  assert.match(draw, /const sx = p\.x, sy = p\.y - flight\.lift;/);
+  assert.match(draw, /const pixelLook = IB\.Draw && IB\.Draw\.pixelateEffect;/);
+  assert.match(draw, /pixelLook\(c, sx, sy, \{ x: -96, y: -112, w: 192, h: 224 \}, look/);
+  assert.match(draw, /drawProjectileShadow\(sc, p\.x, p\.y, geoShadowRadius\(p, sh\), geoShadowAlpha\(p\)\);/);
+  assert.match(draw, /projectileGlow\(sc, col, vr, p\.x, sy\);/);
+  assert.match(draw, /c\.translate\(sx, sy\);/);
   assert.match(draw, /const ang = \(vx \|\| vy\) \? Math\.atan2\(vy, vx\)/);
   // The old floor-plane squash is gone from the flying sprite (only the shadow uses GYS).
   assert.equal(/c\.scale\(1, GYS\);\n\s*c\.rotate\(ang\)/.test(draw), false);

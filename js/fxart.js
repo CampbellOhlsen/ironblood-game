@@ -15,6 +15,10 @@
   const TAU = IB.TAU, GYS = IB.GYS;
   const clamp = (v, a, b) => (v < a ? a : (v > b ? b : v));
   const rgba = IB.Draw.rgba;
+  // Shared floor-plane squash (same helper as all ground markers).
+  function floorSquash() { return IB.Draw && IB.Draw.floorSquash ? IB.Draw.floorSquash() : GYS; }
+  function bayer4(i, j) { return IB.Draw && IB.Draw.bayer4 ? IB.Draw.bayer4(i, j) : .5; }
+  function snapPx(v, px) { return Math.floor(v / px) * px; }
   function tuneNum(key, def) {
     const T = IB.Tune;
     const v = T ? T[key] : undefined;
@@ -259,11 +263,26 @@
     return true;
   }
 
-  /* ---- soft floor shadow. Drawn on the squashed floor plane so it reads as
-     ground under an airborne shot or a sky-rain drop. One pre-rendered stamp
-     is made once and reused at any radius/alpha, so no gradient is allocated
-     per shot per frame. ---- */
+  /* ---- dithered block floor shadow. Drawn on the shared squashed floor
+     plane so it reads as ground under an airborne shot or a sky-rain drop.
+     One pre-rendered 4 px block stamp is reused at any radius/alpha. ---- */
   let shadowStamp = null;
+  function paintShadowStamp(g) {
+    if (typeof g.fillRect !== 'function') return;
+    g.imageSmoothingEnabled = false;
+    g.fillStyle = '#000';
+    for (let j = 0; j < 16; j++) {
+      for (let i = 0; i < 16; i++) {
+        const dx = (i * 4 + 2 - 32) / 32, dy = (j * 4 + 2 - 32) / 32;
+        const d = Math.sqrt(dx * dx + dy * dy);
+        if (d >= 1) continue;
+        const a = d < .55 ? 1 + (.55 - 1) * (d / .55) : .55 * (1 - (d - .55) / .45);
+        if (a <= bayer4(i, j)) continue;
+        g.globalAlpha = clamp(a, 0, 1);
+        g.fillRect(i * 4, j * 4, 4, 4);
+      }
+    }
+  }
   function projectileShadowStamp() {
     if (shadowStamp) return shadowStamp;
     if (typeof document === 'undefined' || !document.createElement) return null;
@@ -271,51 +290,59 @@
     cv.width = 64; cv.height = 64;
     const g = cv.getContext && cv.getContext('2d');
     if (!g) return null;
-    const grad = g.createRadialGradient(32, 32, 32 * .18, 32, 32, 32);
-    grad.addColorStop(0, 'rgba(0,0,0,1)');
-    grad.addColorStop(.55, 'rgba(0,0,0,.55)');
-    grad.addColorStop(1, 'rgba(0,0,0,0)');
-    g.fillStyle = grad;
-    g.beginPath(); g.arc(32, 32, 32, 0, TAU); g.fill();
+    paintShadowStamp(g);
     shadowStamp = cv;
     return shadowStamp;
+  }
+  function paintShadowFallback(c, radius) {
+    c.fillStyle = '#000';
+    const px = 4, n = Math.max(1, Math.ceil(radius / px));
+    for (let j = -n; j <= n; j++) {
+      for (let i = -n; i <= n; i++) {
+        const dx = (i * px + px * .5) / radius, dy = (j * px + px * .5) / radius;
+        const d = Math.sqrt(dx * dx + dy * dy);
+        if (d >= 1) continue;
+        const a = d < .55 ? 1 + (.55 - 1) * (d / .55) : .55 * (1 - (d - .55) / .45);
+        if (a <= bayer4(i, j)) continue;
+        c.fillRect(i * px - px * .5, j * px - px * .5, px, px);
+      }
+    }
   }
   function drawProjectileShadow(c, x, y, radius, alpha) {
     if (!(radius > 0) || !(alpha > 0)) return;
     const stamp = projectileShadowStamp();
     c.save();
     c.translate(x, y);
-    c.scale(1, GYS);
+    c.scale(1, floorSquash());
+    const a0 = c.globalAlpha == null ? 1 : c.globalAlpha;
+    c.globalAlpha = a0 * clamp(alpha, 0, 1);
     if (stamp && c.drawImage) {
-      const a0 = c.globalAlpha == null ? 1 : c.globalAlpha;
-      c.globalAlpha = a0 * clamp(alpha, 0, 1);
+      c.imageSmoothingEnabled = false;
       c.drawImage(stamp, -radius, -radius, radius * 2, radius * 2);
     } else {
-      // Fallback for a canvas context without drawImage (test stubs only).
-      const g = c.createRadialGradient(0, 0, radius * .18, 0, 0, radius);
-      g.addColorStop(0, `rgba(0,0,0,${alpha.toFixed(3)})`);
-      g.addColorStop(.55, `rgba(0,0,0,${(alpha * .55).toFixed(3)})`);
-      g.addColorStop(1, 'rgba(0,0,0,0)');
-      c.fillStyle = g;
-      c.beginPath(); c.arc(0, 0, radius, 0, TAU); c.fill();
+      paintShadowFallback(c, radius);
     }
     c.restore();
   }
 
-  // Cache the additive glow gradient per canvas context, colour and radius.
-  const glowGrads = new WeakMap();
-  function projectileGlow(c, col, vr) {
-    let cache = glowGrads.get(c);
-    if (!cache) { cache = new Map(); glowGrads.set(c, cache); }
-    const key = col + '|' + vr;
-    let g = cache.get(key);
-    if (!g) {
-      g = c.createRadialGradient(0, 0, 1, 0, 0, vr * 2.5);
-      g.addColorStop(0, rgba(col, .4)); g.addColorStop(1, rgba(col, 0));
-      if (cache.size >= 64) cache.delete(cache.keys().next().value);
-      cache.set(key, g);
+  // 4 px block halo around a shot: brighter block core, sparser dither edge.
+  function projectileGlow(c, col, vr, gx, gy) {
+    if (typeof c.fillRect !== 'function') return;
+    const cx = gx == null ? 0 : gx, cy = gy == null ? 0 : gy;
+    const R = vr * 2.5, px = 4, i0 = Math.floor((cx - R) / px), i1 = Math.ceil((cx + R) / px);
+    const j0 = Math.floor((cy - R) / px), j1 = Math.ceil((cy + R) / px);
+    c.fillStyle = col;
+    for (let j = j0; j <= j1; j++) {
+      for (let i = i0; i <= i1; i++) {
+        const dx = (i * px + px * .5 - cx) / R, dy = (j * px + px * .5 - cy) / R;
+        const d = Math.sqrt(dx * dx + dy * dy);
+        if (d >= 1) continue;
+        const a = .4 * (1 - d) * (1 - d) + (d < .35 ? .18 : 0);
+        if (a <= bayer4(i, j) * .4) continue;
+        c.globalAlpha = clamp(a, 0, 1);
+        c.fillRect(i * px, j * px, px, px);
+      }
     }
-    return g;
   }
 
   /* ---- projectiles: fireballs, water orbs, lances, storm-sparks and dark bolts.
@@ -331,13 +358,23 @@
     const ang = projectileAngle(p);
     const geo = projectileGeometry(c, p, sh);
     const flight = geo.flight, vr = geo.vr;
-    drawProjectileTrail(c, p, geo, col);
+    const sx = p.x, sy = p.y - flight.lift;
+    // Look pass: trail, block halo and floor shadow go through one 192 x 224
+    // offscreen box around the shot, reduced to 4 px Bayer-dithered blocks.
+    const pixelLook = IB.Draw && IB.Draw.pixelateEffect;
+    const look = function (sc) {
+      sc.save();
+      sc.translate(-sx, -sy);
+      drawProjectileShadow(sc, p.x, p.y, geoShadowRadius(p, sh), geoShadowAlpha(p));
+      drawProjectileTrail(sc, p, geo, col);
+      sc.globalCompositeOperation = 'lighter';
+      projectileGlow(sc, col, vr, p.x, sy);
+      sc.restore();
+    };
+    if (pixelLook) pixelLook(c, sx, sy, { x: -96, y: -112, w: 192, h: 224 }, look, { blend: 'source-over' });
+    else look(c);
     c.save();
-    c.translate(p.x, p.y - flight.lift);
-    c.globalCompositeOperation = 'lighter';
-    c.fillStyle = projectileGlow(c, col, vr);
-    c.beginPath(); c.arc(0, 0, vr * 2.5, 0, TAU); c.fill();
-    c.globalCompositeOperation = 'source-over';
+    c.translate(sx, sy);
     c.rotate(ang);
     draw(c, id, 0, 0, {
       frame: projectileFrame(id, p, sh),
@@ -347,6 +384,20 @@
     });
     c.restore();
     return true;
+  }
+  function geoShadowRadius(p, sh) {
+    const sizeMul = Math.max(.1, tuneNum('projectile.size', 1));
+    const shadowMul = Math.max(.05, tuneNum('projectile.shadowSize', 1));
+    const spec = IB.Core && IB.Core.projectileShadowSpec
+      ? IB.Core.projectileShadowSpec(p.r, p.age, p.seed)
+      : { radius: Math.max(10, ((p.r || 12) + 4) * .8) };
+    return spec.radius * shadowMul;
+  }
+  function geoShadowAlpha(p) {
+    const spec = IB.Core && IB.Core.projectileShadowSpec
+      ? IB.Core.projectileShadowSpec(p.r, p.age, p.seed)
+      : { alpha: .56 };
+    return spec.alpha;
   }
   /* Passive boon projectiles: the real 16x16 fx strip drawn at 32x32 px with
      nearest-neighbour sampling, lifted to weapon height. Three Rails: each
@@ -379,15 +430,21 @@
   function sizeForTrail(k) { return k === 0 ? 4 : 3; }
   function drawPassiveElementAura(c, p) {
     const els = Array.isArray(p.els) ? p.els : [];
+    const sq = floorSquash();
     for (let i = 0; i < els.length; i++) {
       const el = passiveElementLook(p, i);
       if (!el) continue;
       c.save();
-      c.globalAlpha = .20;
       c.fillStyle = el.color;
-      c.beginPath();
-      c.ellipse(0, 0, 15, 12, 0, 0, TAU);
-      c.fill();
+      for (let j = -2; j <= 2; j++) {
+        for (let k = -3; k <= 3; k++) {
+          const dx = (k * 4 + 2) / 15, dy = (j * 4 + 2) / (15 * sq);
+          const d = Math.sqrt(dx * dx + dy * dy);
+          if (d >= 1 || bayer4(k, j) > .2) continue;
+          c.globalAlpha = .20;
+          c.fillRect(k * 4 - 2, j * 4 - 2, 4, 4);
+        }
+      }
       c.restore();
     }
   }
@@ -421,26 +478,26 @@
     // this visual radius never touches the hit radius p.r used by combat.
     const sizeMul = Math.max(.1, tuneNum('projectile.size', 1));
     const liftMul = Math.max(0, tuneNum('projectile.height', 1));
-    const shadowMul = Math.max(.05, tuneNum('projectile.shadowSize', 1));
     const vr = (sh.proj ? Math.max(p.r || 12, 15) : (p.r || 12)) * sizeMul;
     const spec = IB.Core && IB.Core.projectileShadowSpec
       ? IB.Core.projectileShadowSpec(p.r, p.age, p.seed)
       : { lift: 42, scale: .8, radius: Math.max(10, ((p.r || 12) + 4) * .8), alpha: .56 };
     const flight = { lift: spec.lift * liftMul, shadow: spec.scale };
-    // Ground shadow at the shot's floor point: moves with it, shrinks when higher.
-    drawProjectileShadow(c, p.x, p.y, spec.radius * shadowMul, spec.alpha);
     return { flight: flight, liftMul: liftMul, vr: vr, sizeMul: sizeMul };
   }
   function drawProjectileTrail(c, p, geo, col) {
-    if (!p.trail) return;
+    if (!p.trail || typeof c.fillRect !== 'function') return;
     const n = p.trail.length;
+    c.fillStyle = col;
     for (let i = 0; i < n; i++) {
       const tr = p.trail[i], k = (i + 1) / n;
       const back = (n - 1 - i) / 60;
       const tf = IB.Core && IB.Core.projectileFlight ? IB.Core.projectileFlight(Math.max(0, (p.age || 0) - back), p.seed) : geo.flight;
-      c.fillStyle = rgba(col, k * .24);
-      c.beginPath(); c.ellipse(tr.x, tr.y - tf.lift * geo.liftMul, geo.vr * k * .72, geo.vr * k * .72 * .85, 0, 0, TAU); c.fill();
+      const size = Math.max(4, Math.round(geo.vr * k * .72 * 2 / 4) * 4);
+      c.globalAlpha = clamp(k * .24 * 2.2, 0, 1);
+      c.fillRect(snapPx(tr.x - size * .5, 4), snapPx(tr.y - tf.lift * geo.liftMul - size * .5, 4), size, size);
     }
+    c.globalAlpha = 1;
   }
   function projectileFrame(id, p, sh) {
     if (id === 'darkbolt') {
@@ -493,7 +550,7 @@
       IB.Draw.pixelRingBand(c, x, y, radius, Math.max(6, (r.thickness || 20) * 1.6), col, .2, 'lighter');
     }
     c.save();
-    c.translate(x, y); c.scale(1, GYS);
+    c.translate(x, y); c.scale(1, floorSquash());
     drawRingBlades(c, r, col, radius, age);
     c.restore();
     return true;
@@ -536,7 +593,7 @@
     const col = mst ? mst.color : (tg.color || '#ff5a32');
     const p = clamp(tg.t / tg.delay, 0, 1);
     c.save();
-    c.translate(tg.x, tg.y); c.scale(1, GYS);
+    c.translate(tg.x, tg.y); c.scale(1, floorSquash());
     draw(c, 'portal', 0, 0, {
       age: tg.t * 2.2,
       scale: clamp(tg.r / 27, .9, 7.6),
@@ -605,7 +662,7 @@
     if (!loaded.wind) return;
     // Same floor-plane frame as Art.drawTelegraph's line marker.
     c.save();
-    c.translate(tg.x, tg.y); c.scale(1, GYS); c.rotate(Math.atan2(tg.dir.y, tg.dir.x));
+    c.translate(tg.x, tg.y); c.scale(1, floorSquash()); c.rotate(Math.atan2(tg.dir.y, tg.dir.x));
     const n = clamp(Math.floor((tg.length || 200) / 130), 1, 5);
     const len = tg.length || 200;
     for (let i = 1; i <= n; i++) {
@@ -624,7 +681,7 @@
     if (!loaded.wind) return;
     // Same floor-plane frame as Art.drawTelegraph's cone marker.
     c.save();
-    c.translate(tg.x, tg.y); c.scale(1, GYS); c.rotate(tg.dir || 0);
+    c.translate(tg.x, tg.y); c.scale(1, floorSquash()); c.rotate(tg.dir || 0);
     const len = tg.length || 220;
     draw(c, 'wind', len * .58, 0, {
       age: tg.t * 1.8,

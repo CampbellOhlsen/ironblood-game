@@ -1008,74 +1008,146 @@
 
   /* ============================================================
      GROUND HAZARDS (drawn under the fighters)
+     All live ground pieces are 4 px blocks on the world grid: fills,
+     glows and mist use an ordered 4 x 4 Bayer dither; rims, rune marks,
+     cracks and sparks are chains of 4 px blocks. Positions, radii,
+     squash and pulse timing match the shared IB.ENV data and the old FX.
      ============================================================ */
+  const GP = 4, GP_H = 2, GP_BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+  const ICE_CRACKS = [
+    [[-.5, -.18], [-.14, -.04], [.06, -.26], [.44, -.12]],
+    [[-.14, -.04], [-.02, .3], [.3, .42]],
+    [[-.14, -.04], [-.22, -.12], [-.36, .3]]
+  ];
+  const VENT_RUNES = [
+    [[0, -1], [0, 0], [0, 1], [1, -1]],
+    [[-1, -1], [0, 0], [1, -1], [0, 1]],
+    [[-1, -1], [-1, 0], [-1, 1], [0, -1], [1, 0], [1, 1]],
+    [[-1, -1], [1, 1], [1, -1], [-1, 1]],
+    [[0, -1], [0, 0], [0, 1], [-1, 0], [1, 0]],
+    [[-1, -1], [-1, 1], [0, 0], [1, -1], [1, 1]]
+  ];
+  const DOOM_SPARKS = ['#ff9646', '#ffab50', '#ffbf5a'];
+  function gpCell(v) { return Math.floor(v / GP) * GP; }
+  function gpBlock(c, x, y) {
+    const bx = gpCell(x), by = gpCell(y);
+    const nx = (bx + GP_H - ax) / (arx - 6), ny = (by + GP_H - ay) / (ary - 6);
+    if (nx * nx + ny * ny > 1) return;
+    c.fillRect(bx, by, GP, GP);
+  }
+  function gpDot(c, x, y, col, a) { c.fillStyle = col; c.globalAlpha = a; gpBlock(c, x, y); }
+  function gpBayer(i, j, ph) { return (GP_BAYER[((j + ph) & 3) * 4 + ((i + ph * 3) & 3)] + .5) / 16; }
+  function gpEllFill(c, cx, cy, rx, ry, col, a, dens, ph) {
+    const x0 = gpCell(cx - rx), x1 = gpCell(cx + rx), y0 = gpCell(cy - ry), y1 = gpCell(cy + ry);
+    c.fillStyle = col; c.globalAlpha = a;
+    for (let py = y0; py <= y1; py += GP) {
+      for (let px = x0; px <= x1; px += GP) {
+        const dx = (px + GP_H - cx) / rx, dy = (py + GP_H - cy) / ry;
+        const d = Math.sqrt(dx * dx + dy * dy);
+        if (d > 1) continue;
+        if ((1 - d) * dens > gpBayer(px / GP, py / GP, ph)) gpBlock(c, px, py);
+      }
+    }
+  }
+  function gpBand(c, cx, cy, rx, ry, lo, hi, col, a, dash) {
+    const x0 = gpCell(cx - rx * hi), x1 = gpCell(cx + rx * hi), y0 = gpCell(cy - ry * hi), y1 = gpCell(cy + ry * hi);
+    c.fillStyle = col; c.globalAlpha = a;
+    for (let py = y0; py <= y1; py += GP) {
+      for (let px = x0; px <= x1; px += GP) {
+        const dx = (px + GP_H - cx) / rx, dy = (py + GP_H - cy) / ry;
+        const d = Math.sqrt(dx * dx + dy * dy);
+        if (d < lo || d > hi) continue;
+        if (dash > 1 && ((px / GP + py / GP) % dash) === 0) continue;
+        gpBlock(c, px, py);
+      }
+    }
+  }
+  function gpStepChain(c, pts, col, a, dx, dy, mod, rem) {
+    c.fillStyle = col; c.globalAlpha = a;
+    let count = 0;
+    for (let k = 0; k < pts.length - 1; k++) {
+      const p0 = pts[k], p1 = pts[k + 1];
+      const sx0 = p0[0] + dx, sy0 = p0[1] + dy, sx1 = p1[0] + dx, sy1 = p1[1] + dy;
+      const steps = Math.max(1, Math.ceil(Math.hypot(sx1 - sx0, sy1 - sy0) / GP));
+      for (let n = 0; n <= steps; n++) {
+        if (mod > 0 && count % mod !== rem) { count++; continue; }
+        gpBlock(c, sx0 + (sx1 - sx0) * n / steps, sy0 + (sy1 - sy0) * n / steps);
+        count++;
+      }
+    }
+  }
+  function gpDashH(c, x0, x1, y, col, a, dash) {
+    const i0 = Math.floor(x0 / GP), i1 = Math.floor(x1 / GP);
+    c.fillStyle = col; c.globalAlpha = a;
+    for (let i = i0; i <= i1; i++) {
+      if (dash > 1 && ((i - i0) % dash) === 0) continue;
+      gpBlock(c, i * GP, y);
+    }
+  }
+  function gpFracChain(c, cx, cy, rx, ry, pts, col, a) {
+    c.fillStyle = col; c.globalAlpha = a;
+    for (let k = 0; k < pts.length - 1; k++) {
+      const a0 = pts[k], b0 = pts[k + 1];
+      const x0 = cx + a0[0] * rx, y0 = cy + a0[1] * ry, x1 = cx + b0[0] * rx, y1 = cy + b0[1] * ry;
+      const steps = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0) / GP));
+      for (let n = 0; n <= steps; n++) gpBlock(c, x0 + (x1 - x0) * n / steps, y0 + (y1 - y0) * n / steps);
+    }
+  }
+  function gpRune(c, cx, cy, kind, col, a, step) {
+    const m = VENT_RUNES[Math.abs(Math.round(kind)) % VENT_RUNES.length];
+    c.fillStyle = col; c.globalAlpha = a;
+    for (let k = 0; k < m.length; k++) gpBlock(c, cx + m[k][0] * step, cy + m[k][1] * step);
+  }
+  function snowIceFloe(c, ic, t, n) {
+    const rx = ic.rx, ry = ic.ry;
+    gpBand(c, ic.x, ic.y + GP, rx, ry, .86, 1.02, '#0a1a2a', .45, 4);
+    gpEllFill(c, ic.x, ic.y, rx, ry, '#5c9fce', .72, .9, n);
+    gpEllFill(c, ic.x, ic.y, rx * .78, ry * .78, '#9bd6f5', .8, .8, n + 1);
+    gpEllFill(c, ic.x, ic.y, rx * .52, ry * .52, '#d8f2ff', .85, .75, n + 2);
+    gpBand(c, ic.x, ic.y, rx, ry, .88, 1.02, '#f0fcff', .55, 4);
+    for (let k = 0; k < ICE_CRACKS.length; k++) gpFracChain(c, ic.x, ic.y, rx, ry, ICE_CRACKS[k], '#245c8c', .8);
+    for (let i = 0; i < 7; i++) {
+      const ph = (t * (.5 + i * .07) + i * .23) % 1;
+      const gl = Math.sin(ph * Math.PI);
+      const gx = Math.cos(i * 2.4 + 1) * rx * .62 * (1 - ph * .4), gy = Math.sin(i * 1.8) * ry * .55;
+      gpDot(c, ic.x + gx, ic.y + gy, '#ffffff', gl * .85);
+    }
+  }
   function snowIceFx(c, t) {
     c.save();
-    c.beginPath(); c.ellipse(ax, ay, arx - 6, ary - 6, 0, 0, TAU); c.clip();
-    for (const ic of ENV.ice) {
-      c.save(); c.translate(ic.x, ic.y); c.scale(1, ic.ry / ic.rx);
-      const R = ic.rx;
-      const g = radialGrad(c, 'ice:' + R, -R * .25, -R * .3, R * .1, 0, 0, R,
-        [[0, 'rgba(214,242,255,.82)'], [.5, 'rgba(150,212,244,.62)'], [.84, 'rgba(92,160,206,.42)'], [1, 'rgba(80,150,200,0)']]);
-      c.fillStyle = g; c.beginPath(); c.arc(0, 0, R, 0, TAU); c.fill();
-      c.strokeStyle = 'rgba(240,252,255,.55)'; c.lineWidth = 5; c.setLineDash([18, 12]); c.beginPath(); c.arc(0, 0, R * .9, 0, TAU); c.stroke(); c.setLineDash([]);
-      c.strokeStyle = 'rgba(255,255,255,.6)'; c.lineWidth = 8; c.lineCap = 'round';
-      c.beginPath(); c.arc(-R * .2, -R * .12, R * .48, 3.5, 4.6); c.stroke();
-      c.strokeStyle = 'rgba(255,255,255,.34)'; c.lineWidth = 4;
-      c.beginPath(); c.arc(R * .26, R * .2, R * .3, 3.4, 4.2); c.stroke();
-      c.strokeStyle = 'rgba(46,104,150,.6)'; c.lineWidth = 3; c.lineJoin = 'round';
-      c.beginPath(); c.moveTo(-R * .5, -R * .18); c.lineTo(-R * .14, -R * .04); c.lineTo(R * .06, -R * .26); c.lineTo(R * .44, -R * .12); c.stroke();
-      c.beginPath(); c.moveTo(-R * .14, -R * .04); c.lineTo(-R * .02, R * .3); c.lineTo(R * .3, R * .42); c.stroke();
-      c.beginPath(); c.moveTo(-R * .14, -R * .04); c.lineTo(-R * .36, R * .3); c.stroke();
-      for (let i = 0; i < 7; i++) {
-        const ph = (t * (.5 + i * .07) + i * .23) % 1;
-        const gx = Math.cos(i * 2.4 + 1) * R * .62 * (1 - ph * .4), gy = Math.sin(i * 1.8) * R * .55;
-        const gl = Math.sin(ph * Math.PI);
-        c.fillStyle = 'rgba(255,255,255,' + (gl * .85) + ')';
-        c.fillRect(gx - 2, gy - 2, 4, 4);
-      }
-      c.restore();
-    }
+    for (let n = 0; n < ENV.ice.length; n++) snowIceFloe(c, ENV.ice[n], t, n);
     c.restore();
   }
 
-  function drownedVentFx(c, t) {
-    c.save();
-    c.beginPath(); c.ellipse(ax, ay, arx - 6, ary - 6, 0, 0, TAU); c.clip();
-    c.strokeStyle = 'rgba(170,240,225,.12)'; c.lineWidth = 2.2; c.lineCap = 'round';
+  function drownedWaves(c, t) {
     for (let i = 0; i < 9; i++) {
       const y = 300 + i * 40, x = ax + Math.sin(t * .5 + i * 1.7) * 140 + (i % 2 ? 90 : -70), w = 50 + (i % 3) * 18;
-      c.beginPath(); c.moveTo(x - w, y); c.quadraticCurveTo(x, y - 5 - Math.sin(t + i) * 2, x + w, y); c.stroke();
+      gpDashH(c, x - w, x + w, y, '#aaf0e1', .12, 4);
     }
-    for (let i = 0; i < ENV.vents.length; i++) {
-      const v = ENV.vents[i];
-      const pulse = .55 + .45 * Math.sin(t * 2.6 + i * 1.3);
-      c.save(); c.translate(v.x, v.y); c.scale(1, GYS);
-      const g = radialGrad(c, 'vent:base', -8, -8, 4, 0, 0, 44,
-        [[0, '#3f5a52'], [.62, '#22362f'], [1, '#0c1815']]);
-      c.fillStyle = g; c.beginPath(); c.arc(0, 0, 42, 0, TAU); c.fill();
-      c.strokeStyle = '#06100d'; c.lineWidth = 5; c.beginPath(); c.arc(0, 0, 42, 0, TAU); c.stroke();
-      c.strokeStyle = 'rgba(120,200,180,.28)'; c.lineWidth = 2.4; c.beginPath(); c.arc(0, 0, 35, 0, TAU); c.stroke();
-      c.save(); c.globalCompositeOperation = 'lighter'; c.globalAlpha = .3 * pulse;
-      const gg = radialGrad(c, 'vent:glow', 0, 0, 4, 0, 0, 62,
-        [[0, 'rgba(90,255,220,1)'], [1, 'rgba(40,160,150,0)']]);
-      c.fillStyle = gg; c.beginPath(); c.arc(0, 0, 62, 0, TAU); c.fill();
-      c.restore();
-      runeGlyph(c, i + 2, 17, 'rgba(150,255,235,' + (.55 + pulse * .4) + ')', 4.6);
-      c.restore();
-      for (let k = 0; k < 2; k++) {
-        const ph = ((t * .42 + i * .21 + k * .5) % 1);
-        c.strokeStyle = 'rgba(150,245,225,' + ((1 - ph) * .4) + ')'; c.lineWidth = 2.4;
-        c.beginPath(); c.ellipse(v.x, v.y, 44 + ph * 46, (44 + ph * 46) * GYS, 0, 0, TAU); c.stroke();
-      }
+  }
+  function drownedVent(c, v, i, t) {
+    const pulse = .55 + .45 * Math.sin(t * 2.6 + i * 1.3);
+    gpEllFill(c, v.x, v.y, 62, 62 * GYS, '#5affdc', .3 * pulse, .9, i);
+    gpEllFill(c, v.x, v.y, 42, 42 * GYS, '#1b2c27', .95, .95, i);
+    gpEllFill(c, v.x, v.y, 28, 28 * GYS, '#2d443d', .85, .85, i + 1);
+    gpEllFill(c, v.x, v.y, 16, 16 * GYS, '#45625a', .75, .8, i + 2);
+    gpBand(c, v.x, v.y, 42, 42 * GYS, .84, 1.04, '#06100d', .9, 0);
+    gpBand(c, v.x, v.y, 35, 35 * GYS, .76, .86, '#78c8b4', .3, 3);
+    gpRune(c, v.x, v.y, i + 2, '#96ffeb', .55 + pulse * .4, 4);
+    for (let k = 0; k < 2; k++) {
+      const ph = (t * .42 + i * .21 + k * .5) % 1, R = 44 + ph * 46;
+      gpBand(c, v.x, v.y, R, R * GYS, .9, 1.1, '#96f5e1', (1 - ph) * .4, 5);
     }
+  }
+  function drownedVentFx(c, t) {
+    c.save();
+    drownedWaves(c, t);
+    for (let i = 0; i < ENV.vents.length; i++) drownedVent(c, ENV.vents[i], i, t);
     c.restore();
   }
 
   function doomFissureFx(c, t) {
     c.save();
-    c.beginPath(); c.ellipse(ax, ay, arx - 6, ary - 6, 0, 0, TAU); c.clip();
-    c.lineCap = 'round'; c.lineJoin = 'round';
     for (let f = 0; f < ENV.fissures.length; f++) {
       const pts = ENV.fissures[f];
       const pulse = .62 + .38 * Math.sin(t * 2.4 + f * 1.9);
@@ -1089,68 +1161,52 @@
         }
       }
       sub.push([pts[pts.length - 1][0], pts[pts.length - 1][1]]);
-      const strokeSub = () => { c.beginPath(); c.moveTo(sub[0][0], sub[0][1]); for (let i = 1; i < sub.length; i++) c.lineTo(sub[i][0], sub[i][1]); c.stroke(); };
-      c.strokeStyle = '#060303'; c.lineWidth = 8; strokeSub();
-      c.save(); c.globalCompositeOperation = 'lighter';
-      c.strokeStyle = 'rgba(220,70,20,' + (.16 + .08 * pulse) + ')'; c.lineWidth = 26; strokeSub();
-      c.restore();
-      c.strokeStyle = 'rgba(255,110,30,' + (.5 + .3 * pulse) + ')'; c.lineWidth = 3.4; strokeSub();
-      c.strokeStyle = 'rgba(255,214,120,' + (.55 + .4 * pulse) + ')'; c.lineWidth = 1.4; strokeSub();
-      c.strokeStyle = 'rgba(255,130,50,' + (.35 + .25 * pulse) + ')'; c.lineWidth = 1.5;
+      gpStepChain(c, sub, '#060303', .8, GP, 0, 0, 0);
+      gpStepChain(c, sub, '#060303', .8, -GP, 0, 0, 0);
+      gpStepChain(c, sub, '#ff5a1a', .16 + .08 * pulse, GP * 2, 0, 2, 0);
+      gpStepChain(c, sub, '#ff5a1a', .16 + .08 * pulse, -GP * 2, 0, 2, 0);
+      gpStepChain(c, sub, '#ff7a24', .5 + .3 * pulse, 0, 0, 0, 0);
+      gpStepChain(c, sub, '#ffd678', .55 + .4 * pulse, 0, 0, 6, 0);
       for (let i = 2; i < sub.length; i += 4) {
         const p = sub[i];
-        c.beginPath(); c.moveTo(p[0], p[1]); c.lineTo(p[0] + (i % 2 ? 20 : -22), p[1] - 12); c.stroke();
+        gpStepChain(c, [p, [p[0] + (i % 2 ? 20 : -22), p[1] - 12]], '#ff8228', .35 + .25 * pulse, 0, 0, 0, 0);
       }
-      c.save(); c.globalCompositeOperation = 'lighter';
       for (let i = 0; i < 8; i++) {
         const p = sub[(i * 3 + 1) % sub.length];
-        const ph = ((t * (.5 + (i % 3) * .12) + i * .23) % 1);
-        c.fillStyle = 'rgba(255,' + (150 + (i % 3) * 25) + ',70,' + ((1 - ph) * .8) + ')';
-        c.beginPath(); c.arc(p[0] + Math.sin(t * 2 + i * 2.1) * 8, p[1] - ph * 46, 2.2 - ph * 1.2, 0, TAU); c.fill();
+        const ph = (t * (.5 + (i % 3) * .12) + i * .23) % 1;
+        gpDot(c, p[0] + Math.sin(t * 2 + i * 2.1) * 8, p[1] - ph * 46, DOOM_SPARKS[i % 3], (1 - ph) * .8);
       }
-      c.restore();
     }
     c.restore();
   }
 
-  function stormStoneFx(c, t) {
-    c.save();
-    c.beginPath(); c.ellipse(ax, ay, arx - 6, ary - 6, 0, 0, TAU); c.clip();
-    // low bog mist drifting over the turf
+  function stormMist(c, t) {
     for (let i = 0; i < 7; i++) {
       const x = ax + Math.sin(t * .22 + i * 1.7) * 320, y = 350 + (i % 3) * 74;
-      const g = radialGrad(c, 'mist:storm', 0, 0, 8, 0, 0, 170,
-        [[0, 'rgba(190,214,160,.08)'], [1, 'rgba(190,214,160,0)']]);
-      c.save(); c.translate(x, y); c.fillStyle = g;
-      c.beginPath(); c.ellipse(0, 0, 180, 32, 0, 0, TAU); c.fill(); c.restore();
+      gpEllFill(c, x, y, 180, 32, '#bed6a0', .08, .9, i);
     }
+  }
+  function stormArm(c, sx, sy, k, col, a) {
+    const a0 = k / 5 * TAU + .3, r2 = 38 + (k % 2) * 5;
+    const pts = [[Math.cos(a0) * 18, Math.sin(a0) * 18 * GYS], [Math.cos(a0 + .18) * r2 * .7, Math.sin(a0 + .18) * r2 * .7 * GYS], [Math.cos(a0 - .05) * r2, Math.sin(a0 - .05) * r2 * GYS]];
+    gpStepChain(c, pts, col, a, sx, sy, 0, 0);
+  }
+  function stormStone(c, s, i, t) {
+    const pulse = .55 + .45 * Math.sin(t * 3.1 + i * 1.7);
+    gpEllFill(c, s.x, s.y, 58, 58 * GYS, '#ffee96', .26 * pulse, .9, i);
+    gpBand(c, s.x, s.y, 40, 40 * GYS, .82, 1.04, '#0a0e08', .6, 0);
+    gpBand(c, s.x, s.y, 48 + pulse * 3, (48 + pulse * 3) * GYS, .9, 1.08, '#d2be5a', .32 + pulse * .34, 4);
+    for (let k = 0; k < 5; k++) stormArm(c, s.x, s.y, k, '#f0e182', .26 + pulse * .36);
+    for (let k = 0; k < 2; k++) {
+      const ph = (t * .46 + i * .21 + k * .5) % 1, R = 42 + ph * 50;
+      gpBand(c, s.x, s.y, R, R * GYS, .9, 1.08, '#f2e082', (1 - ph) * .36, 4);
+    }
+  }
+  function stormStoneFx(c, t) {
+    c.save();
+    stormMist(c, t);
     const stones = ENV.stormstones || [];
-    for (let i = 0; i < stones.length; i++) {
-      const s = stones[i], pulse = .55 + .45 * Math.sin(t * 3.1 + i * 1.7);
-      c.save(); c.translate(s.x, s.y); c.scale(1, GYS);
-      // scorched ground ring and creeping sparks at each ward stone
-      c.strokeStyle = 'rgba(10,14,8,.6)'; c.lineWidth = 7; c.beginPath(); c.arc(0, 0, 40, 0, TAU); c.stroke();
-      c.strokeStyle = 'rgba(210,190,90,' + (.32 + pulse * .34) + ')'; c.lineWidth = 2.6; c.setLineDash([10, 9]); c.beginPath(); c.arc(0, 0, 48 + pulse * 3, t * .4, t * .4 + TAU); c.stroke(); c.setLineDash([]);
-      c.strokeStyle = 'rgba(240,225,130,' + (.26 + pulse * .36) + ')'; c.lineWidth = 2.2; c.lineJoin = 'round';
-      c.beginPath();
-      for (let k = 0; k < 5; k++) {
-        const a = k / 5 * TAU + .3, r1 = 18, r2 = 38 + (k % 2) * 5;
-        c.moveTo(Math.cos(a) * r1, Math.sin(a) * r1);
-        c.lineTo(Math.cos(a + .18) * r2 * .7, Math.sin(a + .18) * r2 * .7);
-        c.lineTo(Math.cos(a - .05) * r2, Math.sin(a - .05) * r2);
-      }
-      c.stroke();
-      const g = radialGrad(c, 'stoneFx:storm', 0, 0, 4, 0, 0, 58,
-        [[0, 'rgba(255,238,150,1)'], [1, 'rgba(120,140,50,0)']]);
-      c.save(); c.globalAlpha = .26 * pulse;
-      c.fillStyle = g; c.beginPath(); c.arc(0, 0, 58, 0, TAU); c.fill(); c.restore();
-      c.restore();
-      for (let k = 0; k < 2; k++) {
-        const ph = ((t * .46 + i * .21 + k * .5) % 1);
-        c.strokeStyle = 'rgba(242,224,130,' + ((1 - ph) * .36) + ')'; c.lineWidth = 2.2;
-        c.beginPath(); c.ellipse(s.x, s.y, 42 + ph * 50, (42 + ph * 50) * GYS, 0, 0, TAU); c.stroke();
-      }
-    }
+    for (let i = 0; i < stones.length; i++) stormStone(c, stones[i], i, t);
     c.restore();
   }
 

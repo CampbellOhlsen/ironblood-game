@@ -3271,18 +3271,32 @@ function updateElementEffects(dt) {
     if (patch.t <= 0) elementPatches.splice(i, 1);
   }
 }
+function paintElementPatch(c, patch, r, sq, k, bayer) {
+  const i0 = Math.floor((patch.x - r) / 4), i1 = Math.ceil((patch.x + r) / 4);
+  const j0 = Math.floor((patch.y - r * sq) / 4), j1 = Math.ceil((patch.y + r * sq) / 4);
+  for (let j = j0; j <= j1; j++) {
+    for (let i = i0; i <= i1; i++) {
+      const dx = (i * 4 + 2 - patch.x) / r, dy = (j * 4 + 2 - patch.y) / (r * sq);
+      const d = Math.sqrt(dx * dx + dy * dy);
+      if (d > 1) continue;
+      const rim = d >= .80;
+      if (bayer(i, j) > (rim ? .55 + .3 * k : .42)) continue;
+      c.globalAlpha = (rim ? .85 : .30) * (.55 + .45 * k);
+      c.fillRect(i * 4, j * 4, 4, 4);
+    }
+  }
+}
 function drawElementPatches(c) {
   if (!elementPatches.length) return;
+  const D = IB.Draw || {};
+  const sq = D.floorSquash ? D.floorSquash() : GYS;
+  const bayer = D.bayer4 || function () { return .5; };
+  const k = (.20 + .07 * Math.sin(game.time * 10)) / .27;
   for (const patch of elementPatches) {
     const rgb = patch.kind === 'ice' ? '143,216,255' : '232,97,46';
     c.save();
-    c.globalAlpha = .20 + .07 * Math.sin(game.time * 10);
-    c.fillStyle = `rgba(${rgb},0.30)`;
-    c.strokeStyle = `rgba(${rgb},0.85)`;
-    c.lineWidth = 3;
-    c.beginPath();
-    c.ellipse(patch.x, patch.y, patch.r, patch.r * GYS, 0, 0, Math.PI * 2);
-    c.fill(); c.stroke();
+    c.fillStyle = `rgb(${rgb})`;
+    paintElementPatch(c, patch, patch.r, sq, k, bayer);
     c.restore();
   }
 }

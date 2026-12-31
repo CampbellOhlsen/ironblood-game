@@ -864,6 +864,108 @@
   const BACK = { skarn: skarnBack, syldr: syldrBack, vargr: vargrBack, fafnir: fafnirBack, mordred: mordredBack, ran: ranBack, eirvig: eirvigBack, ironblood: ironbloodBack, hrimgrim: hrimgrimBack, nidhogg: nidhoggBack };
   const FRONT = { skarn: skarnFront, syldr: syldrFront, vargr: vargrFront, fafnir: fafnirFront, mordred: mordredFront, ran: ranFront, eirvig: eirvigFront, ironblood: ironbloodFront, hrimgrim: hrimgrimFront, nidhogg: nidhoggFront };
 
+  /* ---- Phase-2 pixel pass ----
+     The overlay still draws into the same 528 x 528 world box around the
+     boss anchor (x -264..264, y -312..216). Every 4 px world cell whose
+     average alpha is 42% or more becomes one solid block: its cell colour
+     in 6 quantised alpha steps. Cells under 42% stay the untouched smooth
+     drawing, so soft glow, haze and Hrímgrim's curls stay smooth. */
+  const PIX_BOX = 528, PIX_OX = 264, PIX_OY = 312, PIX_CELL = 4;
+  const PIX_MIN_ALPHA = 0.42 * 255, PIX_ALPHA_STEPS = 6;
+  let pixelLayers = null;
+
+  function canvasFactory() {
+    if (typeof HTMLCanvasElement === 'undefined' || typeof document === 'undefined') return null;
+    return document.createElement ? document : null;
+  }
+  function pixelLayer(doc) {
+    try {
+      const cv = doc.createElement('canvas');
+      cv.width = PIX_BOX; cv.height = PIX_BOX;
+      const g = cv.getContext && cv.getContext('2d');
+      return g ? [cv, g] : null;
+    } catch (err) { return null; }
+  }
+  function offscreenLayers() {
+    if (pixelLayers) return pixelLayers;
+    const doc = canvasFactory();
+    if (!doc) return null;
+    const s = pixelLayer(doc), b = pixelLayer(doc);
+    if (!s || !b) return null;
+    if (!s[1].getImageData || !b[1].putImageData || !b[1].createImageData) return null;
+    pixelLayers = { smooth: s[0], block: b[0], sg: s[1], bg: b[1] };
+    return pixelLayers;
+  }
+
+  function cellBlock(src, w, cx, cy) {
+    let sumA = 0, sumR = 0, sumG = 0, sumB = 0;
+    for (let y = 0; y < PIX_CELL; y++) {
+      let idx = ((cy + y) * w + cx) * 4;
+      for (let x = 0; x < PIX_CELL; x++, idx += 4) {
+        const a = src[idx + 3];
+        sumA += a; sumR += src[idx] * a; sumG += src[idx + 1] * a; sumB += src[idx + 2] * a;
+      }
+    }
+    const avgA = sumA / (PIX_CELL * PIX_CELL);
+    if (avgA < PIX_MIN_ALPHA || sumA <= 0) return null;
+    const q = Math.max(1, Math.min(PIX_ALPHA_STEPS, Math.round(avgA / 255 * PIX_ALPHA_STEPS)));
+    return [
+      Math.round(sumR / sumA), Math.round(sumG / sumA), Math.round(sumB / sumA),
+      Math.round(q / PIX_ALPHA_STEPS * 255)
+    ];
+  }
+  function fillCell(out, w, cx, cy, col) {
+    for (let y = 0; y < PIX_CELL; y++) {
+      let idx = ((cy + y) * w + cx) * 4;
+      for (let x = 0; x < PIX_CELL; x++, idx += 4) {
+        out[idx] = col[0]; out[idx + 1] = col[1]; out[idx + 2] = col[2]; out[idx + 3] = col[3];
+      }
+    }
+  }
+  function pixelateRGBA(src, w, h) {
+    const out = new Uint8ClampedArray(w * h * 4);
+    for (let cy = 0; cy < h; cy += PIX_CELL) {
+      for (let cx = 0; cx < w; cx += PIX_CELL) {
+        const col = cellBlock(src, w, cx, cy);
+        if (col) fillCell(out, w, cx, cy, col);
+      }
+    }
+    return out;
+  }
+
+  function paintLayer(g, b, T, k, table, fn) {
+    if (table === BACK) fn(g, T, k);
+    else fn(g, b, T, k);
+  }
+  function drawDirect(c, b, T, k, table, fn) {
+    c.save();
+    c.scale(b.faceX || 1, 1);
+    paintLayer(c, b, T, k, table, fn);
+    c.restore();
+  }
+  function drawSmooth(sg, c, b, T, k, table, fn) {
+    sg.save();
+    try {
+      if (sg.setTransform) sg.setTransform(1, 0, 0, 1, 0, 0);
+      sg.globalAlpha = 1;
+      sg.globalCompositeOperation = 'source-over';
+      if (sg.clearRect) sg.clearRect(0, 0, PIX_BOX, PIX_BOX);
+      sg.globalAlpha = clamp(baseAlpha(c), 0, 1);
+      sg.translate(PIX_OX, PIX_OY);
+      sg.scale(b.faceX || 1, 1);
+      paintLayer(sg, b, T, k, table, fn);
+    } finally { sg.restore(); }
+  }
+  function blitLayers(c, pair) {
+    c.save();
+    c.globalAlpha = 1;
+    c.imageSmoothingEnabled = false;
+    c.drawImage(pair.smooth, -PIX_OX, -PIX_OY);
+    c.imageSmoothingEnabled = false;
+    c.drawImage(pair.block, -PIX_OX, -PIX_OY);
+    c.restore();
+  }
+
   function drawLayer(c, b, t, table) {
     if (!isOn(b)) return;
     const fn = table[b.key];
@@ -871,11 +973,15 @@
     const isCalm = calm();
     const T = isCalm ? 0 : t;
     const k = phaseK(b, isCalm);
-    c.save();
-    c.scale(b.faceX || 1, 1);
-    if (table === BACK) fn(c, T, k);
-    else fn(c, b, T, k);
-    c.restore();
+    const pair = offscreenLayers();
+    if (!pair) { drawDirect(c, b, T, k, table, fn); return; }
+    drawSmooth(pair.sg, c, b, T, k, table, fn);
+    const src = pair.sg.getImageData(0, 0, PIX_BOX, PIX_BOX);
+    const out = pixelateRGBA(src.data, PIX_BOX, PIX_BOX);
+    const img = pair.bg.createImageData(PIX_BOX, PIX_BOX);
+    img.data.set(out);
+    pair.bg.putImageData(img, 0, 0);
+    blitLayers(c, pair);
   }
   function draw(c, b, t) { drawLayer(c, b, t, FRONT); }
 
@@ -884,6 +990,7 @@
     drawFront: draw,
     draw: draw,
     tintSprite: tintSprite,
-    isOn: isOn
+    isOn: isOn,
+    pixelateRGBA: pixelateRGBA
   };
 })();

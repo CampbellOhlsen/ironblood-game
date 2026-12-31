@@ -4,7 +4,8 @@
    packs listed in CREDITS.md. The sheets are normalized by
    tools/build_enemy_sprites.py and loaded from js/enemysprites.js.
    No enemy sprite is drawn by game code.
-   Health pickups stay code-drawn.
+   The health pickup uses the CC0 Leozlk heart sprite in
+   assets/fx/heart_pickup.png with pixel-block glow, shadow and motes.
    ============================================================ */
 (function () {
   'use strict';
@@ -141,18 +142,43 @@
       sz: Math.max(.1, tuneNum('markers.shadowSize', 1))
     };
   }
+  // 4 px dithered floor shadow on the shared floor squash (same helper and
+  // ellipse axis as every other ground marker).
+  function floorSquash() { return D.floorSquash ? D.floorSquash() : .62; }
+  function bayer4(i, j) { return D.bayer4 ? D.bayer4(i, j) : .5; }
+  function paintBlockEllipse(c, cx, cy, rx, ry, col, alpha, solid) {
+    const px = 4;
+    c.fillStyle = col;
+    const i0 = Math.floor((cx - rx) / px), i1 = Math.ceil((cx + rx) / px);
+    const j0 = Math.floor((cy - ry) / px), j1 = Math.ceil((cy + ry) / px);
+    for (let j = j0; j <= j1; j++) {
+      for (let i = i0; i <= i1; i++) {
+        const dx = (i * px + px * .5 - cx) / rx, dy = (j * px + px * .5 - cy) / ry;
+        const d = Math.sqrt(dx * dx + dy * dy);
+        if (d >= 1) continue;
+        const k = d > .72 ? .55 : 1;
+        if (!solid && k < 1 && bayer4(i, j) > k) continue;
+        c.globalAlpha = clamp(alpha * k, 0, 1);
+        c.fillRect(i * px, j * px, px, px);
+      }
+    }
+  }
+  const drawBlockEllipse = (c, cx, cy, rx, ry, col, alpha, solid) => {
+    if (!(rx > 0) || !(ry > 0) || !(alpha > 0)) return;
+    c.save();
+    paintBlockEllipse(c, cx, cy, rx, ry, col, alpha, solid);
+    c.restore();
+  };
   function drawEnemyShadow(c, d, spawn, sh) {
     if (!d) return;
     const rad = d.shadowR || 26;
     const k = spawn.spawning ? .5 + .5 * spawn.sk : 1;
-    D.ell(c, 0, 4, rad * sh.sz * k, rad * sh.sz * .34, 'rgba(0,0,0,' + (.44 * sh.op).toFixed(3) + ')');
+    const rx = rad * sh.sz * k;
+    drawBlockEllipse(c, 0, 4, rx, rx * floorSquash(), '#000', .44 * sh.op, true);
   }
   function drawSpawnMound(c, sk) {
-    c.save();
-    c.scale(1, .34);
-    c.fillStyle = 'rgba(18,12,8,' + (.74 * (1 - sk * .3)).toFixed(3) + ')';
-    c.beginPath(); c.arc(0, 12, 18 + 20 * sk, 0, TAU); c.fill();
-    c.restore();
+    const rx = 18 + 20 * sk;
+    drawBlockEllipse(c, 0, 4, rx, rx * floorSquash(), '#120c08', .74 * (1 - sk * .3), true);
   }
   function drawSpawnReduced(c, e, st, sk) {
     c.globalAlpha = .2 + .8 * sk;
@@ -240,7 +266,7 @@
     c.save();
     c.globalAlpha = st.alpha;
     c.translate(f.x, f.y);
-    if (st.k < .4) D.ell(c, 0, 4, (d.shadowR || 26) * (1 - st.k), (d.shadowR || 26) * .34, 'rgba(0,0,0,.32)');
+    if (st.k < .4) { const srx = (d.shadowR || 26) * (1 - st.k); drawBlockEllipse(c, 0, 4, srx, srx * floorSquash(), '#000', .32, true); }
     c.translate(0, -st.hover);
     c.scale(f.faceX || 1, 1);
     blit(c, f.art, st.anim, st.idx);
@@ -258,53 +284,88 @@
     }
   }
 
-  function drawPickupGlow(c, k, t, pkCol, blink) {
-    c.save();
-    c.globalCompositeOperation = 'lighter';
-    c.globalAlpha = (.38 + Math.sin(t * 4 + (k.seed || 0)) * .12) * blink;
-    const g = c.createRadialGradient(0, 0, 2, 0, 0, 44);
-    g.addColorStop(0, pkRgba(pkCol, .55)); g.addColorStop(.55, pkRgba(pkCol, .18)); g.addColorStop(1, pkRgba(pkCol, 0));
-    c.save(); c.scale(1, .42); c.fillStyle = g; c.beginPath(); c.arc(0, 0, 44, 0, TAU); c.fill(); c.restore();
-    c.restore();
+  /* ---- Health pickup pixel pass: CC0 Leozlk heart sprite drawn 1:1 at
+     32 x 32 px, plus a soft 2 px block glow, a blocky ground shadow and
+     three 2 x 2 px motes. No gradients, arcs or vector shapes here. ---- */
+  const PICKUP_CELL = 2;
+  const PICKUP_GLOW_PEAK = 0.50, PICKUP_GLOW_STEPS = 8;
+  const PICKUP_BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+  const heartArt = { img: null, loaded: false };
+  (function loadPickupHeart() {
+    if (typeof Image === 'undefined') return;
+    const img = new Image();
+    img.onload = function () { heartArt.img = img; heartArt.loaded = img.naturalWidth > 0; };
+    img.onerror = function () { heartArt.loaded = false; };
+    img.src = 'assets/fx/heart_pickup.png';
+    heartArt.img = img;
+  })();
+  function pickupGlowLevel(strength, ci, cj) {
+    const bi = ((ci % 4) + 4) % 4, bj = ((cj % 4) + 4) % 4;
+    const v = clamp(strength, 0, 1) * PICKUP_GLOW_STEPS;
+    return clamp(Math.floor(v + (PICKUP_BAYER[bj * 4 + bi] + .5) / 16), 0, PICKUP_GLOW_STEPS - 1);
   }
-  function drawPickupMotes(c, k, t, age, pkCol, pkLight, blink) {
-    for (let i = 0; i < 4; i++) {
+  function pickupGlowBlocks(cx, cy, rx, ry, pulse) {
+    const out = [];
+    const i0 = Math.floor((cx - rx) / PICKUP_CELL) - 1, i1 = Math.ceil((cx + rx) / PICKUP_CELL) + 1;
+    const j0 = Math.floor((cy - ry) / PICKUP_CELL) - 1, j1 = Math.ceil((cy + ry) / PICKUP_CELL) + 1;
+    for (let cj = j0; cj <= j1; cj++) {
+      for (let ci = i0; ci <= i1; ci++) {
+        const bx = ci * PICKUP_CELL, by = cj * PICKUP_CELL;
+        const nx = (bx + PICKUP_CELL / 2 - cx) / rx, ny = (by + PICKUP_CELL / 2 - cy) / ry;
+        const d = Math.sqrt(nx * nx + ny * ny);
+        if (d >= 1) continue;
+        const level = pickupGlowLevel((1 - d) * pulse, ci, cj);
+        if (!(level > 0)) continue;
+        if (!out[level]) out[level] = [];
+        out[level].push(bx, by);
+      }
+    }
+    return out;
+  }
+  function pickupDrawGlow(c, cx, cy, rx, ry, pulse, pkCol) {
+    const blocks = pickupGlowBlocks(cx, cy, rx, ry, pulse);
+    for (let lv = 1; lv < PICKUP_GLOW_STEPS; lv++) {
+      const list = blocks[lv];
+      if (!list) continue;
+      c.fillStyle = pkRgba(pkCol, (lv / (PICKUP_GLOW_STEPS - 1)) * PICKUP_GLOW_PEAK);
+      c.beginPath();
+      for (let k = 0; k < list.length; k += 2) c.rect(list[k], list[k + 1], PICKUP_CELL, PICKUP_CELL);
+      c.fill();
+    }
+  }
+  function pickupDrawShadow(c) {
+    // 2 px cell ellipse, 13 x 5 cells, at the pickup ground point.
+    c.fillStyle = 'rgba(0,0,0,.40)';
+    c.beginPath();
+    for (let j = -3; j <= 1; j++) {
+      for (let i = -7; i <= 5; i++) {
+        const cx = i * PICKUP_CELL + PICKUP_CELL / 2, cy = j * PICKUP_CELL + PICKUP_CELL / 2;
+        if ((cx * cx) / (13.5 * 13.5) + (cy * cy) / (5.5 * 5.5) > 1) continue;
+        c.rect(i * PICKUP_CELL, j * PICKUP_CELL, PICKUP_CELL, PICKUP_CELL);
+      }
+    }
+    c.fill();
+  }
+  function pickupDrawMotes(c, k, age, blink) {
+    c.fillStyle = '#dcff96';
+    for (let i = 0; i < 3; i++) {
       const ph = ((age * .8 + i * .27) % 1);
       const sx = Math.sin(i * 2.1 + (k.seed || 0) + age * 1.3) * (14 + i * 3);
       const sy = -8 - ph * 52;
       c.globalAlpha = (1 - ph) * .85 * blink;
-      c.fillStyle = i % 2 ? pkLight : pkCol;
-      c.beginPath(); c.arc(sx, sy, 1.6 + (i % 2), 0, TAU); c.fill();
+      const x = Math.round(sx / PICKUP_CELL) * PICKUP_CELL || 0;
+      const y = Math.round(sy / PICKUP_CELL) * PICKUP_CELL || 0;
+      c.fillRect(x, y, PICKUP_CELL, PICKUP_CELL);
     }
   }
-  function drawPickupMedallion(c, t, k, pop, y, blink) {
+  function pickupDrawHeart(c, y, pop, blink) {
+    if (!(heartArt.loaded && heartArt.img)) return;
     c.globalAlpha = blink;
     c.save();
+    c.imageSmoothingEnabled = false;
     c.translate(0, y);
     c.scale(pop, pop);
-    c.rotate(Math.sin(t * 2 + (k.seed || 0)) * .07);
-    c.save(); c.globalCompositeOperation = 'lighter';
-    const hg = c.createRadialGradient(0, 0, 2, 0, 0, 34);
-    hg.addColorStop(0, 'rgba(255,120,90,.45)'); hg.addColorStop(1, 'rgba(255,120,90,0)');
-    c.fillStyle = hg; c.beginPath(); c.arc(0, 0, 34, 0, TAU); c.fill(); c.restore();
-    // gold-rimmed medallion with a red heart and a white healing cross
-    D.ell(c, 0, 0, 19, 19, '#2b2118', '#e0a84a', 3);
-    D.ell(c, 0, 0, 15, 15, '#4a1512', '#b93525', 1.5);
-    c.save(); c.scale(1.08, 1.08);
-    c.beginPath();
-    c.moveTo(0, 10);
-    c.bezierCurveTo(-15, -1, -10, -13, -3.5, -8.5);
-    c.bezierCurveTo(-1.5, -7, -.6, -5.2, 0, -3.6);
-    c.bezierCurveTo(.6, -5.2, 1.5, -7, 3.5, -8.5);
-    c.bezierCurveTo(10, -13, 15, -1, 0, 10);
-    c.closePath();
-    c.fillStyle = '#e84535'; c.fill();
-    c.strokeStyle = '#300b09'; c.lineWidth = 2.4; c.stroke();
-    c.fillStyle = 'rgba(255,205,180,.85)';
-    c.beginPath(); c.ellipse(-4.5, -5, 2.6, 1.7, -.5, 0, TAU); c.fill();
-    c.restore();
-    c.strokeStyle = '#fff3da'; c.lineWidth = 3; c.lineCap = 'butt';
-    c.beginPath(); c.moveTo(0, -1.5); c.lineTo(0, 5.5); c.moveTo(-3.5, 2); c.lineTo(3.5, 2); c.stroke();
+    c.drawImage(heartArt.img, -16, -16, 32, 32);
     c.restore();
   }
   function drawPickup(c, k, t) {
@@ -316,15 +377,17 @@
     const bob = Math.sin(t * 3.1 + (k.seed || 0)) * 4;
     const y = -26 - bob;
     const pkCol = tuneColor('fx.pickupColor', '#b7ff5a');
-    const pkLight = mixHex(pkCol, '#ffffff', .45);
     const pkSize = Math.max(.1, tuneNum('fx.pickupSize', 1));
+    const pulse = .875 + .125 * Math.sin(t * 4 + (k.seed || 0));
     c.save();
     c.translate(k.x, k.y);
     c.scale(pkSize, pkSize);
-    drawPickupGlow(c, k, t, pkCol, blink);
-    D.ell(c, 0, 2, 17, 6, 'rgba(0,0,0,.45)');
-    drawPickupMotes(c, k, t, age, pkCol, pkLight, blink);
-    drawPickupMedallion(c, t, k, pop, y, blink);
+    c.globalAlpha = blink;
+    pickupDrawGlow(c, 0, y, 32, 32, pulse, pkCol);
+    pickupDrawGlow(c, 0, 0, 22, 9, pulse, pkCol);
+    pickupDrawShadow(c);
+    pickupDrawMotes(c, k, age, blink);
+    pickupDrawHeart(c, y, pop, blink);
     c.restore();
   }
 

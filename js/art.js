@@ -113,6 +113,88 @@
     return '#' + [ch(16), ch(8), ch(0)].map((v) => v.toString(16).padStart(2, '0')).join('');
   }
 
+  /* ---- Shared ground-plane + pixel-effect helpers ----
+     One floor mapping for every ground marker (telegraphs, attack areas,
+     zone and rune rings, boss tells, shadows, pickups, patches): offsets on
+     the floor are squashed by the arena floor ellipse axis (GYS = 0.62).
+     Pass an explicit squash only where the approved art fixes one
+     (zone/rune rings 0.40, blood 0.40). */
+  function floorSquash(sq) { return typeof sq === 'number' && isFinite(sq) ? sq : GYS; }
+  function floorPoint(cx, cy, dx, dy, sq) { return { x: cx + dx, y: cy + dy * floorSquash(sq) }; }
+  function floorEllipse(c, cx, cy, rx, sq, start, end, ccw) {
+    c.ellipse(cx, cy, rx, rx * floorSquash(sq), 0, start || 0, end == null ? TAU : end, !!ccw);
+  }
+  const BAYER4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+  function bayer4(i, j) { return (BAYER4[(j & 3) * 4 + (i & 3)] + .5) / 16; }
+  function snapPx(v, px) { return Math.floor(v / px) * px; }
+  const fxPixelSurfaces = new Map();
+  function newFxCanvas(w, h) {
+    if (typeof document === 'undefined' || !document.createElement) return null;
+    try {
+      const cv = document.createElement('canvas');
+      cv.width = w; cv.height = h;
+      return cv;
+    } catch (err) { return null; }
+  }
+  function fxPixelSurface(cw, ch) {
+    const key = cw + 'x' + ch;
+    const hit = fxPixelSurfaces.get(key);
+    if (hit) return hit;
+    if (fxPixelSurfaces.size >= 8) return null;
+    const src = newFxCanvas(cw, ch), dst = newFxCanvas(cw, ch);
+    if (!src) return null;
+    const sg = src.getContext('2d'), dg = dst.getContext('2d');
+    if (!sg || !dg) return null;
+    const s = { src: src, dst: dst, sg: sg, dg: dg };
+    fxPixelSurfaces.set(key, s);
+    return s;
+  }
+  function ditherAlphaLevels(img, cw, ch, levels, peak) {
+    const d = img.data, last = levels - 1;
+    for (let j = 0; j < ch; j++) {
+      for (let i = 0; i < cw; i++) {
+        const o = (j * cw + i) * 4, a = d[o + 3] / 255;
+        if (a <= 0.02) { d[o + 3] = 0; continue; }
+        const lv = Math.min(last, Math.floor(a * last + bayer4(i, j)));
+        d[o + 3] = Math.round(lv / last * 255 * peak);
+      }
+    }
+  }
+  function fxFallbackDraw(c, ax0, ay0, drawFn) {
+    c.save(); c.translate(ax0, ay0); drawFn(c); c.restore();
+  }
+  /* Draw an effect in a world-px box around the anchor (ax0, ay0), reduce it
+     to 4 px world cells, quantise alpha to 5 levels through an ordered 4x4
+     Bayer dither and blit it back with smoothing off. */
+  const pixelateEffect = (c, ax0, ay0, box, drawFn, opts) => {
+    opts = opts || {};
+    const cell = opts.cell || 4;
+    const bw = Math.max(cell, Math.round(box.w / cell) * cell), bh = Math.max(cell, Math.round(box.h / cell) * cell);
+    const cw = bw / cell, ch = bh / cell;
+    const surf = fxPixelSurface(cw, ch);
+    if (!surf) { fxFallbackDraw(c, ax0, ay0, drawFn); return; }
+    const sg = surf.sg;
+    sg.setTransform(1, 0, 0, 1, 0, 0);
+    sg.globalCompositeOperation = 'source-over';
+    sg.globalAlpha = 1;
+    sg.clearRect(0, 0, cw, ch);
+    sg.imageSmoothingEnabled = false;
+    sg.save();
+    sg.scale(1 / cell, 1 / cell);
+    sg.translate(-box.x, -box.y);
+    try { drawFn(sg); } catch (err) { /* keep the box empty on stub canvases */ }
+    sg.restore();
+    let img;
+    try { img = sg.getImageData(0, 0, cw, ch); } catch (err) { fxFallbackDraw(c, ax0, ay0, drawFn); return; }
+    ditherAlphaLevels(img, cw, ch, opts.levels || 5, opts.peak == null ? 1 : opts.peak);
+    surf.dg.putImageData(img, 0, 0);
+    c.save();
+    c.imageSmoothingEnabled = false;
+    c.globalCompositeOperation = opts.blend || 'source-over';
+    c.drawImage(surf.dst, ax0 + box.x, ay0 + box.y, bw, bh);
+    c.restore();
+  };
+
   /* ============================================================
      LIGHT + MATERIAL HELPERS — shared shading for every model
      ============================================================ */
@@ -2294,17 +2376,17 @@
     if (!o) return;
     // The floor aim wedge/line is a pixel ground marker anchored at the feet.
     IB.Markers.drawAttackOutline(c, a, o, p);
-    c.save();
-    // Attack arc and aim outline sit on the floor at the feet, matching the sprite base.
-    c.translate(p.x, p.y);
-    c.scale(1, GYS);
-    c.lineCap = 'round'; c.lineJoin = 'round';
-    if (o.wid === 'spear') drawSpearAttack(c, o);
-    else if (o.wid === 'sword') drawSwordAttack(c, o);
-    else if (o.wid === 'axe') drawAxeAttack(c, o);
-    else drawBjornAttack(c, o);
-    drawChargedRelease(c, o);
-    c.restore();
+    // Weapon arc / thrust / slam effects are reduced to 4 px Bayer blocks.
+    pixelateEffect(c, p.x, p.y, { x: -320, y: -260, w: 640, h: 400 }, function (sc) {
+      sc.save();
+      sc.scale(1, floorSquash());
+      if (o.wid === 'spear') drawSpearAttack(sc, o);
+      else if (o.wid === 'sword') drawSwordAttack(sc, o);
+      else if (o.wid === 'axe') drawAxeAttack(sc, o);
+      else drawBjornAttack(sc, o);
+      drawChargedRelease(sc, o);
+      sc.restore();
+    }, { blend: 'source-over' });
   }
 
   /* ---- model charge state: the sprite keeps its normal stance and its
@@ -3734,18 +3816,36 @@
      ============================================================ */
   let clockT = 0;
 
+  function drawBossAuraFill(c, cx, cy, rad, col, sq) {
+    const cell = 4;
+    c.fillStyle = 'rgb(' + rgbaRgb(col) + ')';
+    const i0 = Math.floor((cx - rad) / cell), i1 = Math.ceil((cx + rad) / cell);
+    const j0 = Math.floor((cy - rad * sq) / cell), j1 = Math.ceil((cy + rad * sq) / cell);
+    for (let j = j0; j <= j1; j++) {
+      for (let i = i0; i <= i1; i++) {
+        const px = i * cell + cell * .5, py = j * cell + cell * .5;
+        const dx = (px - cx) / rad, dy = (py - cy) / (rad * sq);
+        const d = Math.sqrt(dx * dx + dy * dy);
+        if (d >= 1) continue;
+        const a = d < .55 ? .26 + (.13 - .26) * (d / .55) : .13 * (1 - (d - .55) / .45);
+        if (a <= bayer4(i, j) * .26) continue;
+        c.globalAlpha = Math.min(1, a);
+        c.fillRect(i * cell, j * cell, cell, cell);
+      }
+    }
+  }
   function drawBossAura(c, b, t) {
     if (b.phase !== 2 || b.state === 'dying') return;
     const col = b.aura || (b.key === 'fafnir' ? FAF.color : '#ff7a33');
+    const rad = (b.auraR || (b.key === 'syldr' ? 88 : 118)) + Math.sin(t * 5) * 7;
+    const sq = floorSquash(), cx = b.x, cy = b.y + 3;
     c.save();
     c.globalCompositeOperation = 'lighter';
-    c.translate(b.x, b.y + 3); c.scale(1, GYS);
-    const rad = (b.auraR || (b.key === 'syldr' ? 88 : 118)) + Math.sin(t * 5) * 7;
-    const g = c.createRadialGradient(0, 0, rad * .2, 0, 0, rad);
-    g.addColorStop(0, rgba(col, .26)); g.addColorStop(.55, rgba(col, .13)); g.addColorStop(1, rgba(col, 0));
-    c.fillStyle = g; c.beginPath(); c.arc(0, 0, rad, 0, TAU); c.fill();
-    c.strokeStyle = rgba(col, .28 + .12 * Math.sin(t * 6)); c.lineWidth = 5;
-    c.beginPath(); c.arc(0, 0, rad * .8 + Math.sin(t * 3) * 6, 0, TAU); c.stroke();
+    drawBossAuraFill(c, cx, cy, rad, col, sq);
+    c.globalAlpha = 1;
+    if (IB.Draw && IB.Draw.pixelRingBand) {
+      IB.Draw.pixelRingBand(c, cx, cy, rad * .8 + Math.sin(t * 3) * 6, 5, col, .28 + .12 * Math.sin(t * 6), 'lighter');
+    }
     c.restore();
   }
 
@@ -4432,15 +4532,31 @@
     drawSpawnFxAt(c, b, it);
   }
 
+  function drawFloorShadowBlocks(c, cx, cy, rx, ry, op) {
+    const cell = 4, top = .7 * op;
+    c.fillStyle = '#000';
+    const i0 = Math.floor((cx - rx) / cell), i1 = Math.ceil((cx + rx) / cell);
+    const j0 = Math.floor((cy - ry) / cell), j1 = Math.ceil((cy + ry) / cell);
+    for (let j = j0; j <= j1; j++) {
+      for (let i = i0; i <= i1; i++) {
+        const px = i * cell + cell * .5, py = j * cell + cell * .5;
+        const dx = (px - cx) / rx, dy = (py - cy) / ry;
+        const d = Math.sqrt(dx * dx + dy * dy);
+        if (d >= 1) continue;
+        const a = (d < .6 ? .7 + (.42 - .7) * (d / .6) : .42 * (1 - (d - .6) / .4)) * op;
+        if (a < top && bayer4(i, j) > a / Math.max(.001, top)) continue;
+        c.globalAlpha = clamp(a, 0, 1);
+        c.fillRect(i * cell, j * cell, cell, cell);
+      }
+    }
+  }
   function drawBossShadow(c, b) {
-    // soft shadow on the ground, darkest under the body (fixed shadow tuning)
+    // 4 px dithered floor shadow on the shared floor squash, darkest under the body.
     const bShOp = tuneNum('markers.shadowOpacity', 1), bShSz = tuneNum('markers.shadowSize', 1);
     const sw = (b.shadowR || (b.key === 'syldr' ? 42 : b.key === 'fafnir' ? 82 : 68)) * bShSz;
+    const sq = floorSquash(), rx = sw * 1.16;
     c.save();
-    c.scale(1, .3);
-    const bg = c.createRadialGradient(0, 13.4, sw * .25, 0, 13.4, sw * 1.16);
-    bg.addColorStop(0, `rgba(0,0,0,${clamp(.7 * bShOp, 0, 1)})`); bg.addColorStop(.6, `rgba(0,0,0,${clamp(.42 * bShOp, 0, 1)})`); bg.addColorStop(1, 'rgba(0,0,0,0)');
-    c.fillStyle = bg; c.beginPath(); c.arc(0, 13.4, sw * 1.16, 0, TAU); c.fill();
+    drawFloorShadowBlocks(c, 0, 4, rx, rx * sq, bShOp);
     c.restore();
   }
 
@@ -4476,20 +4592,38 @@
     else if (IB.BossArt && IB.BossArt[b.key]) IB.BossArt[b.key](c, b, t);
   }
 
+  const FLASH_COLS = [[255, 246, 224], [255, 176, 96], [255, 120, 50]];
+  const flashColAt = (d) => {
+    const k = d < .45 ? 0 : 1, f = d < .45 ? d / .45 : (d - .45) / .55;
+    const c0 = FLASH_COLS[k], c1 = FLASH_COLS[k + 1];
+    const c = [0, 1, 2].map((n) => Math.round(c0[n] + (c1[n] - c0[n]) * f));
+    return 'rgb(' + c[0] + ',' + c[1] + ',' + c[2] + ')';
+  };
+  const flashAlphaAt = (d, base) => {
+    const k = d < .45 ? .78 + (.42 - .42 - .36) * (d / .45) : .42 * (1 - (d - .45) / .55);
+    return k * base;
+  };
   function drawBossFlash(c, b) {
-    // hit flash: a cheap additive glow instead of a canvas filter,
-    // which can stall some GPUs for seconds on every hit
-    c.save();
-    c.globalCompositeOperation = 'lighter';
-    c.globalAlpha = Math.min(1, b.flashT / .09) * .48;
+    // hit flash: 4 px Bayer-dithered blocks (cheap, no canvas filter or blur)
+    const base = Math.min(1, b.flashT / .09) * .48;
     const fr = b.flashR || (b.key === 'syldr' ? 94 : 124);
     const fy = b.flashY || (b.key === 'syldr' ? -72 : -84);
-    const fg = c.createRadialGradient(0, fy, 4, 0, fy, fr);
-    fg.addColorStop(0, 'rgba(255,246,224,.78)');
-    fg.addColorStop(.45, 'rgba(255,176,96,.42)');
-    fg.addColorStop(1, 'rgba(255,120,50,0)');
-    c.fillStyle = fg;
-    c.beginPath(); c.arc(0, fy, fr, 0, TAU); c.fill();
+    const cell = 4;
+    c.save();
+    c.globalCompositeOperation = 'lighter';
+    const i0 = Math.floor(-fr / cell), i1 = Math.ceil(fr / cell);
+    const j0 = Math.floor((fy - fr) / cell), j1 = Math.ceil((fy + fr) / cell);
+    for (let j = j0; j <= j1; j++) {
+      for (let i = i0; i <= i1; i++) {
+        const px = i * cell + cell * .5, py = j * cell + cell * .5;
+        const d = Math.sqrt(px * px + (py - fy) * (py - fy)) / fr;
+        if (d >= 1) continue;
+        if (flashAlphaAt(d, base) <= bayer4(i, j) * .78 * base) continue;
+        c.globalAlpha = 1;
+        c.fillStyle = flashColAt(d);
+        c.fillRect(i * cell, j * cell, cell, cell);
+      }
+    }
     c.restore();
   }
 
@@ -4553,15 +4687,18 @@
     if (!b || b.breathT <= 0) return;
     // Breath lies on the arena floor plane: starts at the feet and uses the
     // squashed floor axes, matching the cone marker and inFloorCone hit test.
+    // The whole cone is reduced to 4 px Bayer-dithered blocks.
     const dir = b.breathDir || 0, half = b.breathHalf || .36, len = b.breathLen || 440;
     const fade = clamp(b.breathT / .25, 0, 1);
     const pal = b.breathPal || ['150,255,90', '255,225,120', '255,250,220'];
-    c.save();
-    c.globalCompositeOperation = 'lighter';
-    c.translate(b.x, b.y); c.scale(1, GYS); c.rotate(dir);
-    drawBreathConeLayers(c, pal, half, len, fade, t);
-    drawBreathCore(c, b, half, len, fade);
-    c.restore();
+    pixelateEffect(c, b.x, b.y, { x: -520, y: -260, w: 1040, h: 520 }, function (sc) {
+      sc.save();
+      sc.globalCompositeOperation = 'lighter';
+      sc.scale(1, floorSquash()); sc.rotate(dir);
+      drawBreathConeLayers(sc, pal, half, len, fade, t);
+      drawBreathCore(sc, b, half, len, fade);
+      sc.restore();
+    }, { blend: 'lighter' });
   }
 
   /* ============================================================
@@ -4613,14 +4750,34 @@
       IB.BossFx.drawProjectileShadow(c, p.x, p.y, spec.radius, spec.alpha);
     }
     const sy = p.y - lift;
-    drawProjectileTrail(c, p, lift, pr);
-    drawProjectileGlow(c, p, sy, pr);
-    drawProjectileCore(c, p, sy, pr);
+    // Vector fallback shot: reduced to 4 px Bayer blocks in a 192 x 224 box.
+    pixelateEffect(c, p.x, sy, { x: -96, y: -112, w: 192, h: 224 }, function (sc) {
+      sc.save(); sc.translate(-p.x, -sy);
+      drawProjectileTrail(sc, p, lift, pr);
+      drawProjectileGlow(sc, p, sy, pr);
+      drawProjectileCore(sc, p, sy, pr);
+      sc.restore();
+    }, { blend: 'source-over' });
   }
 
-  // Smoke puffs reuse one soft 64px sprite per colour instead of building a
+  // Smoke puffs reuse one 4 px dithered block stamp per colour instead of a
   // radial gradient for every particle on every frame.
   const smokeSpriteCache = new Map();
+  function paintSmokeBlocks(g, rgb) {
+    if (typeof g.fillRect !== 'function') return;
+    g.imageSmoothingEnabled = false;
+    for (let j = 0; j < 16; j++) {
+      for (let i = 0; i < 16; i++) {
+        const dx = (i * 4 + 2 - 32) / 32, dy = (j * 4 + 2 - 32) / 32;
+        const d = Math.sqrt(dx * dx + dy * dy);
+        if (d >= 1) continue;
+        const a = d < .65 ? .55 + (.24 - .55) * (d / .65) : .24 * (1 - (d - .65) / .35);
+        if (a <= bayer4(i, j) * .55) continue;
+        g.fillStyle = 'rgba(' + rgb + ',' + a.toFixed(3) + ')';
+        g.fillRect(i * 4, j * 4, 4, 4);
+      }
+    }
+  }
   function smokeSprite(color) {
     if (typeof document === 'undefined' || !document.createElement) return null;
     if (smokeSpriteCache.has(color)) return smokeSpriteCache.get(color);
@@ -4628,29 +4785,37 @@
     const cv = document.createElement('canvas'); cv.width = 64; cv.height = 64;
     const g = cv.getContext('2d');
     if (!g) return null;
-    const gr = g.createRadialGradient(32, 32, 3.2, 32, 32, 32);
-    gr.addColorStop(0, rgba(color, .55)); gr.addColorStop(.65, rgba(color, .24)); gr.addColorStop(1, rgba(color, 0));
-    g.fillStyle = gr; g.beginPath(); g.arc(32, 32, 32, 0, TAU); g.fill();
+    paintSmokeBlocks(g, rgbaRgb(color));
     smokeSpriteCache.set(color, cv);
     return cv;
   }
 
+  function particleBlock(c, x, y, size, color, alpha, snap) {
+    if (!(alpha > 0)) return;
+    const px = snap || 4;
+    c.globalAlpha = clamp(alpha, 0, 1);
+    c.fillStyle = color;
+    c.fillRect(snapPx(x, px), snapPx(y, px), Math.max(px, size), Math.max(px, size));
+  }
   const PARTICLE_DRAW = {
     spark(c, p, k) {
-      c.save();
-      c.globalCompositeOperation = p.blend || 'lighter';
-      c.strokeStyle = rgba(p.color, k * (p.alpha == null ? 1 : p.alpha));
-      c.lineWidth = Math.max(1, p.size * (.4 + k * .6)); c.lineCap = 'round';
+      const a = k * (p.alpha == null ? 1 : p.alpha);
       const sp = Math.hypot(p.vx, p.vy);
       const kx = sp > 1 ? p.vx / sp : 0, ky = sp > 1 ? p.vy / sp : 0;
       const l = Math.min(26, Math.max(5, sp * .03));
-      c.beginPath(); c.moveTo(p.x, p.y); c.lineTo(p.x - kx * l, p.y - ky * l); c.stroke();
+      const n = Math.max(2, Math.ceil(l / 4));
+      c.save();
+      c.globalCompositeOperation = p.blend || 'lighter';
+      c.fillStyle = rgba(p.color, a);
+      for (let i = 0; i < n; i++) {
+        const t = i / n;
+        c.fillRect(snapPx(p.x - kx * l * t, 4), snapPx(p.y - ky * l * t, 4), 4, 4);
+      }
       c.restore();
     },
     ember(c, p, k) {
       c.save(); c.globalCompositeOperation = 'lighter';
-      c.fillStyle = rgba(p.color, k * (p.alpha == null ? 1 : p.alpha));
-      c.beginPath(); c.arc(p.x, p.y, Math.max(.4, p.size * k), 0, TAU); c.fill();
+      particleBlock(c, p.x, p.y - p.size * k * .5, p.size * k > 3 ? 4 : 3, p.color, k * (p.alpha == null ? 1 : p.alpha), p.size * k > 3 ? 4 : 3);
       c.restore();
     },
     smoke(c, p, k) {
@@ -4659,22 +4824,25 @@
       c.globalAlpha = k * (p.alpha == null ? .5 : p.alpha);
       const rad = p.size * (1.5 - k * .55);
       const spr = smokeSprite(p.color);
-      if (spr) { c.drawImage(spr, p.x - rad, p.y - rad, rad * 2, rad * 2); c.restore(); return; }
-      const g = c.createRadialGradient(p.x, p.y, rad * .1, p.x, p.y, rad);
-      g.addColorStop(0, rgba(p.color, .55)); g.addColorStop(.65, rgba(p.color, .24)); g.addColorStop(1, rgba(p.color, 0));
-      c.fillStyle = g; c.beginPath(); c.arc(p.x, p.y, rad, 0, TAU); c.fill();
+      if (spr) {
+        c.imageSmoothingEnabled = false;
+        const sx = snapPx(p.x - rad, 4), sy = snapPx(p.y - rad, 4);
+        c.drawImage(spr, sx, sy, rad * 2, rad * 2);
+      }
       c.restore();
     },
     shard(c, p, k) {
       c.save(); c.translate(p.x, p.y); c.rotate(p.rot || 0);
       c.globalAlpha = k;
-      c.fillStyle = p.color; c.strokeStyle = 'rgba(0,0,0,.55)'; c.lineWidth = 1.5;
-      c.beginPath(); c.moveTo(p.size, 0); c.lineTo(-p.size * .6, p.size * .55); c.lineTo(-p.size * .3, -p.size * .7); c.closePath(); c.fill(); c.stroke();
+      const s = Math.max(4, Math.round(p.size / 4) * 4);
+      c.fillStyle = p.color; c.strokeStyle = 'rgba(0,0,0,.55)'; c.lineWidth = 2;
+      c.beginPath(); c.rect(-s * .4, -s * .4, s * .8, s * .8); c.fill(); c.stroke();
       c.restore();
     },
     dot(c, p, k) {
-      c.save(); c.globalAlpha = k * (p.alpha == null ? .8 : p.alpha);
-      c.fillStyle = p.color; c.beginPath(); c.arc(p.x, p.y, p.size, 0, TAU); c.fill(); c.restore();
+      c.save();
+      particleBlock(c, p.x, p.y - p.size * .5, Math.max(4, Math.round(p.size)), p.color, k * (p.alpha == null ? .8 : p.alpha), Math.max(4, Math.round(p.size)));
+      c.restore();
     }
   };
 
@@ -5104,24 +5272,79 @@
     passiveZoneMarks(c, z, cx, cy, r, gy, look.color, look.hot, t || 0, look.calm);
     c.restore();
   }
-  /* Three Rails: every element touching the player's runes adds a coloured
-     arc accent to the Art zone in that element's colour. */
-  function drawPassiveZoneElements(c, z, cx, cy, r, gy, t) {
-    const els = Array.isArray(z.els) ? z.els : [];
-    const defs = IB.Core && IB.Core.ELEMENTS ? IB.Core.ELEMENTS : null;
-    if (!els.length || !defs) return;
-    for (let i = 0; i < els.length; i++) {
-      const el = defs[els[i]];
-      if (!el) continue;
-      const rr = r + 8 + i * 4;
-      c.save();
-      c.globalAlpha = .62 + .16 * Math.sin((t || 0) * 6 + i * 1.7);
-      c.strokeStyle = el.color; c.lineWidth = 3;
-      c.beginPath();
-      c.ellipse(cx, cy, rr, rr * gy, 0, i * .9, i * .9 + Math.PI * 1.1);
-      c.stroke();
-      c.restore();
+  /* Player rune ring: one pixel ring just outside the zone ring, one sector
+     per held rune in element order (Ember, Frost, Storm, Earth, Tide). The
+     ring is 4 px blocks on the same 0.40 floor squash as the zone ring, with
+     a 6 px dark backing 2 px down and a bright rune notch at each sector
+     centre. Radius is zone ring + 16, or 76 when there is no Art zone. */
+  const RUNE_RING_ORDER = ['ember', 'frost', 'storm', 'earth', 'tide'];
+  const runeRingDefs = (z) => ({
+    els: Array.isArray(z.els) ? z.els : [],
+    defs: (IB.Core && IB.Core.ELEMENTS) || null,
+    order: (IB.Core && IB.Core.ELEMENT_ORDER) || RUNE_RING_ORDER
+  });
+  function heldRuneDefs(els, defs, order) {
+    if (!els.length || !defs) return null;
+    const held = [];
+    for (let i = 0; i < order.length; i++) {
+      if (els.indexOf(order[i]) >= 0 && defs[order[i]]) held.push(defs[order[i]]);
     }
+    return held.length ? held : null;
+  }
+  function runeRingSectors(held, rad) {
+    const n = held.length, span = TAU / n - .24, out = [];
+    for (let i = 0; i < n; i++) {
+      const start = -Math.PI * .5 + i * TAU / n + .12;
+      const steps = Math.max(3, Math.ceil(rad * span / 4));
+      out.push({ el: held[i], start: start, steps: steps, mid: start + span * .5, hot: mixHex(held[i].color, '#ffffff', .35) });
+    }
+    return out;
+  }
+  const runeRingNotchPoints = (cx, cy, rad, sq, mid) => [
+    [cx + Math.cos(mid) * (rad + 2), cy + Math.sin(mid) * (rad + 2) * sq],
+    [cx + Math.cos(mid + 4 / rad) * (rad + 4), cy + Math.sin(mid + 4 / rad) * (rad + 4) * sq],
+    [cx + Math.cos(mid - 4 / rad) * (rad + 4), cy + Math.sin(mid - 4 / rad) * (rad + 4) * sq],
+    [cx + Math.cos(mid) * (rad + 7), cy + Math.sin(mid) * (rad + 7) * sq]
+  ];
+  function drawRuneRingBacking(c, cx, cy, rad, sq, sectors, span) {
+    for (let s = 0; s < sectors.length; s++) {
+      const sec = sectors[s];
+      for (let k = 0; k < sec.steps; k++) {
+        const a = sec.start + span * k / (sec.steps - 1);
+        passiveZoneBlock(c, cx + Math.cos(a) * rad, cy + Math.sin(a) * rad * sq + 2, 6, 'rgba(4,5,7,.5)');
+      }
+      const pts = runeRingNotchPoints(cx, cy, rad, sq, sec.mid);
+      for (let p = 0; p < pts.length; p++) passiveZoneBlock(c, pts[p][0], pts[p][1] + 2, 6, 'rgba(4,5,7,.5)');
+    }
+  }
+  function drawRuneRingCells(c, cx, cy, rad, sq, sectors, span) {
+    for (let s = 0; s < sectors.length; s++) {
+      const sec = sectors[s];
+      for (let k = 0; k < sec.steps; k++) {
+        const a = sec.start + span * k / (sec.steps - 1);
+        passiveZoneBlock(c, cx + Math.cos(a) * rad, cy + Math.sin(a) * rad * sq, 4, k % 5 === 0 ? sec.hot : sec.el.color);
+      }
+      // Rune notch in the middle of the sector: centre block pushed out,
+      // two blocks at r+4, one at r+7, in the hot colour.
+      const pts = runeRingNotchPoints(cx, cy, rad, sq, sec.mid);
+      for (let p = 0; p < pts.length; p++) passiveZoneBlock(c, pts[p][0], pts[p][1], 4, sec.hot);
+    }
+  }
+  function drawPassiveZoneElements(c, z, cx, cy, r, gy, t) {
+    const look = runeRingDefs(z);
+    const held = heldRuneDefs(look.els, look.defs, look.order);
+    if (!held) return;
+    const sq = gy || .40, rad = (r > 0 ? r : 60) + 16;
+    const calm = reducedMotion();
+    const alpha = calm ? .95 : .82 + .16 * (.5 + .5 * Math.sin((t || 0) * 4));
+    const span = TAU / held.length - .24;
+    const sectors = runeRingSectors(held, rad);
+    c.save();
+    c.globalCompositeOperation = 'source-over';
+    drawRuneRingBacking(c, cx, cy, rad, sq, sectors, span);
+    c.globalAlpha = alpha;
+    drawRuneRingCells(c, cx, cy, rad, sq, sectors, span);
+    c.restore();
   }
 
   /* ---- Arena tint (HANDOFF A4) ----
@@ -5418,7 +5641,8 @@
      ============================================================ */
   IB.Draw = {
     W, H, TAU, GYS, ARENA, OUT, clamp, lerp, easeOut, easeInOut, mulberry32, reducedMotion, tuneColor, tuneAuto, mixHex,
-    rgba, ell, line, tone, lgrad, rgrad, steel, rivet, stitch, chargeStateFor
+    rgba, ell, line, tone, lgrad, rgrad, steel, rivet, stitch, chargeStateFor,
+    floorSquash, floorPoint, floorEllipse, bayer4, snapPx, pixelateEffect
   };
   IB.Art = {
     TORCHES,

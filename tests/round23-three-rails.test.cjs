@@ -323,7 +323,9 @@ test('Combo Surge bursts use the approved table values, banner and modest flash/
   assert.match(functionSource('surgeFxShake'), /game\.blockFlash = Math\.max\(game\.blockFlash \|\| 0, \.22\)/);
   assert.match(functionSource('surgeBanner'), /type: 'surge', kicker: 'COMBO SURGE'/);
   assert.match(art, /function drawPassiveZoneElements/);
-  assert.match(art, /c\.strokeStyle = el\.color; c\.lineWidth = 3;/);
+  assert.match(art, /const RUNE_RING_ORDER = \['ember', 'frost', 'storm', 'earth', 'tide'\];/);
+  assert.match(art, /hot: mixHex\(held\[i\]\.color, '#ffffff', \.35\)/);
+  assert.equal(/c\.strokeStyle = el\.color; c\.lineWidth = 3;/.test(art), false, 'old smooth rune arcs removed');
   assert.match(fxart, /function drawPassiveElementTrail/);
   assert.match(fxart, /c\.fillStyle = el\.color;/);
   assert.match(art, /const surge = banner\.type === 'surge';/);

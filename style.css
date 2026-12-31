@@ -9748,3 +9748,88 @@ body.glass-on .glass-frame::after {
 
 /* F2 arena spawn entrance: the left player plate border flashes accent on strike frames 16..21. */
 .hud-left .hud-plate.arena-strike { border-color: #c4402f; }
+
+/* ============================================================
+   MOCKUP PASS — VALHALLA WAITS / END SCREEN IN THE NEW UI STYLE
+   Exact block from docs/mockup-build-spec.md section 6. It sits last
+   so it wins over the older #end look above; the responsive pass
+   below re-applies the phone/short-screen sizing on top of it.
+   ============================================================ */
+#end .end-card{width:min(80%,calc(var(--s)*64));background:#130c0c;border:3px solid #46372d;border-radius:0;box-shadow:8px 8px 0 #000;clip-path:none;animation:none;padding:0;overflow:hidden;max-height:94%}
+#end .end-card::before{display:none}
+#end .end-scroll{padding:calc(var(--s)*1.25) calc(var(--s)*3.2) calc(var(--s)*.8)}
+#end .end-kicker{color:#d9c49b;font-weight:700;letter-spacing:.24em;font-size:clamp(12px,calc(var(--s)*1.0),24px);text-shadow:none;padding-left:.24em}
+#end .end-title{background:none;-webkit-background-clip:border-box;background-clip:border-box;-webkit-text-fill-color:#efe2c6;color:#efe2c6;filter:none;transform:none;text-shadow:2px 2px 0 #000;font-size:clamp(28px,calc(var(--s)*4.4),80px);letter-spacing:.05em;line-height:.95;margin:.04em 0 .22em;font-weight:400}
+#end .end-title.defeat{filter:none}
+#end .end-text{color:#b09e84;font-weight:400;font-size:clamp(12px,calc(var(--s)*1.0),24px);line-height:1.28;letter-spacing:.04em;margin:0 auto calc(var(--s)*.45);text-shadow:none;max-width:94%}
+#end .end-text b{color:#efe2c6}
+#end .end-next{display:inline-block;position:relative;margin:0 auto calc(var(--s)*.55);padding:calc(var(--s)*.34) calc(var(--s)*.9) calc(var(--s)*.34) calc(var(--s)*1.1);background:#0a0606;border:2px solid #46372d;border-radius:0;box-shadow:inset 4px 0 0 #d9c49b,3px 3px 0 #000;color:#d9c49b;font-family:"VT323",monospace;font-weight:700;font-size:clamp(12px,calc(var(--s)*.95),22px);letter-spacing:.14em;transform:none;max-width:96%;line-height:1.1;text-transform:uppercase;text-shadow:none}
+#end .end-score{margin:calc(var(--s)*.25) auto calc(var(--s)*.55)}
+#end .end-score-label{font-size:clamp(11px,calc(var(--s)*.85),22px);letter-spacing:.28em;color:#d9c49b;font-weight:700}
+#end .end-score-num{font-weight:400;font-size:clamp(34px,calc(var(--s)*4.7),80px);color:#efe2c6;text-shadow:3px 3px 0 #000;line-height:1.0}
+#end .new-best{transform:none;border-radius:0;box-shadow:3px 3px 0 #000;background:#d9c49b;color:#130c0c;font-weight:700;letter-spacing:.2em;animation:none}
+#end .stats{gap:calc(var(--s)*.55);background:none;border:0;max-width:100%;margin-bottom:calc(var(--s)*.7)}
+#end .stats div{background:#0a0606;border:2px solid #46372d;border-radius:0;box-shadow:3px 3px 0 #000;padding:calc(var(--s)*.5) calc(var(--s)*.4);gap:calc(var(--s)*.1)}
+#end .stats span{color:#d9c49b;font-weight:700;letter-spacing:.14em;font-size:clamp(10px,calc(var(--s)*.8),20px)}
+#end .stats b{color:#efe2c6;font-weight:700;font-size:clamp(15px,calc(var(--s)*1.4),30px)}
+#end .end-board{background:#0a0606;border:2px solid #46372d;border-radius:0;box-shadow:none;margin-bottom:0}
+#end .board-head{background:#0e0808;border-bottom:2px solid #46372d;color:#d9c49b;font-weight:700;letter-spacing:.09em;padding:.42em .8em .36em;text-align:left;text-shadow:none;font-size:clamp(11px,calc(var(--s)*.88),22px)}
+#end .board-head b{color:#d9c49b;font-size:inherit;letter-spacing:inherit}
+#end .board-rows{display:flex;flex-direction:column}
+#end .board-row{align-items:center;min-height:calc(var(--s)*2.15);padding:.24em .8em .2em;gap:calc(var(--s)*.45);color:#efe2c6;font-family:"VT323",monospace;font-size:clamp(12px,calc(var(--s)*.92),22px);letter-spacing:.04em;text-shadow:none}
+#end .board-row + .board-row{border-top:1px solid #2a1f19}
+#end .board-row:nth-child(odd){background:#0e0808}
+#end .board-row.players{background:#1c1212;box-shadow:inset 3px 0 0 #d9c49b}
+#end .board-rank{color:#d9c49b;font-weight:700}
+#end .board-name{color:#efe2c6;font-weight:700;text-transform:uppercase}
+#end .board-name em{color:#d9c49b}
+#end .board-dmg{color:#d9c49b;font-weight:700}
+#end .board-pct{color:#b09e84}
+#end .end-actions{border-top:2px solid #2a1f19;background:none;gap:calc(var(--s)*.6) calc(var(--s)*.8);padding:calc(var(--s)*.65) calc(var(--s)*2.2) calc(var(--s)*.75)}
+#end .end-actions .btn{border-radius:0;clip-path:none;transform:none;font-family:"VT323",monospace;font-weight:700}
+#end #againBtn{background:#8f1418;border:3px solid #b5382c;color:#fff3da;box-shadow:5px 5px 0 #000;font-size:clamp(20px,calc(var(--s)*2.0),44px);letter-spacing:.06em;padding:calc(var(--s)*.5) calc(var(--s)*1.6) calc(var(--s)*.4)}
+#end #againBtn .btn-ico{width:1.1em;height:1.1em}
+#end #againBtn:hover,#end #againBtn:focus-visible{background:#b5382c;border-color:#c4402f;color:#fff3da}
+#end #endMenuBtn{background:#0a0606;border:2px solid #46372d;color:#d9c49b;box-shadow:4px 4px 0 #000;font-size:clamp(15px,calc(var(--s)*1.45),32px);letter-spacing:.06em;padding:calc(var(--s)*.5) calc(var(--s)*1.4) calc(var(--s)*.4);min-height:0}
+#end #endMenuBtn:hover{background:#130c0c;border-color:#d9c49b;color:#efe2c6}
+#end .end-actions .press-hint{color:#b09e84;font-family:"VT323",monospace;letter-spacing:.2em;margin-top:calc(var(--s)*.1)}
+
+/* Leave-party ghost button follows the QUIT TO MAIN MENU button style. */
+#end .end-actions .btn-ghost{display:inline-flex;align-items:center;justify-content:center;gap:.34em;min-height:0;margin-top:0;background:#0a0606;border:2px solid #46372d;border-radius:0;box-shadow:4px 4px 0 #000;color:#d9c49b;font-family:"VT323",monospace;font-weight:700;font-size:clamp(15px,calc(var(--s)*1.45),32px);letter-spacing:.06em;padding:calc(var(--s)*.5) calc(var(--s)*1.4) calc(var(--s)*.4);text-decoration:none}
+#end .end-actions .btn-ghost:hover,#end .end-actions .btn-ghost:focus-visible{background:#130c0c;border-color:#d9c49b;color:#efe2c6}
+
+/* Responsive pass for the new end card: 2 x 2 stat tiles and a smaller
+   title on phones and short screens, clean fit with pinned actions. */
+@media (max-height: 470px) {
+  #end { padding: calc(var(--s) * 5.2) calc(var(--s) * 1.4) calc(var(--s) * 1.0); }
+  #end .end-card { width: min(94%, calc(var(--s) * 64)); }
+  #end .end-scroll { padding: calc(var(--s) * .8) calc(var(--s) * 1.6) calc(var(--s) * .5); }
+  #end .end-kicker { font-size: 12px; letter-spacing: .16em; padding-left: .16em; }
+  #end .end-title { margin: 2px 0 3px; font-size: clamp(24px, calc(var(--s) * 3.4), 36px); line-height: 1; }
+  #end .end-text { margin-bottom: 5px; font-size: 12px; line-height: 1.28; }
+  #end .end-next { max-width: 96%; margin: 0 auto 5px; padding: 3px 8px; font-size: 12px; line-height: 1.15; }
+  #end .end-score { margin: 3px auto 5px; }
+  #end .end-score-label { font-size: 11px; letter-spacing: .18em; }
+  #end .end-score-num { font-size: 30px; }
+  #end .new-best { margin-top: 2px; padding: 1px 8px; font-size: 12px; letter-spacing: .14em; }
+  #end .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; margin-bottom: 6px; }
+  #end .stats div { padding: 3px 5px; gap: 0; }
+  #end .stats span { font-size: 11px; letter-spacing: .1em; }
+  #end .stats b { font-size: 15px; }
+  #end .end-board { margin-bottom: 0; }
+  #end .board-head { padding: 3px 6px; font-size: 12px; letter-spacing: .06em; }
+  #end .board-head b { font-size: 12px; letter-spacing: .06em; }
+  #end .board-row { grid-template-columns: 18px 8px minmax(0, 2fr) minmax(40px, 1fr) 56px 44px; min-height: 0; gap: 4px; padding: 2px 6px; font-size: 12px; letter-spacing: .02em; }
+  #end .board-name em { margin-left: 4px; font-size: 11px; letter-spacing: .04em; }
+  #end .board-empty { padding: 4px 6px; font-size: 12px; letter-spacing: .06em; }
+  #end .end-actions { padding: calc(var(--s) * .45) calc(var(--s) * 1.2) calc(var(--s) * .55); gap: 4px 8px; }
+  #end #againBtn { min-height: 0; padding: 4px 12px 3px; font-size: 16px; box-shadow: 3px 3px 0 #000; }
+  #end #endMenuBtn, #end .end-actions .btn-ghost { min-height: 0; padding: 4px 10px 3px; font-size: 12px; box-shadow: 2px 2px 0 #000; }
+  #end .end-actions .press-hint { margin-top: 2px; font-size: 11px; letter-spacing: .06em; }
+}
+@media (max-width: 980px), (max-height: 470px) {
+  #end .end-card { width: 94%; }
+  #end .end-title { font-size: clamp(24px, calc(var(--s) * 3.6), 38px); }
+  #end .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #end .board-row { grid-template-columns: 18px 8px minmax(0, 2fr) minmax(40px, 1fr) 56px 44px; }
+}

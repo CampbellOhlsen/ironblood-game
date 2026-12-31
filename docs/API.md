@@ -239,6 +239,7 @@ public marker functions and constants. Player guard/attack geometry and
 weapon palettes stay in `js/art.js`; its `drawPlayerBlockArc` wrapper computes
 `aim`, `blockArcGeometry(p)` and `blockRingPalette(p)` and passes them to
 `IB.Markers.drawBlockArc`.
+Shared floor and pixel helpers exported on `IB.Draw`: `floorSquash()` (the single ground-plane squash constant, GYS 0.62), `floorPoint`, `floorEllipse`, `bayer4`, `snapPx` and `pixelateEffect(c, x, y, box, drawFn, opts)` (draws a box offscreen at quarter scale, dithers alpha to 5 levels with the 4x4 Bayer matrix, smoothing off, optional `blend`). Every ground marker, telegraph, ring, zone/rune ring, shadow, aura, breath cone, projectile and element patch uses these helpers. `RUNE_RING_ORDER` is `['ember', 'frost', 'storm', 'earth', 'tide']`; `drawPassiveZoneElements` draws one 4 px sector per held rune at zone radius + 16 (76 with no Art zone). `js/fxart.js` keeps its own `floorSquash` wrapper reading `IB.Draw.floorSquash`.
 `chargeStateFor(p, t)` returns `null` unless the player is charging; otherwise
 `{ wid, k, ready, pal, weaponCol, pulse, readyT, remaining, warn, flash, readyFlash }`.
 `weaponCol` is the class's existing base charge weapon colour (`CHARGE_WEAPON`,

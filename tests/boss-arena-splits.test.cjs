@@ -172,8 +172,10 @@ test('arenaart keeps its API and produces identical build and live draw calls af
      and hash from 3531 / b82df4d4; the build log stays [2836, 8539, 2956,
      2654] / b5748a4d above. */
   assert.ok(gradFirst > 0, 'first live frame builds its cached gradients');
-  assert.equal(log.length, 3591);
-  assert.equal(fnv(JSON.stringify(log)), '1a75c6e4', 'live weather, grade and ground FX calls after caching');
+  // Mockup pass: the live ground FX are now 4 px block art, so the live log
+  // grows to 8216 calls with hash 5cafffa2; build logs above stay untouched.
+  assert.equal(log.length, 8216);
+  assert.equal(fnv(JSON.stringify(log)), '5cafffa2', 'live weather, grade and pixel ground FX calls');
   const start2 = log.length;
   for (let arena = 1; arena <= 4; arena++) {
     IB.ArenaArt.drawBackdrop(ctx, arena, .7);

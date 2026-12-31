@@ -764,6 +764,13 @@ source-only Worker OAuth).
 - **Three Rails (`js/core.js`):** `BOON_FAMILIES`, `TEMPER_BOON_IDS`, `TEMPER_STACK_CAP`, `ART_STACK_CAP`, `classArtIds`, `boonFamily`, `classTemperIds` and `rollThreeRailsFor` build each offer as one Temper, one class Art and one Rune; a class with no Art gets a second Temper. Runes prefer unowned runes and only stack up owned runes after all ten are owned.
 - **Audit round 1 (`js/game.js`, `js/art.js`):** `bossFractionalDamage`/`bossTransformDamage` cover elemental hits, burn ticks (`bossBurnTickRaw`), molten patches (`patchDamageAmount`/`patchDamageFx`/`finishPatchDamage`), Shield Wall reflection and Windrider dash; burn time holds during transform immunity. `allowPeerReplace` validates same-peer reconnects before `replaceStaleConn`: active PvP rooms answer `busy`, and PvE validates the join/name before replacing the old link. Hot helpers avoid per-frame allocations (`clampObjToArena`, `getLocalPlayer`, `randomAlive`, `updateEnemies`), and arena tint/particle colours are cached. `tests/audit-r1.test.cjs` covers the regressions.
 
+## Pixel mockup pass (2026-12-31)
+
+- **Shared grid helpers (`js/art.js`, `IB.Draw`):** `floorSquash()` returns the one floor-plane axis (GYS 0.62); `floorPoint`, `floorEllipse`, `bayer4`, `snapPx` and `pixelateEffect` (quarter-scale offscreen surface, 5 alpha levels through a 4x4 Bayer matrix, smoothing off) back every ground marker, telegraph, ring, zone/rune ring, shadow, aura, breath cone, projectile and element patch. Zone and rune rings keep the explicit 0.40 squash; pickups keep the spec 13x5 2 px shadow.
+- **Art passes:** `js/bosstransform.js` pixelates phase-2 boss shapes on the 4 px grid while glow stays smooth; `js/arenaart.js` redraws Frozen Pass, Drowned Hall, Doomspire and Storm-Howe hazards as 4 px block art at the same `IB.ENV` positions; `js/enemyart.js` draws the 32x32 CC0 Leozlk heart with block glow, shadow and motes; `js/fxart.js` and `js/art.js` pixelate projectiles, breath, aura, hit flash, particles and player attack swings; `js/game.js` draws element patches as blocks.
+- **Rune ring:** `drawPassiveZoneElements` draws one 4 px sector per held rune in `RUNE_RING_ORDER` order outside the zone ring, hot every fifth block, with rune notches and a 6 px dark backing 2 px down.
+- **End screen:** the exact spec `#end` CSS block in `style.css` restyles VALHALLA WAITS, SAGA COMPLETE, practice and co-op end cards, the flat gold NEW HIGHEST SAGA chip and the ghost leave-party button.
+
 ## Rounds 24 and 25 menu restyle
 
 - **Round 24:** Option A home panel with the 500 px right panel, header icon buttons, SOLO SAGA / MULTIPLAYER cards, CURRENT SAGA save card, equal LEADERBOARD / HOW TO FIGHT actions, name field and Discord sign-in strip.
