@@ -422,7 +422,114 @@ test('birthday-free guest sync: snapshot carries ai/aif, guest local update adva
   assert.match(guestUpdate, /advanceGuestArenaEntrance\(dt\);\s*return;/);
 });
 
+function makeFreshRunSandbox() {
+  const sb = makeGameSandbox();
+  sb.game.state = 'menu';
+  sb.net = { mode: 'solo' };
+  sb.BOSS_COUNT = 10;
+  sb.save = { class: 'astrid', highestBoss: 0 };
+  sb.players = [];
+  sb.namePickNeeded = () => false;
+  sb.promptForName = () => {};
+  sb.refreshPresence = () => {};
+  sb.prepareCoopHostRun = () => {};
+  sb.resolvePracticeIndex = () => 0;
+  sb.sagaForRunStart = () => {};
+  sb.resetStartRunState = () => {};
+  sb.initStartPlayers = () => {};
+  sb.markersAtFinish = [];
+  sb.entranceStarts = [];
+  sb.finishStartGame = function () {
+    sb.markersAtFinish.push(sb.game.arenaIntroLast);
+    sb.game.arena = 0;
+    const started = sb.beginArenaEntranceForRound(0);
+    sb.entranceStarts.push(started);
+    return started;
+  };
+  return sb;
+}
+
+test('two fresh runs in a row in the same arena both play the entrance', () => {
+  const sb = makeFreshRunSandbox();
+  sb.startGame();
+  assert.deepEqual(sb.entranceStarts, [true], 'first fresh run in arena 0 plays');
+  assert.equal(sb.game.arenaIntroLast, 0);
+  assert.equal(sb.arenaEntranceActive(), true);
+  // End the run and return to the menu; the last-arena marker is still 0.
+  sb.clearArenaEntrance();
+  sb.game.state = 'menu';
+  sb.startGame();
+  assert.deepEqual(sb.entranceStarts, [true, true], 'second fresh run in the same arena plays again');
+  assert.deepEqual(sb.markersAtFinish, [-1, -1], 'each fresh run resets the marker before startRound');
+  assert.equal(sb.game.arenaIntroLast, 0);
+  assert.equal(sb.arenaEntranceActive(), true);
+});
+
+test('TRY AGAIN after death keeps the marker and does not replay the entrance', () => {
+  const sb = makeFreshRunSandbox();
+  sb.startGame();
+  sb.clearArenaEntrance();
+  sb.game.state = 'ended';
+  sb.game.endInfo = { practice: false, victory: false };
+  // onAgain marks the start as a retry before withSoloRunLock calls startGame().
+  sb.game.entranceMarkerRetry = true;
+  sb.startGame();
+  assert.deepEqual(sb.entranceStarts, [true, false], 'TRY AGAIN in the same arena does not replay');
+  assert.deepEqual(sb.markersAtFinish, [-1, 0], 'TRY AGAIN preserves the last-arena marker');
+  assert.equal(sb.arenaEntranceActive(), false);
+  assert.equal(sb.game.entranceMarkerRetry, false, 'retry flag is consumed');
+  assert.match(functionSource(gameSource, 'onAgain'), /game\.entranceMarkerRetry = true;\s*withSoloRunLock\(\(\) => startGame\(\)\);/);
+  assert.match(functionSource(gameSource, 'startGame'), /resetArenaEntranceForFreshRun\(consumeArenaEntranceMarkerRetry\(\)\);/);
+});
+
+test('a wave start at the same arena never starts the entrance', () => {
+  const sb = {
+    game: { roundIndex: 0, stageWave: 0, arenaIntroActive: false, arenaIntroLast: 0, arenaIntroT: 0, stageClearT: 0, banner: null, bannerQueue: [] },
+    Core: { stageWaveIndex: (w) => w },
+    hudCache: { bossName: '', trial: '' },
+    net: { mode: 'solo' },
+    spawnStageEnemies(index, wave) { sb.spawned = [index, wave]; },
+    setTouchVisible() {}, syncHud() {}, hostSendSnapshot() {}
+  };
+  vm.createContext(sb);
+  vm.runInContext(functionSource(gameSource, 'beginStageWave'), sb);
+  sb.beginStageWave(1);
+  assert.deepEqual(sb.spawned, [0, 1]);
+  assert.equal(sb.game.arenaIntroActive, false);
+  assert.equal(sb.game.arenaIntroT, 0);
+  assert.equal(/ArenaEntrance|arenaIntro/.test(functionSource(gameSource, 'beginStageWave')), false);
+});
+
+test('an arena change at a boss plays the entrance even after the previous arena', () => {
+  const sb = makeGameSandbox();
+  assert.equal(sb.beginArenaEntranceForRound(0), true);
+  sb.clearArenaEntrance();
+  sb.game.arena = 1;
+  assert.equal(sb.beginArenaEntranceForRound(1), true, 'new arena plays');
+  assert.equal(sb.game.arenaIntroLast, 1);
+  assert.match(functionSource(gameSource, 'finishUpgradePhase'), /game\.roundIndex\+\+;\s*startRound\(game\.roundIndex, true\);/);
+  assert.match(functionSource(gameSource, 'startRound'), /game\.arena = arenaForBoss\(index\);\s*beginArenaEntranceForRound\(game\.arena\);/);
+});
+
+test('guest follows the host through ai/aif snapshots and keeps the marker untouched', () => {
+  const sb = makeGameSandbox();
+  const marker = sb.game.arenaIntroLast;
+  sb.applySnapshotArenaEntrance({ ai: 1, aif: 9 });
+  assert.equal(sb.game.arenaIntroActive, true);
+  assert.equal(sb.arenaEntranceFrame(), 9);
+  sb.advanceGuestArenaEntrance(0.1);
+  assert.equal(sb.arenaEntranceFrame(), 12);
+  sb.applySnapshotArenaEntrance({ ai: 0, aif: 0 });
+  assert.equal(sb.game.arenaIntroActive, false);
+  sb.applySnapshotArenaEntrance({ ai: 0, aif: 0 });
+  assert.equal(sb.game.arenaIntroActive, false, 'replayed idle snapshot stays idle');
+  assert.equal(sb.game.arenaIntroLast, marker, 'guest snapshot never resets the marker');
+  assert.match(functionSource(gameSource, 'addSnapshotStateSections'), /s\.ai = game\.arenaIntroActive \? 1 : 0;/);
+  assert.match(functionSource(gameSource, 'applySnapshotMeta'), /applySnapshotArenaEntrance\(s\);/);
+});
+
 test('HUD plate accent flash runs frames 16..21 and the entrance only draws over the live backdrop', () => {
+  assert.equal(/ArenaEntrance|arenaIntro/.test(functionSource(gameSource, 'onControlsDismissClick') + functionSource(gameSource, 'hideControlsIntro')), false);
   const sb = makeGameSandbox();
   const classes = [];
   sb.hudLeftPlate.classList.toggle = function (name, on) { classes.push([name, on]); };
@@ -469,9 +576,9 @@ function makeGameSandbox() {
   sb.window.window = sb.window;
   vm.createContext(sb);
   const names = [
-    'clearArenaEntrance', 'arenaEntranceActive', 'arenaEntranceFrame', 'beginArenaEntranceForRound',
+    'resetArenaEntranceForFreshRun', 'consumeArenaEntranceMarkerRetry', 'clearArenaEntrance', 'arenaEntranceActive', 'arenaEntranceFrame', 'beginArenaEntranceForRound',
     'tickArenaEntrance', 'releaseArenaEntranceSpawns', 'advanceGuestArenaEntrance', 'applySnapshotArenaEntrance', 'syncArenaEntranceHud',
-    'arenaEntranceClassId', 'drawArenaEntranceOverlay'
+    'arenaEntranceClassId', 'drawArenaEntranceOverlay', 'startGame'
   ];
   vm.runInContext(names.map((n) => functionSource(gameSource, n)).join('\n'), sb);
   return sb;

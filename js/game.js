@@ -6084,6 +6084,14 @@ function arenaEntranceFrame() {
   if (!arenaEntranceActive()) return -1;
   return IB.ArenaEntrance.frameAt(game.arenaIntroT);
 }
+function resetArenaEntranceForFreshRun(keepMarker) {
+  if (!keepMarker) game.arenaIntroLast = -1;
+}
+function consumeArenaEntranceMarkerRetry() {
+  var keep = !!(game.entranceMarkerRetry && game.state === 'ended' && game.endInfo && !game.endInfo.victory && !game.endInfo.practice);
+  game.entranceMarkerRetry = false;
+  return keep;
+}
 function beginArenaEntranceForRound(arena) {
   if (!IB.ArenaEntrance) return false;
   if (!IB.ArenaEntrance.isNewArena(game.arenaIntroLast, arena)) { clearArenaEntrance(); return false; }
@@ -6346,6 +6354,7 @@ function startGame(practiceIndex) {
   sagaForRunStart(prac);
   resetStartRunState(prac);
   initStartPlayers(coopHost);
+  resetArenaEntranceForFreshRun(consumeArenaEntranceMarkerRetry());
   finishStartGame(prac, coopHost);
 }
 
@@ -12808,8 +12817,10 @@ function onAgain() {
   if (info.practice) { goToMenu('', ''); return; }
   if (info.victory) { withSoloRunLock(onNewCycle); return; }
   // Defeat: start again from boss 1 with the party's names and classes kept
-  // and every boon cleared (fresh saga).
+  // and every boon cleared (fresh saga). TRY AGAIN keeps the last arena
+  // marker so the entrance does not replay in the same arena.
   if (net.mode === 'host' && players.length === 0) players = [createPlayer(0, 0, true)];
+  game.entranceMarkerRetry = true;
   withSoloRunLock(() => startGame());
 }
 
