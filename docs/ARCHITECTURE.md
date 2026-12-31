@@ -294,11 +294,15 @@ PvP deltas on this model:
   refreshes peer clocks on pick or auto-pick, and a guest on its own picker
   sends `{ t: 'alive' }` every 2 s (`guestPickerKeepalive()` /
   `net.pickerBeatAt`) to the no-op `hostHandleAlive` handler, which still
-  refreshes `entry.lastSeen` only for the live link (`entry.conn === conn`).
+  refreshes `entry.lastSeen`   only for the live link (`entry.conn === conn`). A live duplicate `join`
+  refreshes `entry.lastSeen`; a new validated connection from the same peer
+  still replaces a stale link via `hostHandleJoin()`/`replaceStaleConn()` while
+  old-link traffic stays ignored.
   Host and guest peers use STUN first plus runtime-fetched Metered TURN relays
-  (`loadNetIceServers()` with a 5 s abort and retry after failure; validated,
-  bounded entries in `mergeNetIceServers()`); a blocked join shows
-  `JOIN_BLOCKED_NOTE` with RETRY JOIN. `registerHostConn()` replaces a
+  (`loadNetIceServers()` with a 5 s abort and retry after failure; HTTP errors,
+  malformed payloads and relay-less responses count as failures and never
+  cache STUN-only; validated, bounded entries in `mergeNetIceServers()`); a
+  blocked join shows `JOIN_BLOCKED_NOTE` with RETRY JOIN. `registerHostConn()` replaces a
   closing stale link from the same peer via `replaceStaleConn()`. Guest pause
   classes and the quit label are cleared by `showGuestPause(false)` and
   `hideAllOverlays()`. `#duelEnd` buttons and Enter/Escape call `duelRematch()`

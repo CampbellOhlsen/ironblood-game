@@ -10686,7 +10686,7 @@ function hostOpenFailed() {
 function cloneIceServer(s) {
   if (!s || typeof s !== 'object') return null;
   const raw = Array.isArray(s.urls) ? s.urls.slice(0, 8) : [s.urls];
-  const urls = raw.filter((u) => typeof u === 'string' && /^(stun|turn|turns):.{0,250}$/i.test(u));
+  const urls = raw.filter((u) => typeof u === 'string' && /^(stun|stuns|turn|turns):\S{0,250}$/i.test(u));
   if (!urls.length) return null;
   const out = { urls: Array.isArray(s.urls) ? urls : urls[0] };
   for (const k of ['username', 'credential']) {
@@ -10709,8 +10709,9 @@ function turnPriority(s) {
   return 2;
 }
 function mergeNetIceServers(list) {
+  if (!Array.isArray(list)) throw new Error('turn payload is not an array');
   const merged = NET_STUN_SERVERS.map(cloneIceServer).filter(Boolean);
-  const source = Array.isArray(list) ? list.slice(0, 64) : [];
+  const source = list.slice(0, 64);
   const turns = [];
   for (const s of source) {
     if (!isTurnIceServer(s)) continue;
@@ -10727,11 +10728,16 @@ function loadNetIceServers() {
   if (netIcePromise) return netIcePromise;
   if (typeof fetch !== 'function') { netIceLoaded = true; return Promise.resolve(netIceServers); }
   const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
-  const timer = ctrl ? setTimeout(() => ctrl.abort(), 5000) : 0;
-  const opts = ctrl ? { cache: 'no-store', signal: ctrl.signal } : { cache: 'no-store' };
+  const opts = { cache: 'no-store' };
+  let timer = 0;
+  if (ctrl) { opts.signal = ctrl.signal; timer = setTimeout(() => ctrl.abort(), 5000); }
   const promise = fetch(netTurnCredentialsUrl(), opts)
-    .then((r) => r.ok ? r.json() : [])
-    .then((list) => { netIceServers = mergeNetIceServers(list); netIceLoaded = true; return netIceServers; })
+    .then((r) => r.ok ? r.json() : Promise.reject(new Error('turn fetch ' + r.status)))
+    .then((list) => {
+      const merged = mergeNetIceServers(list);
+      if (merged.length <= NET_STUN_SERVERS.length) throw new Error('turn entries missing');
+      netIceServers = merged; netIceLoaded = true; return netIceServers;
+    })
     .catch(() => { netIceLoaded = true; netIcePromise = null; return netIceServers; })
     .then((out) => { if (timer) clearTimeout(timer); return out; });
   netIcePromise = promise;
@@ -11040,7 +11046,11 @@ function acceptHostMessage(conn, data) {
 function onHostData(conn, data) {
   if (!acceptHostMessage(conn, data)) return;
   const entry = net.conns.get(conn.peer);
-  if (data.t === 'join') { hostHandleJoin(conn, data, entry); return; }
+  if (data.t === 'join') {
+    if (entry && entry.conn === conn) entry.lastSeen = performance.now();
+    hostHandleJoin(conn, data, entry);
+    return;
+  }
   // Only the live link for this peer may refresh its clock or away flag; a
   // stale or duplicate connection with the same peer id is ignored here.
   if (!entry || entry.conn !== conn || !entry.player) return;
