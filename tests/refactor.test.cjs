@@ -514,9 +514,9 @@ test('boss state machine keeps intro, idle, cast, recover, rage phase, breath an
   assert.ok(Math.abs(b.dieT - 1.12) < 1e-9); assert.equal(b.x, 400); assert.equal(b.y, 500);
   B.updateBoss(b, .43); assert.equal(calls.finish, 1); assert.ok(b.dieT >= 1.55); assert.equal(b.x, 400); assert.equal(b.y, 500, 'dying boss never moves');
   B.updateBoss(b, .1); assert.equal(calls.smoke, 1, 'finisher effects fire once');
-  // Timer tick bounds flash, attack gap, teleport recency and cooldown.
-  reset(); b = newB({ flashT: .05, attackGap: 2, sinceAttack: 10, sinceTeleport: 0, teleportCd: .01 });
-  B.updateBoss(b, .1); assert.equal(b.flashT, 0); assert.equal(b.sinceAttack, 2); assert.ok(Math.abs(b.sinceTeleport - .1) < 1e-9); assert.equal(b.teleportCd, 0);
+  // Timer tick bounds attack gap, teleport recency and cooldown.
+  reset(); b = newB({ attackGap: 2, sinceAttack: 10, sinceTeleport: 0, teleportCd: .01 });
+  B.updateBoss(b, .1); assert.equal(b.sinceAttack, 2); assert.ok(Math.abs(b.sinceTeleport - .1) < 1e-9); assert.equal(b.teleportCd, 0);
 });
 
 test('enemy waves keep spawn order, hard-wave set, timers, melee/ranged states, separation and shots', () => {

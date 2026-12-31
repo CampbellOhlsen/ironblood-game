@@ -4595,41 +4595,6 @@
     c.restore();
   }
 
-  const FLASH_COLS = [[255, 246, 224], [255, 176, 96], [255, 120, 50]];
-  const flashColAt = (d) => {
-    const k = d < .45 ? 0 : 1, f = d < .45 ? d / .45 : (d - .45) / .55;
-    const c0 = FLASH_COLS[k], c1 = FLASH_COLS[k + 1];
-    const c = [0, 1, 2].map((n) => Math.round(c0[n] + (c1[n] - c0[n]) * f));
-    return 'rgb(' + c[0] + ',' + c[1] + ',' + c[2] + ')';
-  };
-  const flashAlphaAt = (d, base) => {
-    const k = d < .45 ? .78 + (.42 - .42 - .36) * (d / .45) : .42 * (1 - (d - .45) / .55);
-    return k * base;
-  };
-  function drawBossFlash(c, b) {
-    // hit flash: 4 px Bayer-dithered blocks (cheap, no canvas filter or blur)
-    const base = Math.min(1, b.flashT / .09) * .48;
-    const fr = b.flashR || (b.key === 'syldr' ? 94 : 124) * FS;
-    const fy = b.flashY || (b.key === 'syldr' ? -72 : -84) * FS;
-    const cell = 4;
-    c.save();
-    c.globalCompositeOperation = 'lighter';
-    const i0 = Math.floor(-fr / cell), i1 = Math.ceil(fr / cell);
-    const j0 = Math.floor((fy - fr) / cell), j1 = Math.ceil((fy + fr) / cell);
-    for (let j = j0; j <= j1; j++) {
-      for (let i = i0; i <= i1; i++) {
-        const px = i * cell + cell * .5, py = j * cell + cell * .5;
-        const d = Math.sqrt(px * px + (py - fy) * (py - fy)) / fr;
-        if (d >= 1) continue;
-        if (flashAlphaAt(d, base) <= bayer4(i, j) * .78 * base) continue;
-        c.globalAlpha = 1;
-        c.fillStyle = flashColAt(d);
-        c.fillRect(i * cell, j * cell, cell, cell);
-      }
-    }
-    c.restore();
-  }
-
   // 50% boss transformation overlays: back layer, tinted sprite (sprites.js), front layer.
   function bossTransformActive(b) {
     if (b.phase !== 2 || b.state === 'dying') return false;
@@ -4659,7 +4624,6 @@
     drawBossTransformFront(c, b, t);
     if (introClip) c.restore();
     drawBossImmuneLabel(c, b, t);
-    if (b.flashT > 0) drawBossFlash(c, b);
     c.restore();
   }
 

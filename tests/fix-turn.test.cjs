@@ -2,7 +2,7 @@
 
 // Fix turn A/B/C:
 // A. regular hits never cancel or stop a running boss attack (slams, breath,
-//    projectiles, charges, expanding rings) while damage and hit flash land.
+//    projectiles, charges, expanding rings) while damage still lands.
 // B. replacement foes are fed by the wave's normal spawn gap, including when
 //    the player kills one foe at a time.
 // C. one shared 0.85 fighter scale covers sprites, hit radii, reach, projectiles,
@@ -66,7 +66,7 @@ function sliceBetween(text, start, end) {
   return text.slice(i, j);
 }
 
-test('A: regular hits never freeze, stagger or cancel a running boss attack; damage and flash stay', () => {
+test('A: regular hits never freeze, stagger or cancel a running boss attack; damage stays', () => {
   // No boss attack path cancels telegraphs any more: the dead helper is gone.
   // Hits, status effects and surges.
   assert.doesNotMatch(game, /cancelBossTelegraphs/, 'dead telegraph-cancel helper removed');
@@ -79,15 +79,15 @@ test('A: regular hits never freeze, stagger or cancel a running boss attack; dam
     const src = functionSource(fn, game);
     assert.doesNotMatch(src, /cancelBossTelegraphs|telegraphs\s*=\s*\[\]|b\.state\s*=\s*'idle'/, fn + ' does not cancel itself');
   }
-  // Boss hit paths write damage and flash only, never attack state, cast timer,
-  // breath timer, dash state or pending events.
+  // Boss hit paths write damage only, never attack state, cast timer, breath
+  // timer, dash state, pending events or the removed hit flash timer.
   const melee = functionSource('hitBossWithMelee', game);
   assert.match(melee, /b\.hp = Math\.max\(0, b\.hp - dmg\)/);
-  assert.match(melee, /b\.flashT = bossHitFlash\(cg\)/);
+  assert.doesNotMatch(melee, /b\.flashT|bossHitFlash/);
   assert.doesNotMatch(melee, /b\.(state|castT|events|breathT|dashT|recover)\s*=(?!=)/);
   const passive = functionSource('passiveDamageBoss', game);
   assert.match(passive, /b\.hp = Math\.max\(0, b\.hp - finalDmg\)/);
-  assert.match(passive, /b\.flashT = Math\.max\(b\.flashT \|\| 0, \.09\)/);
+  assert.doesNotMatch(passive, /b\.flashT/);
   assert.doesNotMatch(passive, /b\.(state|castT|events|breathT|dashT|recover)\s*=(?!=)/);
 
   // Freeze on a boss is a no-op, while a regular foe still freezes and loses its attack.
@@ -221,7 +221,7 @@ test('C: one shared 0.85 scale covers sprites, hit radii, reach, projectiles, sl
   assert.match(functionSource('drawBossShadow', art), /\) \* FS\) \* bShSz/);
   assert.match(functionSource('drawPassiveZoneElements', art), /r \+ 16 \* FS : 76 \* FS/);
   assert.match(functionSource('drawBossAura', art), /Math\.sin\(t \* 5\) \* 7 \* FS/);
-  assert.match(functionSource('drawBossFlash', art), /124\) \* FS/);
+  assert.doesNotMatch(art, /drawBossFlash|FLASH_COLS/, 'boss hit flash overlay removed');
 
   // Core game numbers: bodies, enemy radii, weapon reach, projectiles,
   // slams/breath/rings/telegraphs/patches and passive zone.
@@ -236,7 +236,7 @@ test('C: one shared 0.85 scale covers sprites, hit radii, reach, projectiles, sl
   assert.match(functionSource('attackStats', game), /lunge: cfg\.lunge \* FIGHTER_SCALE/);
   assert.match(functionSource('makeEmber', game), /r: 12 \* FIGHTER_SCALE/);
   assert.match(functionSource('enemyFireShot', game), /r: 9 \* FIGHTER_SCALE/);
-  assert.match(functionSource('makeBoss', game), /\['radius', 'auraR', 'shadowR', 'flashR', 'flashY', 'top', 'mouthY'\]/);
+  assert.match(functionSource('makeBoss', game), /\['radius', 'auraR', 'shadowR', 'top', 'mouthY'\]/);
   assert.match(functionSource('makeBoss', game), /sizeDef\[k\] = sizeDef\[k\] \* FIGHTER_SCALE/);
   assert.match(functionSource('makeBoss', game), /breathLen: 440 \* FIGHTER_SCALE, breathHalf: \.36 \* FIGHTER_SCALE/);
   assert.match(functionSource('makeBoss', game), /dashHitR: 84 \* FIGHTER_SCALE/);

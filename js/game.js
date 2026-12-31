@@ -217,21 +217,21 @@ const BOSSES = [
   {
     key: 'skarn', arena: 0, name: 'SKARN THE BONECRUSHER', title: 'JOTUNN WARLORD',
     sub: 'HE WHO SPLITS THE MOUNTAINS', rageText: 'THE JOTUNN RAGES',
-    hp: 560, radius: 64, speed: 108, color: '#ff7a33', aura: '#ff7a33', auraR: 112, shadowR: 82, flashR: 128, flashY: -100, top: 166,
+    hp: 560, radius: 64, speed: 108, color: '#ff7a33', aura: '#ff7a33', auraR: 112, shadowR: 82, top: 166,
     patterns: ['slam', 'charge', 'rocks', 'quake', 'tripleslam'], baseCount: 2,
     rage: ['slam', 'rocks', 'charge', 'quake', 'slam', 'rocks', 'tripleslam']
   },
   {
     key: 'syldr', arena: 0, name: 'SYLDR THE ASH-PRIESTESS', title: 'HEARTH OF CURSES',
     sub: 'SHE WHO BURNS THE BRAVE', rageText: 'ASHEN VEIL',
-    hp: 640, radius: 46, speed: 82, color: SYL.color, aura: SYL.aura, auraR: 88, shadowR: 46, flashR: 104, flashY: -88, top: 150,
+    hp: 640, radius: 46, speed: 82, color: SYL.color, aura: SYL.aura, auraR: 88, shadowR: 46, top: 150,
     patterns: ['fan', 'meteor', 'nova', 'barrage', 'ringstorm'], baseCount: 3,
     rage: ['fan', 'meteor', 'nova', 'barrage', 'fan', 'ringstorm', 'meteor']
   },
   {
     key: 'vargr', arena: 1, name: 'VARGR THE WINTER-FANG', title: 'HUNTER OF THE FROZEN PASS',
     sub: 'HE WHO HOWLS AT THE MOON', rageText: "WINTER'S HUNGER",
-    hp: 720, radius: 58, speed: 150, color: '#9fe6ff', aura: '#8fd8ff', shadowR: 88, flashR: 130, flashY: -64, top: 160, mouthY: 86,
+    hp: 720, radius: 58, speed: 150, color: '#9fe6ff', aura: '#8fd8ff', shadowR: 88, top: 160, mouthY: 86,
     breathPal: ['140,220,255', '225,246,255', '255,255,255'], breathP: ['#e8fbff', '#9fe6ff', '#4fa8e6'],
     patterns: ['pounce', 'howl', 'spikes', 'breath', 'doublepounce'], baseCount: 4,
     rage: ['pounce', 'howl', 'spikes', 'breath', 'doublepounce', 'pounce', 'spikes']
@@ -239,7 +239,7 @@ const BOSSES = [
   {
     key: 'fafnir', arena: 1, name: 'FÁFNIR THE GRAVEWYRM', title: 'TERROR OF THE DEEP',
     sub: 'THE JAW BENEATH THE FJORD', rageText: 'WYRMFIRE AWAKENS',
-    hp: 820, radius: 66, speed: 104, color: FAF.color, aura: FAF.aura, shadowR: 106, flashR: 160, flashY: -92, top: 176, mouthY: 108,
+    hp: 820, radius: 66, speed: 104, color: FAF.color, aura: FAF.aura, shadowR: 106, top: 176, mouthY: 108,
     breathPal: FAF.breathPal, breathP: FAF.breathP, breathCore: FAF.breathCore, smokeC: FAF.smoke,
     patterns: ['breath', 'sweep', 'eruption', 'flamewave', 'fangfire'], baseCount: 4,
     rage: ['breath', 'sweep', 'eruption', 'flamewave', 'breath', 'fangfire', 'eruption']
@@ -247,14 +247,14 @@ const BOSSES = [
   {
     key: 'mordred', arena: 2, name: 'MORDRED THE DROWNED KING', title: 'CROWNED IN KELP AND RUST',
     sub: 'THE KING WHO WOULD NOT DIE', rageText: 'THE DEEP ANSWERS',
-    hp: 960, radius: 60, speed: 104, color: '#5fe0c8', aura: '#38d8c0', shadowR: 66, flashR: 120, flashY: -96, top: 170,
+    hp: 960, radius: 60, speed: 104, color: '#5fe0c8', aura: '#38d8c0', shadowR: 66, top: 170,
     patterns: ['cleave', 'anchor', 'tidewave', 'graves', 'anchorstorm'], baseCount: 4,
     rage: ['cleave', 'tidewave', 'anchor', 'graves', 'anchorstorm', 'cleave', 'tidewave']
   },
   {
     key: 'ran', arena: 2, name: 'RÁN THE TIDE-WEAVER', title: 'MISTRESS OF THE DROWNED HALL',
     sub: 'SHE WHO DRAGS THE DROWNED HOME', rageText: 'THE TIDE TAKES ALL',
-    hp: 1060, radius: 50, speed: 96, color: '#7fe8ff', aura: '#4fd0ff', auraR: 96, shadowR: 54, flashR: 108, flashY: -86, top: 160, mouthY: 100,
+    hp: 1060, radius: 50, speed: 96, color: '#7fe8ff', aura: '#4fd0ff', auraR: 96, shadowR: 54, top: 160, mouthY: 100,
     breathPal: ['90,200,255', '170,236,255', '240,252,255'], breathP: ['#e8fbff', '#7fe8ff', '#2f8fd8'],
     patterns: ['trident', 'tidal', 'volley', 'tentacles', 'maelstrom'], baseCount: 4,
     rage: ['trident', 'tidal', 'volley', 'maelstrom', 'tentacles', 'tidal', 'trident']
@@ -262,28 +262,28 @@ const BOSSES = [
   {
     key: 'eirvig', arena: 3, name: 'EIRVÍG THE CRIMSON VALKYRIE', title: 'HERALD OF THE DOOMSPIRE',
     sub: 'SHE WHO CHOOSES THE SLAIN', rageText: 'WINGS OF RUIN',
-    hp: 1200, radius: 52, speed: 142, color: '#ff6a4a', aura: '#ff3b2e', shadowR: 66, flashR: 128, flashY: -112, top: 170,
+    hp: 1200, radius: 52, speed: 142, color: '#ff6a4a', aura: '#ff3b2e', shadowR: 66, top: 170,
     patterns: ['dive', 'spears', 'sweep', 'gust', 'rain', 'divedouble'], baseCount: 4,
     rage: ['dive', 'spears', 'sweep', 'gust', 'rain', 'divedouble', 'dive', 'gust']
   },
   {
     key: 'ironblood', arena: 3, name: 'THE IRONBLOOD', title: 'SOVEREIGN OF THE SAGA',
     sub: 'THE LAST KING OF THE FJORD', rageText: 'IRONBLOOD UNCHAINED',
-    hp: 1450, radius: 72, speed: 118, color: '#ff4a2e', aura: '#ff3b2e', auraR: 150, shadowR: 106, flashR: 176, flashY: -150, top: 190,
+    hp: 1450, radius: 72, speed: 118, color: '#ff4a2e', aura: '#ff3b2e', auraR: 150, shadowR: 106, top: 190,
     patterns: ['cleave', 'rings', 'rain', 'charge', 'barrage', 'judgment'], baseCount: 5,
     rage: ['cleave', 'rings', 'rain', 'charge', 'barrage', 'judgment', 'cleave', 'rings']
   },
   {
     key: 'hrimgrim', arena: 4, name: 'HRÍMGRIMM THE STORM-SMITH', title: 'SMITH OF THE GALEBOUND SKY',
     sub: 'HE WHO FORGES THE THUNDER', rageText: 'THE SKY SPLITS',
-    hp: 1600, radius: 68, speed: 110, color: HRI.color, aura: HRI.aura, auraR: 132, shadowR: 98, flashR: 152, flashY: -118, top: 188,
+    hp: 1600, radius: 68, speed: 110, color: HRI.color, aura: HRI.aura, auraR: 132, shadowR: 98, top: 188,
     patterns: ['smite', 'gale', 'sparks', 'stormline', 'anvil'], baseCount: 4,
     rage: ['smite', 'sparks', 'stormline', 'gale', 'anvil', 'thunderdome', 'smite']
   },
   {
     key: 'nidhogg', arena: 4, name: 'NÍÐHÖGGR THE BARROW-GOD', title: 'DREAMER BENEATH THE HOWE',
     sub: 'THE ROOT-EATER WHO NEVER SLEEPS', rageText: 'THE HOWE BREAKS OPEN',
-    hp: 1850, radius: 76, speed: 102, color: NID.color, aura: NID.aura, auraR: 150, shadowR: 114, flashR: 178, flashY: -142, top: 224,
+    hp: 1850, radius: 76, speed: 102, color: NID.color, aura: NID.aura, auraR: 150, shadowR: 114, top: 224,
     patterns: ['rootburst', 'gnaw', 'darkbolts', 'sinkring', 'barrow'], baseCount: 4,
     rage: ['rootburst', 'darkbolts', 'sinkring', 'gnaw', 'barrow', 'worldroot', 'darkbolts']
   }
@@ -2580,7 +2580,6 @@ function bossCritModifiers(rolled, b, st, p) {
   if (st.syn.doomgrinder) p.doomT = 2.2;
   return rolled;
 }
-function bossHitFlash(cg) { return cg >= 2 ? .13 : .09; }
 function meleeBossShake(heavy, cg) { return heavy ? (cg >= 2 ? 20 : 13) : 5; }
 function enemyMeleeShake(heavy, cg) { return heavy ? (cg >= 2 ? 13 : 9) : 3; }
 function meleeHitCallouts(target, flags, yMin, y1, y2) {
@@ -3368,7 +3367,7 @@ function makeBoss(index, partySize, cycle, partyPlayers, difficultyId) {
   const speedMul = bossSpeedMul(index, cyc, scale, diff);
   const attackGap = diff.attackGap || BOSS_ATTACK_MIN_GAP;
   const sizeDef = Object.assign({}, def);
-  for (const k of ['radius', 'auraR', 'shadowR', 'flashR', 'flashY', 'top', 'mouthY']) {
+  for (const k of ['radius', 'auraR', 'shadowR', 'top', 'mouthY']) {
     if (typeof sizeDef[k] === 'number' && isFinite(sizeDef[k])) sizeDef[k] = sizeDef[k] * FIGHTER_SCALE;
   }
   return Object.assign({}, sizeDef, {
@@ -3390,7 +3389,7 @@ function makeBoss(index, partySize, cycle, partyPlayers, difficultyId) {
     castT: 0, castDur: 0, events: [], recover: 0, timer: 0, cd: .25, act: null, attackCount: 0,
     sinceTeleport: BOSS_TELEPORT_MIN_GAP, teleportCd: 0, teleportCount: 0, lastTeleportAt: -999, teleportLog: [],
     dashLine: null, dashDist: 0, dashTg: null,
-    flashT: 0, dieT: 0, deathFx: 0, finisher: false, pendingRage: false, followUp: null, forceAct: null,
+    dieT: 0, deathFx: 0, finisher: false, pendingRage: false, followUp: null, forceAct: null,
     breathT: 0, breathDir: 0, breathLen: 440 * FIGHTER_SCALE, breathHalf: .36 * FIGHTER_SCALE, fireAcc: 0,
     faceX: 1, moveT: 0, chargeDir: null, chargeHitIds: {}, dashT: 0, dashDur: 0, dashSpeed: 0, trailT: 0,
     dashHitR: 84 * FIGHTER_SCALE, dashDmg: 26, dashCol: '#8b7862',
@@ -4290,7 +4289,6 @@ function hitBossWithMelee(p, b, a, st, heavy) {
   const dealt = Math.min(dmg, b.hp);
   b.hp = Math.max(0, b.hp - dmg);
   recordPlayerDamage(p, dealt);
-  b.flashT = bossHitFlash(cg);
   game.shake = Math.max(game.shake, meleeBossShake(heavy, cg));
   bossStrikeFx(b, d, ang, heavy, cg, dmg, crit);
   bossStrikeNumbers(b, pts, heavy, cg, crit);
@@ -4915,7 +4913,6 @@ function passiveDamageBoss(p, b, dmg, kb, heavy) {
   const dealt = Math.min(finalDmg, b.hp);
   b.hp = Math.max(0, b.hp - finalDmg);
   recordPlayerDamage(p, dealt);
-  b.flashT = Math.max(b.flashT || 0, .09);
   passiveBossVisual(p, b, finalDmg, passiveFloatingColor(p), heavy);
   artElementalHit(p, b, true);
   passiveBossAfterHit(p, b, kb);
@@ -8150,7 +8147,6 @@ function idleBoss(b, dt) {
 }
 
 function tickBossTimers(b, dt) {
-  b.flashT = Math.max(0, b.flashT - dt);
   const attackGap = b.attackGap || BOSS_ATTACK_MIN_GAP;
   b.sinceAttack = Math.min(attackGap, (b.sinceAttack || 0) + dt);
   b.sinceTeleport = (b.sinceTeleport || 0) + dt;
@@ -11223,7 +11219,7 @@ function snapBoss(b) {
   return {
     k: b.key, x: r1(b.x), y: r1(b.y), hp: r1(b.hp), mhp: b.maxHp, ph: b.phase, tf: 1, im: bossTfImmune(b) ? 1 : 0, st: b.state,
     it: r2(b.introT), ct: r2(b.castT), cd: r2(b.castDur), ac: b.act || null, rc: r2(b.recover), tm: r2(b.timer),
-    dsh: r2(b.dashT), f: b.faceX, fl: r2(b.flashT), det: r2(b.dieT), bt: r2(b.breathT), bd: r2(b.breathDir),
+    dsh: r2(b.dashT), f: b.faceX, det: r2(b.dieT), bt: r2(b.breathT), bd: r2(b.breathDir),
     bl: Math.round(b.breathLen), bh: r2(b.breathHalf), mt: r2(b.moveT),
     cdv: b.chargeDir ? [r2(b.chargeDir.x), r2(b.chargeDir.y)] : null,
     kx: r1(b.pushX || 0), ky: r1(b.pushY || 0), bu: r2(b.burnT), bs: r2(b.burnStacks), ch: r2(b.chillT), cs: r2(b.chillSlow || 1),
@@ -12047,7 +12043,7 @@ function applySnapshotBossFields(b, sb) {
   b.tfImmune = sb.im === 1; b.state = typeof sb.st === 'string' ? sb.st : 'idle';
   b.introT = finiteOr(sb.it, 0); b.castT = finiteOr(sb.ct, 0); b.castDur = Math.max(.05, finiteOr(sb.cd, .05));
   b.act = typeof sb.ac === 'string' ? sb.ac : ''; b.recover = Math.max(0, finiteOr(sb.rc, 0)); b.timer = finiteOr(sb.tm, 0);
-  b.dashT = Math.max(0, finiteOr(sb.dsh, 0)); b.faceX = finiteOr(sb.f, b.faceX) || 1; b.flashT = Math.max(0, finiteOr(sb.fl, 0)); b.dieT = Math.max(0, finiteOr(sb.det, 0));
+  b.dashT = Math.max(0, finiteOr(sb.dsh, 0)); b.faceX = finiteOr(sb.f, b.faceX) || 1; b.dieT = Math.max(0, finiteOr(sb.det, 0));
   b.breathT = Math.max(0, finiteOr(sb.bt, 0)); b.breathDir = finiteOr(sb.bd, 0); b.breathLen = Math.max(0, finiteOr(sb.bl, 0)); b.breathHalf = Math.max(0, finiteOr(sb.bh, 0)); b.moveT = finiteOr(sb.mt, 0);
   b.chargeDir = Array.isArray(sb.cdv) ? { x: finiteOr(sb.cdv[0], 0), y: finiteOr(sb.cdv[1], 0) } : null;
   b.pushX = finiteOr(sb.kx, 0); b.pushY = finiteOr(sb.ky, 0);

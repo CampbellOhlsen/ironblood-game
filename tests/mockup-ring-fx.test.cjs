@@ -74,10 +74,8 @@ test('boss attack effects are reduced to 4 px Bayer-dithered blocks', () => {
 });
 
 test('no smooth or vector combat effects or ground markers remain', () => {
-  // Hit flash, shadows and player attack effects.
-  const flash = functionSource('drawBossFlash', art);
-  assert.equal(/createRadialGradient|\.arc\(|\.fill\(\)/.test(flash), false, 'boss hit flash is 4 px blocks');
-  assert.match(flash, /c\.fillRect\(i \* cell, j \* cell, cell, cell\);/);
+  // Boss hit flash is removed; shadows and player attack effects remain block art.
+  assert.equal(/drawBossFlash|FLASH_COLS/.test(art), false, 'boss hit flash is gone');
   const shadow = functionSource('drawBossShadow', art);
   assert.equal(/createRadialGradient|\.arc\(|\.ellipse\(/.test(shadow), false, 'boss shadow is block dither');
   assert.match(shadow, /const sq = floorSquash\(\), rx = sw \* 1\.16;/);
