@@ -722,14 +722,23 @@ on playing, paused and ended frames; `joyStart`/`joyMove`/`joyEnd` keep the
 first joystick pointer as the only owner (stray moves, a second pointer down
 and moves after release are ignored).
 Round-14 helpers: `STALL_FRAME_S = 0.5` and `noteLongFrameStall(rawDt, now)` run
-first in `frame(now)`: a host stall over 0.5 s refreshes peer silence clocks
-through `refreshHostPeerSeen(now)` (which now accepts an optional clock value)
-and adds the gap to `game.upgradeAt` while the picker is open; a stalled guest
-resets `lastHostSeenAt`, `inputUnackedSince` and `pickerBeatAt`; an open picker
-holds its lock clock. `noteVisibleWake()` resyncs `lastFrame` after shifting
-hidden time so the same gap is not counted twice. `paintSharedBoard()` calls
+first in `frame(now)`: a frame gap over 0.5 s is a stall. Round 15 makes the
+stall note count at most 0.5 s of active time per frame gap and skip only the
+stalled excess (`missedMs = (rawDt - STALL_FRAME_S) * 1000`), so repeated slow
+frames cannot hold deadlines or silence timeouts forever. For a host it adds
+`missedMs` to `game.upgradeAt` while the picker is open and shifts peer clocks
+with `shiftHostPeerSeen(missedMs)`; a stalled guest shifts `lastHostSeenAt` and
+any pending `inputUnackedSince` with `shiftGuestStallClock(missedMs, now)` and
+sets `pickerBeatAt` to `now`; an open picker holds its lock clock at
+`now - STALL_FRAME_S * 1000` so the active part of the frame still counts.
+`refreshHostPeerSeen(now)` still accepts an optional clock for pause/lobby
+refreshes. `noteVisibleWake()` resyncs `lastFrame` after shifting hidden time so
+the same gap is not counted twice. `paintSharedBoard()` calls
 `renderVictoryLedger(sharedBoardRows(), true)` when the open board is the
-victory ledger.
+victory ledger. Round-15 UI helper: `restoreDialogFocusSoon(back)` queues one
+next-task focus fallback when a dialog closed by keydown loses focus to BODY;
+`hideControlsIntro(mark)` uses it so Escape on HOW TO FIGHT returns focus to
+the trigger while still focusing immediately on click.
 Round-3 helpers: `soloRunLockAvailable()`, `soloRunLockNeeded()`, `showSoloRunLockBusy()`, `beginHeldSoloRun(resolve, start)`, `modalDialogEl()`, `modalFocusableItems(dialog)`, `modalTabTarget(dialog, active, items, backwards)` and `handleModalTabKey(e)` (the first `KEY_GUARDS` entry; it traps Tab and Shift+Tab inside `controlsIntro`, `quitConfirm` and `endRunConfirm`). `js/discord.js` adds `REDEEM_TIMEOUT_MS` (8000), `redeemRequestInit()`, `redeemResponseOk()`, `redeemPayloadOk()` and `redeemWithTimeout()`. Worker and Discord username cleaning strip the same bidi/zero-width ranges as `Core.cleanPlayerName`.
 Each has a one-line JSDoc block. The 2026-12-28 audit round 2 split the
 remaining high-decision functions into named internal helpers (for example

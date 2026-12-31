@@ -9402,6 +9402,16 @@ function markControlsSeen() {
   save.controlsShown = true;
   writeSave();
 }
+function restoreDialogFocusSoon(back) {
+  // Closing a dialog from a keydown can move focus to BODY after the handler
+  // because the focused button becomes hidden. Put focus back on the trigger
+  // on the next task, but only if nothing else took focus meanwhile.
+  if (!back || typeof setTimeout !== 'function') return;
+  setTimeout(function () {
+    const active = typeof document !== 'undefined' ? document.activeElement : null;
+    if (!active || active === document.body) { try { back.focus(); } catch (err) { /* ignore */ } }
+  }, 0);
+}
 function hideControlsIntro(mark) {
   if (!controlsIntroEl) return;
   const back = controlsIntroEl._ibReturnFocus;
@@ -9410,7 +9420,10 @@ function hideControlsIntro(mark) {
   controlsIntroEl.classList.add('hidden');
   controlsIntroEl._ibReturnFocus = null;
   if (mark) markControlsSeen();
-  if (inside && back) { try { back.focus(); } catch (err) { /* ignore */ } }
+  if (inside && back) {
+    try { back.focus(); } catch (err) { /* ignore */ }
+    if (typeof restoreDialogFocusSoon === 'function') restoreDialogFocusSoon(back);
+  }
 }
 function showControlsIntroIfNeeded() {
   if (!controlsIntroEl || save.controlsShown) return false;
@@ -13124,6 +13137,19 @@ function refreshHostPeerSeen(now) {
   const at = typeof now === 'number' ? now : performance.now();
   for (const e of net.conns.values()) e.lastSeen = at;
 }
+function shiftHostPeerSeen(ms) {
+  // Exclude only the stalled part of a frame gap, not the active part, so a
+  // permanently slow host still times out a guest who really went silent.
+  if (net.mode !== 'host') return;
+  for (const e of net.conns.values()) e.lastSeen = (e.lastSeen || 0) + ms;
+}
+function shiftGuestStallClock(missedMs, now) {
+  // The same active-time rule for a stalled guest: skip the stalled excess so
+  // host silence and input ack timeouts can still fire under 1 FPS play.
+  net.lastHostSeenAt = (net.lastHostSeenAt || 0) + missedMs;
+  if (net.inputUnackedSince) net.inputUnackedSince += missedMs;
+  net.pickerBeatAt = now;
+}
 function resumeHostGame() {
   game.state = 'playing';
   refreshHostPeerSeen();
@@ -14324,15 +14350,20 @@ let discordPendingSignIn = false;
 const STALL_FRAME_S = 0.5;
 function noteLongFrameStall(rawDt, now) {
   if (!(rawDt > STALL_FRAME_S)) return false;
+  // Each frame gap counts at most STALL_FRAME_S of active time. Only the
+  // excess is stall time. Shifting by the full gap would let repeated slow
+  // frames (for example 1 FPS) push deadlines, silence clocks and the picker
+  // lock forward forever.
+  const missedMs = (rawDt - STALL_FRAME_S) * 1000;
   if (net.mode === 'host') {
-    refreshHostPeerSeen(now);
-    if (game.state === 'upgrade') game.upgradeAt += rawDt * 1000;
+    shiftHostPeerSeen(missedMs);
+    if (game.state === 'upgrade') game.upgradeAt += missedMs;
   } else if (net.mode === 'guest' && net.welcome) {
-    net.lastHostSeenAt = now;
-    net.inputUnackedSince = 0;
-    net.pickerBeatAt = now;
+    shiftGuestStallClock(missedMs, now);
   }
-  if (game.state === 'upgrade' && typeof holdUpgradeLock === 'function') holdUpgradeLock(now);
+  // Keep the active part of this frame (up to STALL_FRAME_S) on the lock
+  // clock; the excess stall time is skipped.
+  if (game.state === 'upgrade' && typeof holdUpgradeLock === 'function') holdUpgradeLock(now - STALL_FRAME_S * 1000);
   return true;
 }
 

@@ -49,7 +49,7 @@ function loadFns(names, extra) {
 }
 
 test('audit round 14: a long host stall keeps the picker deadline and co-op guest clocks fair', () => {
-  const entry = { conn: { peer: 'a' }, player: { name: 'AUDIE' }, lastSeen: 1000 };
+  const entry = { conn: { peer: 'a' }, player: { name: 'AUDIE' }, lastSeen: 5000 };
   const holds = [];
   let autoPicks = 0;
   const env = {
@@ -66,18 +66,19 @@ test('audit round 14: a long host stall keeps the picker deadline and co-op gues
     checkSilentPvpRivals() {}
   };
   const ctx = loadFns([
-    'refreshHostPeerSeen', 'coopGuestClockIdle', 'hostNetTick', 'noteLongFrameStall'
+    'refreshHostPeerSeen', 'shiftHostPeerSeen', 'coopGuestClockIdle', 'hostNetTick', 'noteLongFrameStall'
   ], env);
 
   // 35 s stall in the upgrade state: deadline and lock time must not be skipped.
   assert.equal(ctx.noteLongFrameStall(35, 40000), true);
-  assert.equal(env.game.upgradeAt, 36000, 'stall time is added to the upgrade deadline');
-  assert.deepEqual(holds, [40000], 'picker lock restarts its clock after the stall');
+  assert.equal(env.game.upgradeAt, 35500, 'the excess 34.5 s stall time is added to the deadline');
+  assert.deepEqual(holds, [39500], 'picker lock keeps only the active 0.5 s part of the frame');
+  assert.equal(entry.lastSeen, 39500, 'host stall skips the excess gap on guest peer clocks');
   ctx.hostNetTick(40000);
   assert.equal(autoPicks, 0, 'the picker does not auto-pick right after the stall');
 
   // The host's stall was not guest silence: their clock is refreshed, not dropped.
-  assert.equal(entry.lastSeen, 40000, 'host stall refreshes guest peer clocks');
+  assert.equal(entry.lastSeen, 40000, 'host picker refresh keeps guest peer clocks alive');
   ctx.hostNetTick(66001);
   assert.equal(autoPicks, 1, 'auto-pick still fires after the full 30 s visible window');
 
@@ -92,7 +93,7 @@ test('audit round 14: a long host stall keeps the picker deadline and co-op gues
 
 test('audit round 14: a stalled guest does not declare the host lost and holds the picker lock', () => {
   const holds = [];
-  const guestNet = { mode: 'guest', pvp: false, welcome: true, lastHostSeenAt: 1000, inputUnackedSince: 5000, pickerBeatAt: 1000, conns: new Map() };
+  const guestNet = { mode: 'guest', pvp: false, welcome: true, lastHostSeenAt: 5000, inputUnackedSince: 5000, pickerBeatAt: 1000, conns: new Map() };
   const env = {
     STALL_FRAME_S: 0.5,
     performance: { now: () => 40000 },
@@ -101,18 +102,18 @@ test('audit round 14: a stalled guest does not declare the host lost and holds t
     holdUpgradeLock(now) { holds.push(now); },
     refreshHostPeerSeen() { throw new Error('a guest must not refresh host peer clocks'); }
   };
-  const ctx = loadFns(['noteLongFrameStall', 'isCoopHostSilent'], env);
+  const ctx = loadFns(['noteLongFrameStall', 'shiftGuestStallClock', 'isCoopHostSilent'], env);
 
   assert.equal(ctx.noteLongFrameStall(35, 40000), true);
-  assert.equal(guestNet.lastHostSeenAt, 40000, 'guest host-silence clock resets after its own stall');
-  assert.equal(guestNet.inputUnackedSince, 0, 'guest ack timeout resets after its own stall');
+  assert.equal(guestNet.lastHostSeenAt, 39500, 'guest host-silence clock skips the excess stall gap');
+  assert.equal(guestNet.inputUnackedSince, 39500, 'guest ack timeout skips the excess stall gap');
   assert.equal(guestNet.pickerBeatAt, 40000, 'guest picker keepalive is due at once');
   assert.equal(ctx.isCoopHostSilent(40000), false, 'the guest stays in the raid after waking');
   assert.equal(ctx.isCoopHostSilent(47001), true, 'normal 7 s host silence still ends the raid');
 
   env.game.state = 'upgrade';
   ctx.noteLongFrameStall(2, 50000);
-  assert.deepEqual(holds, [50000], 'guest picker lock holds across a stall');
+  assert.deepEqual(holds, [49500], 'guest picker lock keeps only the active 0.5 s part of the frame');
 });
 
 test('audit round 14: hidden time shifts the picker deadline once and resyncs the frame clock', () => {
@@ -141,7 +142,8 @@ test('audit round 14: the frame loop notes a stall before net tick and the picke
   assert.ok(stall > 0 && stall < net && net < lock, 'stall note runs first');
   const note = functionSource('noteLongFrameStall');
   assert.match(note, /STALL_FRAME_S/);
-  assert.match(note, /game\.upgradeAt \+= rawDt \* 1000/);
+  assert.match(note, /game\.upgradeAt \+= missedMs/);
+  assert.match(note, /const missedMs = \(rawDt - STALL_FRAME_S\) \* 1000;/);
   assert.match(game, /const STALL_FRAME_S = 0\.5;/);
 });
 
