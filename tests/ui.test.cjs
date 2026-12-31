@@ -697,7 +697,7 @@ test('PvP 1v1 duel uses the shared room flow with two fighters and a separate re
   const html = read('index.html'), game = read('js/game.js');
   assert.match(html, /<button class="btn btn-secondary" id="multiplayerBtn" type="button"><svg class="btn-ico"[^>]*>[\s\S]*?<\/svg><span class="btn-label">MULTIPLAYER<\/span><\/button>/);
   assert.equal(/id="(?:pvpBtn|hostBtn)"/.test(html), false, 'no separate PvP or Co-op buttons remain');
-  assert.match(html, /<section class="screen hidden" id="duelEnd" aria-label="Duel result">/);
+  assert.match(html, /<section class="screen hidden" id="duelEnd" role="dialog" aria-modal="true" aria-labelledby="duelEndTitle" aria-label="Duel result">/);
   assert.match(html, /id="duelRematchBtn" type="button"><svg class="btn-ico"[^>]*>[\s\S]*?<\/svg><span class="btn-label">REMATCH<\/span><\/button>/);
   assert.match(html, /id="duelMenuBtn" type="button"><svg class="btn-ico"[^>]*>[\s\S]*?<\/svg><span class="btn-label">RETURN TO MAIN MENU<\/span><\/button>/);
   assert.match(game, /const multiplayerBtn = document\.getElementById\('multiplayerBtn'\);/);

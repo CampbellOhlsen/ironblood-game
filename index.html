@@ -362,7 +362,7 @@
     </section>
 
     <!-- PvP duel result / opponent left -->
-    <section class="screen hidden" id="duelEnd" aria-label="Duel result">
+    <section class="screen hidden" id="duelEnd" role="dialog" aria-modal="true" aria-labelledby="duelEndTitle" aria-label="Duel result">
       <div class="end-card duel-card">
         <div class="end-kicker" id="duelEndKicker">PVP DUEL · ROUND OVER</div>
         <h2 class="end-title" id="duelEndTitle">VICTORY</h2>
@@ -377,7 +377,7 @@
     </section>
 
     <!-- End screen -->
-    <section class="screen hidden" id="end" aria-label="Saga result">
+    <section class="screen hidden" id="end" role="dialog" aria-modal="true" aria-labelledby="endTitle" aria-label="Saga result">
       <div class="end-card">
         <div class="end-scroll">
         <div class="end-kicker" id="endKicker">THE FJORD FALLS SILENT</div>
@@ -455,7 +455,7 @@
     </section>
 
     <!-- Upgrade choice between bosses -->
-    <section class="screen hidden" id="upgrade" aria-label="Choose a boon">
+    <section class="screen hidden" id="upgrade" role="dialog" aria-modal="true" aria-labelledby="upgradeTitle" aria-label="Choose a boon">
       <div class="upgrade-wrap">
         <header class="upgrade-head">
           <div class="upgrade-head-left">
@@ -499,9 +499,9 @@
           <button class="btn btn-secondary" id="sagaBtn" type="button"><svg class="btn-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 4h14v16H5zM8 8h8M8 12h8M8 16h5"/></svg><span class="btn-label">YOUR SAGA</span></button>
           <button class="btn btn-secondary" id="quitBtn" type="button"><svg class="btn-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M10 4H5v16h5M14 8l4 4-4 4M8 12h10"/></svg><span class="btn-label" id="quitBtnLabel">QUIT RUN</span></button>
         </div>
-        <div class="quit-confirm hidden" id="quitConfirm" role="alertdialog" aria-modal="true" aria-label="Quit run confirmation">
-          <div class="quit-title">ABANDON THE SAGA?</div>
-          <div class="quit-text">You will return to the main menu and this run ends. Progress resets: cycle 1, boons cleared. Your name, class and difficulty stay.</div>
+        <div class="quit-confirm hidden" id="quitConfirm" role="alertdialog" aria-modal="true" aria-label="Quit run confirmation" aria-labelledby="quitTitle" aria-describedby="quitText">
+          <div class="quit-title" id="quitTitle">ABANDON THE SAGA?</div>
+          <div class="quit-text" id="quitText">You will return to the main menu and this run ends. Progress resets: cycle 1, boons cleared. Your name, class and difficulty stay.</div>
           <div class="quit-actions">
             <button class="btn btn-primary btn-compact" id="quitYesBtn" type="button"><svg class="btn-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M10 4H5v16h5M14 8l4 4-4 4M8 12h10"/></svg><span class="btn-label">YES, QUIT TO MENU</span></button>
             <button class="btn btn-secondary btn-compact" id="quitNoBtn" type="button"><svg class="btn-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3l7 2.5v6c0 4.2-2.8 7.3-7 9.5-4.2-2.2-7-5.3-7-9.5v-6L12 3z"/></svg><span class="btn-label">KEEP FIGHTING</span></button>

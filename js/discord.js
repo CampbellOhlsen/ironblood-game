@@ -209,6 +209,10 @@
     if (cfg.addListener) cfg.addListener('message', listener);
   }
 
+  function closeAuthPopup(p) {
+    if (!p || !p.popup || typeof p.popup.close !== 'function') return;
+    try { p.popup.close(); } catch (err) { /* ignore */ }
+  }
   function discordCleanup(auth) {
     const p = auth.pending;
     if (!p) return;
@@ -216,6 +220,7 @@
     if (p.poll) auth.cfg.clearInterval(p.poll);
     if (p.closeTimer) auth.cfg.clearTimeout(p.closeTimer);
     if (p.listener && auth.cfg.removeListener) auth.cfg.removeListener('message', p.listener);
+    closeAuthPopup(p);
   }
 
   function discordSettle(auth, result) {

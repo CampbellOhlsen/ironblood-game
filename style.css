@@ -1383,6 +1383,7 @@ body.touch .touch-ui:not(.hidden) { display: block; }
   .discord-locked { margin-top: calc(var(--s) * .16); font-size: calc(var(--s) * .68); gap: calc(var(--s) * .35); }
   .discord-locked .discord-logo { height: calc(var(--s) * .8); }
   .discord-signout { font-size: calc(var(--s) * .64); padding: calc(var(--s) * .16) calc(var(--s) * .4) calc(var(--s) * .12); }
+  #lobby .discord-signout { min-width: 40px; min-height: 40px; display: inline-flex; align-items: center; justify-content: center; padding: 0 10px; }
   .discord-status { font-size: calc(var(--s) * .68); margin-top: calc(var(--s) * .1); }
   #lobby .name-error { margin: 1px auto calc(var(--s) * .25); font-size: 10px; }
   .lobby-status { font-size: calc(var(--s) * .9); margin-bottom: calc(var(--s) * .3); }

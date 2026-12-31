@@ -176,7 +176,7 @@ test('round 9: two-tab storage events apply valid saves, reset on damaged saves,
     flashGameNotice(text, kind, ms) { calls.push(['notice', text, kind, ms]); }
   });
   const sandbox = loadFns(
-    SAVE_HELPERS.concat(['refreshMenuAfterStorageSync', 'freshSaveAfterClear', 'handleExternalSaveCleared', 'applyExternalFutureSave', 'applyExternalDamagedSave', 'handleExternalParseFailure', 'applyExternalSave', 'onStorageSync']),
+    SAVE_HELPERS.concat(['refreshMenuAfterStorageSync', 'freshSaveAfterClear', 'handleExternalSaveCleared', 'applyExternalFutureSave', 'applyExternalDamagedSave', 'handleExternalParseFailure', 'readFutureSaveBackup', 'handleExternalSaveNull', 'handleExternalSaveValue', 'handleStorageClearEvent', 'handleExternalBest', 'applyExternalSave', 'onStorageSync']),
     env
   );
 

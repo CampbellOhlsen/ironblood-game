@@ -152,7 +152,7 @@ test('multi-tab storage sync adopts the other tab save on the menu and never clo
     refreshBestLabels() { calls.push('best'); }, paintSharedBoard() { calls.push('board'); },
     __code: []
   };
-  for (const name of ['loadBest', 'nameAllowed', 'defaultSave', 'saveParseOpts', 'applyParsedSave', 'refreshStorageFx', 'applyExternalSaveLive', 'refreshMenuAfterStorageSync', 'applyExternalFutureSave', 'applyExternalDamagedSave', 'handleExternalParseFailure', 'applyExternalSave', 'onStorageSync', 'bindStorageSync', 'showSaveDamageWarning']) loadFunction(name, sandbox);
+  for (const name of ['loadBest', 'nameAllowed', 'defaultSave', 'saveParseOpts', 'applyParsedSave', 'refreshStorageFx', 'applyExternalSaveLive', 'refreshMenuAfterStorageSync', 'applyExternalFutureSave', 'applyExternalDamagedSave', 'handleExternalParseFailure', 'readFutureSaveBackup', 'handleExternalSaveNull', 'handleExternalSaveValue', 'handleStorageClearEvent', 'handleExternalBest', 'applyExternalSave', 'onStorageSync', 'bindStorageSync', 'showSaveDamageWarning']) loadFunction(name, sandbox);
   vm.createContext(sandbox);
   vm.runInContext(sandbox.__code.join('\n'), sandbox);
   sandbox.bindStorageSync();

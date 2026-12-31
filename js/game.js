@@ -3311,7 +3311,7 @@ function makeBoss(index, partySize, cycle, partyPlayers, difficultyId) {
 }
 
 function rescaleBossForParty(oldN, newN) {
-  if (!boss || boss.state === 'dying' || game.state !== 'playing') return;
+  if (!boss || boss.state === 'dying' || (game.state !== 'playing' && game.state !== 'paused')) return;
   oldN = Math.max(1, oldN); newN = Math.max(1, newN);
   // A Viking joined or left: recalculate the boon scaling for the party.
   const scale = boonScaleFor(players);
@@ -5355,8 +5355,12 @@ function beginWaveUpgradePhase() {
 function beginUpgradePhase() {
   if (net.mode === 'guest') return;
   const waveKind = game.upgradeKind === 'wave';
-  if (!waveKind) game.upgradeKind = 'boss';
   game.state = 'upgrade';
+  if (!waveKind) {
+    game.upgradeKind = 'boss';
+    game.banner = null;
+    enemies = []; pickups = []; game.stageActive = false; game.stageClearT = 0;
+  }
   // Wave picks draw one Temper, one Art and one Rune; boss rewards keep
   // three gold upgrade rows that may target a Temper, an Art or a Rune.
   for (const p of players) {
@@ -5371,15 +5375,12 @@ function beginUpgradePhase() {
   const firstPlayer = players[0];
   game.upgradeChoices = firstPlayer ? firstPlayer.upgradeChoices : [];
   upgradeSelIndex = -1;
-  if (!waveKind) {
-    game.banner = null;
-    enemies = []; pickups = []; game.stageActive = false; game.stageClearT = 0;
-  }
   upgradeRenderKey = '';
   resetInput();
   setTouchVisible(false);
   renderUpgradeScreen();
   upgradeEl.classList.remove('hidden');
+  globalThis.focusUpgradeDialog?.();
   // B2: the picker opens greyed and locked for 1.0 s once it is fully shown.
   const shownAt = performance.now();
   game.upgradeAt = shownAt;
@@ -6116,6 +6117,7 @@ function resetStartRunState(prac) {
   game.allDownT = 0; game.endInfo = null;
   endRunSignInPrompt = false;
   pendingEndRun = null;
+  saveCleared = false;
   game.practice = prac; game.cycle = save.cycle;
   if (net.mode === 'solo') game.difficulty = save.difficulty;
   game.stageActive = false; game.stageClearT = 0; game.stageTotal = 0; game.stageKilled = 0; game.stageWave = 0;
@@ -9154,6 +9156,7 @@ function applyExternalSaveLive(s) {
   save.musicVol = s.musicVol; save.sfxVol = s.sfxVol; save.blood = s.blood;
   save.crt = s.crt !== false; save.fringe = s.fringe !== false;
   save.glass = s.glass !== false; save.bloom = s.bloom !== false;
+  if (typeof Sound !== 'undefined' && Sound && typeof Sound.setVolumes === 'function') Sound.setVolumes(save.musicVol, save.sfxVol);
   if (typeof refreshStorageFx === 'function') refreshStorageFx();
 }
 function refreshMenuAfterStorageSync() {
@@ -9203,8 +9206,32 @@ function applyExternalDamagedSave() {
 function handleExternalParseFailure() {
   if (game.state === 'menu') applyExternalDamagedSave();
 }
+function readFutureSaveBackup() {
+  try {
+    const raw = localStorage.getItem(FUTURE_SAVE_KEY);
+    if (!raw) return false;
+    const res = Core.parseSaveState(raw, saveParseOpts());
+    return !!(res && res.future);
+  } catch (e) { return false; }
+}
+function handleExternalSaveNull() {
+  if (readFutureSaveBackup()) { applyExternalFutureSave(); return; }
+  handleExternalSaveCleared();
+}
+function handleExternalSaveValue(raw) {
+  if (raw == null) handleExternalSaveNull(); else applyExternalSave(raw);
+}
+function handleStorageClearEvent() {
+  handleExternalSaveCleared();
+  if (game.boardOpen) paintSharedBoard();
+}
+function handleExternalBest(raw) {
+  if (raw == null) { save.bestScore = 0; game.best = 0; refreshBestLabels(); return; }
+  const b = loadBest();
+  if (b > game.best) { game.best = b; refreshBestLabels(); }
+}
 function applyExternalSave(raw) {
-  if (raw == null) { handleExternalSaveCleared(); return; }
+  if (raw == null) { handleExternalSaveNull(); return; }
   const res = Core.parseSaveState(raw, saveParseOpts());
   if (res && res.future) { applyExternalFutureSave(); return; }
   if (!res || !res.value || res.damaged) { handleExternalParseFailure(); return; }
@@ -9224,16 +9251,9 @@ function applyExternalSave(raw) {
 }
 function onStorageSync(e) {
   if (!e) return;
-  if (e.key === SAVE_KEY) {
-    if (e.newValue == null) handleExternalSaveCleared(); else applyExternalSave(e.newValue);
-    return;
-  }
-  if (e.key === 'ironblood.best') {
-    if (e.newValue == null) { save.bestScore = 0; game.best = 0; refreshBestLabels(); return; }
-    const b = loadBest();
-    if (b > game.best) { game.best = b; refreshBestLabels(); }
-    return;
-  }
+  if (e.key === null) { handleStorageClearEvent(); return; }
+  if (e.key === SAVE_KEY) { handleExternalSaveValue(e.newValue); return; }
+  if (e.key === 'ironblood.best') { handleExternalBest(e.newValue); return; }
   if (e.key === RUNS_KEY && game.boardOpen) paintSharedBoard();
 }
 function bindStorageSync() { window.addEventListener('storage', onStorageSync); }
@@ -9838,6 +9858,28 @@ function endHintText(info, guest) {
   if (net.mode === 'host') return 'PRESS ENTER TO BEGIN THE NEXT RAID';
   return 'PRESS ENTER TO BEGIN THE NEXT CYCLE';
 }
+function firstUsableButton(list) {
+  let target = null;
+  for (const b of list) {
+    if (target || !b || b.disabled || b.classList.contains('hidden')) continue;
+    target = b;
+  }
+  return target;
+}
+function focusButtonSafe(target) {
+  if (!target) return;
+  try { target.focus(); } catch (err) { /* ignore */ }
+}
+function focusEndScreen() {
+  focusButtonSafe(firstUsableButton([againBtn, endMenuBtn, leaveEndBtn]));
+}
+function focusDuelEndScreen() {
+  focusButtonSafe(firstUsableButton([duelRematchBtn, duelMenuBtn]));
+}
+function focusUpgradeDialog() {
+  const card = upgradeOptions && upgradeOptions.querySelector ? upgradeOptions.querySelector('.upgrade-card:not([disabled])') : null;
+  focusButtonSafe(card);
+}
 function showEndScreen(info, guest) {
   if (!info) return;
   game.boardOpen = null; game.boardHighlight = null;
@@ -9862,6 +9904,7 @@ function showEndScreen(info, guest) {
   leaveEndBtn.classList.toggle('hidden', !isOnline());
   setBtnText(leaveEndBtn, leaveEndLabel, net.mode === 'host' ? 'CLOSE THE LONGHOUSE' : 'LEAVE THE RAID');
   refreshBestLabels();
+  focusEndScreen();
 }
 
 /* PvP duel result screen: victory, defeat, opponent left / connection lost.
@@ -9927,6 +9970,7 @@ function showDuelEnd(info, guest) {
   duelRematchBtn.classList.toggle('hidden', abandoned);
   duelRematchBtn.disabled = abandoned;
   applyDuelRematchAvailability(abandoned);
+  focusDuelEndScreen();
   if (!info.silent) Sound.sfx(abandoned ? 'death' : (win ? 'win' : 'death'));
 }
 
@@ -10902,7 +10946,7 @@ function armJoinClassPicker(code) {
   if (multiplayerEl) multiplayerEl.classList.add('hidden');
   if (joinPickEl) joinPickEl.classList.remove('hidden');
   game.state = 'joining';
-  try { const first = joinClassCardsEl && joinClassCardsEl.querySelector('.class-card'); if (first) first.focus(); } catch (err) { /* ignore */ }
+  try { const first = joinClassCardsEl && joinClassCardsEl.querySelector('.class-card.on'); if (first) first.focus(); } catch (err) { /* ignore */ }
 }
 function openJoinPick(rawCode, fromModes) {
   const modes = !!fromModes;
@@ -11826,6 +11870,7 @@ function applySnapshotPlaying(s, prevState) {
 }
 
 function applySnapshotUpgrade(s, prevState) {
+  if (prevState !== 'upgrade') resetGuestRaidOnStart(prevState);
   showGuestPause(false);
   setTouchVisible(false);
   const glp = getLocalPlayer();
@@ -11840,10 +11885,11 @@ function applySnapshotUpgrade(s, prevState) {
   upgradeEl.classList.remove('hidden');
   renderUpgradeScreen();
   // B2: guests get the same 1.0 s lock from the moment their picker is shown.
-  if (prevState !== 'upgrade') beginUpgradeLock(performance.now());
+  if (prevState !== 'upgrade') { beginUpgradeLock(performance.now()); globalThis.focusUpgradeDialog?.(); }
 }
 
 function applySnapshotPaused(s, prevState) {
+  if (prevState !== 'paused') resetGuestRaidOnStart(prevState);
   if (prevState !== 'playing' && prevState !== 'paused') {
     hideAllOverlays();
     hud.classList.add('show'); hud.setAttribute('aria-hidden', 'false'); hud.classList.add('guest');
@@ -13045,13 +13091,19 @@ function handleMultiplayerKey(e, tag) {
   return true;
 }
 
+function extraModalDialog() {
+  for (const d of [upgradeEl, duelEndEl, endEl]) {
+    if (d && !d.classList.contains('hidden')) return d;
+  }
+  return null;
+}
 function modalDialogEl() {
   if (typeof settingsPanelOpen === 'function' && settingsPanelOpen()) return settingsOverlay;
   if (controlsIntroOpen()) return controlsIntroEl;
   if (typeof sagaBoardOpen === 'function' && sagaBoardOpen()) return sagaEl;
   if (isQuitConfirmOpen()) return quitConfirmEl;
   if (isEndRunConfirmOpen()) return endRunConfirmEl;
-  return null;
+  return typeof extraModalDialog === 'function' ? extraModalDialog() : null;
 }
 function modalFocusableItems(dialog) {
   const list = dialog.querySelectorAll('button, input, select, textarea, a[href], [tabindex]');
@@ -14065,6 +14117,9 @@ function bindVolumeSave() {
     save.musicVol = music;
     save.sfxVol = sfx;
     writeSave();
+  };
+  Sound.onAudioError = () => {
+    if (typeof flashGameNotice === 'function') flashGameNotice('SOUND UNAVAILABLE — SOME AUDIO FILES DID NOT LOAD. THE GAME KEEPS PLAYING WITHOUT SOUND.', 'warn', 5200);
   };
   Sound.setVolumes(save.musicVol, save.sfxVol);
 }

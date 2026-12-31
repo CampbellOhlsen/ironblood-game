@@ -160,7 +160,7 @@ test('round 8: storage cleared while open resets the menu save with a clear aler
     flashGameNotice(text, kind, ms) { notices.push({ text, kind, ms }); }
   });
   const sandbox = loadFns(
-    ['loadBest', 'nameAllowed', 'defaultSave', 'saveParseOpts', 'applyParsedSave', 'saveAlertCopy', 'showSaveDamageWarning', 'refreshStorageFx', 'applyExternalSaveLive', 'refreshMenuAfterStorageSync', 'freshSaveAfterClear', 'handleExternalSaveCleared', 'applyExternalFutureSave', 'applyExternalSave', 'onStorageSync'],
+    ['loadBest', 'nameAllowed', 'defaultSave', 'saveParseOpts', 'applyParsedSave', 'saveAlertCopy', 'showSaveDamageWarning', 'refreshStorageFx', 'applyExternalSaveLive', 'refreshMenuAfterStorageSync', 'freshSaveAfterClear', 'handleExternalSaveCleared', 'applyExternalFutureSave', 'readFutureSaveBackup', 'handleExternalSaveNull', 'handleExternalSaveValue', 'handleStorageClearEvent', 'handleExternalBest', 'applyExternalSave', 'onStorageSync'],
     env
   );
   sandbox.onStorageSync({ key: 'ironblood.save.v2', newValue: null });

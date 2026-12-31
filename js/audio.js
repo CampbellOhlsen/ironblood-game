@@ -126,17 +126,24 @@
     return err && err.message ? err.message : String(err);
   }
 
+  function fetchAudioFile(path) {
+    const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+    const timer = ctrl ? setTimeout(() => { try { ctrl.abort(); } catch (e) { /* ignore */ } }, 8000) : 0;
+    const init = ctrl ? { signal: ctrl.signal } : undefined;
+    return fetch(BASE + path, init).then((r) => {
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.arrayBuffer();
+    }).catch((err) => {
+      loadErrors.push(path + ': ' + errorText(err));
+      return null;
+    }).finally(() => { if (timer) clearTimeout(timer); });
+  }
   function preload() {
-    for (const path of ALL_PATHS) {
-      const p = fetch(BASE + path).then((r) => {
-        if (!r.ok) throw new Error('HTTP ' + r.status);
-        return r.arrayBuffer();
-      }).catch((err) => {
-        loadErrors.push(path + ': ' + errorText(err));
-        return null;
-      });
-      rawReady.set(path, p);
-    }
+    for (const path of ALL_PATHS) rawReady.set(path, fetchAudioFile(path));
+  }
+  function reportAudioError() {
+    if (!loadErrors.length && !decodeErrors.length) return;
+    if (typeof api.onAudioError === 'function') { try { api.onAudioError(); } catch (e) { /* ignore */ } }
   }
 
   function setupGraph() {
@@ -188,6 +195,7 @@
     ready = true;
     unlocking = false;
     applyMusic();
+    reportAudioError();
   }
 
   function startAudioContext(AC) {
@@ -204,6 +212,7 @@
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) {
       loadErrors.push('Web Audio API is not available');
+      reportAudioError();
       return;
     }
     unlocking = true;
@@ -558,7 +567,8 @@
     state,
     setVolumes,
     getVolumes,
-    onVolumeChange: null
+    onVolumeChange: null,
+    onAudioError: null
   };
   IB.Audio = api;
 
