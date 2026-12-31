@@ -137,9 +137,10 @@ test('VT323 is the only font in CSS, HTML, canvas and the font folder', () => {
   const fontAssigns = art.split('\n').filter(l => /\.font\s*=/.test(l));
   assert.ok(fontAssigns.length >= 6);
   for (const line of fontAssigns) {
-    assert.match(line, /PIXEL_FONT/, 'canvas font uses PIXEL_FONT: ' + line.trim());
+    assert.match(line, /PIXEL_FONT|f\.fontStr/, 'canvas font uses PIXEL_FONT or its cached font string: ' + line.trim());
     assert.equal(/Metal Mania|Cinzel|Barlow|serif";/.test(line), false);
   }
+  assert.match(art, /f\.fontStr = '400 ' \+ Math\.round\(f\.size \* 1\.15\) \+ 'px ' \+ PIXEL_FONT;/, 'cached floating font string is built from PIXEL_FONT');
   assert.match(art, /drawBannerIntro[\s\S]*?c\.font = '400 25px ' \+ PIXEL_FONT;[\s\S]*?c\.font = '400 78px ' \+ PIXEL_FONT;[\s\S]*?c\.font = '400 24px ' \+ PIXEL_FONT;/);
   assert.match(art, /function drawBannerTitle[\s\S]*?c\.font = '400 88px ' \+ PIXEL_FONT;[\s\S]*?c\.font = '400 26px ' \+ PIXEL_FONT;/);
   assert.match(read('README.md'), /VT323/);

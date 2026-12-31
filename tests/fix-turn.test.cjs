@@ -70,7 +70,7 @@ test('A: regular hits never freeze, stagger or cancel a running boss attack; dam
   // No boss attack path cancels telegraphs any more: the dead helper is gone.
   // Hits, status effects and surges.
   assert.doesNotMatch(game, /cancelBossTelegraphs/, 'dead telegraph-cancel helper removed');
-  assert.match(functionSource('bossElementFrame', game), /stop: false/);
+  assert.match(functionSource('bossElementFrame', game), /f\.stop = false/);
   assert.match(functionSource('updateBoss', game), /const step = BOSS_STATE_STEPS\[b\.state\];/);
   assert.doesNotMatch(functionSource('updateBoss', game), /cancelBossTelegraphs|b\.state = 'idle'/);
   // All five attack families keep their own state/telegraph flow: cast events

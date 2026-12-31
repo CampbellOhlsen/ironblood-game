@@ -863,6 +863,21 @@
 
   const BACK = { skarn: skarnBack, syldr: syldrBack, vargr: vargrBack, fafnir: fafnirBack, mordred: mordredBack, ran: ranBack, eirvig: eirvigBack, ironblood: ironbloodBack, hrimgrim: hrimgrimBack, nidhogg: nidhoggBack };
   const FRONT = { skarn: skarnFront, syldr: syldrFront, vargr: vargrFront, fafnir: fafnirFront, mordred: mordredFront, ran: ranFront, eirvig: eirvigFront, ironblood: ironbloodFront, hrimgrim: hrimgrimFront, nidhogg: nidhoggFront };
+  /* Every painted stroke for each layer fits inside this world-space box
+     (x -half..half, y -up..down), snapped to 4 px cells. The pixel pass only
+     reads and rewrites that part of the 528 box; outside stays transparent. */
+  const PIX_EXTENTS = {
+    skarn: { back: [132, 248, 68], front: [140, 240, 36] },
+    syldr: { back: [128, 220, 28], front: [128, 248, 48] },
+    vargr: { back: [156, 240, 68], front: [236, 200, 16] },
+    fafnir: { back: [168, 260, 72], front: [188, 200, 36] },
+    mordred: { back: [136, 248, 64], front: [76, 168, 16] },
+    ran: { back: [164, 236, 72], front: [88, 136, 8] },
+    eirvig: { back: [152, 256, 48], front: [128, 204, 12] },
+    ironblood: { back: [168, 288, 28], front: [184, 240, 32] },
+    hrimgrim: { back: [168, 312, 24], front: [140, 240, 32] },
+    nidhogg: { back: [204, 244, 84], front: [152, 204, 12] }
+  };
 
   /* ---- Phase-2 pixel pass ----
      The overlay still draws into the same 528 x 528 world box around the
@@ -873,6 +888,12 @@
   const PIX_BOX = 528, PIX_OX = 264, PIX_OY = 312, PIX_CELL = 4;
   const PIX_MIN_ALPHA = 0.42 * 255, PIX_ALPHA_STEPS = 6;
   let pixelLayers = null;
+  function rectForExtent(ext) {
+    return { x: PIX_OX - ext[0], y: PIX_OY - ext[1], w: ext[0] * 2, h: ext[1] + ext[2] };
+  }
+  const PIX_RECTS = {};
+  for (const key in PIX_EXTENTS) PIX_RECTS[key] = { back: rectForExtent(PIX_EXTENTS[key].back), front: rectForExtent(PIX_EXTENTS[key].front) };
+  const FULL_RECT = { x: 0, y: 0, w: PIX_BOX, h: PIX_BOX };
 
   function canvasFactory() {
     if (typeof HTMLCanvasElement === 'undefined' || typeof document === 'undefined') return null;
@@ -893,7 +914,10 @@
     const s = pixelLayer(doc), b = pixelLayer(doc);
     if (!s || !b) return null;
     if (!s[1].getImageData || !b[1].putImageData || !b[1].createImageData) return null;
-    pixelLayers = { smooth: s[0], block: b[0], sg: s[1], bg: b[1] };
+    const pair = { smooth: s[0], block: b[0], sg: s[1], bg: b[1], img: null, out32: null };
+    pair.img = b[1].createImageData(PIX_BOX, PIX_BOX);
+    pair.out32 = pair.img ? new Uint32Array(pair.img.data.buffer, pair.img.data.byteOffset, pair.img.data.byteLength >> 2) : null;
+    pixelLayers = pair;
     return pixelLayers;
   }
 
@@ -922,14 +946,72 @@
       }
     }
   }
-  function pixelateRGBA(src, w, h) {
-    const out = new Uint8ClampedArray(w * h * 4);
+  const LITTLE_ENDIAN = (() => {
+    const b = new ArrayBuffer(4);
+    new Uint32Array(b)[0] = 0x01020304;
+    return new Uint8Array(b)[0] === 4;
+  })();
+  /* Pack one 4x4 source cell into one little-endian RGBA word, or 0 when the
+     cell stays smooth. Keeps the exact threshold, averaging and 6-step alpha. */
+  function cellPacked(src, w, sx, sy) {
+    let sumA = 0, sumR = 0, sumG = 0, sumB = 0;
+    for (let y = 0; y < PIX_CELL; y++) {
+      let idx = ((sy + y) * w + sx) * 4;
+      for (let x = 0; x < PIX_CELL; x++, idx += 4) {
+        const a = src[idx + 3];
+        sumA += a; sumR += src[idx] * a; sumG += src[idx + 1] * a; sumB += src[idx + 2] * a;
+      }
+    }
+    if (sumA < PIX_MIN_ALPHA * PIX_CELL * PIX_CELL) return 0;
+    const q = Math.max(1, Math.min(PIX_ALPHA_STEPS, Math.round((sumA / (PIX_CELL * PIX_CELL)) / 255 * PIX_ALPHA_STEPS)));
+    const r = Math.round(sumR / sumA), g = Math.round(sumG / sumA), b = Math.round(sumB / sumA);
+    const a = Math.round(q / PIX_ALPHA_STEPS * 255);
+    return ((a << 24) | (b << 16) | (g << 8) | r) >>> 0;
+  }
+  function writeBlock(out32, w, sx, sy, word) {
+    let i = sy * w + sx;
+    for (let y = 0; y < PIX_CELL; y++) {
+      out32[i] = word; out32[i + 1] = word; out32[i + 2] = word; out32[i + 3] = word;
+      i += w;
+    }
+  }
+  function pixelateFast(out32, src, w, h) {
+    out32.fill(0);
+    const cols = w >> 2, rows = h >> 2;
+    for (let by = 0; by < rows; by++) {
+      for (let bx = 0; bx < cols; bx++) {
+        const word = cellPacked(src, w, bx * PIX_CELL, by * PIX_CELL);
+        if (word) writeBlock(out32, w, bx * PIX_CELL, by * PIX_CELL, word);
+      }
+    }
+  }
+  function pixelateRect(out32, outW, src, srcW, sw, sh, ox, oy) {
+    const cols = sw >> 2, rows = sh >> 2;
+    for (let by = 0; by < rows; by++) {
+      for (let bx = 0; bx < cols; bx++) {
+        const word = cellPacked(src, srcW, bx * PIX_CELL, by * PIX_CELL);
+        if (word) writeBlock(out32, outW, ox + bx * PIX_CELL, oy + by * PIX_CELL, word);
+      }
+    }
+  }
+  function pixelateSlow(out, src, w, h) {
     for (let cy = 0; cy < h; cy += PIX_CELL) {
       for (let cx = 0; cx < w; cx += PIX_CELL) {
         const col = cellBlock(src, w, cx, cy);
         if (col) fillCell(out, w, cx, cy, col);
       }
     }
+  }
+  function pixelateInto(out, src, w, h, out32) {
+    if (LITTLE_ENDIAN && (w & 3) === 0 && (h & 3) === 0) {
+      pixelateFast(out32 || new Uint32Array(out.buffer, out.byteOffset, out.byteLength >> 2), src, w, h);
+      return;
+    }
+    pixelateSlow(out, src, w, h);
+  }
+  function pixelateRGBA(src, w, h) {
+    const out = new Uint8ClampedArray(w * h * 4);
+    pixelateInto(out, src, w, h, null);
     return out;
   }
 
@@ -966,7 +1048,21 @@
     c.restore();
   }
 
-  function drawLayer(c, b, t, table) {
+  function paintBlocks(pair, b, side, sg) {
+    const r = (PIX_RECTS[b.key] && PIX_RECTS[b.key][side]) || FULL_RECT;
+    const src = sg.getImageData(r.x, r.y, r.w, r.h);
+    if (pair.img && pair.out32) {
+      pair.out32.fill(0);
+      pixelateRect(pair.out32, PIX_BOX, src.data, r.w, r.w, r.h, r.x, r.y);
+      pair.bg.putImageData(pair.img, 0, 0);
+      return;
+    }
+    if (pair.bg.clearRect) pair.bg.clearRect(0, 0, PIX_BOX, PIX_BOX);
+    const img = pair.bg.createImageData(r.w, r.h);
+    pixelateInto(img.data, src.data, r.w, r.h, null);
+    pair.bg.putImageData(img, 0, 0, r.x, r.y, r.w, r.h);
+  }
+  function drawLayer(c, b, t, table, side) {
     if (!isOn(b)) return;
     const fn = table[b.key];
     if (!fn) return;
@@ -976,17 +1072,13 @@
     const pair = offscreenLayers();
     if (!pair) { drawDirect(c, b, T, k, table, fn); return; }
     drawSmooth(pair.sg, c, b, T, k, table, fn);
-    const src = pair.sg.getImageData(0, 0, PIX_BOX, PIX_BOX);
-    const out = pixelateRGBA(src.data, PIX_BOX, PIX_BOX);
-    const img = pair.bg.createImageData(PIX_BOX, PIX_BOX);
-    img.data.set(out);
-    pair.bg.putImageData(img, 0, 0);
+    paintBlocks(pair, b, side, pair.sg);
     blitLayers(c, pair);
   }
-  function draw(c, b, t) { drawLayer(c, b, t, FRONT); }
+  function draw(c, b, t) { drawLayer(c, b, t, FRONT, 'front'); }
 
   IB.BossTransform = {
-    drawBack: function (c, b, t) { drawLayer(c, b, t, BACK); },
+    drawBack: function (c, b, t) { drawLayer(c, b, t, BACK, 'back'); },
     drawFront: draw,
     draw: draw,
     tintSprite: tintSprite,

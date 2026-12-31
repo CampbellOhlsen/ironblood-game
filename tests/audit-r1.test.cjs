@@ -117,21 +117,21 @@ test('boss burn holds its timer during immunity and uses phase rules', () => {
 
 test('molten patch damage uses boss phase rules and immunity', () => {
   const env = bossDamageEnv();
-  const ctx = load(['bossFractionalDamage', 'bossTransformDamage', 'patchDamageAmount', 'patchDamageFx', 'finishPatchDamage', 'damagePatchTarget'], env);
+  const ctx = load(['bossFractionalDamage', 'bossTransformDamage', 'patchDamageAmount', 'patchDamageForTarget', 'patchDamageFx', 'finishPatchDamage', 'damagePatchTarget'], env);
   const owner = { netId: 1 };
   const patch = { owner };
   const p1 = makeBoss({ hp: 505 });
-  ctx.damagePatchTarget(patch, { t: p1, boss: true }, 20);
+  ctx.damagePatchTarget(patch, p1, true, 20);
   assert.equal(p1.hp, 500);
   assert.equal(env.calls.phase.length, 1);
   const p2 = makeBoss({ phase: 2 });
-  ctx.damagePatchTarget(patch, { t: p2, boss: true }, 20);
+  ctx.damagePatchTarget(patch, p2, true, 20);
   assert.equal(p2.hp, 985, 'phase-2 patch takes 0.75x');
   const immune = makeBoss({ hp: 900, immune: true });
-  ctx.damagePatchTarget(patch, { t: immune, boss: true }, 20);
+  ctx.damagePatchTarget(patch, immune, true, 20);
   assert.equal(immune.hp, 900);
   const foe = { hp: 100, dead: false };
-  ctx.damagePatchTarget(patch, { t: foe, boss: false }, 12);
+  ctx.damagePatchTarget(patch, foe, false, 12);
   assert.equal(foe.hp, 88, 'normal foes keep full patch damage');
 });
 

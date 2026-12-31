@@ -3211,14 +3211,27 @@ function addElementPatch(kind, x, y, r, dur, owner, dps) {
   elementPatches.push({ kind: kind, x: x, y: y, r: r * FIGHTER_SCALE, t: dur, dur: dur, owner: owner, dps: dps || 0 });
   if (elementPatches.length > 18) elementPatches.shift();
 }
+const patchHitEnemies = [];
+let patchHitBoss = false;
+function patchBossHittable(x, y, r) {
+  if (!boss || boss.hp <= 0 || boss.state === 'intro' || boss.state === 'dying' || bossTfImmune(boss)) return false;
+  return Core.inCircle(boss.x, boss.y, x, y, r);
+}
+function collectPatchHits(x, y, r) {
+  patchHitEnemies.length = 0;
+  for (const e of enemies) {
+    if (e && e.hp > 0 && !passiveEnemySpawnImmune(e) && Core.inCircle(e.x, e.y, x, y, r)) patchHitEnemies.push(e);
+  }
+  patchHitBoss = patchBossHittable(x, y, r);
+}
 function patchEnemyCandidates(x, y, r, out) {
   for (const e of enemies) {
     if (e && e.hp > 0 && !passiveEnemySpawnImmune(e) && Core.inCircle(e.x, e.y, x, y, r)) out.push({ t: e, boss: false });
   }
 }
 function patchBossCandidate(x, y, r, out) {
-  if (!boss || boss.hp <= 0 || boss.state === 'intro' || boss.state === 'dying' || bossTfImmune(boss)) return;
-  if (Core.inCircle(boss.x, boss.y, x, y, r)) out.push({ t: boss, boss: true });
+  if (!patchBossHittable(x, y, r)) return;
+  out.push({ t: boss, boss: true });
 }
 function patchTargets(x, y, r) {
   const out = [];
@@ -3231,35 +3244,46 @@ function patchDamageAmount(en, raw) {
   if (bossTfImmune(en.t)) return 0;
   return bossFractionalDamage(en.t, raw);
 }
+function patchDamageForTarget(t, isBoss, raw) {
+  if (!isBoss) return raw;
+  if (bossTfImmune(t)) return 0;
+  return bossFractionalDamage(t, raw);
+}
 function patchDamageFx(t, dmg, isBoss) {
   t._moltenAcc = (t._moltenAcc || 0) + dmg;
   if (t._moltenAcc < 8) return;
   t._moltenAcc -= 8;
   addFloating(t.x, t.y - (isBoss ? 166 : 100), '-8', '#e8612e', 19, 700, .5);
 }
-function finishPatchDamage(en, t) {
-  if (t.hp <= 0) { if (en.boss) killBoss(); else killEnemy(t); }
-  else if (en.boss) checkPhase(t);
+function finishPatchDamage(t, isBoss) {
+  if (t.hp <= 0) { if (isBoss) killBoss(); else killEnemy(t); }
+  else if (isBoss) checkPhase(t);
 }
-function damagePatchTarget(patch, en, raw) {
-  const t = en.t;
+function damagePatchTarget(patch, t, isBoss, raw) {
   if (t.hp <= 0) return;
-  const dmg = patchDamageAmount(en, raw);
-  if (dmg <= 0) { if (en.boss) checkPhase(t); return; }
+  const dmg = patchDamageForTarget(t, isBoss, raw);
+  if (dmg <= 0) { if (isBoss) checkPhase(t); return; }
   const hp0 = t.hp;
   t.hp = Math.max(0, t.hp - dmg);
   recordPlayerDamage(patch.owner, Math.min(dmg, hp0));
   recordElementHit(patch.owner, t);
-  patchDamageFx(t, dmg, en.boss);
-  finishPatchDamage(en, t);
+  patchDamageFx(t, dmg, isBoss);
+  finishPatchDamage(t, isBoss);
 }
 function stepIcePatch(patch, dt) {
-  for (const en of patchTargets(patch.x, patch.y, patch.r)) applyChill(patch.owner, en.t, 2);
+  collectPatchHits(patch.x, patch.y, patch.r);
+  for (let i = 0; i < patchHitEnemies.length; i++) applyChill(patch.owner, patchHitEnemies[i], 2);
+  if (patchHitBoss) applyChill(patch.owner, boss, 2);
   if (Math.random() < dt * 6) sparkBurst(patch.x + rand(-patch.r, patch.r), patch.y - rand(0, 14), '#8fd8ff', 1, 90);
 }
 function stepMoltenPatch(patch, dt) {
   const raw = patch.dps * dt;
-  for (const en of patchTargets(patch.x, patch.y, patch.r)) damagePatchTarget(patch, en, raw * quagmireDamageMul(en.t));
+  collectPatchHits(patch.x, patch.y, patch.r);
+  for (let i = 0; i < patchHitEnemies.length; i++) {
+    const t = patchHitEnemies[i];
+    damagePatchTarget(patch, t, false, raw * quagmireDamageMul(t));
+  }
+  if (patchHitBoss) damagePatchTarget(patch, boss, true, raw * quagmireDamageMul(boss));
   if (Math.random() < dt * 8) emberBurst(patch.x + rand(-patch.r * .8, patch.r * .8), patch.y + rand(-18, 10), '#e8612e', 1, 70);
 }
 function stepElementPatch(patch, dt) {
@@ -3290,6 +3314,7 @@ function paintElementPatch(c, patch, r, sq, k, bayer) {
     }
   }
 }
+const ELEMENT_PATCH_FILL = { ice: 'rgb(143,216,255)', molten: 'rgb(232,97,46)' };
 function drawElementPatches(c) {
   if (!elementPatches.length) return;
   const D = IB.Draw || {};
@@ -3297,9 +3322,8 @@ function drawElementPatches(c) {
   const bayer = D.bayer4 || function () { return .5; };
   const k = (.20 + .07 * Math.sin(game.time * 10)) / .27;
   for (const patch of elementPatches) {
-    const rgb = patch.kind === 'ice' ? '143,216,255' : '232,97,46';
     c.save();
-    c.fillStyle = `rgb(${rgb})`;
+    c.fillStyle = ELEMENT_PATCH_FILL[patch.kind] || ELEMENT_PATCH_FILL.molten;
     paintElementPatch(c, patch, patch.r, sq, k, bayer);
     c.restore();
   }
@@ -3336,18 +3360,22 @@ function addBlackIceOnDash(p) {
 function enemyElementFrame(e, dt) {
   e.steamCd = Math.max(0, (e.steamCd || 0) - dt);
   tickEnemyStatusTimers(e, dt);
-  if (tickEnemyBurn(e, dt)) return { dead: true, stopped: true, slow: 1, cdSlow: 1 };
+  const f = enemyElementFrame._frame || (enemyElementFrame._frame = { dead: false, stopped: false, stop: false, slow: 1, cdSlow: 1 });
+  if (tickEnemyBurn(e, dt)) { f.dead = true; f.stopped = true; f.slow = 1; f.cdSlow = 1; return f; }
   const slow = enemyActionSlow(e);
-  return { dead: false, stopped: (e.freezeT || 0) > 0, slow: slow, cdSlow: slow };
+  f.dead = false; f.stopped = (e.freezeT || 0) > 0; f.slow = slow; f.cdSlow = slow;
+  return f;
 }
 function bossElementFrame(b, dt) {
   tickBossStatusTimers(b, dt);
-  if (tickBossBurn(b, dt)) return { dead: true, stop: true, slow: 1 };
+  const f = bossElementFrame._frame || (bossElementFrame._frame = { dead: false, stopped: false, stop: false, slow: 1, cdSlow: 1 });
+  if (tickBossBurn(b, dt)) { f.dead = true; f.stop = true; f.slow = 1; return f; }
   const slow = bossActionSlow(b);
   if (b.hp > 0) checkPhase(b);
   // Rule A: a boss attack never stops for freeze or stagger. Only death
   // (burn kill above) ends an attack.
-  return { dead: false, stop: false, slow: slow };
+  f.dead = false; f.stop = false; f.slow = slow;
+  return f;
 }
 function enemyMeleeRoll(p, e, a, st) {
   const flags = meleeSynergyFlags(p, st);
@@ -4884,8 +4912,9 @@ function artElementalHit(p, target, isBoss) {
   const flags = { storm: !!(hasEl(st, 'stormCall') && p.elemHits % 5 === 0), tide: !!(hasEl(st, 'tidecall') && p.elemHits % 8 === 0) };
   applyElementalOnHit(p, st, target, isBoss, false, flags);
 }
-function elementIdsForPlayer(p) {
-  return Core.elementPresence ? Core.elementPresence((p && p.upgrades) || []) : [];
+function elementIdsForPlayer(p, out) {
+  if (!Core.elementPresence) { if (out) out.length = 0; return out || []; }
+  return Core.elementPresence((p && p.upgrades) || [], out);
 }
 function parseElementIds(raw) {
   const list = Array.isArray(raw) ? raw : String(raw || '').split(',');
@@ -5144,7 +5173,8 @@ function syncPassiveZoneView(p, pz) {
   let v = p.passiveZoneView;
   if (!v) { v = {}; p.passiveZoneView = v; }
   v.owner = p.netId; v.id = pz.id; v.x = p.x; v.y = p.y; v.r = pz.radius; v.pulse = p.passiveZonePulse || 0; v.color = pz.color;
-  v.els = elementIdsForPlayer(p);
+  if (!v.els) v.els = [];
+  elementIdsForPlayer(p, v.els);
   return v;
 }
 function updatePassiveZoneForPlayer(p, dt) {

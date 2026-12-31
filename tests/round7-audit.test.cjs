@@ -39,7 +39,7 @@ test('round 7: boss death clears pending markers while regular hits never cancel
     assert.doesNotMatch(src, /cancelBossTelegraphs|telegraphs\s*=\s*\[\]/, fn + ' leaves pending boss markers alone');
   }
   assert.match(functionSource('staggerSurgeFoe'), /if \(en\.boss\) return;/);
-  assert.match(functionSource('bossElementFrame'), /stop: false/);
+  assert.match(functionSource('bossElementFrame'), /f\.stop = false/);
 });
 
 test('round 7: the scale is one named constant in every fighter and draw path', () => {

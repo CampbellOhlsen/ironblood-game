@@ -5367,8 +5367,46 @@
     c.restore();
   }
 
+  function drawSparkFast(c, p, k, baseAlpha) {
+    const a = k * (p.alpha == null ? 1 : p.alpha);
+    const sp = Math.hypot(p.vx, p.vy);
+    const kx = sp > 1 ? p.vx / sp : 0, ky = sp > 1 ? p.vy / sp : 0;
+    const l = Math.min(26, Math.max(5, sp * .03));
+    const n = Math.max(2, Math.ceil(l / 4));
+    c.globalCompositeOperation = p.blend || 'lighter';
+    c.globalAlpha = baseAlpha;
+    c.fillStyle = rgba(p.color, a);
+    for (let i = 0; i < n; i++) {
+      const t = i / n;
+      c.fillRect(snapPx(p.x - kx * l * t, 4), snapPx(p.y - ky * l * t, 4), 4, 4);
+    }
+  }
+  function drawEmberFast(c, p, k) {
+    const px = p.size * k > 3 ? 4 : 3;
+    c.globalCompositeOperation = 'lighter';
+    particleBlock(c, p.x, p.y - p.size * k * .5, px, p.color, k * (p.alpha == null ? 1 : p.alpha), px);
+  }
+  function drawDotFast(c, p, k, baseComp) {
+    const sz = Math.max(4, Math.round(p.size));
+    c.globalCompositeOperation = baseComp;
+    particleBlock(c, p.x, p.y - p.size * .5, sz, p.color, k * (p.alpha == null ? .8 : p.alpha), sz);
+  }
   function drawParticles(c, list) {
-    for (let i = 0; i < list.length; i++) drawParticle(c, list[i]);
+    c.save();
+    const baseComp = c.globalCompositeOperation, baseAlpha = c.globalAlpha;
+    for (let i = 0; i < list.length; i++) {
+      const p = list[i], shape = p.shape || 'dot';
+      const k = clamp(p.life / p.maxLife, 0, 1);
+      if (shape === 'spark') drawSparkFast(c, p, k, baseAlpha);
+      else if (shape === 'ember') drawEmberFast(c, p, k);
+      else if (shape === 'dot') drawDotFast(c, p, k, baseComp);
+      else {
+        c.globalCompositeOperation = baseComp;
+        c.globalAlpha = baseAlpha;
+        drawParticle(c, p, k);
+      }
+    }
+    c.restore();
   }
 
   function drawFloatingTexts(c, list) {
@@ -5380,7 +5418,8 @@
       c.globalAlpha = a;
       c.translate(f.x, f.y);
       c.scale(pop, pop);
-      c.font = '400 ' + Math.round(f.size * 1.15) + 'px ' + PIXEL_FONT;
+      if (!f.fontStr) f.fontStr = '400 ' + Math.round(f.size * 1.15) + 'px ' + PIXEL_FONT;
+      c.font = f.fontStr;
       c.textAlign = 'center'; c.textBaseline = 'middle';
       c.lineJoin = 'round';
       c.strokeStyle = 'rgba(5,5,5,.9)'; c.lineWidth = Math.max(3, f.size * .18);

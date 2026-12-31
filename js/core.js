@@ -776,10 +776,16 @@
     for (const id of list) { const el = elementBoonOf(id); if (el) els[el] = (els[el] || 0) + 1; }
     return els;
   }
-  function elementPresence(list) {
-    const els = elementCounts(list), out = [];
-    for (const el of ELEMENT_ORDER) if (els[el] > 0) out.push(el);
-    return out;
+  function elementPresence(list, out) {
+    const res = out || [];
+    res.length = 0;
+    if (!Array.isArray(list)) return res;
+    for (const el of ELEMENT_ORDER) {
+      for (let i = 0; i < list.length; i++) {
+        if (elementBoonOf(list[i]) === el) { res.push(el); break; }
+      }
+    }
+    return res;
   }
   function elementComboMet(combo, els) { return combo.els.every(el => (els[el] || 0) >= 1); }
   /* Named boon synergies. Each turns on when the player holds the listed
