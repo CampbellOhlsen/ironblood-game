@@ -129,7 +129,7 @@ test('round 5: Windrider dash damage uses Quagmire and Ashen Heart multipliers',
     enemies, GYS: .62,
     spawnEnemyImmune: () => false,
     elementHitMul: (st, target) => (target && target.quagSurgeT > 0 ? 1.15 : 1),
-    recordPlayerDamage: (p, n) => recorded.push(n),
+    recordPlayerDamage: (p, n) => recorded.push(n), recordElementHit() {},
     addFloating() {}, killEnemy() {}
   });
   ctx.dashPassEnemies({ x: 100, y: 100, stats: { syn: { windrider: true } }, dashHitIds: {} }, 30);

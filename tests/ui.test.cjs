@@ -1478,7 +1478,7 @@ test('leaderboard and run-end screens show a visible Discord sign-in prompt with
   assert.match(game, /fillEndScreenText\(info\);\n  syncSignInPrompts\(\);/);
   assert.match(game, /function showEndSignInPrompt\(refused\) \{\n  if \(refused\) \{\n    discordSessionRefused = true;\n    if \(typeof setDiscordStatus === 'function'\) setDiscordStatus\('Discord sign-in was not accepted\. Sign in again to post a score\.', 'err'\);\n  \}\n  endRunSignInPrompt = true;\n  leaderboardSignInNotice\(\);/);
   assert.match(game, /if \(!save\.discordId \|\| !readDiscordToken\(\)\) \{ pendingEndRun = run; showEndSignInPrompt\(false\); return; \}/);
-  assert.match(game, /if \(err && err\.code === 'discord_sign_in_required'\) \{ pendingEndRun = run; showEndSignInPrompt\(true\); return; \}/);
+  assert.match(game, /if \(err && err\.code === 'discord_sign_in_required'\) \{ pendingEndRun = run; writeStoredPendingRun\(run\); showEndSignInPrompt\(true\); return; \}/);
   assert.match(game, /function onDiscordSignInClick\(\) \{\n  if \(discordPendingSignIn\) return;/);
   assert.equal(/function onDiscordSignInClick\(\) \{\n  if \(discordPendingSignIn \|\| discordLocked\(\)\)/.test(game), false, 'prompt button still works when the locked button is hidden');
   assert.match(game, /for \(const btn of PROMPT_SIGNIN_BTNS\) btn\.addEventListener\('click', onDiscordSignInClick\);/);
@@ -1843,7 +1843,7 @@ test('online leaderboard merges shared runs, posts finished runs and shows every
   assert.match(game, /submitSharedRun\(run\);/);
   assert.match(game, /function renderRunBoard\(highlightId, minRows\) \{\n  if \(!lbRowsEl\) return \[\];\n  const rows = sharedBoardRows\(\);/);
   const open = game.match(/function openLeaderboard\(highlightId, mode\)\s*\{([\s\S]*?)\n\}/);
-  assert.ok(open && /updateLeaderboardSync\(\);\n  refreshSharedBoard\(\);/.test(open[1]));
+  assert.ok(open && /updateLeaderboardSync\(\);\n  globalThis\.retryPendingRunFromBoard\?\.\(\);\n  refreshSharedBoard\(\);/.test(open[1]));
   assert.match(game, /function boot\(\) \{\n  refreshSharedBoard\(\);/);
   const bootIndex = html.indexOf('js/leaderboard.js');
   assert.ok(bootIndex > 0 && bootIndex < html.indexOf('js/game.js'));

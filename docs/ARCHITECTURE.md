@@ -786,7 +786,7 @@ source-only Worker OAuth).
 
 ## Round 23 Three Rails and audit round 1
 
-- **Three Rails (`js/core.js`):** `BOON_FAMILIES`, `TEMPER_BOON_IDS`, `TEMPER_STACK_CAP`, `ART_STACK_CAP`, `classArtIds`, `boonFamily`, `classTemperIds` and `rollThreeRailsFor` build each offer as one Temper, one class Art and one Rune; a class with no Art gets a second Temper. Runes prefer unowned runes and only stack up owned runes after all ten are owned.
+- **Three Rails (`js/core.js`):** `BOON_FAMILIES`, `TEMPER_BOON_IDS`, `TEMPER_STACK_CAP`, `ART_STACK_CAP`, `classArtIds`, `boonFamily`, `classTemperIds` and `rollThreeRailsFor` build each offer as one Temper, one class Art and one Rune; a class with no Art gets a second Temper. Each rail offers only boons under its cap (Tempers/Arts below III, Runes unowned); a capped/owned rail is dropped, so the picker never offers a capped or owned boon.
 - **Audit round 1 (`js/game.js`, `js/art.js`):** `bossFractionalDamage`/`bossTransformDamage` cover elemental hits, burn ticks (`bossBurnTickRaw`), molten patches (`patchDamageAmount`/`patchDamageFx`/`finishPatchDamage`), Shield Wall reflection and Windrider dash; burn time holds during transform immunity. `allowPeerReplace` validates same-peer reconnects before `replaceStaleConn`: active PvP rooms answer `busy`, and PvE validates the join/name before replacing the old link. Hot helpers avoid per-frame allocations (`clampObjToArena`, `getLocalPlayer`, `randomAlive`, `updateEnemies`), and arena tint/particle colours are cached. `tests/audit-r1.test.cjs` covers the regressions.
 
 ## Audit round 11
@@ -836,3 +836,10 @@ source-only Worker OAuth).
 
 - **Round 24:** Option A home panel with the 500 px right panel, header icon buttons, SOLO SAGA / MULTIPLAYER cards, CURRENT SAGA save card, equal LEADERBOARD / HOW TO FIGHT actions, name field and Discord sign-in strip.
 - **Round 25:** VT323-only setup, multiplayer and leaderboard restyle with class-colour cards, square gold LOCKED IN tag, red-picked difficulty buttons, flat multiplayer cards and square chips, join class picker, sticky ledger header, class-colour rows and 40 px phone targets; ids, ARIA roles, keyboard paths and gameplay stay unchanged., `wave-pacing`, `refactor`, `longer-waves` and `wave-three` tests.
+
+
+## Audit round 18
+
+- **Three Rails picker caps (`js/core.js`, `js/game.js`):** `railReadyPick()` returns only under-cap choices (null when none); `rollRailTemper()` no longer falls back to all Tempers, `rollRailArt()` falls back only to under-cap Tempers, and `rollRailRune()` returns only unowned Runes. `autoFinishEmptyUpgrade()` closes an empty picker rather than softlocking, and `hostCheckUpgradeDone()` counts a player with no offer as done. Runes are single-copy: `applyBoonStats()` applies one elemental effect per id and `parseSaveUpgrades()` collapses legacy duplicate Rune ids; `parseSaveBoonUpgrades()` keeps only unique upgrades whose base boon the save owns and rejects passives.
+- **Boon fixes:** `permafrost` combo copy states bosses are immune, matching `applyFreeze()`'s Rule A immunity. `dashPassEnemies()`/`dashPassBoss()` call `recordElementHit()` so Windrider dash hits count for Undercurrent kills within 3 s.
+- **Shared ledger concurrency (`js/game.js`):** `pendingRunMatches(run)` checks the pending run id before a submit success clears `pendingEndRun` or a failure restores it, so a late old request cannot erase or replace a newer waiting run; `retryPendingRunFromBoard()` retries a signed-in waiting run when the leaderboard opens. `tests/audit-round18.test.cjs` (5 tests) covers these fixes; full suite 725 tests pass, complexity, game-splits and art-splits guards pass.

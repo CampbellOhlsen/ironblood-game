@@ -807,7 +807,7 @@
     { id: 'moltenCore', name: 'MOLTEN CORE', els: ['ember', 'earth'], power: .15, effect: 'KNOCKING BACK A BURNING FOE LEAVES A MOLTEN PATCH: 60 PX RADIUS, 8 DMG/S, 3 S.' },
     { id: 'scaldingMist', name: 'SCALDING MIST', els: ['ember', 'tide'], power: .15, effect: '30% OF ALL BURN DAMAGE HEALS YOU.' },
     { id: 'blizzard', name: 'BLIZZARD', els: ['frost', 'storm'], power: .15, effect: 'STORM CALL CHILLS ITS TARGETS FOR 2 S. CHILLED FOES TAKE 30% MORE DAMAGE FROM STORM CALL.' },
-    { id: 'permafrost', name: 'PERMAFROST', els: ['frost', 'earth'], power: .15, effect: 'KNOCKING BACK A CHILLED FOE FREEZES IT SOLID FOR 0.6 S. BOSSES FREEZE FOR 0.25 S.' },
+    { id: 'permafrost', name: 'PERMAFROST', els: ['frost', 'earth'], power: .15, effect: 'KNOCKING BACK A CHILLED FOE FREEZES IT SOLID FOR 0.6 S. BOSSES ARE IMMUNE.' },
     { id: 'blackIce', name: 'BLACK ICE', els: ['frost', 'tide'], power: .15, effect: 'DASHING LEAVES AN ICE SLICK FOR 2 S: 70 PX RADIUS, CHILLS FOES INSIDE.' },
     { id: 'earthshock', name: 'EARTHSHOCK', els: ['storm', 'earth'], power: .15, effect: 'STORM CALL SHAKES THE GROUND: STRUCK FOES KNOCK BACK AND STAGGER OTHER FOES WITHIN 90 PX FOR 0.4 S.' },
     { id: 'tempest', name: 'TEMPEST', els: ['storm', 'tide'], power: .15, effect: 'STORM CALL STRIKES ONE MORE FOE: 3 TOTAL. HEAL 1 HEALTH PER FOE STRUCK.' },
@@ -1048,10 +1048,9 @@
   }
 
   /* Three Rails offer builder: row 1 Temper, row 2 Art, row 3 Rune.
-     Each rail prefers boons that are not yet at stack III or not owned;
-     runes prefer unowned runes, and once all 10 are owned any owned rune
-     can appear as a stack up. If a class has no Art to offer, the Art
-     row becomes a second Temper row. */
+     Each rail offers only boons under its stack cap (or an unowned Rune);
+     a capped/owned rail returns nothing so the picker can show fewer rows.
+     If a class has no Art to offer, the Art row becomes a second Temper. */
   function classTemperIds(classId) {
     const pool = boonPoolFor(classId), out = [];
     const add = (id) => { if (TEMPER_BOON_IDS.indexOf(id) !== -1 && out.indexOf(id) === -1) out.push(id); };
@@ -1066,12 +1065,10 @@
   }
   function railReadyPick(ids, counts, rand, seenSet, cap) {
     const ready = ids.filter(id => (counts[id] || 0) < cap);
-    const pool = ready.length ? ready : ids;
-    return pool.length ? railWeightedPick(pool, rand, seenSet) : null;
+    return ready.length ? railWeightedPick(ready, rand, seenSet) : null;
   }
   function rollRailTemper(classId, counts, rand, seenSet) {
-    const tempers = classTemperIds(classId);
-    return railReadyPick(tempers, counts, rand, seenSet, TEMPER_STACK_CAP) || railWeightedPick(TEMPER_BOON_IDS, rand, seenSet);
+    return railReadyPick(classTemperIds(classId), counts, rand, seenSet, TEMPER_STACK_CAP);
   }
   function rollRailArt(classId, counts, rand, seenSet, temper) {
     const arts = classArtIds(classId);
@@ -1082,8 +1079,7 @@
   }
   function rollRailRune(counts, rand, seenSet) {
     const unownedRunes = ELEMENT_BOON_IDS.filter(id => !(counts[id] > 0));
-    const pool = unownedRunes.length ? unownedRunes : ELEMENT_BOON_IDS;
-    return railWeightedPick(pool, rand, seenSet);
+    return unownedRunes.length ? railWeightedPick(unownedRunes, rand, seenSet) : null;
   }
   function threeRailArgs(n, rng) {
     return { rand: typeof rng === 'function' ? rng : Math.random, want: n == null ? 3 : Math.max(0, Math.floor(n) || 0) };
@@ -1776,19 +1772,26 @@
     return typeof id === 'string' && mergeMap && mergeMap[id] ? mergeMap[id] : id;
   }
   function parseSaveUpgrades(raw, validUpgrades, mergeMap) {
-    const out = [];
+    const out = [], seenRunes = new Set();
     if (!Array.isArray(raw)) return out;
     const scanLimit = Math.min(raw.length, SAVE_UPGRADES_MAX * 4 + 64);
     for (let i = 0; i < scanLimit && out.length < SAVE_UPGRADES_MAX; i++) {
       const id = mappedBoonId(raw[i], mergeMap);
-      if (validUpgrades.has(id)) out.push(id);
+      if (!validUpgrades.has(id)) continue;
+      // Runes do not stack. Older saves may hold duplicate copies; keep one.
+      if (elementBoonDef(id)) {
+        if (seenRunes.has(id)) continue;
+        seenRunes.add(id);
+      }
+      out.push(id);
     }
     return out;
   }
-  function parseSaveBoonUpgrades(raw, validIds, cap, mergeMap) {
+  function parseSaveBoonUpgrades(raw, validIds, cap, mergeMap, upgrades) {
     if (!Array.isArray(raw)) return null;
+    const owned = new Set(Array.isArray(upgrades) ? upgrades : []);
     const scan = raw.slice(0, Math.min(raw.length, cap * 4 + 64)).map(id => mappedBoonId(id, mergeMap));
-    return cleanBoonList(scan, validIds, cap);
+    return cleanBoonList(scan, validIds, cap).filter(id => !passiveBoonIs(id) && owned.has(id));
   }
   function parseSaveName(o, s) {
     const oldName = typeof s.name === 'string' ? cleanPlayerName(s.name, o.nameMax) : '';
@@ -1852,7 +1855,7 @@
       boonsPicked
     };
     if (typeof s.controlsShown === 'boolean') out.controlsShown = s.controlsShown;
-    const boonUpgrades = parseSaveBoonUpgrades(s.boonUpgrades, o.validIds, 64, mergeMap);
+    const boonUpgrades = parseSaveBoonUpgrades(s.boonUpgrades, o.validIds, 64, mergeMap, upgrades);
     if (boonUpgrades) out.boonUpgrades = boonUpgrades;
     if (Array.isArray(s.surges)) {
       const validSurges = new Set(ELEMENT_COMBOS.map(c => c.id));

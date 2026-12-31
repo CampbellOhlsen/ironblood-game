@@ -72,7 +72,7 @@ browser as `IB.Core` and in Node with `require('./js/core.js')`.
 | `elementBoonDef(id)` / `elementBoonOf(id)` | object / string | Element boon definition, or its element id (null for non-element boons). |
 | `elementCounts(list)` / `elementPresence(list)` | object / string[] | Boon counts by element and the elements present on a build. |
 | `elementComboById(id)` / `elementSurgeById(id)` | object / null | Lookup helpers for a combo or its Surge definition. |
-| `BOON_FAMILIES` / `TEMPER_BOON_IDS` / `TEMPER_STACK_CAP` / `ART_STACK_CAP` | object / string[] / numbers | Three Rails families: Temper, Art (class arts, stack cap 3) and Rune (elemental boons, rare stack-up after all ten are owned). |
+| `BOON_FAMILIES` / `TEMPER_BOON_IDS` / `TEMPER_STACK_CAP` / `ART_STACK_CAP` | object / string[] / numbers | Three Rails families: Temper, Art (class arts, stack cap 3) and Rune (elemental boons; one copy each, never offered once owned). |
 | `classArtIds(classId)` / `boonFamily(id)` / `classTemperIds(classId)` | string[] / string | Class Art ids, family of a boon id and the Temper pool for a class. |
 | `rollThreeRailsFor(classId, n, rng, seen, upgrades)` | string[] | Build an offer row: one Temper, one class Art and one Rune; the Art row falls back to a second Temper when a class has no Art to offer. |
 | `weightedPick(entries, rand)` / `rollPool(pool, rand, seenSet)` / `rollUpgradesFor(...)` | mixed | Base weighted rollers used by the Three Rails builder. |
@@ -968,10 +968,18 @@ and leaves Syldr's reference overlay and tint intact. `js/art.js` draws
 
 ## 18. Round 23 Three Rails and audit round 1
 
-- **Three Rails (`js/core.js`):** `BOON_FAMILIES`, `TEMPER_BOON_IDS`, `TEMPER_STACK_CAP`, `ART_STACK_CAP`, `classTemperIds`, `classArtIds` and `rollThreeRailsFor` build each offer as one Temper, one class Art and one Rune; the Art row falls back to a second Temper when a class has no Art. Runes prefer unowned runes and only stack up owned runes after all ten are owned. Each Rune Combo fires its Surge once per run.
+- **Three Rails (`js/core.js`):** `BOON_FAMILIES`, `TEMPER_BOON_IDS`, `TEMPER_STACK_CAP`, `ART_STACK_CAP`, `classTemperIds`, `classArtIds` and `rollThreeRailsFor` build each offer as one Temper, one class Art and one Rune; the Art row falls back to a second Temper when a class has no Art. Each rail offers only boons under its cap (Tempers/Arts below III, Runes unowned); a capped/owned rail is omitted instead of repeating a capped boon, so fewer than three rows can be offered. Each Rune Combo fires its Surge once per run.
 - **Audit round 1 (`js/game.js`, `js/art.js`):** shared `bossFractionalDamage`/`bossTransformDamage` helpers cover every boss damage path (element hits, burn ticks via `bossBurnTickRaw`, molten patches via `patchDamageAmount`/`patchDamageFx`/`finishPatchDamage`, Shield Wall reflection and Windrider dash); burn time holds during transform immunity; `allowPeerReplace` validates same-peer reconnects before `replaceStaleConn`, active PvP rooms answer `busy`, and PvE joins/names are checked before the old link is replaced. `clampObjToArena`, `getLocalPlayer`, `randomAlive` and `updateEnemies` avoid per-frame allocations; `drawArenaTint` caches gradients via `cachedGrad` and RGB parsing via `tintRgbCache`; weather and flame particle colours are precomputed. `tests/audit-r1.test.cjs` (6 tests) covers the regressions.
 
 ## 19. Rounds 24 and 25 menu restyle
 
 - **Round 24:** the Option A home panel keeps the crest, title, tagline, red rule and facts, with the 500 px right panel carrying header icon buttons, SOLO SAGA / MULTIPLAYER cards, CURRENT SAGA save card, equal LEADERBOARD / HOW TO FIGHT actions, name field and Discord sign-in strip.
 - **Round 25:** setup, multiplayer and leaderboard use the VT323-only Iron & Ember restyle: class-colour cards, square gold LOCKED IN tag, red-picked difficulty buttons, flat multiplayer cards and square chips, join class picker, sticky ledger header, class-colour rows and 40 px phone targets; ids, ARIA roles, keyboard paths and gameplay are unchanged.
+
+
+## Audit round 18
+
+- **Three Rails caps (`js/core.js`, `js/game.js`):** `railReadyPick()` no longer falls back to capped ids; `rollRailTemper()` and `rollRailArt()` drop a capped row, and `rollRailRune()` omits owned Runes. Runes are single-copy: `parseSaveUpgrades()` keeps only the first copy of a legacy duplicate Rune and `applyBoonStats()` applies an elemental boon once. `parseSaveBoonUpgrades()` rejects orphan upgrades (base boon not owned), passives and duplicates. If every rail is capped/owned, `autoFinishEmptyUpgrade()` closes the picker without a softlock; co-op treats a player with no offer as done.
+- **Boon copy and hits:** `permafrost` combo text says `BOSSES ARE IMMUNE.` matching the boss-freeze rule. Windrider dash hits record a hit (`recordElementHit`) so an Undercurrent kill within 3 s heals.
+- **Shared ledger pending race (`js/game.js`):** `pendingRunMatches(run)` guards late successes/failures from an older in-flight submit so they cannot clear or overwrite a newer waiting run in `ironblood.pending-run.v1`; opening the leaderboard retries a waiting signed-in run through `retryPendingRunFromBoard()` before the refresh.
+- **Tests:** `tests/audit-round18.test.cjs` (5 tests) covers capped/owned Three Rails in every class and co-op-capable builder, legacy Rune collapse and orphan upgrades, Permafrost copy, Windrider + Undercurrent, and the pending run race.

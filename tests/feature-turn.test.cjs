@@ -806,7 +806,7 @@ test('Windrider makes a dash damage foes and the boss once per dash', () => {
   const boss = { x: 100, y: 100, hp: 200, maxHp: 300, radius: 40, state: 'attack' };
   const hits = [];
   const wr = load(['shieldWallCanHitBoss', 'dashPassEnemies', 'dashPassBoss', 'dashPassThrough'], {
-    enemies, boss, GYS: 0.55, recordPlayerDamage: (p, d) => hits.push(d), addFloating() {},
+    enemies, boss, GYS: 0.55, recordPlayerDamage: (p, d) => hits.push(d), addFloating() {}, recordElementHit() {},
     killEnemy() {}, killBoss() {}, checkPhase() {}, dashPassDamage: () => 30,
     spawnEnemyImmune: e => !!e.spawnImmune,
     bossTfImmune: () => false, bossTransformDamage: (b, d) => Math.max(1, Math.round(d)), elementHitMul: () => 1

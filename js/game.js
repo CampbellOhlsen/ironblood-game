@@ -704,7 +704,10 @@ function applyBoonStats(st, list) {
   if (!list) return;
   for (const id of list) {
     const u = UPGRADE_BY_ID[id];
-    if (u) u.apply(st);
+    if (!u) continue;
+    // A Rune is one effect; legacy saves with duplicate copies apply it once.
+    if (u.elementBoon && st.elements && st.elements[id]) continue;
+    u.apply(st);
   }
 }
 function finalizeBoonStats(st) {
@@ -1687,9 +1690,12 @@ function leaderboardSignInNotice() {
   if (pendingEndRun) writeStoredPendingRun(pendingEndRun);
   if (typeof flashGameNotice === 'function') flashGameNotice('SIGN IN WITH DISCORD TO POST A SCORE TO THE SHARED LEDGER.');
 }
+function pendingRunMatches(run) {
+  return !pendingEndRun || !run || pendingEndRun.id === run.id;
+}
 function finishSharedSubmit(saved, run) {
   endRunSignInPrompt = false;
-  setPendingEndRun(null);
+  if (pendingRunMatches(run)) setPendingEndRun(null);
   addSharedRun(saved || run);
   // Reload the full board so a run posted while offline (or after a failed
   // boot fetch) brings the other shared runs and the real count back too.
@@ -1704,7 +1710,8 @@ function submitRemoteRun(run, api) {
   try { pending = api.submitRun(run, { token: readDiscordToken() }); } catch (err) { pendingEndRun = run; writeStoredPendingRun(run); return; }
   if (!pending || typeof pending.then !== 'function') { pendingEndRun = run; writeStoredPendingRun(run); return; }
   pending.then(function (saved) { finishSharedSubmit(saved, run); }).catch(function (err) {
-    if (err && err.code === 'discord_sign_in_required') { pendingEndRun = run; showEndSignInPrompt(true); return; }
+    if (!pendingRunMatches(run)) return;
+    if (err && err.code === 'discord_sign_in_required') { pendingEndRun = run; writeStoredPendingRun(run); showEndSignInPrompt(true); return; }
     setPendingEndRun(run);
     if (typeof flashGameNotice === 'function') flashGameNotice('SHARED LEDGER UNAVAILABLE — THIS RUN IS SAVED ON THIS DEVICE.');
   });
@@ -1719,6 +1726,7 @@ function submitSharedRun(run) {
 function submitPendingEndRun() {
   const run = pendingEndRun;
   if (!run) return false;
+  // A retry posts the same run id; the Worker upserts, so it cannot duplicate.
   const api = IB.Leaderboard;
   if (!api || typeof api.submitRun !== 'function' || isLocalBoardMode()) return false;
   if (!save.discordId || !readDiscordToken()) return false;
@@ -5495,6 +5503,7 @@ function beginUpgradePhase() {
       markBoonOffered(p, p.upgradeChoices);
     }
   }
+  globalThis.autoFinishEmptyUpgrade?.();
   const [firstPlayer = { upgradeChoices: [] }] = players;
   game.upgradeChoices = firstPlayer.upgradeChoices;
   upgradeSelIndex = -1;
@@ -5505,7 +5514,6 @@ function beginUpgradePhase() {
   renderUpgradeScreen();
   upgradeEl.classList.remove('hidden');
   globalThis.focusUpgradeDialog?.();
-  if (typeof rememberSoloPicker === 'function') rememberSoloPicker();
   // B2: the picker opens greyed and locked for 1.0 s once it is fully shown.
   const shownAt = performance.now();
   game.upgradeAt = shownAt;
@@ -5532,6 +5540,10 @@ function beginUpgradeLock(now) {
   upgradeLock.last = typeof now === 'number' ? now : upgradeLockNow();
   upgradeLock.active = true;
   syncUpgradeLockUi();
+  globalThis.rememberSoloPicker?.();
+}
+function autoFinishEmptyUpgrade() {
+  if (game.state === 'upgrade' && players.length && !players.some(p => (p.upgradeChoices || []).length)) finishUpgradePhase();
 }
 function endUpgradeLock() {
   upgradeLock.left = 0; upgradeLock.active = false;
@@ -6176,7 +6188,7 @@ function hostSetPick(p, i) {
 
 function hostCheckUpgradeDone() {
   if (game.state !== 'upgrade') return false;
-  if (players.length && players.every(p => p.upgradePick)) {
+  if (players.length && players.every(p => p.upgradePick || !(p.upgradeChoices || []).length)) {
     finishUpgradePhase();
     return true;
   }
@@ -8682,6 +8694,7 @@ function dashPassEnemies(p, base) {
     const dealt = Math.min(dmg, e.hp);
     e.hp = Math.max(0, e.hp - dmg);
     recordPlayerDamage(p, dealt);
+    recordElementHit(p, e);
     addFloating(e.x, e.y - 120, `WINDRIDER -${dmg}`, '#d9c8ff', 24);
     if (e.hp <= 0) killEnemy(e);
   }
@@ -8697,6 +8710,7 @@ function dashPassBoss(p, base) {
   const dealt = Math.min(dmg, boss.hp);
   boss.hp = Math.max(0, boss.hp - dmg);
   recordPlayerDamage(p, dealt);
+  recordElementHit(p, boss);
   addFloating(boss.x, Math.max(200, boss.y - 150), `WINDRIDER -${dmg}`, '#d9c8ff', 26);
   if (boss.hp <= 0) killBoss();
   else checkPhase(boss);
@@ -10427,7 +10441,11 @@ function openLeaderboard(highlightId, mode) {
   resetLeaderboardScroll();
   focusQuietly(rows.length ? lbRowsEl : lbBackBtn);
   updateLeaderboardSync();
+  globalThis.retryPendingRunFromBoard?.();
   refreshSharedBoard();
+}
+function retryPendingRunFromBoard() {
+  if (pendingEndRun && save.discordId && readDiscordToken()) submitPendingEndRun();
 }
 function closeLeaderboard() {
   goToMenu('', '');

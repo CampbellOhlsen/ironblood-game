@@ -120,14 +120,15 @@ test('three rails: every offer has one Temper, one Art of the owning class and o
     const offer = Core.rollThreeRailsFor('halvar', 3, lcg(seed), [], almostMaxed);
     assert.equal(offer[0], halvarTempers[halvarTempers.length - 1], 'only the not-maxed Temper is offered');
   }
-  // Rune rail prefers an unowned rune; once all 10 are owned, owned runes can stack up.
+  // Rune rail offers only unowned runes; once all 10 are owned the row is dropped.
   const allButTidecall = Core.ELEMENT_BOON_IDS.filter(id => id !== 'tidecall');
   for (let seed = 1; seed <= 15; seed++) {
     assert.equal(Core.rollThreeRailsFor('halvar', 3, lcg(seed), [], allButTidecall)[2], 'tidecall', 'unowned rune first');
   }
-  const seenRunes = new Set();
-  for (let seed = 1; seed <= 60; seed++) seenRunes.add(Core.rollThreeRailsFor('halvar', 3, lcg(seed), [], Core.ELEMENT_BOON_IDS)[2]);
-  assert.ok(seenRunes.size > 1, 'with all 10 owned, owned runes still appear as stack ups');
+  for (let seed = 1; seed <= 60; seed++) {
+    const offer = Core.rollThreeRailsFor('halvar', 3, lcg(seed), [], Core.ELEMENT_BOON_IDS);
+    assert.equal(offer.length, 2, 'with all 10 owned, no owned rune is offered');
+  }
 });
 
 test('picker rows: family legend, family kind labels, RUNE-TOUCHED Art row and gold UNLOCKS / SURGE READY', () => {
