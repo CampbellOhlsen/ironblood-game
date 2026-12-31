@@ -377,9 +377,9 @@ test('updateGame skips enemies, waves, hazards and combat while the entrance hol
 
 test('enemy spawns and later waves never start the entrance; startRound owns the trigger', () => {
   const startRound = functionSource(gameSource, 'startRound');
-  assert.match(startRound, /game\.arena = arenaForBoss\(index\);\s*var entranceOn = beginArenaEntranceForRound\(game\.arena\);/);
-  assert.match(startRound, /game\.stageWave = 0;\s*spawnStartWaveUnlessHeld\(index, entranceOn\);/);
-  assert.match(functionSource(gameSource, 'spawnStartWaveUnlessHeld'), /if \(!held\) spawnStageEnemies\(index, 0\);/);
+  assert.match(startRound, /game\.arena = arenaForBoss\(index\);\s*beginArenaEntranceForRound\(game\.arena\);/);
+  assert.match(startRound, /game\.stageWave = 0;\s*spawnStageEnemies\(index, 0\);/);
+  assert.match(functionSource(gameSource, 'spawnStageEnemies'), /^function spawnStageEnemies\(index, wave\) \{\s*if \(game\.arenaIntroActive\) return;/);
   const release = functionSource(gameSource, 'releaseArenaEntranceSpawns');
   assert.match(release, /game\.stageWave !== 0 \|\| game\.stageTotal > 0 \|\| enemies\.length/);
   assert.match(release, /spawnStageEnemies\(game\.roundIndex, 0\);/);
