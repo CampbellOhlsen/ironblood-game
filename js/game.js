@@ -6100,7 +6100,13 @@ function tickArenaEntrance(dt) {
   clearArenaEntrance();
   input.mouseDown = false; input.touchAttack = false; input.mouseBlock = false; input.touchBlock = false;
   input.tapQueued = 0; net.dashRequest = false;
+  releaseArenaEntranceSpawns();
   return false;
+}
+function releaseArenaEntranceSpawns() {
+  if (typeof spawnStageEnemies !== 'function') return;
+  if (!game.stageActive || game.stageWave !== 0 || game.stageTotal > 0 || enemies.length) return;
+  spawnStageEnemies(game.roundIndex, 0);
 }
 function advanceGuestArenaEntrance(dt) {
   if (!game.arenaIntroActive) return;
@@ -6134,6 +6140,9 @@ function drawArenaEntranceOverlay(c, active) {
     arenaId: game.arena || 0, arenaName: ar.name, player: lp
   });
 }
+function spawnStartWaveUnlessHeld(index, held) {
+  if (!held) spawnStageEnemies(index, 0);
+}
 function startRound(index, fromDeath) {
   telegraphs = []; projectiles = []; rings = []; afterimages = []; bursts = []; if (typeof clearPassiveEffects === 'function') clearPassiveEffects();
   if (IB.EnemyArt && IB.EnemyArt.clearDeaths) IB.EnemyArt.clearDeaths();
@@ -6142,7 +6151,7 @@ function startRound(index, fromDeath) {
   game.fightBoard = null;
   game.roundIndex = index;
   game.arena = arenaForBoss(index);
-  beginArenaEntranceForRound(game.arena);
+  var entranceOn = beginArenaEntranceForRound(game.arena);
   game.arenaT = 0; game.arenaNext = 3.2; game.fissureFlip = 0;
   for (const p of players) {
     if (fromDeath) {
@@ -6166,7 +6175,7 @@ function startRound(index, fromDeath) {
   // resets when the boss arrives, so the extra waves do not change boon pacing.
   game.stageRespawnsLeft = 0; game.stageScheduledLeft = 0; game.stageSpawnT = 0; game.stageSpawnSeq = 0;
   game.stageActive = true; game.stageClearT = 0; game.stageKilled = 0; game.stageTotal = 0; game.stageWave = 0;
-  spawnStageEnemies(index, 0);
+  spawnStartWaveUnlessHeld(index, entranceOn);
   game.pickupT = rand(10, 16);
   // The three pre-boss waves start without a popup title; the first boss keeps
   // its arena and boss intro cards when it arrives.

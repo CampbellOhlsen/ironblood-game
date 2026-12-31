@@ -325,6 +325,9 @@ test('entrance starts once per new arena, never on the same arena again', () => 
 
 test('entrance holds for 40 frames at 30 fps and input resumes after frame 39', () => {
   const sb = makeGameSandbox();
+  sb.game.stageActive = true; sb.game.stageWave = 0; sb.game.stageTotal = 0; sb.game.roundIndex = 0;
+  sb.enemies = [];
+  sb.spawnStageEnemies = function (index, wave) { sb.spawned = [index, wave]; };
   sb.beginArenaEntranceForRound(0);
   let held = 0;
   for (let i = 0; i < 79; i++) {
@@ -333,10 +336,12 @@ test('entrance holds for 40 frames at 30 fps and input resumes after frame 39', 
     assert.equal(sb.arenaEntranceActive(), true);
   }
   assert.equal(held, 79);
+  assert.equal(sb.spawned, undefined, 'no enemies spawn during the entrance');
   assert.ok(sb.game.arenaIntroT < 40 / 30);
   const lastFrame = sb.arenaEntranceFrame();
   assert.equal(lastFrame, 39, 'last held update is frame 39');
   assert.equal(sb.tickArenaEntrance(1 / 60), false, 'update 80 lands the last frame and resumes input');
+  assert.deepEqual(sb.spawned, [0, 0], 'first wave spawns only after the last frame lands');
   assert.equal(sb.arenaEntranceActive(), false);
   assert.equal(sb.game.arenaIntroT, 0);
   assert.equal(sb.input.mouseDown, false);
@@ -372,7 +377,13 @@ test('updateGame skips enemies, waves, hazards and combat while the entrance hol
 
 test('enemy spawns and later waves never start the entrance; startRound owns the trigger', () => {
   const startRound = functionSource(gameSource, 'startRound');
-  assert.match(startRound, /game\.arena = arenaForBoss\(index\);\s*beginArenaEntranceForRound\(game\.arena\);/);
+  assert.match(startRound, /game\.arena = arenaForBoss\(index\);\s*var entranceOn = beginArenaEntranceForRound\(game\.arena\);/);
+  assert.match(startRound, /game\.stageWave = 0;\s*spawnStartWaveUnlessHeld\(index, entranceOn\);/);
+  assert.match(functionSource(gameSource, 'spawnStartWaveUnlessHeld'), /if \(!held\) spawnStageEnemies\(index, 0\);/);
+  const release = functionSource(gameSource, 'releaseArenaEntranceSpawns');
+  assert.match(release, /game\.stageWave !== 0 \|\| game\.stageTotal > 0 \|\| enemies\.length/);
+  assert.match(release, /spawnStageEnemies\(game\.roundIndex, 0\);/);
+  assert.match(functionSource(gameSource, 'tickArenaEntrance'), /releaseArenaEntranceSpawns\(\);/);
   const beginStageWave = functionSource(gameSource, 'beginStageWave');
   assert.equal(/ArenaEntrance|arenaIntro/.test(beginStageWave), false, 'later waves never replay the entrance');
   const finishUpgrade = functionSource(gameSource, 'finishUpgradePhase');
@@ -459,7 +470,7 @@ function makeGameSandbox() {
   vm.createContext(sb);
   const names = [
     'clearArenaEntrance', 'arenaEntranceActive', 'arenaEntranceFrame', 'beginArenaEntranceForRound',
-    'tickArenaEntrance', 'advanceGuestArenaEntrance', 'applySnapshotArenaEntrance', 'syncArenaEntranceHud',
+    'tickArenaEntrance', 'releaseArenaEntranceSpawns', 'advanceGuestArenaEntrance', 'applySnapshotArenaEntrance', 'syncArenaEntranceHud',
     'arenaEntranceClassId', 'drawArenaEntranceOverlay'
   ];
   vm.runInContext(names.map((n) => functionSource(gameSource, n)).join('\n'), sb);
