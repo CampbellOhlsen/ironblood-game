@@ -160,7 +160,7 @@ test('co-op join fix: hiding sends c: 1 in any guest state and host kick waits 3
     checkSilentPvpRivals() {},
     hostSendSnapshot() {}
   };
-  const tick = loadFns(['coopGuestClockIdle', 'hostNetTick'], tickEnv);
+  const tick = loadFns(['coopGuestClockIdle', 'hostUpgradeAutoPick', 'hostNetTick'], tickEnv);
   tick.hostNetTick(5020);
   assert.deepEqual(tickCalls, ['refresh'], 'lobby time refreshes the guest clock');
   tickEnv.game.state = 'upgrade';

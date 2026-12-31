@@ -174,7 +174,7 @@ test('round 10: hidden host skips upgrade auto-pick and shifts the deadline afte
     pauseOnFocusLoss() {},
     flushGuestNeutralInput() {}
   };
-  const s = loadFns(['hostNetTick', 'noteVisibleWake', 'onVisibilityChange', 'detailDocHidden'], env);
+  const s = loadFns(['hostUpgradeAutoPick', 'hostNetTick', 'noteVisibleWake', 'onVisibilityChange', 'detailDocHidden'], env);
 
   s.hostNetTick(100000);
   assert.equal(picks, 0, 'no auto-pick while the host document is hidden');

@@ -66,7 +66,7 @@ test('audit round 14: a long host stall keeps the picker deadline and co-op gues
     checkSilentPvpRivals() {}
   };
   const ctx = loadFns([
-    'refreshHostPeerSeen', 'shiftHostPeerSeen', 'coopGuestClockIdle', 'hostNetTick', 'noteLongFrameStall'
+    'refreshHostPeerSeen', 'shiftHostPeerSeen', 'coopGuestClockIdle', 'hostUpgradeAutoPick', 'hostNetTick', 'noteLongFrameStall'
   ], env);
 
   // 35 s stall in the upgrade state: deadline and lock time must not be skipped.
@@ -78,7 +78,7 @@ test('audit round 14: a long host stall keeps the picker deadline and co-op gues
   assert.equal(autoPicks, 0, 'the picker does not auto-pick right after the stall');
 
   // The host's stall was not guest silence: their clock is refreshed, not dropped.
-  assert.equal(entry.lastSeen, 40000, 'host picker refresh keeps guest peer clocks alive');
+  assert.equal(entry.lastSeen, 39000, 'picker pause holds the guest clock without counting idle time');
   ctx.hostNetTick(66001);
   assert.equal(autoPicks, 1, 'auto-pick still fires after the full 30 s visible window');
 

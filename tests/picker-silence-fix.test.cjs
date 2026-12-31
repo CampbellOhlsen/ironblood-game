@@ -125,13 +125,15 @@ test('picker silence fix: host auto-pick and manual picker close restart the gue
     'refreshHostPeerSeen', 'finishUpgradePhase', 'hostAutoPick', 'dropSilentCoopGuest',
     'checkSilentCoopGuests', 'coopEntranceClock'
   ], env);
+  s.refreshHostPeerSeen(1000, true);
+  s.refreshHostPeerSeen(50000, true);
   s.hostAutoPick();
   assert.equal(host.upgradePick !== null, true, 'host auto-pick fills the host pick');
   assert.equal(guest.upgradePick !== null, true, 'host auto-pick fills the guest pick');
   assert.equal(env.game.state, 'playing', 'auto-pick closes the picker');
   assert.equal(env.net.conns.size, 1, 'auto-pick keeps the guest connection');
   assert.equal(env.net.conns.get('p').player, guest, 'auto-pick keeps the guest in the party');
-  assert.equal(env.net.conns.get('p').lastSeen, 50000, 'picker close starts the 30 s guest clock fresh');
+  assert.equal(env.net.conns.get('p').lastSeen, 50000, 'picker idle time paused the guest clock and kept zero active silence');
   s.checkSilentCoopGuests(50000);
   s.checkSilentCoopGuests(80000);
   assert.deepEqual(closed, [], 'exactly 30 s after picker close is not silence');
@@ -212,12 +214,13 @@ test('picker silence fix: hostNetTick auto-pick at 30 s closes the picker withou
   };
   const s = loadFns([
     'refreshHostPeerSeen', 'finishUpgradePhase', 'hostAutoPick', 'coopGuestClockIdle',
-    'coopEntranceClock', 'dropSilentCoopGuest', 'checkSilentCoopGuests', 'hostNetTick'
+    'coopEntranceClock', 'dropSilentCoopGuest', 'checkSilentCoopGuests', 'hostUpgradeAutoPick', 'hostNetTick'
   ], env);
+  s.hostNetTick(1000);
   s.hostNetTick(60000);
   assert.equal(host.upgradePick !== null && guest.upgradePick !== null, true, 'auto-pick fires at 30 s for both players');
   assert.equal(env.game.state, 'playing', 'auto-pick closes the picker');
-  assert.equal(env.net.conns.get('p').lastSeen, 60000, 'picker close refreshes the guest clock');
+  assert.equal(env.net.conns.get('p').lastSeen, 60000, 'picker idle time paused the guest clock');
   assert.equal(env.net.conns.has('p'), true, 'guest stays connected after auto-pick');
   assert.deepEqual(closed, [], 'no silence drop runs on the stale pre-picker clock');
 });

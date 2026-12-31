@@ -93,7 +93,7 @@ test('round 17: host drops a silent co-op guest after 30s of active play but kee
   const mkConn = (peer) => ({ peer, close() { calls.push('close:' + peer); } });
   const connA = mkConn('a'), connB = mkConn('b'), connC = mkConn('c');
   const env = {
-    net: { pvp: false, conns: new Map([
+    net: { mode: 'host', pvp: false, conns: new Map([
       ['a', { conn: connA, player: { name: 'AUDIT' }, lastSeen: 1000 }],
       ['b', { conn: connB, player: { name: 'RIVAL' }, lastSeen: 1000 }],
       ['c', { conn: connC, player: { name: 'SIGNE' }, lastSeen: 1000, guestHidden: true }]
@@ -104,7 +104,7 @@ test('round 17: host drops a silent co-op guest after 30s of active play but kee
     closeConnQuietly(conn) { calls.push('close:' + conn.peer); },
     onHostConnClosed(conn) { calls.push('remove:' + conn.peer); env.net.conns.delete(conn.peer); }
   };
-  const s = loadFns(['coopEntranceClock', 'dropSilentCoopGuest', 'checkSilentCoopGuests'], env);
+  const s = loadFns(['refreshHostPeerSeen', 'coopEntranceClock', 'dropSilentCoopGuest', 'checkSilentCoopGuests'], env);
 
   s.checkSilentCoopGuests(31000);
   assert.deepEqual(calls, [], 'exactly 30 s is not silence');
@@ -125,16 +125,17 @@ test('round 17: host drops a silent co-op guest after 30s of active play but kee
   s.checkSilentCoopGuests(40000);
   assert.deepEqual(calls, ['close:b', 'remove:b', 'close:c', 'remove:c'], 'waking into silence still times out');
 
-  // Entrance time never counts as silence: the clock is refreshed each tick.
+  // Entrance time never counts as silence: the clock is paused each tick.
   const d = { conn: mkConn('d'), player: { name: 'RIVAL' }, lastSeen: 1000 };
   s.net.conns.set('d', d);
   env.entrance = true;
+  s.checkSilentCoopGuests(1000);
   s.checkSilentCoopGuests(90000);
-  assert.equal(d.lastSeen, 90000, 'entrance refreshes the guest clock');
+  assert.equal(d.lastSeen, 90000, 'entrance pauses the guest clock without adding silence');
   assert.equal(s.net.conns.has('d'), true, 'no kick during the arena entrance');
   env.entrance = false;
   s.checkSilentCoopGuests(90001);
-  assert.equal(s.net.conns.has('d'), true, 'the refreshed clock protects the guest after entrance');
+  assert.equal(s.net.conns.has('d'), true, 'the paused clock protects the guest after entrance');
   calls.length = 0;
   s.game.state = 'paused';
   s.checkSilentCoopGuests(130000);
@@ -158,7 +159,7 @@ test('round 17: host drops a silent co-op guest after 30s of active play but kee
     checkSilentPvpRivals(now) { tickCalls.push('pvp:' + now); },
     hostSendSnapshot() { tickCalls.push('snap'); }
   };
-  const tick = loadFns(['coopGuestClockIdle', 'hostNetTick'], tickEnv);
+  const tick = loadFns(['coopGuestClockIdle', 'hostUpgradeAutoPick', 'hostNetTick'], tickEnv);
   tick.hostNetTick(5020);
   assert.deepEqual(tickCalls, ['coop:5020'], 'co-op host tick runs the guest timeout only in active play');
   tickCalls.length = 0;

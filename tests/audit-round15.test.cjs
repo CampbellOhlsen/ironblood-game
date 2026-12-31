@@ -66,7 +66,7 @@ test('audit round 15: repeated slow host frames cannot hold the picker deadline 
     refreshHostPeerSeen() { throw new Error('stall must not reset peer clocks to now'); }
   };
   const ctx = loadFns([
-    'shiftHostPeerSeen', 'coopGuestClockIdle', 'hostNetTick', 'noteLongFrameStall'
+    'shiftHostPeerSeen', 'coopGuestClockIdle', 'hostUpgradeAutoPick', 'hostNetTick', 'noteLongFrameStall'
   ], env);
 
   // A 1 s frame is slow but plausible play: it counts as active time, not a stall.
@@ -150,7 +150,7 @@ test('audit round 15: arena entrance stalls keep the fixed-step cap and the dead
     syncHud() {}
   };
   const ctx = loadFns([
-    'shiftHostPeerSeen', 'coopGuestClockIdle', 'hostNetTick', 'noteLongFrameStall', 'hostFrameSimulation'
+    'shiftHostPeerSeen', 'coopGuestClockIdle', 'hostUpgradeAutoPick', 'hostNetTick', 'noteLongFrameStall', 'hostFrameSimulation'
   ], env);
   vm.runInContext('let acc = 0;', ctx);
 

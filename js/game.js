@@ -6470,9 +6470,11 @@ function finishWaveUpgrade(keptPick) {
 }
 function finishUpgradePhase() {
   if (game.state !== 'upgrade') return;
-  // Picker time never counts as guest silence: start the host's 30 s guest
-  // clock fresh when the picker closes (manual pick or auto-pick).
-  if (typeof refreshHostPeerSeen === 'function') refreshHostPeerSeen();
+  // Picker time never counts as guest silence. For co-op the idle clock was
+  // paused on every tick (see refreshHostPeerSeen(now, true)), so active
+  // silence gathered before the picker still adds up after it. A PvP duel
+  // restarts the rival clock on resume instead.
+  if (net.pvp && typeof refreshHostPeerSeen === 'function') refreshHostPeerSeen();
   if (typeof closeSynergiesWindow === 'function') closeSynergiesWindow();
   const keptPick = applyPickedUpgrades();
   if (game.upgradeKind === 'wave') { finishWaveUpgrade(keptPick); return; }
@@ -10834,7 +10836,7 @@ function resetNetToSolo() {
   net.structSig = ''; net.lastFullSnapAt = 0; net.lastInputSig = ''; net.lastInputSentAt = 0;
   net.snapSeq = 0; net.lastSnapSeq = 0; net.inputSeq = 0;
   net.ackSupported = false; net.lastAckedInputSeq = 0; net.lastInputSentSeq = 0; net.inputUnackedSince = 0;
-  net.pvp = false; net.lastHostSeenAt = 0; net.hiddenAt = 0; net.pickerBeatAt = 0;
+  net.pvp = false; net.lastHostSeenAt = 0; net.hiddenAt = 0; net.pickerBeatAt = 0; net.peerHoldAt = null;
   net.modeId = 'pve'; net.hostRunLocked = false;
   nextNetId = 1;
 }
@@ -13016,10 +13018,10 @@ function checkSilentPvpRivals(now) {
     }
   }
 }
-/** True during the arena entrance; entrance time refreshes every guest clock. */
+/** True during the arena entrance; entrance time pauses every guest clock. */
 function coopEntranceClock(now) {
   if (!arenaEntranceActive()) return false;
-  for (const e of net.conns.values()) e.lastSeen = now;
+  refreshHostPeerSeen(now, true);
   return true;
 }
 /** Close and remove the first visible guest silent for over 30 s of active play. */
@@ -13038,21 +13040,34 @@ function dropSilentCoopGuest(now) {
 }
 function checkSilentCoopGuests(now) {
   // Only active play counts. Lobby, upgrade, pause, entrance and away time
-  // never count as silence. A closed link is removed at once by onHostConnClosed.
+  // never count as silence, and they pause the clock instead of resetting it:
+  // active silence gathered before a picker still adds up across waves.
   if (net.pvp || game.state !== 'playing') return;
   if (coopEntranceClock(now)) return;
+  net.peerHoldAt = null;
   dropSilentCoopGuest(now);
 }
 /** True when the host is outside active play; that time never counts as silence. */
 function coopGuestClockIdle() {
   return game.state !== 'playing' || arenaEntranceActive();
 }
-function hostNetTick(now) {
+function hostUpgradeAutoPick(now) {
   if (game.state === 'upgrade' && !detailDocHidden() && now - game.upgradeAt > 30000) hostAutoPick();
-  if (net.pvp) checkSilentPvpRivals(now);
-  else if (net.conns.size > 0) {
-    if (coopGuestClockIdle()) refreshHostPeerSeen();
-    else checkSilentCoopGuests(now);
+}
+function hostNetTick(now) {
+  if (net.pvp) {
+    hostUpgradeAutoPick(now);
+    checkSilentPvpRivals(now);
+  } else if (net.conns.size > 0) {
+    if (coopGuestClockIdle()) {
+      refreshHostPeerSeen(now, true);
+      hostUpgradeAutoPick(now);
+    } else {
+      net.peerHoldAt = null;
+      checkSilentCoopGuests(now);
+    }
+  } else {
+    hostUpgradeAutoPick(now);
   }
   if (net.conns.size > 0 && now - net.lastSnapAt >= SNAP_MS) hostSendSnapshot();
 }
@@ -13405,11 +13420,22 @@ function pauseHostGame() {
   if (net.mode === 'host') hostSendSnapshot();
   try { resumeBtn.focus(); } catch (err) { /* ignore */ }
 }
-function refreshHostPeerSeen(now) {
+function refreshHostPeerSeen(now, pause) {
   // A paused duel stops guest input; restart the rival silence clock on resume
   // so the first check does not kick a rival who was only paused with the host.
+  // With pause=true the clock is held instead: idle time is added to lastSeen
+  // on every tick, so only active play counts and earlier active silence stays.
   if (net.mode !== 'host') return;
   const at = typeof now === 'number' ? now : performance.now();
+  if (pause) {
+    const prev = net.peerHoldAt;
+    net.peerHoldAt = at;
+    if (prev == null || at <= prev) return;
+    const dt = at - prev;
+    for (const e of net.conns.values()) e.lastSeen = (e.lastSeen || 0) + dt;
+    return;
+  }
+  net.peerHoldAt = null;
   for (const e of net.conns.values()) e.lastSeen = at;
 }
 function shiftHostPeerSeen(ms) {

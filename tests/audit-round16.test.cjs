@@ -83,7 +83,7 @@ test('audit round 16: 2/3/5/10 FPS and 0.5-1 s patterns keep host picker and gue
     const { env, entry, holds } = hostEnv(autoPick);
     const fnNames = [
       'refreshHostPeerSeen', 'shiftHostPeerSeen', 'coopGuestClockIdle',
-      'hostNetTick', 'noteLongFrameStall'
+      'hostUpgradeAutoPick', 'hostNetTick', 'noteLongFrameStall'
     ];
     const ctx = loadFns(fnNames, env);
     let t = 0, pickedAt = 0, frames = 0;
@@ -102,7 +102,7 @@ test('audit round 16: 2/3/5/10 FPS and 0.5-1 s patterns keep host picker and gue
       pat.label + ' auto-pick fires on time at ' + pickedAt + ' s');
     assert.equal(env.game.upgradeAt, 0, pat.label + ' does not push the picker deadline');
     assert.deepEqual(holds, [], pat.label + ' does not shift the picker lock clock');
-    assert.equal(entry.lastSeen, 0, pat.label + ' keeps peer clocks on real time');
+    assert.ok(pickedAt * 1000 - entry.lastSeen <= maxDt * 1000 + 1e-6, pat.label + ' pauses peer clocks during the picker without losing active age');
 
     // Guest clocks see the same real time: no stall shift, silence still expires at 7 s.
     const guestNet = {
@@ -153,7 +153,7 @@ test('audit round 16: isolated gaps over 1 s keep 1 s active time and skip only 
   env.performance.now = () => 40000;
   const ctx = loadFns([
     'refreshHostPeerSeen', 'shiftHostPeerSeen', 'coopGuestClockIdle',
-    'hostNetTick', 'noteLongFrameStall'
+    'hostUpgradeAutoPick', 'hostNetTick', 'noteLongFrameStall'
   ], env);
   assert.equal(ctx.noteLongFrameStall(35, 40000), true);
   assert.equal(env.game.upgradeAt, 35000, '35 s gap adds the 34 s excess to the deadline');
