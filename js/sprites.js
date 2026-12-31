@@ -8,6 +8,7 @@
 (function () {
   'use strict';
   var IB = window.IB = window.IB || {};
+  var FS = (IB.Core && IB.Core.FIGHTER_SCALE) || 0.85;
   var DATA = {"bjorn":{"sheet":"assets/sprites/bjorn.png","cw":74,"ch":54,"ax":43.0,"ay":52,"s":3.22,"anims":{"idle":{"start":0,"n":8,"fps":8,"loop":true},"run":{"start":8,"n":8,"fps":12,"loop":true},"attack1":{"start":16,"n":4,"fps":12,"loop":false},"attack2":{"start":20,"n":4,"fps":12,"loop":false},"attack3":{"start":24,"n":4,"fps":12,"loop":false},"hit":{"start":28,"n":4,"fps":14,"loop":false},"death":{"start":32,"n":6,"fps":12,"loop":false}}},"astrid":{"sheet":"assets/sprites/astrid.png","cw":95,"ch":70,"ax":44.0,"ay":68,"s":3.143,"anims":{"idle":{"start":0,"n":8,"fps":8,"loop":true},"run":{"start":8,"n":8,"fps":12,"loop":true},"attack1":{"start":16,"n":5,"fps":12,"loop":false,"frames":[16,25,27,28,30]},"attack2":{"start":21,"n":5,"fps":12,"loop":false,"frames":[17,25,27,29,31]},"attack3":{"start":26,"n":7,"fps":12,"loop":false,"frames":[16,17,25,27,28,29,30]},"hit":{"start":33,"n":3,"fps":14,"loop":false},"death":{"start":36,"n":8,"fps":12,"loop":false}}},"halvar":{"sheet":"assets/sprites/halvar.png","cw":121,"ch":75,"ax":53.0,"ay":73,"s":3.474,"anims":{"idle":{"start":0,"n":10,"fps":8,"loop":true},"run":{"start":10,"n":6,"fps":12,"loop":true},"attack1":{"start":16,"n":4,"fps":12,"loop":false},"attack2":{"start":20,"n":4,"fps":12,"loop":false},"attack3":{"start":24,"n":5,"fps":12,"loop":false},"hit":{"start":29,"n":3,"fps":14,"loop":false},"death":{"start":32,"n":9,"fps":12,"loop":false}}},"sigrun":{"sheet":"assets/sprites/sigrun.png","cw":90,"ch":65,"ax":39.0,"ay":63,"s":3.385,"anims":{"idle":{"start":0,"n":11,"fps":8,"loop":true},"run":{"start":11,"n":8,"fps":12,"loop":true},"attack1":{"start":19,"n":6,"fps":12,"loop":false},"attack2":{"start":25,"n":6,"fps":12,"loop":false},"attack3":{"start":31,"n":6,"fps":12,"loop":false},"hit":{"start":37,"n":4,"fps":14,"loop":false},"death":{"start":41,"n":9,"fps":12,"loop":false}}},"skarn":{"sheet":"assets/sprites/skarn.png","cw":60,"ch":162,"ax":26.5,"ay":67,"s":3.926,"anims":{"idle":{"start":0,"n":6,"fps":8,"loop":true},"run":{"start":6,"n":6,"fps":11,"loop":true},"attack":{"start":12,"n":4,"fps":8,"loop":false},"death":{"start":16,"n":4,"fps":6,"loop":false}}},"syldr":{"sheet":"assets/sprites/syldr.png","cw":92,"ch":70,"ax":26.5,"ay":68,"s":3.057,"anims":{"idle":{"start":0,"n":10,"fps":8,"loop":true},"run":{"start":10,"n":8,"fps":11,"loop":true},"attack":{"start":18,"n":13,"fps":11,"loop":false},"hit":{"start":31,"n":3,"fps":14,"loop":false},"death":{"start":34,"n":18,"fps":10,"loop":false}}},"vargr":{"sheet":"assets/sprites/vargr.png","cw":49,"ch":30,"ax":20.5,"ay":28,"s":6.087,"anims":{"idle":{"start":0,"n":4,"fps":8,"loop":true},"run":{"start":4,"n":6,"fps":13,"loop":true},"attack":{"start":10,"n":7,"fps":12,"loop":false},"hit":{"start":17,"n":4,"fps":14,"loop":false},"death":{"start":21,"n":8,"fps":10,"loop":false}}},"fafnir":{"sheet":"assets/sprites/fafnir.png","cw":124,"ch":59,"ax":82.0,"ay":57,"s":4.7,"anims":{"idle":{"start":0,"n":6,"fps":7,"loop":true},"run":{"start":6,"n":8,"fps":10,"loop":true},"attack":{"start":14,"n":7,"fps":9,"loop":false},"death":{"start":21,"n":6,"fps":5,"loop":true}}},"mordred":{"sheet":"assets/sprites/mordred.png","cw":109,"ch":72,"ax":63.5,"ay":70,"s":3.481,"anims":{"idle":{"start":0,"n":8,"fps":8,"loop":true},"run":{"start":8,"n":8,"fps":11,"loop":true},"attack1":{"start":16,"n":4,"fps":10,"loop":false},"attack2":{"start":20,"n":4,"fps":10,"loop":false},"attack3":{"start":24,"n":4,"fps":10,"loop":false},"hit":{"start":28,"n":4,"fps":14,"loop":false},"death":{"start":32,"n":6,"fps":10,"loop":false}}},"ran":{"sheet":"assets/sprites/ran.png","cw":89,"ch":51,"ax":30.5,"ay":49,"s":4.526,"anims":{"idle":{"start":0,"n":8,"fps":8,"loop":true},"run":{"start":8,"n":10,"fps":12,"loop":true},"attack":{"start":18,"n":7,"fps":9,"loop":false},"hit":{"start":25,"n":7,"fps":14,"loop":false},"death":{"start":32,"n":14,"fps":14,"loop":false}}},"eirvig":{"sheet":"assets/sprites/eirvig.png","cw":100,"ch":117,"ax":50.0,"ay":110,"s":1.963,"anims":{"idle":{"start":0,"n":8,"fps":7,"loop":true},"run":{"start":8,"n":8,"fps":11,"loop":true},"attack":{"start":16,"n":3,"fps":8,"loop":false},"death":{"start":19,"n":8,"fps":5,"loop":true}}},"ironblood":{"sheet":"assets/sprites/ironblood.png","cw":177,"ch":172,"ax":80.0,"ay":126,"s":2.194,"anims":{"idle":{"start":0,"n":6,"fps":7,"loop":true},"run":{"start":6,"n":6,"fps":10,"loop":true},"attack":{"start":12,"n":8,"fps":9,"loop":false},"death":{"start":20,"n":6,"fps":4,"loop":true}}},"hrimgrim":{"anims":{"idle":{"start":0,"n":6,"fps":8,"loop":true},"run":{"start":6,"n":10,"fps":11,"loop":true},"attack":{"start":16,"n":14,"fps":11,"loop":false},"hit":{"start":30,"n":7,"fps":14,"loop":false},"death":{"start":37,"n":16,"fps":10,"loop":false}},"sheet":"assets/sprites/hrimgrim.png","cw":188,"ch":100,"ax":94.5,"ay":95,"s":2.565,"frames":53,"idleH":92,"targetH":236},"nidhogg":{"anims":{"idle":{"start":0,"n":15,"fps":7,"loop":true},"run":{"start":15,"n":12,"fps":10,"loop":true},"attack":{"start":27,"n":7,"fps":10,"loop":false},"hit":{"start":34,"n":5,"fps":14,"loop":false},"death":{"start":39,"n":11,"fps":9,"loop":false}},"sheet":"assets/sprites/nidhogg.png","cw":138,"ch":71,"ax":42.0,"ay":69,"s":4.469,"frames":50,"idleH":64,"targetH":286}};
   var PLAYER_IDS = ['bjorn', 'astrid', 'halvar', 'sigrun'];
   var images = {}, loaded = {};
@@ -414,6 +415,7 @@
     var d = DATA[id];
     var pose = playerPose(d, p, t), a = pose.a, idx = pose.idx;
     c.save();
+    c.scale(FS, FS);
     var tr = playerTurn(p);
     c.scale(p.faceX || 1, 1);
     c.transform(tr.wid, 0, tr.lean, tr.hgt, 0, 0);
@@ -498,6 +500,7 @@
     var moving = bossMoving(b);
     var pose = bossPose(d, b, t, moving), a = pose.a, idx = pose.idx;
     c.save();
+    c.scale(FS, FS);
     c.scale(b.faceX || 1, 1);
     var flame = (id === 'fafnir' && b.state === 'cast') ? fafnirFlameFrame(a, idx) : null;
     blit(c, id, a, idx, flame);
@@ -515,7 +518,7 @@
     if (idx >= a.start + a.n) idx = a.start;
     c.save();
     c.translate(x, y);
-    c.scale(sx, sy);
+    c.scale(sx * FS, sy * FS);
     blit(c, id, a, idx, null);
     c.restore();
     return true;

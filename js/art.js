@@ -9,8 +9,9 @@
 
   const IB = (window.IB = window.IB || {});
   const W = 1280, H = 720, TAU = Math.PI * 2, GYS = 0.62;
+  const FS = (IB.Core && IB.Core.FIGHTER_SCALE) || 0.85;
   // Middle of the player sprite above the feet anchor (same as Core.PLAYER_MID_Y).
-  const PLAYER_MID_Y = (IB.Core && IB.Core.PLAYER_MID_Y) || 64;
+  const PLAYER_MID_Y = (IB.Core && IB.Core.PLAYER_MID_Y) || 64 * FS;
   const PIXEL_FONT = '"VT323", "Courier New", monospace';
   const ARENA = { cx: 640, cy: 462, rx: 560, ry: 224 };
   IB.W = W; IB.H = H; IB.TAU = TAU; IB.GYS = GYS; IB.ARENA = ARENA;
@@ -2496,7 +2497,7 @@
     const blockHitT = Math.round((p.blockHitT || 0) * 100) / 100;
     const raise = calm ? 1 : easeOut(clamp(blockT / .14, 0, 1));
     const hit = clamp(blockHitT / .3, 0, 1);
-    return { calm, hit, raise, R: Math.round((47 + 10 * raise + (calm ? 0 : 5 * hit)) * 10) / 10 };
+    return { calm, hit, raise, R: Math.round((47 + 10 * raise + (calm ? 0 : 5 * hit)) * FS * 10) / 10 };
   }
 
 
@@ -2509,12 +2510,12 @@
 
   function drawPlayerShadow(c, p) {
     // soft contact shadow, darkest right under the boots (fixed shadow tuning)
-    const shOp = tuneNum('markers.shadowOpacity', 1), shR = 44 * tuneNum('markers.shadowSize', 1);
+    const shOp = tuneNum('markers.shadowOpacity', 1), shR = 44 * FS * tuneNum('markers.shadowSize', 1);
     c.save();
     c.scale(1, .35);
-    const sg = c.createRadialGradient(0, 8 * tuneNum('markers.shadowSize', 1), 4 * tuneNum('markers.shadowSize', 1), 0, 8 * tuneNum('markers.shadowSize', 1), shR);
+    const sg = c.createRadialGradient(0, 8 * FS * tuneNum('markers.shadowSize', 1), 4 * FS * tuneNum('markers.shadowSize', 1), 0, 8 * FS * tuneNum('markers.shadowSize', 1), shR);
     sg.addColorStop(0, `rgba(0,0,0,${clamp(.72 * shOp, 0, 1)})`); sg.addColorStop(.52, `rgba(0,0,0,${clamp(.42 * shOp, 0, 1)})`); sg.addColorStop(1, 'rgba(0,0,0,0)');
-    c.fillStyle = sg; c.beginPath(); c.arc(0, 8 * tuneNum('markers.shadowSize', 1), shR, 0, TAU); c.fill();
+    c.fillStyle = sg; c.beginPath(); c.arc(0, 8 * FS * tuneNum('markers.shadowSize', 1), shR, 0, TAU); c.fill();
     c.restore();
     if (p.dashT > 0) ell(c, 0, 4, 46, 14, 'rgba(190,205,190,.1)');
   }
@@ -3837,14 +3838,14 @@
   function drawBossAura(c, b, t) {
     if (b.phase !== 2 || b.state === 'dying') return;
     const col = b.aura || (b.key === 'fafnir' ? FAF.color : '#ff7a33');
-    const rad = (b.auraR || (b.key === 'syldr' ? 88 : 118)) + Math.sin(t * 5) * 7;
+    const rad = (b.auraR || (b.key === 'syldr' ? 88 : 118) * FS) + Math.sin(t * 5) * 7 * FS;
     const sq = floorSquash(), cx = b.x, cy = b.y + 3;
     c.save();
     c.globalCompositeOperation = 'lighter';
     drawBossAuraFill(c, cx, cy, rad, col, sq);
     c.globalAlpha = 1;
     if (IB.Draw && IB.Draw.pixelRingBand) {
-      IB.Draw.pixelRingBand(c, cx, cy, rad * .8 + Math.sin(t * 3) * 6, 5, col, .28 + .12 * Math.sin(t * 6), 'lighter');
+      IB.Draw.pixelRingBand(c, cx, cy, rad * .8 + Math.sin(t * 3) * 6 * FS, 5 * FS, col, .28 + .12 * Math.sin(t * 6), 'lighter');
     }
     c.restore();
   }
@@ -4553,7 +4554,7 @@
   function drawBossShadow(c, b) {
     // 4 px dithered floor shadow on the shared floor squash, darkest under the body.
     const bShOp = tuneNum('markers.shadowOpacity', 1), bShSz = tuneNum('markers.shadowSize', 1);
-    const sw = (b.shadowR || (b.key === 'syldr' ? 42 : b.key === 'fafnir' ? 82 : 68)) * bShSz;
+    const sw = (b.shadowR || (b.key === 'syldr' ? 42 : b.key === 'fafnir' ? 82 : 68) * FS) * bShSz;
     const sq = floorSquash(), rx = sw * 1.16;
     c.save();
     drawFloorShadowBlocks(c, 0, 4, rx, rx * sq, bShOp);
@@ -4586,10 +4587,12 @@
   function drawBossBody(c, b, t) {
     // sprite art when its sheet is loaded; the vector bosses below are the fallback
     if (IB.Sprites && IB.Sprites.drawBoss(c, b, t)) return;
+    c.save(); c.scale(FS, FS);
     if (b.key === 'skarn') drawSkarn(c, b, t);
     else if (b.key === 'syldr') drawSyldr(c, b, t);
     else if (b.key === 'fafnir') drawFafnir(c, b, t);
     else if (IB.BossArt && IB.BossArt[b.key]) IB.BossArt[b.key](c, b, t);
+    c.restore();
   }
 
   const FLASH_COLS = [[255, 246, 224], [255, 176, 96], [255, 120, 50]];
@@ -4606,8 +4609,8 @@
   function drawBossFlash(c, b) {
     // hit flash: 4 px Bayer-dithered blocks (cheap, no canvas filter or blur)
     const base = Math.min(1, b.flashT / .09) * .48;
-    const fr = b.flashR || (b.key === 'syldr' ? 94 : 124);
-    const fy = b.flashY || (b.key === 'syldr' ? -72 : -84);
+    const fr = b.flashR || (b.key === 'syldr' ? 94 : 124) * FS;
+    const fy = b.flashY || (b.key === 'syldr' ? -72 : -84) * FS;
     const cell = 4;
     c.save();
     c.globalCompositeOperation = 'lighter';
@@ -4633,10 +4636,10 @@
     return !!IB.BossTransform;
   }
   function drawBossTransformBack(c, b, t) {
-    if (bossTransformActive(b)) IB.BossTransform.drawBack(c, b, t);
+    if (bossTransformActive(b)) { c.save(); c.scale(FS, FS); IB.BossTransform.drawBack(c, b, t); c.restore(); }
   }
   function drawBossTransformFront(c, b, t) {
-    if (bossTransformActive(b)) IB.BossTransform.drawFront(c, b, t);
+    if (bossTransformActive(b)) { c.save(); c.scale(FS, FS); IB.BossTransform.drawFront(c, b, t); c.restore(); }
   }
   function drawBoss(c, b, t) {
     clockT = t;
@@ -4688,7 +4691,7 @@
     // Breath lies on the arena floor plane: starts at the feet and uses the
     // squashed floor axes, matching the cone marker and inFloorCone hit test.
     // The whole cone is reduced to 4 px Bayer-dithered blocks.
-    const dir = b.breathDir || 0, half = b.breathHalf || .36, len = b.breathLen || 440;
+    const dir = b.breathDir || 0, half = b.breathHalf || .36 * FS, len = b.breathLen || 440 * FS;
     const fade = clamp(b.breathT / .25, 0, 1);
     const pal = b.breathPal || ['150,255,90', '255,225,120', '255,250,220'];
     pixelateEffect(c, b.x, b.y, { x: -520, y: -260, w: 1040, h: 520 }, function (sc) {
@@ -5334,7 +5337,7 @@
     const look = runeRingDefs(z);
     const held = heldRuneDefs(look.els, look.defs, look.order);
     if (!held) return;
-    const sq = gy || .40, rad = (r > 0 ? r : 60) + 16;
+    const sq = gy || .40, rad = r > 0 ? r + 16 * FS : 76 * FS;
     const calm = reducedMotion();
     const alpha = calm ? .95 : .82 + .16 * (.5 + .5 * Math.sin((t || 0) * 4));
     const span = TAU / held.length - .24;

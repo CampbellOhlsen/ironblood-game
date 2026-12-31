@@ -427,11 +427,11 @@ test('knockback cancels a regular enemy windup and swing and drops its pending a
 
 test('enemy windup stores its ground telegraphed hit and passive knockback also cancels regular attacks', () => {
   const start = functionSource('enemyStartMelee', game);
-  assert.match(start, /e\.attackTg = addGroundHit\(pt\.x, pt\.y, e\.meleeR, e\.windup, e\.dmg, e\.color \|\| '#ff8a3d', \{ force: \.65, fx: 'explosion', src: STAGE_FOE_SRC \}\);/);
+  assert.match(start, /e\.attackTg = addGroundHit\(pt\.x, pt\.y, e\.meleeR \/ 0\.85, e\.windup, e\.dmg, e\.color \|\| '#ff8a3d', \{ force: \.65, fx: 'explosion', src: STAGE_FOE_SRC \}\);/);
   const wind = functionSource('handleEnemyWind', game);
   assert.match(wind, /e\.attackTg = null;\n  e\.state = 'recover'; e\.stateT = 0;/);
   assert.match(game, /attackTg: null,/);
-  assert.match(functionSource('addGroundHit', game), /return addTelegraph\(\{/);
+  assert.match(functionSource('addGroundHit', game), /const tg = addTelegraph\(\{/);
   // Knockback runs before the charged-hit stagger so a charged blow cannot leave a live marker.
   const hit = functionSource('hitEnemyWithMelee', game);
   assert.ok(hit.indexOf('applyMeleeKnockback') > 0 && hit.indexOf('applyMeleeKnockback') < hit.indexOf('applyEnemyStagger'));
@@ -615,8 +615,8 @@ test('player attack arc and floor aim outline originate at the feet while enemy 
   assert.match(art, /function floorSquash\(sq\) \{ return typeof sq === 'number' && isFinite\(sq\) \? sq : GYS; \}/);
   assert.match(markers, /D\.floorSquash \? D\.floorSquash\(\) : \(IB\.GYS \|\| \.62\)/);
   const play = functionSource('drawPlayer', art);
-  assert.match(art, /const PLAYER_MID_Y = \(IB\.Core && IB\.Core\.PLAYER_MID_Y\) \|\| 64;/);
-  assert.match(core, /const PLAYER_MID_Y = 64;/);
+  assert.match(art, /const PLAYER_MID_Y = \(IB\.Core && IB\.Core\.PLAYER_MID_Y\) \|\| 64 \* FS;/);
+  assert.match(core, /const PLAYER_MID_Y = 64 \* FIGHTER_SCALE;/);
   // Hit detection still starts at the sprite middle so reach is unchanged.
   assert.match(functionSource('meleeShapeHits', game), /const o = Core\.playerMidPoint\(px, py\), t = Core\.playerMidPoint\(tx, ty\);/);
   // Enemy and boss ground markers keep their own anchor and floor-squashed geometry.
@@ -626,7 +626,7 @@ test('player attack arc and floor aim outline originate at the feet while enemy 
   }
   assert.match(markers, /function pixBegin\(c, x, y\) \{[\s\S]*?Math\.round\(qx \/ MARKER_PIX\)/);
   assert.match(markers, /const dx = px, dy = py \/ GYS;/);
-  assert.match(functionSource('enemyStartMelee', game), /addGroundHit\(pt\.x, pt\.y, e\.meleeR, e\.windup, e\.dmg/);
+  assert.match(functionSource('enemyStartMelee', game), /addGroundHit\(pt\.x, pt\.y, e\.meleeR/);
   // All four classes share the same drawPlayerAttack translate; the block arc and passive zone stay on the floor.
   for (const cls of ['bjorn', 'sigrun', 'halvar', 'astrid']) {
     assert.match(game, new RegExp("id: '" + cls + "'"));

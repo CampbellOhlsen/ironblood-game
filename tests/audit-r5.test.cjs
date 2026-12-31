@@ -176,7 +176,7 @@ test('round 5: slowed enemies stretch their melee marker to the full windup', ()
   assert.match(functionSource('updateEnemy'), /syncEnemyAttackDelay\(e, frame\)/);
 });
 
-test('round 5: frozen or staggered bosses cancel pending boss ground markers', () => {
+test('round 5: bosses keep pending ground markers against freeze and stagger; death-only cancel helper stays', () => {
   const boss = { key: 'hrimgrim', freezeT: 0 };
   const telegraphs = [{ style: 'hrimgrim', dead: false }, { style: 'foe', dead: false }, { style: 'hrimgrim', dead: false }];
   const ctx = loadFns(['cancelBossTelegraphs'], { boss, telegraphs });
@@ -184,8 +184,8 @@ test('round 5: frozen or staggered bosses cancel pending boss ground markers', (
   assert.equal(telegraphs[0].dead, true);
   assert.equal(telegraphs[1].dead, false, 'stage foe and arena markers are untouched');
   assert.equal(telegraphs[2].dead, true);
-  assert.match(functionSource('applyFreeze'), /globalThis\.cancelBossTelegraphs\?\.\(\);/);
-  assert.match(functionSource('staggerSurgeFoe'), /globalThis\.cancelBossTelegraphs\?\.\(\);/);
+  assert.doesNotMatch(functionSource('applyFreeze'), /cancelBossTelegraphs/, 'regular hits never cancel boss markers');
+  assert.doesNotMatch(functionSource('staggerSurgeFoe'), /cancelBossTelegraphs/, 'surge stagger never cancels boss markers');
 });
 
 test('round 5: element patches clear when the upgrade picker or boss fight starts', () => {

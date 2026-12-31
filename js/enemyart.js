@@ -10,6 +10,7 @@
 (function () {
   'use strict';
   const IB = window.IB = window.IB || {};
+  const FS = (IB.Core && IB.Core.FIGHTER_SCALE) || 0.85;
   const D = IB.Draw || {};
   const clamp = D.clamp || ((v, a, b) => Math.max(a, Math.min(b, v)));
   const TAU = Math.PI * 2;
@@ -226,6 +227,7 @@
     const sh = shadowTuning();
     c.save();
     c.translate(e.x, e.y);
+    c.scale(FS, FS);
     drawEnemyShadow(c, d, spawn, sh);
     if (spawn.spawning) {
       if (!spawn.reduced) drawSpawnMound(c, spawn.sk);
@@ -266,6 +268,7 @@
     c.save();
     c.globalAlpha = st.alpha;
     c.translate(f.x, f.y);
+    c.scale(FS, FS);
     if (st.k < .4) { const srx = (d.shadowR || 26) * (1 - st.k); drawBlockEllipse(c, 0, 4, srx, srx * floorSquash(), '#000', .32, true); }
     c.translate(0, -st.hover);
     c.scale(f.faceX || 1, 1);
@@ -381,7 +384,7 @@
     const pulse = .875 + .125 * Math.sin(t * 4 + (k.seed || 0));
     c.save();
     c.translate(k.x, k.y);
-    c.scale(pkSize, pkSize);
+    c.scale(pkSize * FS, pkSize * FS);
     c.globalAlpha = blink;
     pickupDrawGlow(c, 0, y, 32, 32, pulse, pkCol);
     pickupDrawGlow(c, 0, 0, 22, 9, pulse, pkCol);

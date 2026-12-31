@@ -413,7 +413,7 @@ test('enemy waves carry extra respawns with a cap and safe placement', () => {
   mr.net.pvp = false;
   mr.maybeRespawnStageFoe(null);
   assert.equal(spawns.length, 1, 'no replacement after the cap or outside a live wave');
-  assert.match(game, /if \(typeof maybeRespawnStageFoe === 'function'\) maybeRespawnStageFoe\(e\);/);
+  assert.ok(!/maybeRespawnStageFoe\(e\)/.test(functionSource('killEnemy', game)), 'kills no longer spawn an instant replacement');
 });
 
 test('wave clear opens a boon choice and resumes into the next wave or the boss after three waves', () => {
@@ -664,11 +664,11 @@ test('all twelve named synergies activate at their listed stack counts and add b
   const wwCtx = boons();
   const wwOut = {};
   wwCtx.attackShapeRange(wwOut, { range: 100, arc: 1.2, width: 30 }, ww, 'cone');
-  near(wwOut.range, 100 * ww.range * 1.6, 'Whirlwind adds area for all six merged sweep copies');
+  near(wwOut.range, 100 * ww.range * 1.6 * Core.FIGHTER_SCALE, 'Whirlwind adds area for all six merged sweep copies');
   assert.ok(wwOut.arc > 1.2 && wwOut.arc <= 3.05);
   const plainOut = {};
   wwCtx.attackShapeRange(plainOut, { range: 100, arc: 1.2, width: 30 }, { range: 1, arc: 1 }, 'cone');
-  near(plainOut.range, 100);
+  near(plainOut.range, 100 * Core.FIGHTER_SCALE);
 });
 
 test('combat helpers apply Grindstone Fury, Whetstone, Giant Feller, Kingsbane and Doomgrinder', () => {

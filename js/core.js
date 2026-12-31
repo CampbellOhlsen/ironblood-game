@@ -1112,8 +1112,12 @@
      Player attacks and aim rays start at the middle of the sprite, 64 px
      above the feet; ground markers stay on the feet point. */
 
+  /** One shared size factor for players, enemies, bosses and everything they
+   *  hit with, draw with or stand on. 0.85 makes the arena feel bigger. */
+  const FIGHTER_SCALE = 0.85;
+
   /** Screen height of the middle of a player sprite above its feet anchor. */
-  const PLAYER_MID_Y = 64;
+  const PLAYER_MID_Y = 64 * FIGHTER_SCALE;
 
   /**
    * Screen point at the middle of a sprite anchored at feet (x, y).
@@ -2030,7 +2034,7 @@
   }
 
   return {
-    GYS, NAME_MAX, CHARGE_HOLD_DELAY, CHARGE_READY_WINDOW, CHARGE_WARN_TIME, BOON_SCALE, BOON_POOLS, BOON_STATS, BOON_UPGRADE_STATS, BOON_MERGES, PASSIVE_BOONS, PASSIVE_BOON_IDS, passiveBoonIs, passiveBoonBase, passiveBoonStats, passiveBoonStacks, boonStats, remapBoonId, remapBoonList, BOON_UNSEEN_MULT, SAVE_VERSION, SAVE_UPGRADES_MAX, VOLUME_DEFAULT, MUSIC_VOLUME_DEFAULT, SFX_VOLUME_DEFAULT, GLASS_K, GLASS_K4, GLASS_INSET, GLASS_RADIUS, GLASS_BEZEL, STAGE_WAVES, STAGE_LIVE_CAP, STAGE_LIVE_CAP_MAX, STAGE_WAVE_TOTAL_MAX, STAGE_BOSS_MAX, stageBossIndex, stageLiveCap, stageWaveIndex, PLAYER_MID_Y, playerMidPoint,
+    GYS, NAME_MAX, CHARGE_HOLD_DELAY, CHARGE_READY_WINDOW, CHARGE_WARN_TIME, BOON_SCALE, BOON_POOLS, BOON_STATS, BOON_UPGRADE_STATS, BOON_MERGES, PASSIVE_BOONS, PASSIVE_BOON_IDS, passiveBoonIs, passiveBoonBase, passiveBoonStats, passiveBoonStacks, boonStats, remapBoonId, remapBoonList, BOON_UNSEEN_MULT, SAVE_VERSION, SAVE_UPGRADES_MAX, VOLUME_DEFAULT, MUSIC_VOLUME_DEFAULT, SFX_VOLUME_DEFAULT, GLASS_K, GLASS_K4, GLASS_INSET, GLASS_RADIUS, GLASS_BEZEL, STAGE_WAVES, STAGE_LIVE_CAP, STAGE_LIVE_CAP_MAX, STAGE_WAVE_TOTAL_MAX, STAGE_BOSS_MAX, stageBossIndex, stageLiveCap, stageWaveIndex, FIGHTER_SCALE, PLAYER_MID_Y, playerMidPoint,
     clamp, lerp, angDiff, formatScore, formatTime, escapeHtml, cleanPlayerName, cleanDiscordId, safeColor, normalizeRoomCode,
     resolvePlayerName, cleanParty, partyFromRun, freshSaga, canChangeClass, canChangeDifficulty, volumePanelKey,
     partyKey, leaderboardRunNote, inputSignature, needsFullSnapshot,

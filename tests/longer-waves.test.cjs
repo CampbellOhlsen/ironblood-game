@@ -138,9 +138,8 @@ test('a full new wave spends every opening foe, timed reinforcement and replacem
       assert.ok(guard++ < 2000, 'wave ' + wave + ' terminates');
       mk.stageSpawnTick(0.1);
       if (!mk.enemies.length) continue;
-      const e = mk.enemies.shift();
+      mk.enemies.shift();
       killed++;
-      mk.maybeRespawnStageFoe(e);
       assert.ok(mk.enemies.length <= Core.stageLiveCap(1), 'live arena cap holds');
     }
     assert.equal(killed, spec.total, 'wave ' + wave + ' spends its full fixed total');

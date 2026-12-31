@@ -239,13 +239,13 @@ test('class attacks keep each weapon shape, damage, timing, charge tier and coun
   const base = (weapon) => ({ weapon: { id: weapon }, stats: A.emptyStats() });
   // Light swings: sword and axe are cones, spear is a line, unarmed is a short quick cone.
   const sword = A.attackStats(base('sword'), 0);
-  assert.equal(sword.shape, 'cone'); assert.equal(sword.damage, 26); assert.equal(sword.range, 118); assert.equal(sword.arc, 1.32);
+  assert.equal(sword.shape, 'cone'); assert.equal(sword.damage, 26); assert.ok(Math.abs(sword.range - 118 * Core.FIGHTER_SCALE) < 1e-9); assert.equal(sword.arc, 1.32);
   const axe = A.attackStats(base('axe'), 2);
   assert.equal(axe.shape, 'cone'); assert.equal(axe.damage, 58); assert.equal(axe.heavy, true); assert.equal(axe.dur, .66); assert.equal(axe.arc, 1.45);
   const spear = A.attackStats(base('spear'), 0);
-  assert.equal(spear.shape, 'line'); assert.equal(spear.damage, 22); assert.equal(spear.range, 136); assert.equal(spear.width, 42); assert.equal(spear.arc, 0);
+  assert.equal(spear.shape, 'line'); assert.equal(spear.damage, 22); assert.ok(Math.abs(spear.range - 136 * Core.FIGHTER_SCALE) < 1e-9); assert.ok(Math.abs(spear.width - 42 * Core.FIGHTER_SCALE) < 1e-9); assert.equal(spear.arc, 0);
   const fist = A.attackStats(base('unarmed'), 0);
-  assert.equal(fist.shape, 'cone'); assert.equal(fist.damage, 20); assert.equal(fist.range, 88); assert.equal(fist.arc, .82); assert.equal(fist.dur, .26);
+  assert.equal(fist.shape, 'cone'); assert.equal(fist.damage, 20); assert.ok(Math.abs(fist.range - 88 * Core.FIGHTER_SCALE) < 1e-9); assert.equal(fist.arc, .82); assert.equal(fist.dur, .26);
   // Unknown/empty players fall back to the sword chain and empty stats.
   assert.equal(A.attackStats(null, 0).shape, 'cone');
   assert.equal(A.attackStats({ weapon: { id: 'unknown' } }, 0).damage, 26);
@@ -256,7 +256,7 @@ test('class attacks keep each weapon shape, damage, timing, charge tier and coun
   const sigrun = A.attackStats({ weapon: { id: 'axe' }, stats: Object.assign(A.emptyStats(), { dmg: 1, atkSpd: 1.12, range: 1, arc: 1 }) }, 0);
   assert.equal(sigrun.dur, .44 / 1.12); assert.equal(sigrun.hitAt, .17 / 1.12);
   const astrid = A.attackStats({ weapon: { id: 'spear' }, stats: Object.assign(A.emptyStats(), { dmg: 1, atkSpd: 1, range: 1.18, arc: 1 }) }, 0);
-  assert.equal(astrid.range, 136 * 1.18); assert.equal(astrid.width, 42);
+  assert.ok(Math.abs(astrid.range - 136 * 1.18 * Core.FIGHTER_SCALE) < 1e-9); assert.ok(Math.abs(astrid.width - 42 * Core.FIGHTER_SCALE) < 1e-9);
   const counterP = { weapon: { id: 'sword' }, counterT: 1, stats: Object.assign(A.emptyStats(), { dmg: 1, atkSpd: 1, range: 1, arc: 1, counter: .3 }) };
   assert.equal(A.attackStats(counterP, 0).damage, Math.round(26 * 1.3));
   counterP.counterT = 0;
@@ -596,7 +596,7 @@ test('enemy waves keep spawn order, hard-wave set, timers, melee/ranged states, 
   e = base({ kind: 'ranged', state: 'wind', stateT: .35, windup: .4, x: 100, y: 300, dmg: 7, color: '#abc', dark: '#123', shotFx: 'spell_ice', projSpeed: 300 }); E.enemies = [e]; E.projectiles.length = 0; calls.burst = 0;
   E.updateEnemy(e, .1); assert.equal(e.state, 'recover'); assert.equal(E.projectiles.length, 1); assert.equal(calls.burst, 1);
   const pr = E.projectiles[0];
-  assert.equal(pr.kind, 'ember'); assert.equal(pr.fx, 'spell_ice'); assert.equal(pr.x, 100); assert.equal(pr.y, 300); assert.equal(pr.ang, 0); assert.equal(pr.r, 9); assert.equal(pr.damage, 7);
+  assert.equal(pr.kind, 'ember'); assert.equal(pr.fx, 'spell_ice'); assert.equal(pr.x, 100); assert.equal(pr.y, 300); assert.equal(pr.ang, 0); assert.ok(Math.abs(pr.r - 9 * 0.85) < 1e-9); assert.equal(pr.damage, 7);
   assert.equal(pr.color, '#abc'); assert.equal(pr.dark, '#123'); assert.equal(pr.vx, 300); assert.equal(pr.vy, 0); assert.equal(pr.life, 4.2); assert.equal(pr.age, 0); assert.equal(pr.trail.length, 0);
   // Fire shot refuses safely without a target and keeps the old default colours.
   nearest = null; E.projectiles.length = 0; E.enemyFireShot(e); assert.equal(E.projectiles.length, 0);

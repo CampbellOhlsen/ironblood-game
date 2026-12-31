@@ -225,9 +225,8 @@ test('timed reinforcements arrive over the wave, respect the live cap and the fi
   let kills = 0, steps = 0;
   while (sim.g.state === 'playing' && steps++ < 3000) {
     while (sim.w.enemies.length) {
-      const dead = sim.w.enemies.shift();
+      sim.w.enemies.shift();
       kills++;
-      sim.w.maybeRespawnStageFoe(dead);
     }
     sim.w.updateStage(0.1);
   }
@@ -268,21 +267,24 @@ test('opening, scheduled and replacement spawns stay inside the arena, away from
   assert.equal(w.enemies.length, 6, 'timed spawns fill the safe live cap');
   checkAll();
 
-  const dead = w.enemies.shift();
-  w.maybeRespawnStageFoe(dead);
+  w.enemies.shift();
+  g.stageScheduledLeft = 0;
+  g.stageSpawnT = 0;
+  w.stageSpawnTick(0.1);
   assert.equal(w.enemies.length, 6, 'replacement fills the freed slot');
   checkAll();
 
   while (g.stageRespawnsLeft > 0) {
-    const e = w.enemies.shift();
-    w.maybeRespawnStageFoe(e);
+    w.enemies.shift();
+    g.stageSpawnT = 0;
+    w.stageSpawnTick(0.1);
     assert.equal(w.enemies.length, 6);
     checkAll();
   }
   w.enemies.shift();
   g.stageSpawnT = 0;
   w.stageSpawnTick(0.1);
-  assert.equal(w.enemies.length, 6);
+  assert.equal(w.enemies.length, 5, 'no replacement after quotas are spent');
   checkAll();
 });
 

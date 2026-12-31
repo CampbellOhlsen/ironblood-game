@@ -398,7 +398,7 @@ test('moltenCore leaves a 60 px 8 dmg/s patch for 3 s after knocking back a burn
   ctx.el.applyKnockbackCombos(mkP(), st, e, false);
   const patches = ctx.el.readElementPatches();
   assert.equal(patches.length, 1);
-  assert.equal(patches[0].kind, 'molten'); assert.equal(patches[0].r, 60); assert.equal(patches[0].dps, 8); assert.equal(patches[0].t, 3);
+  assert.equal(patches[0].kind, 'molten'); assert.equal(patches[0].r, 60 * 0.85); assert.equal(patches[0].dps, 8); assert.equal(patches[0].t, 3);
   ctx.el.updateElementEffects(1);
   assert.ok(Math.abs(e.hp - 92) < 1e-9, '8 dmg after 1 s');
   ctx.el.updateElementEffects(2);
@@ -430,7 +430,7 @@ test('blizzard Storm Call chills targets 2 s and chilled foes take 30% more Stor
   assert.equal(e2.hp, 84);
 });
 
-test('permafrost freezes a chilled knocked-back foe 0.6 s and a boss 0.25 s', () => {
+test('permafrost freezes a chilled knocked-back foe 0.6 s and never stops a boss', () => {
   const ctx = loadBase();
   const st = mkSt(ctx, ['rimeTouch', 'stoneSkin']);
   assert.equal(st.syn.permafrost, true);
@@ -440,7 +440,7 @@ test('permafrost freezes a chilled knocked-back foe 0.6 s and a boss 0.25 s', ()
   const b = { x: 200, y: 300, hp: 500, maxHp: 500, state: 'idle', chillT: 2, pushX: 0, pushY: 0 };
   ctx.boss = b;
   ctx.el.applyKnockbackCombos(mkP(), st, b, true);
-  assert.ok(Math.abs(b.freezeT - .25) < 1e-9, 'boss freeze 0.25 s');
+  assert.ok(!(b.freezeT > 0), 'boss is not frozen or stopped by a regular hit');
   ctx.boss = null;
 });
 
@@ -453,7 +453,7 @@ test('blackIce dash leaves a 70 px slick for 2 s that chills foes inside', () =>
   ctx.el.clearP();
   ctx.el.addBlackIceOnDash(p);
   const patches = ctx.el.readElementPatches();
-  assert.equal(patches.length, 1); assert.equal(patches[0].kind, 'ice'); assert.equal(patches[0].r, 70); assert.equal(patches[0].t, 2);
+  assert.equal(patches.length, 1); assert.equal(patches[0].kind, 'ice'); assert.equal(patches[0].r, 70 * 0.85); assert.equal(patches[0].t, 2);
   ctx.el.updateElementEffects(1);
   assert.equal(e.chillT, 2); assert.equal(e.chillSlow, .8);
   assert.equal(e.hp, 100, 'slick does no damage');

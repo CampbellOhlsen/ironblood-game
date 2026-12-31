@@ -71,12 +71,13 @@ function fullChargeShape(cfg, angle) {
 }
 
 test('Core exports the sprite-middle point above the feet anchor', () => {
-  assert.equal(Core.PLAYER_MID_Y, 64);
+  assert.ok(Math.abs(Core.PLAYER_MID_Y - 64 * Core.FIGHTER_SCALE) < 1e-9);
   assert.equal(typeof Core.playerMidPoint, 'function');
-  assert.deepEqual(Core.playerMidPoint(100, 200), { x: 100, y: 136 });
-  assert.deepEqual(Core.playerMidPoint('120', '80'), { x: 120, y: 16 });
-  assert.deepEqual(Core.playerMidPoint(NaN, undefined), { x: 0, y: -64 });
-  assert.deepEqual(Core.playerMidPoint(-30, -10), { x: -30, y: -74 });
+  const mid = Core.PLAYER_MID_Y;
+  assert.deepEqual(Core.playerMidPoint(100, 200), { x: 100, y: 200 - mid });
+  assert.deepEqual(Core.playerMidPoint('120', '80'), { x: 120, y: 80 - mid });
+  assert.deepEqual(Core.playerMidPoint(NaN, undefined), { x: 0, y: -mid });
+  assert.deepEqual(Core.playerMidPoint(-30, -10), { x: -30, y: -10 - mid });
 });
 
 test('mouse aim and guest aim rays start at the sprite middle, not the feet', () => {
@@ -94,9 +95,9 @@ test('mouse aim and guest aim rays start at the sprite middle, not the feet', ()
   // Cursor directly above the sprite middle aims up the floor.
   input.mx = 640; input.my = midY - 90;
   near(ctx.mouseAimFor(p), -Math.PI / 2, 'up from sprite middle');
-  // A cursor level with the feet is below the middle: the ray offsets by 64 px.
+  // A cursor level with the feet is below the middle: the ray offsets by the sprite middle height.
   input.mx = 800; input.my = p.y;
-  near(ctx.mouseAimFor(p), Core.screenToFloorAngle(160, 64), 'cursor at foot height');
+  near(ctx.mouseAimFor(p), Core.screenToFloorAngle(160, Core.PLAYER_MID_Y), 'cursor at foot height');
   // Remote players and stale mouse input never override the stored/auto aim.
   input.mx = 800; input.my = midY;
   assert.equal(ctx.mouseAimFor({ x: 640, y: 462, netIsRemote: true }), null);
@@ -174,7 +175,7 @@ test('all four classes hit enemies in front and to the side, for light and full 
 });
 
 test('attack arc and aim outline draw at the feet while ground markers stay at the feet', () => {
-  assert.match(art, /const PLAYER_MID_Y = \(IB\.Core && IB\.Core\.PLAYER_MID_Y\) \|\| 64;/);
+  assert.match(art, /const PLAYER_MID_Y = \(IB\.Core && IB\.Core\.PLAYER_MID_Y\) \|\| 64 \* FS;/);
   const atk = art.match(/function drawPlayerAttack\(c, p\)\s*\{([\s\S]*?)\n  \}/);
   assert.ok(atk, 'drawPlayerAttack found');
   assert.match(atk[1], /pixelateEffect\(c, p\.x, p\.y, \{ x: -320, y: -260, w: 640, h: 400 \}, function \(sc\) \{[\s\S]*?sc\.scale\(1, floorSquash\(\)\);/);
@@ -190,7 +191,7 @@ test('attack arc and aim outline draw at the feet while ground markers stay at t
   assert.match(markers, /const (?:pixCirclePred|pixLinePred|pixConePred) = /);
   assert.match(markers, /const dx = px, dy = py \/ GYS;/);
   // Enemy melee markers still land on the floor point, not at body middle.
-  assert.match(game, /function enemyStartMelee\(e, tgt\) \{[\s\S]*?addGroundHit\(pt\.x, pt\.y, e\.meleeR, e\.windup, e\.dmg/);
+  assert.match(game, /function enemyStartMelee\(e, tgt\) \{[\s\S]*?addGroundHit\(pt\.x, pt\.y, e\.meleeR/);
 });
 
 test('multiplayer guests send sprite-middle aim and redraw remote attacks from the same origin', () => {

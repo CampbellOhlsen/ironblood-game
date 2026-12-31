@@ -270,8 +270,8 @@ test('passive icons are 32 x 32 PNGs in the boon icon style; passive sounds reus
   assert.match(game, /Sound\.sfx\('passiveHit'/);
 });
 
-test('passive simulation keeps fixed pools, 16 px hitbox, 0.40 zone squash, knockback, pierce and the draw order', () => {
-  assert.match(game, /const PASSIVE_PROJ_MAX = 32, PASSIVE_ZONE_MAX = 8, PASSIVE_HIT_R = 16, PASSIVE_DRAW_LIFT = 52, PASSIVE_ZONE_GY = 0\.40;/);
+test('passive simulation keeps fixed pools, scaled hitbox, 0.40 zone squash, knockback, pierce and the draw order', () => {
+  assert.match(game, /const PASSIVE_PROJ_MAX = 32, PASSIVE_ZONE_MAX = 8, PASSIVE_HIT_R = 16 \* 0\.85, PASSIVE_DRAW_LIFT = 52 \* 0\.85, PASSIVE_ZONE_GY = 0\.40;/);
   assert.match(core, /PASSIVE_BOONS/);
   // Projectile spawns in front of the player and homes; Gungnir gets one extra pierce; hits die otherwise.
   assert.match(game, /function passiveSpawnPoint\(p, ang\)[\s\S]*?\* 26/);

@@ -76,10 +76,10 @@ test('drawPickup draws the heart sprite 1:1 and no smooth vector or gradient', (
   const img = ctx.ops.filter((o) => o.type === 'drawImage');
   assert.equal(img.length, 1, 'exactly one heart sprite blit');
   assert.equal(img[0].smoothing, false, 'nearest-neighbour sampling');
-  assert.equal(img[0].w, 32);
-  assert.equal(img[0].h, 32);
+  assert.equal(img[0].w, 32 * 0.85);
+  assert.equal(img[0].h, 32 * 0.85);
   // Bob: y = -26 - sin(t*3.1 + seed)*4, sprite centred (-16).
-  assert.ok(Math.abs(img[0].y - (50 - 26 - Math.sin(1.2 * 3.1 + 2) * 4 - 16)) < 1e-9, 'bob timing kept');
+  assert.ok(Math.abs(img[0].y - (50 - 26 - Math.sin(1.2 * 3.1 + 2) * 4 - 16 * 0.85)) < 1e-9, 'bob timing kept');
   const src = read('js/enemyart.js');
   assert.match(src, /heart_pickup\.png/);
   assert.match(src, /function pickupDrawHeart\(/);

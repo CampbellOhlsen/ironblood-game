@@ -463,7 +463,7 @@ test('rune gold upgrades change Fault Line / Stone Skin stats and upgraded rune 
   assert.doesNotMatch(html, /Take 4 less damage/);
 });
 
-test('Quagmire Surge slows bosses 40% and Earthshock Surge staggers bosses for 0.8 s', () => {
+test('Quagmire Surge slows bosses 40% and Earthshock Surge staggers only regular foes', () => {
   const calls = [];
   const bossUnit = { name: 'BOSS', hp: 500, x: 0, y: 0, boss: true, state: 'idle', freezeT: 0, quagSurgeT: 0 };
   const regular = { hp: 100, x: 20, y: 0, state: 'idle', freezeT: 0, quagSurgeT: 0, attackTg: null };
@@ -486,10 +486,10 @@ test('Quagmire Surge slows bosses 40% and Earthshock Surge staggers bosses for 0
   const effectBlock = game.slice(game.indexOf('const SURGE_EFFECT = {'), game.indexOf('function fireComboSurge'));
   vm.runInContext(functionSource('staggerSurgeFoe') + '\n' + effectBlock + '\nglobalThis.__surges = SURGE_EFFECT;', ctx);
   ctx.__surges.earthshock(p);
-  assert.equal(bossUnit.freezeT, .8, 'boss is stopped for the 0.8 s Earthshock stagger');
+  assert.ok(!(bossUnit.freezeT > 0), 'boss is not stopped or staggered by Earthshock');
   assert.equal(regular.staggerT, .8, 'regular foe is staggered for 0.8 s');
   assert.deepEqual(calls.filter(c => c[0] === 'dmg'), [['dmg', true, 15], ['dmg', false, 15]]);
-  assert.ok(calls.some(c => c[0] === 'float' && c[1] === 'STAGGERED'), 'boss shows the STAGGERED callout');
+  assert.ok(!calls.some(c => c[0] === 'float' && c[1] === 'STAGGERED'), 'boss shows no STAGGERED callout');
   ctx.__surges.quagmire(p);
   assert.equal(bossUnit.quagSurgeT, 4, 'boss receives the 4 s Quagmire Surge slow');
   assert.equal(regular.quagSurgeT, 4);

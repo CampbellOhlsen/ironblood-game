@@ -359,8 +359,8 @@ test('hero sprite uses the real class sprite for all four classes with their lan
       assert.equal(img.anchorX, 640, 'feet x anchor');
       assert.equal(img.anchorY, 552, 'feet y anchor');
       const sc = E.landingScale(id, age);
-      assert.ok(Math.abs(img.scaleX - sc.sx) < 1e-9);
-      assert.ok(Math.abs(img.scaleY - sc.sy) < 1e-9);
+      assert.ok(Math.abs(img.scaleX - sc.sx * 0.85) < 1e-9);
+      assert.ok(Math.abs(img.scaleY - sc.sy * 0.85) < 1e-9);
     }
   }
 });

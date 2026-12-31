@@ -19,7 +19,7 @@ test('player rune ring replaces the five smooth arcs with one 4 px sector ring i
   const fn = functionSource('drawPassiveZoneElements', art);
   assert.ok(fn, 'drawPassiveZoneElements present');
   assert.match(art, /const RUNE_RING_ORDER = \['ember', 'frost', 'storm', 'earth', 'tide'\];/);
-  assert.match(fn, /const sq = gy \|\| \.40, rad = \(r > 0 \? r : 60\) \+ 16/, 'zone ring + 16, or 76 with no Art zone');
+  assert.match(fn, /const sq = gy \|\| \.40, rad = r > 0 \? r \+ 16 \* FS : 76 \* FS/, 'zone ring + scaled 16, or scaled 76 with no Art zone');
   const sectors = functionSource('runeRingSectors', art);
   assert.match(sectors, /const n = held\.length, span = TAU \/ n - \.24/);
   assert.match(sectors, /const start = -Math\.PI \* \.5 \+ i \* TAU \/ n \+ \.12/);
@@ -69,7 +69,7 @@ test('boss attack effects are reduced to 4 px Bayer-dithered blocks', () => {
   const auraFill = functionSource('drawBossAuraFill', art);
   assert.match(auraFill, /const cell = 4;/);
   assert.match(auraFill, /c\.fillRect\(i \* cell, j \* cell, cell, cell\);/);
-  assert.match(aura, /IB\.Draw\.pixelRingBand\(c, cx, cy, rad \* \.8 \+ Math\.sin\(t \* 3\) \* 6, 5, col, \.28 \+ \.12 \* Math\.sin\(t \* 6\), 'lighter'\);/);
+  assert.match(aura, /IB\.Draw\.pixelRingBand\(c, cx, cy, rad \* \.8 \+ Math\.sin\(t \* 3\) \* 6 \* FS, 5 \* FS, col, \.28 \+ \.12 \* Math\.sin\(t \* 6\), 'lighter'\);/);
   assert.equal(/createRadialGradient|\.arc\(|\.stroke\(/.test(aura), false, 'aura has no smooth gradient fill or arc stroke');
 });
 
