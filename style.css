@@ -6104,7 +6104,8 @@ body.touch #pause .press-hint { display: none; }
   letter-spacing: .06em;
   color: #efe2c6;
   text-shadow: 2px 2px 0 #000;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
   overflow: visible;
   text-overflow: clip;
 }
@@ -6203,9 +6204,10 @@ body.touch #pause .press-hint { display: none; }
   padding: 0;
   text-align: left;
   text-transform: uppercase;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  overflow: visible;
+  text-overflow: clip;
 }
 #upgrade .upgrade-new-tag {
   display: inline;
@@ -7648,6 +7650,7 @@ body.glass-on .glass-frame::after {
   font-family: "VT323", "Courier New", monospace;
   font-weight: 700;
   font-size: calc(var(--u) * 40);
+  font-size: calc(var(--u) * 40 * var(--score-scale, 1));
   line-height: .8;
   color: #efe2c6;
   text-shadow: calc(var(--u) * 2) calc(var(--u) * 2) 0 #000;
@@ -7897,6 +7900,7 @@ body.glass-on .glass-frame::after {
   }
   .hud-score-plate .score-num {
     font-size: 31px;
+    font-size: calc(31px * var(--score-scale, 1));
     line-height: .8;
     text-shadow: 1.5px 1.5px 0 #000;
   }

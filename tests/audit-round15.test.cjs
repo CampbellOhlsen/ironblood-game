@@ -52,7 +52,7 @@ test('audit round 15: repeated slow host frames cannot hold the picker deadline 
   const holds = [];
   let autoPicks = 0;
   const env = {
-    STALL_FRAME_S: 0.5, SNAP_MS: 50,
+    STALL_FRAME_S: 1, SNAP_MS: 50,
     performance: { now: () => 0 },
     net: { mode: 'host', pvp: false, welcome: false, conns: new Map([['a', entry]]), lastSnapAt: 0 },
     game: { state: 'upgrade', upgradeAt: 0, arenaIntroActive: false },
@@ -69,15 +69,15 @@ test('audit round 15: repeated slow host frames cannot hold the picker deadline 
     'shiftHostPeerSeen', 'coopGuestClockIdle', 'hostNetTick', 'noteLongFrameStall'
   ], env);
 
-  // Two 1 FPS frames in a row: each frame counts 0.5 s of active time, not 0.
-  ctx.noteLongFrameStall(1, 1000);
-  ctx.noteLongFrameStall(1, 2000);
-  assert.equal(env.game.upgradeAt, 1000, 'two slow frames add only 1 s total to the deadline');
-  assert.equal(env.game.upgradeAt < 2000, true, 'active time still moves toward the deadline');
-  assert.deepEqual(holds, [500, 1500], 'lock time keeps the active part of each slow frame');
-  assert.equal(entry.lastSeen, 1000, 'peer clock skips only the stalled excess time');
+  // A 1 s frame is slow but plausible play: it counts as active time, not a stall.
+  assert.equal(ctx.noteLongFrameStall(1, 1000), false);
+  assert.equal(ctx.noteLongFrameStall(1, 2000), false);
+  assert.equal(env.game.upgradeAt, 0, '1 FPS frames do not push the deadline');
+  assert.equal(env.game.upgradeAt < 2000, true, 'real time still moves toward the deadline');
+  assert.deepEqual(holds, [], '1 FPS does not shift the lock clock');
+  assert.equal(entry.lastSeen, 0, '1 FPS frames are not treated as stalled time');
 
-  // Sustained 1 FPS play: the deadline is still reached after 30 s of active time.
+  // Sustained 1 FPS play: the deadline is reached after 30 s of real time.
   env.net.conns = new Map();
   let firedAt = 0;
   for (let i = 3; i <= 200; i++) {
@@ -86,13 +86,13 @@ test('audit round 15: repeated slow host frames cannot hold the picker deadline 
     if (autoPicks > 0) { firedAt = i; break; }
   }
   assert.equal(autoPicks, 1, 'auto-pick still fires under sustained 1 FPS play');
-  assert.equal(firedAt, 61, 'auto-pick fires after 30 s of counted active play at 1 FPS');
+  assert.equal(firedAt, 31, 'auto-pick fires on time after 30 s of real play at 1 FPS');
 
-  // A guest who really goes silent can still time out on a permanently slow host.
+  // A guest who really goes silent can still time out on a 1 FPS host.
   const slowEntry = { lastSeen: 0 };
   env.net.conns = new Map([['slow', slowEntry]]);
   for (let i = 1; i <= 15; i++) ctx.noteLongFrameStall(1, i * 1000);
-  assert.equal(15000 - slowEntry.lastSeen, 7500, '15 slow frames count 7.5 s of guest silence');
+  assert.equal(15000 - slowEntry.lastSeen, 15000, '15 one-second frames count 15 s of guest silence');
   assert.ok(15000 - slowEntry.lastSeen > 7000, 'silent guest timeout still becomes possible');
 });
 
@@ -103,7 +103,7 @@ test('audit round 15: repeated slow guest frames still expire silence and the pi
   };
   const upgradeLock = { left: 0, last: 0, active: false };
   const env = {
-    STALL_FRAME_S: 0.5, UPGRADE_LOCK_MS: 1000,
+    STALL_FRAME_S: 1, UPGRADE_LOCK_MS: 1000,
     performance: { now: () => 0 },
     net: guestNet,
     game: { state: 'playing', upgradeAt: 0 },
@@ -118,18 +118,16 @@ test('audit round 15: repeated slow guest frames still expire silence and the pi
   ], env);
 
   for (let i = 1; i <= 15; i++) ctx.noteLongFrameStall(1, i * 1000);
-  assert.equal(guestNet.lastHostSeenAt, 7500, 'guest host-silence clock skips the excess stall time');
+  assert.equal(guestNet.lastHostSeenAt, 0, '1 FPS frames are not shifted out of the guest silence clock');
   assert.equal(guestNet.inputUnackedSince, 0, 'no false pending input appears when none was pending');
-  assert.equal(ctx.isCoopHostSilent(15000), true, 'guest still declares a silent host after 7 s active time');
+  assert.equal(ctx.isCoopHostSilent(15000), true, 'guest still declares a silent host after 7 s real time');
 
-  // Guest picker lock: two 1 FPS frames count 0.5 s each, so the 1 s lock ends.
+  // Guest picker lock: a 1 s frame consumes the whole 1 s lock in real time.
   env.game.state = 'upgrade';
   ctx.beginUpgradeLock(0);
   ctx.noteLongFrameStall(1, 1000);
-  assert.equal(ctx.tickUpgradeLock(1000), true, 'first slow frame leaves half the lock');
-  assert.equal(upgradeLock.left, 500);
-  ctx.noteLongFrameStall(1, 2000);
-  assert.equal(ctx.tickUpgradeLock(2000), false, 'second slow frame ends the lock, not forever');
+  assert.equal(ctx.tickUpgradeLock(1000), false, 'the 1 s lock ends after one real second');
+  assert.equal(upgradeLock.left, 0);
   assert.equal(upgradeLock.active, false);
 });
 
@@ -137,7 +135,7 @@ test('audit round 15: arena entrance stalls keep the fixed-step cap and the dead
   const updates = [];
   let autoPicks = 0;
   const env = {
-    STALL_FRAME_S: 0.5, STEP: 1 / 60, SNAP_MS: 50,
+    STALL_FRAME_S: 1, STEP: 1 / 60, SNAP_MS: 50,
     performance: { now: () => 40000 },
     net: { mode: 'host', pvp: false, welcome: false, conns: new Map(), lastSnapAt: 0 },
     game: { state: 'playing', upgradeAt: 12345, arenaIntroActive: true },

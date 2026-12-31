@@ -224,7 +224,8 @@ test('HUD Layout A markup keeps every live id and uses the compact crest, bars, 
   assert.ok(fs.existsSync(path.join(root, 'assets/logo-64.png')), 'crest logo asset exists');
   // Existing live HUD functions and difficulty data attribute wiring remain.
   assert.match(game, /hudDiffEl\.dataset\.diff = net\.pvp \? 'normal' : diff\.id;/);
-  assert.match(game, /scoreNumEl\.textContent = formatScore\(game\.score\);/);
+  assert.match(game, /const txt = formatScore\(game\.score\);/);
+  assert.match(game, /scoreNumEl\.textContent = txt;/);
   assert.match(game, /bestNumEl\.textContent = formatScore\(game\.best\);/);
   assert.match(game, /comboCountEl\.textContent = game\.combo;/);
   assert.match(game, /comboMultEl\.textContent = 'x' \+ mult;/);

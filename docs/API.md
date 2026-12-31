@@ -721,11 +721,12 @@ paused and ended frames, caps a playing frame at five steps, and syncs the HUD
 on playing, paused and ended frames; `joyStart`/`joyMove`/`joyEnd` keep the
 first joystick pointer as the only owner (stray moves, a second pointer down
 and moves after release are ignored).
-Round-14 helpers: `STALL_FRAME_S = 0.5` and `noteLongFrameStall(rawDt, now)` run
-first in `frame(now)`: a frame gap over 0.5 s is a stall. Round 15 makes the
-stall note count at most 0.5 s of active time per frame gap and skip only the
-stalled excess (`missedMs = (rawDt - STALL_FRAME_S) * 1000`), so repeated slow
-frames cannot hold deadlines or silence timeouts forever. For a host it adds
+Round-14 helpers: `STALL_FRAME_S = 1` and `noteLongFrameStall(rawDt, now)` run
+first in `frame(now)`: a frame gap over 1 s is a stall. Round 16 sets the
+threshold to 1 s so steady 2/3/5/10 FPS and a 0.5-1 s frame pattern count full
+real time; longer gaps count at most 1 s of active time and skip only the
+stalled excess (`missedMs = (rawDt - STALL_FRAME_S) * 1000`), so repeated
+multi-second stalls cannot hold deadlines or silence timeouts forever. For a host it adds
 `missedMs` to `game.upgradeAt` while the picker is open and shifts peer clocks
 with `shiftHostPeerSeen(missedMs)`; a stalled guest shifts `lastHostSeenAt` and
 any pending `inputUnackedSince` with `shiftGuestStallClock(missedMs, now)` and
@@ -739,6 +740,13 @@ victory ledger. Round-15 UI helper: `restoreDialogFocusSoon(back)` queues one
 next-task focus fallback when a dialog closed by keydown loses focus to BODY;
 `hideControlsIntro(mark)` uses it so Escape on HOW TO FIGHT returns focus to
 the trigger while still focusing immediately on click.
+Round-16 helpers: `scoreFitScale(txt)` returns `min(1, 8.2 / txt.length)` and
+`syncHudScores()` stores it in `--score-scale` on the score number, used by
+both desktop and phone `.hud-score-plate .score-num` font-size rules so 7+
+digit totals stay inside the fixed plate. `#upgrade .upgrade-name` and
+`#upgrade .upgrade-plate-detail` use `white-space: normal; overflow-wrap:
+anywhere` (with `text-overflow: clip`) so long boon names and plate details
+wrap instead of overlapping the stats plate or clipping on phone.
 Round-3 helpers: `soloRunLockAvailable()`, `soloRunLockNeeded()`, `showSoloRunLockBusy()`, `beginHeldSoloRun(resolve, start)`, `modalDialogEl()`, `modalFocusableItems(dialog)`, `modalTabTarget(dialog, active, items, backwards)` and `handleModalTabKey(e)` (the first `KEY_GUARDS` entry; it traps Tab and Shift+Tab inside `controlsIntro`, `quitConfirm` and `endRunConfirm`). `js/discord.js` adds `REDEEM_TIMEOUT_MS` (8000), `redeemRequestInit()`, `redeemResponseOk()`, `redeemPayloadOk()` and `redeemWithTimeout()`. Worker and Discord username cleaning strip the same bidi/zero-width ranges as `Core.cleanPlayerName`.
 Each has a one-line JSDoc block. The 2026-12-28 audit round 2 split the
 remaining high-decision functions into named internal helpers (for example

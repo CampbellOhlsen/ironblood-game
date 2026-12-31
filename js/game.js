@@ -10081,8 +10081,18 @@ function syncHudCycle() {
   }
   hudCache.cycN = game.cycle; hudCache.cycP = p; hudCache.cycPvp = v;
 }
+/* Shrink the HUD score just enough to keep 7+ digit totals (and their
+   thousands separators) inside the fixed plate at every viewport. */
+function scoreFitScale(txt) {
+  return Math.min(1, 8.2 / Math.max(1, String(txt == null ? '' : txt).length));
+}
 function syncHudScores() {
-  if (hudCache.score !== game.score) { hudCache.score = game.score; scoreNumEl.textContent = formatScore(game.score); }
+  if (hudCache.score !== game.score) {
+    hudCache.score = game.score;
+    const txt = formatScore(game.score);
+    scoreNumEl.textContent = txt;
+    if (scoreNumEl.style && scoreNumEl.style.setProperty) scoreNumEl.style.setProperty('--score-scale', String(scoreFitScale(txt)));
+  }
   if (hudCache.best !== game.best) { hudCache.best = game.best; bestNumEl.textContent = formatScore(game.best); }
   syncHudCycle();
   const mult = comboMult();
@@ -14345,15 +14355,16 @@ function bindEvents() {
 let lastFrame = performance.now();
 let acc = 0;
 let discordPendingSignIn = false;
-// A frame gap this long is a stall (debugger, device sleep, frozen tab), not
-// play time: keep picker deadlines, lock time and peer silence clocks fair.
-const STALL_FRAME_S = 0.5;
+// A frame gap longer than this is a stall (debugger, device sleep, frozen
+// tab), not play time: keep picker deadlines, lock time and peer silence
+// clocks fair. One second is slow but plausible play (1 FPS, or a 0.5-1 s
+// frame pattern), so it still counts as active time.
+const STALL_FRAME_S = 1;
 function noteLongFrameStall(rawDt, now) {
   if (!(rawDt > STALL_FRAME_S)) return false;
   // Each frame gap counts at most STALL_FRAME_S of active time. Only the
   // excess is stall time. Shifting by the full gap would let repeated slow
-  // frames (for example 1 FPS) push deadlines, silence clocks and the picker
-  // lock forward forever.
+  // frames push deadlines, silence clocks and the picker lock forward forever.
   const missedMs = (rawDt - STALL_FRAME_S) * 1000;
   if (net.mode === 'host') {
     shiftHostPeerSeen(missedMs);
