@@ -10686,7 +10686,7 @@ function hostOpenFailed() {
 function cloneIceServer(s) {
   if (!s || typeof s !== 'object') return null;
   const raw = Array.isArray(s.urls) ? s.urls.slice(0, 8) : [s.urls];
-  const urls = raw.filter((u) => typeof u === 'string' && /^(stun|stuns|turn|turns):\S{0,250}$/i.test(u));
+  const urls = raw.filter((u) => typeof u === 'string' && /^(stun|stuns|turn|turns):[^\s\x00-\x1f\x7f]{1,250}$/i.test(u));
   if (!urls.length) return null;
   const out = { urls: Array.isArray(s.urls) ? urls : urls[0] };
   for (const k of ['username', 'credential']) {
@@ -10838,7 +10838,7 @@ function registerHostConn(conn) {
 }
 function handleHostConnection(conn) {
   conn.on('open', () => registerHostConn(conn));
-  conn.on('data', (data) => { if (net.mode === 'host') onHostData(conn, data); });
+  conn.on('data', (data) => { if (net.mode === 'host' && conn.open !== false) onHostData(conn, data); });
   conn.on('close', () => { if (net.mode === 'host') onHostConnClosed(conn); });
   conn.on('error', () => { if (net.mode === 'host') onHostConnClosed(conn); });
 }
@@ -10897,7 +10897,7 @@ function replaceStaleConn(conn, entry) {
 }
 
 function refuseHostJoin(conn) {
-  if (conn && conn._ibRejected) return true;
+  if (conn && (conn.open === false || conn._ibRejected)) return true;
   if (net.pvp && game.state !== 'lobby') { safeSend(conn, { t: 'busy', pv: 1 }); closeConnSoon(conn, 160); return true; }
   if (players.length >= maxPlayers()) { rejectFullConn(conn); return true; }
   return false;
@@ -10914,7 +10914,7 @@ function addGuestPlayer(conn, data, slot, joinRes) {
   onGuestJoined(p, slot);
 }
 function allowPeerReplace(conn, data, entry) {
-  if (conn && conn._ibRejected) return false;
+  if (conn && (conn.open === false || conn._ibRejected)) return false;
   if (net.pvp && game.state !== 'lobby') { safeSend(conn, { t: 'busy', pv: 1 }); closeConnSoon(conn, 160); return false; }
   if (!entry.player) return true;
   const checkName = resolveRoomName(data.name, defaultPlayerName(entry.player.slot, data.cl));

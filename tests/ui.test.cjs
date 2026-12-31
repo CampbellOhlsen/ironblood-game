@@ -725,7 +725,7 @@ test('PvP 1v1 duel uses the shared room flow with two fighters and a separate re
   assert.ok(!/resetSagaProgress/.test(join[1]), 'a PvP guest keeps the solo saga; a PvE guest resets when the raid starts');
   assert.match(game, /const lockedSolo = hasRunInProgress\(\);\n\s*if \(!net\.pvp && !lockedSolo\) resetSagaProgress\(\);/);
   // Extra joiners are refused, and a PvP room in progress refuses new joins.
-  assert.match(game, /function refuseHostJoin\(conn\) \{\n\s*if \(conn && conn\._ibRejected\) return true;\n\s*if \(net\.pvp && game\.state !== 'lobby'\) \{ safeSend\(conn, \{ t: 'busy', pv: 1 \}\); closeConnSoon\(conn, 160\); return true; \}/);
+  assert.match(game, /function refuseHostJoin\(conn\) \{\n\s*if \(conn && \(conn\.open === false \|\| conn\._ibRejected\)\) return true;\n\s*if \(net\.pvp && game\.state !== 'lobby'\) \{ safeSend\(conn, \{ t: 'busy', pv: 1 \}\); closeConnSoon\(conn, 160\); return true; \}/);
   assert.match(game, /if \(players\.length >= maxPlayers\(\)\) \{ rejectFullConn\(conn\); return true; \}/);
   assert.match(game, /safeSend\(conn, \{ t: 'full', pv: net\.pvp \? 1 : 0, md: net\.modeId \|\| 'pve' \}\);/);
   assert.match(game, /if \(!data\.pv\) return 'That warband is full \(4 Vikings max\)\.';/);

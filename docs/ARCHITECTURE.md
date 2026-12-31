@@ -297,12 +297,15 @@ PvP deltas on this model:
   refreshes `entry.lastSeen`   only for the live link (`entry.conn === conn`). A live duplicate `join`
   refreshes `entry.lastSeen`; a new validated connection from the same peer
   still replaces a stale link via `hostHandleJoin()`/`replaceStaleConn()` while
-  old-link traffic stays ignored.
+  old-link traffic stays ignored. Closed connections (`conn.open === false`)
+  are ignored by the data listener and rejected by `allowPeerReplace()` and
+  `refuseHostJoin()`, so a closed stale link cannot reclaim a live guest.
   Host and guest peers use STUN first plus runtime-fetched Metered TURN relays
   (`loadNetIceServers()` with a 5 s abort and retry after failure; HTTP errors,
   malformed payloads and relay-less responses count as failures and never
-  cache STUN-only; validated, bounded entries in `mergeNetIceServers()`); a
-  blocked join shows `JOIN_BLOCKED_NOTE` with RETRY JOIN. `registerHostConn()` replaces a
+  cache STUN-only; validated, bounded entries in `mergeNetIceServers()` with
+  non-empty host URLs and no whitespace/control characters); a blocked join
+  shows `JOIN_BLOCKED_NOTE` with RETRY JOIN. `registerHostConn()` replaces a
   closing stale link from the same peer via `replaceStaleConn()`. Guest pause
   classes and the quit label are cleared by `showGuestPause(false)` and
   `hideAllOverlays()`. `#duelEnd` buttons and Enter/Escape call `duelRematch()`
