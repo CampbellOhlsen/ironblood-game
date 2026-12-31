@@ -6716,6 +6716,10 @@ function buildEndInfo(victory, practice, copy) {
 }
 function enterEndState(victory) {
   game.state = 'ended';
+  // A death during the opening arena entrance must drop the queued saved wave
+  // and the entrance overlay so the end screen and the next run start clean.
+  game.pendingStageWave = 0;
+  game.arenaIntroActive = false; game.arenaIntroT = 0;
   Sound.sfx(victory ? 'win' : 'death');
   game.stageActive = false; game.stageClearT = 0;
   resetInput();
@@ -10414,6 +10418,7 @@ function resetPvpRoundState() {
   game.endInfo = null; game.practice = null; game.cycle = 1; game.roundIndex = 0;
   game.arena = 0; game.arenaT = 0; game.arenaNext = 0; game.fissureFlip = 0;
   game.difficulty = 'normal';
+  game.pendingStageWave = 0; game.arenaIntroActive = false; game.arenaIntroT = 0;
   game.stageActive = false; game.stageTotal = 0; game.stageKilled = 0; game.stageClearT = 0; game.stageWave = 0;
   game.stageRespawnsLeft = 0; game.stageScheduledLeft = 0; game.stageSpawnSeq = 0;
   game.banner = null; game.bannerQueue = [];

@@ -793,6 +793,10 @@ source-only Worker OAuth).
 
 - **Saved wave resume (`js/game.js`):** `startRound()` opens the arena entrance before `resumeSavedStageWave()` runs, and `spawnStageEnemies()` returns while the entrance is active, so a saved solo wave II/III call was dropped and `releaseArenaEntranceSpawns()` spawned wave 0. `resumeSavedStageWave()` now checks `arenaEntranceActive()` and stores the saved wave in `game.pendingStageWave`; `releaseArenaEntranceSpawns()` consumes it through `beginStageWave(saved)` before the normal `spawnStageEnemies(game.roundIndex, 0)` fallback. Saved boss wave 3 still calls `beginBossFight()` directly, and `resetStartRunState`, `startRound`, `beginBossFight` and `clearRaidVisuals` clear the queue. `tests/audit-round11.test.cjs` covers the resume and reset paths.
 
+## Audit round 12
+
+- **Queue reset contract (`js/game.js`):** `enterEndState()` clears `game.pendingStageWave` and the arena entrance (`arenaIntroActive`, `arenaIntroT`) so a death during the entrance cannot leave a queued save wave or overlay behind; `resetPvpRoundState()` clears the same fields when a duel round starts. `tests/audit-round12.test.cjs` (4 tests) covers these resets, single-use saved wave resume, fresh/boss/co-op/practice starts, and pause/quit behavior.
+
 ## Pixel mockup pass (2026-12-31)
 
 - **Shared grid helpers (`js/art.js`, `IB.Draw`):** `floorSquash()` returns the one floor-plane axis (GYS 0.62); `floorPoint`, `floorEllipse`, `bayer4`, `snapPx` and `pixelateEffect` (quarter-scale offscreen surface, 5 alpha levels through a 4x4 Bayer matrix, smoothing off) back every ground marker, telegraph, ring, zone/rune ring, shadow, aura, breath cone, projectile and element patch. Zone and rune rings keep the explicit 0.40 squash; pickups keep the spec 13x5 2 px shadow.
