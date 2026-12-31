@@ -6130,12 +6130,46 @@ function applySnapshotArenaEntrance(s) {
 }
 function syncArenaEntranceHud(active, frame) {
   if (!hudLeftPlate) return;
-  var flash = active && frame >= 16 && frame <= 21;
+  var flash = active && frame >= 14 && frame <= 19;
   hudLeftPlate.classList.toggle('arena-strike', flash);
 }
 function arenaEntranceClassId(lp) {
   if (lp && lp.classId) return lp.classId;
   return save.class || 'bjorn';
+}
+/* Each player's entrance anchors to that player's real spawn point. */
+function arenaEntranceSpawnSlot(p) {
+  if (!p || p.slot == null || typeof SPAWN_POINTS === 'undefined' || !SPAWN_POINTS.length) return null;
+  var n = SPAWN_POINTS.length;
+  return SPAWN_POINTS[((p.slot % n) + n) % n] || null;
+}
+function arenaEntranceSpawnPoint(p) {
+  var sp = arenaEntranceSpawnSlot(p);
+  if (sp) return { x: sp[0], y: sp[1] };
+  if (p && Number.isFinite(p.x) && Number.isFinite(p.y)) return { x: p.x, y: p.y };
+  return { x: 640, y: 552 };
+}
+function arenaEntranceSpawnAnchor(p) {
+  var sp = arenaEntranceSpawnPoint(p);
+  if (typeof cameraView !== 'function') return sp;
+  var cam = cameraView();
+  return { x: W / 2 + (sp.x - W / 2) * cam.zoom, y: H / 2 + cam.y + (sp.y - H / 2) * cam.zoom };
+}
+function arenaEntranceDrawPlayers(lp) {
+  var out = [];
+  if (typeof players !== 'undefined' && players && players.length) {
+    for (var i = 0; i < players.length; i++) {
+      var p = players[i];
+      if (!p) continue;
+      var a = arenaEntranceSpawnAnchor(p);
+      out.push({ classId: p.classId || arenaEntranceClassId(null), x: a.x, y: a.y, player: p, isLocal: !!p.isLocal });
+    }
+  }
+  if (!out.length) {
+    var fallback = arenaEntranceSpawnAnchor(lp || null);
+    out.push({ classId: arenaEntranceClassId(lp), x: fallback.x, y: fallback.y, player: lp, isLocal: true });
+  }
+  return out;
 }
 function drawArenaEntranceOverlay(c, active) {
   var frame = active ? arenaEntranceFrame() : -1;
@@ -6146,7 +6180,8 @@ function drawArenaEntranceOverlay(c, active) {
   var ar = ARENAS[game.arena] || ARENAS[0];
   IB.ArenaEntrance.draw(c, {
     frame: frame, classId: arenaEntranceClassId(lp),
-    arenaId: game.arena || 0, arenaName: ar.name, player: lp
+    arenaId: game.arena || 0, arenaName: ar.name, player: lp,
+    players: arenaEntranceDrawPlayers(lp)
   });
 }
 function startRound(index, fromDeath) {
